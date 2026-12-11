@@ -2,6 +2,17 @@
 
 The Daily Benchmark Portal rebuilt on `@furiosa-ai/ui-kit`. It sits beside the old viewer (`furiosa_perf/reporting/viewer`); `furiosa-perf report` does not ship it yet.
 
+## Install
+
+`@furiosa-ai/ui-kit` comes from Furiosa's internal npm registry, which the repo does not name: `package-lock.json` keeps no download addresses (`omit-lockfile-registry-resolved` in `.npmrc`), so npm finds the kit through your own `~/.npmrc`. Once, add the `@furiosa-ai:registry=…` line the kit team gives you to `~/.npmrc`. Then, whenever the registry answers 403 (the token lasts about an hour), log in and install:
+
+```
+npx google-artifactregistry-auth --repo-config ~/.npmrc
+npm ci
+```
+
+`--repo-config ~/.npmrc` is needed: without it the tool reads only this folder's `.npmrc`, finds no registry there and refreshes nothing.
+
 ## Fonts
 
 The theme's font files (ABC Favorit, licensed to Furiosa) are not in the repo; they are supplied at publish time. For local work, put the five `.otf` files in `portal/.local/theme-fonts/` (git-ignored), or point `THEME_FONTS` at a folder that holds them. `npm run site:old` assembles `.local/theme/` from `../theme/` and those fonts, and every other script (`dev`, `site`, `parity`, `checks`, `shots`) takes the theme from the site it builds. Without the fonts the pages fall back to the system font.
