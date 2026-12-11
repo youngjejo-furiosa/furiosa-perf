@@ -98,7 +98,7 @@ def test_both_result_layouts_become_runs(tmp_path: Path) -> None:
 
 
 def test_runs_say_how_they_were_run(tmp_path: Path) -> None:
-    """Server command, environment, and per point the client command and its parameters, keyed isl/osl/concurrency."""
+    """Server command, environment, and per point the client command and its parameters, keyed <shape>/<concurrency>."""
     new, legacy = collect_runs([_results(tmp_path)])
 
     assert legacy["details"] == {
@@ -113,6 +113,54 @@ def test_runs_say_how_they_were_run(tmp_path: Path) -> None:
         "commands": {"1024/128/1": "aiperf profile --concurrency 1"},
         "params": {"1024/128/1": {"isl": 1024, "osl": 128, "concurrency": 1}},
     }
+
+
+def _shared_point_run(tmp_path: Path, task: str, shapes: dict[str, dict[str, object]]) -> Path:
+    """A run whose points share ISL, OSL and concurrency and differ only in shape (image or request size)."""
+    run = tmp_path / "results" / "baseline" / "H100_1_vllm" / task / "org--m"
+    run.mkdir(parents=True)
+    meta = {"kind": "baseline", "task": task, "model": "org/m", "hardware": "H100", "num_devices": 1}
+    meta |= {"backend": "vllm", "backend_version": "0.11.0", "started": "2026-10-01T03:00:00+00:00"}
+    (run / "run.json").write_text(json.dumps(meta))
+    for name, extra in shapes.items():
+        (run / name).mkdir()
+        isl, osl = extra.pop("isl"), extra.pop("osl")
+        summary = {"Input Tokens": isl, "Output Tokens": osl, "Concurrent": 1, **extra}
+        record = {"summary": summary, "point": {"shape": name}, "command": f"vllm bench serve --tag {name}"}
+        (run / name / "record.json").write_text(json.dumps(record))
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("task", "shapes", "keys"),
+    [
+        (
+            "rerank",
+            {
+                "b10": {"isl": 256, "osl": 0, "Inputs per Request": 10},
+                "b50": {"isl": 256, "osl": 0, "Inputs per Request": 50},
+            },
+            {"b10": "256/0#10/1", "b50": "256/0#50/1"},
+        ),
+        (
+            "image-text",
+            {
+                "small": {"isl": 768, "osl": 1024, "Image": "512x512"},
+                "big": {"isl": 768, "osl": 1024, "Image": "1024x1024"},
+            },
+            {"small": "768/1024@512x512/1", "big": "768/1024@1024x1024/1"},
+        ),
+    ],
+)
+def test_each_shape_keeps_its_own_command(
+    tmp_path: Path, task: str, shapes: dict[str, dict[str, object]], keys: dict[str, str]
+) -> None:
+    """Two shapes with the same ISL, OSL and concurrency each keep their command and parameters, keyed
+    ``<shape>/<concurrency>`` with the shape as ``shapes`` in index.json names it."""
+    (run,) = collect_runs([_shared_point_run(tmp_path, task, shapes)])
+
+    assert run["details"]["commands"] == {key: f"vllm bench serve --tag {name}" for name, key in keys.items()}
+    assert run["details"]["params"] == {key: {"shape": name} for name, key in keys.items()}
 
 
 def test_site_has_an_index_and_one_file_per_run(tmp_path: Path) -> None:

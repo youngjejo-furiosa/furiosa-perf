@@ -45,6 +45,7 @@ a failed batch with no command, asked for | #run?id=RNGD_4_furiosa-llm_2026.4.0-
 a failed batch with a command | #run?id=H100-80GB-HBM3_1_vllm_0.11.0--baseline--rerank--bge-reranker-v2-m3--202610010300&scen=4096%2F0%2350&b=1
 legacy, b of the batch with no command | #run?id=RNGD_4_furiosa-llm_2026.3.0--baseline--text--legacy--202607080453&b=4
 rerank, two shapes sharing ISL, OSL and concurrency | #run?id=H100-80GB-HBM3_1_vllm_0.11.0--baseline--rerank--bge-reranker-v2-m3--202610010300&scen=256%2F0%2310&b=16
+rerank, the other shape at the same ISL, OSL and concurrency | #run?id=H100-80GB-HBM3_1_vllm_0.11.0--baseline--rerank--bge-reranker-v2-m3--202610010300&scen=256%2F0%2350&b=16
 embedding, a shape with a request size | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300&scen=2048%2F0%2316&b=8
 AIPerf with kw_ and a b it cannot have | #run?id=RNGD_4_furiosa-llm_2026.4.0--scenario--chat--aiperf-real-columns--202611240300&b=4&kw_rngd=15
 

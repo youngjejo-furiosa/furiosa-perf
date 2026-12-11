@@ -42,9 +42,14 @@ export function pointsAt(points: readonly Point[], shape: string): Point[] {
     .sort((a, b) => Number(a.conc) - Number(b.conc))
 }
 
-// The key of a batch's command and parameters in a run's details: '<isl>/<osl>/<concurrency>' (site.py:45-47,
-// run.js:46). It names neither the image nor the request size, as the site writes it.
+// The key of a batch's command and parameters in a run's details: '<shape>/<concurrency>', the shape as the run's
+// shapes name it (site.py _point_key, run.js:46).
 export function detailsKey(shape: string, concurrency: Value | undefined): string {
+  return `${shape}/${String(concurrency)}`
+}
+
+// The key data written before the shape was in it used: '<isl>/<osl>/<concurrency>', with no image or request size.
+export function oldDetailsKey(shape: string, concurrency: Value | undefined): string {
   const { isl, osl } = parseShape(shape)
   return `${isl}/${osl}/${String(concurrency)}`
 }

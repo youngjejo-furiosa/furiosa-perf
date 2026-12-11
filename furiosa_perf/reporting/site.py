@@ -42,9 +42,21 @@ LEGACY_PARAMS = ("max_concurrency", "num_prompts", "request_rate", "duration", "
 LEGACY_ENV = ("Ubuntu Version", "Python Version", "Framework Version", "Device Info", "Model Info")
 
 
-def _point_key(isl: Any, osl: Any, concurrency: Any) -> str:
-    """Key of a point in a run's details, as the viewer finds it: ``<isl>/<osl>/<concurrency>``."""
-    return f"{isl}/{osl}/{concurrency}"
+def _point_key(point: dict[str, Any]) -> str:
+    """Key of a point in a run's details, as the viewer finds it: ``<shape>/<concurrency>``.
+
+    The shape is named as in ``shapes`` of index.json (``1024/1024/16``, ``768/1024@512x512/4``, ``256/0#10/1``), so
+    two shapes that share ISL, OSL and concurrency (two image sizes, two request sizes) keep a command each.
+
+    Args:
+        point: The point's summary.
+
+    Returns:
+        The key; a point with no ISL or OSL is keyed ``None/None/<concurrency>``, which no shape names.
+    """
+    shape = _shape(point)
+    name = _shape_name(shape) if shape else f"{point.get('Input Tokens')}/{point.get('Output Tokens')}"
+    return f"{name}/{point.get('Concurrent')}"
 
 
 def server_flags(command: str) -> list[str]:
@@ -121,7 +133,7 @@ def load_run(run_file: Path) -> dict[str, Any] | None:
     records = [r for r in (read_json(p) for p in sorted(run_file.parent.glob(f"*/{RECORD_FILE}"))) if r]
 
     def key(record: dict[str, Any]) -> str:
-        return _point_key(*(record.get("summary", {}).get(k) for k in ("Input Tokens", "Output Tokens", "Concurrent")))
+        return _point_key(record.get("summary", {}))
 
     return _run(
         # results from before the renames
@@ -181,19 +193,28 @@ def load_legacy_run(summary: Path) -> dict[str, Any] | None:
         command=meta.get("API Server Command", ""),
         source=summary.parent,
         points=points,
-        details=_legacy_details(meta, model_dir),
+        details=_legacy_details(meta, model_dir, points),
     )
 
 
-def _legacy_details(meta: dict[str, str], model_dir: Path) -> dict[str, Any]:
+def _legacy_details(meta: dict[str, str], model_dir: Path, points: list[dict[str, Any]]) -> dict[str, Any]:
     """How a bench_space run was run: its summary.csv header, and per point (``<isl>.<osl>.<concurrency>/``)
-    the recovered client command and what the vllm bench result recorded."""
+    the recovered client command and what the vllm bench result recorded.
+
+    A point folder names no image or request size, so it is keyed by the one summary.csv point with its ISL, OSL and
+    concurrency; with none or several, by ``<isl>/<osl>/<concurrency>``.
+    """
+    by_folder: dict[str, list[dict[str, Any]]] = {}
+    for point in points:
+        folder = ".".join(str(point.get(k)) for k in ("Input Tokens", "Output Tokens", "Concurrent"))
+        by_folder.setdefault(folder, []).append(point)
     commands, params = {}, {}
     for point_dir in sorted(p for p in model_dir.iterdir() if p.is_dir()):
         parts = point_dir.name.split(".")
         if len(parts) != 3 or not all(p.isdigit() for p in parts):
             continue
-        key = _point_key(*parts)
+        matches = by_folder.get(point_dir.name, [])
+        key = _point_key(matches[0]) if len(matches) == 1 else "/".join(parts)
         if (point_dir / COMMAND_FILE).exists():
             commands[key] = (point_dir / COMMAND_FILE).read_text().strip()
         result = next((r for r in map(read_json, sorted(point_dir.glob("*.json"))) if r), None)
@@ -236,15 +257,23 @@ def _shapes(points: list[dict[str, Any]]) -> list[str]:
     """The ISL/OSL pairs a run measured, ``<isl>/<osl>``; image-text points add their image, ``<isl>/<osl>@<WxH>``,
     so the three image sizes of the preset stay three scenarios, and embedding and rerank points their request size,
     ``<isl>/0#<texts or documents>`` (the viewer splits on ``@`` and ``#``)."""
-    shapes = set()
-    for p in points:
-        if "Input Tokens" not in p or "Output Tokens" not in p:
-            continue
-        image = p.get("Image")
-        # Embedding and rerank points (no output) differ by what a request carries: texts, or documents per query.
-        batch = p.get("Inputs per Request") if not p["Output Tokens"] and p.get("Inputs per Request") else 0
-        shapes.add((p["Input Tokens"], p["Output Tokens"], str(image) if image else "", batch))
-    return [f"{i}/{o}" + (f"@{img}" if img else "") + (f"#{b}" if b else "") for i, o, img, b in sorted(shapes)]
+    return [_shape_name(s) for s in sorted({s for s in map(_shape, points) if s})]
+
+
+def _shape(point: dict[str, Any]) -> tuple[Any, Any, str, Any] | None:
+    """The shape of a point: ISL, OSL, image (or "") and request size (or 0); none without ISL or OSL."""
+    if "Input Tokens" not in point or "Output Tokens" not in point:
+        return None
+    image = point.get("Image")
+    # Embedding and rerank points (no output) differ by what a request carries: texts, or documents per query.
+    batch = point.get("Inputs per Request") if not point["Output Tokens"] and point.get("Inputs per Request") else 0
+    return (point["Input Tokens"], point["Output Tokens"], str(image) if image else "", batch)
+
+
+def _shape_name(shape: tuple[Any, Any, str, Any]) -> str:
+    """``<isl>/<osl>``, ``<isl>/<osl>@<WxH>`` or ``<isl>/0#<texts or documents>``."""
+    isl, osl, image, batch = shape
+    return f"{isl}/{osl}" + (f"@{image}" if image else "") + (f"#{batch}" if batch else "")
 
 
 def _failed(point: dict[str, Any]) -> bool:

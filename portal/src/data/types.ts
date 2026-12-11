@@ -38,7 +38,8 @@ export interface SiteIndex {
 export interface RunDetails {
   server_command?: string
   environment?: Record<string, unknown>
-  commands?: Record<string, string> // key "<isl>/<osl>/<concurrency>"
+  // key "<shape>/<concurrency>"; data written before the shape was in the key: "<isl>/<osl>/<concurrency>"
+  commands?: Record<string, string>
   params?: Record<string, Record<string, unknown>> // same key
 }
 

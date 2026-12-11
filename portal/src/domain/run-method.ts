@@ -1,4 +1,13 @@
-import { detailsKey, parseShape, pointsAt, shapeLabel, type LoadedRun, type RunSummary, type Value } from '../data'
+import {
+  detailsKey,
+  oldDetailsKey,
+  parseShape,
+  pointsAt,
+  shapeLabel,
+  type LoadedRun,
+  type RunSummary,
+  type Value,
+} from '../data'
 import { portable, serverOf, splitOptions, type ServerCommand } from './commands'
 import { backendLabel, hwName } from './platforms'
 
@@ -78,11 +87,17 @@ export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shap
   const shape = runShape(run, asked.shape)
   // A run with no shape reads as 0/0, which no point has (run.js:46).
   const points = pointsAt(loaded.points, shape || '0/0')
-  // Commands and parameters are keyed by ISL, OSL and concurrency only (site.py:45-47), so two shapes that share
-  // those three share one entry: the last record the site read. The old page shows it for both; so does this one.
-  const key = (conc: Value | undefined) => detailsKey(shape || '0/0', conc)
+  // Commands and parameters are keyed by shape and concurrency (site.py _point_key). Data written before that keyed
+  // them by ISL, OSL and concurrency only; it is read that way when this shape is the run's only one at its ISL and
+  // OSL, since otherwise the entry may be another shape's.
+  const { isl, osl } = parseShape(shape || '0/0')
+  const alone = (run.shapes || []).filter((s) => parseShape(s).isl === isl && parseShape(s).osl === osl).length === 1
+  const entry = <T>(table: Record<string, T>, conc: Value | undefined): T | undefined => {
+    const own = table[detailsKey(shape || '0/0', conc)]
+    return own !== undefined || !alone ? own : table[oldDetailsKey(shape || '0/0', conc)]
+  }
   const commandOf = (conc: Value | undefined): string | null => {
-    const recorded = commands[key(conc)]
+    const recorded = entry(commands, conc)
     return recorded ? portable(recorded) || null : null
   }
 
@@ -92,7 +107,7 @@ export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shap
   // The options of the first command that every other command also has (run.js:58).
   const shared = lists.length ? lists[0]!.filter((o) => lists.every((l) => l.includes(o))) : []
   // In the order first seen (run.js:59).
-  const paramColumns = [...new Set(points.flatMap((p) => Object.keys(params[key(p.conc)] || {})))]
+  const paramColumns = [...new Set(points.flatMap((p) => Object.keys(entry(params, p.conc) || {})))]
 
   // The batch asked for if it has a command, else the first that has one (run.js:61).
   const withCommand = points.map((_, i) => i).filter((i) => rowCommands[i] !== null)
@@ -105,7 +120,7 @@ export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shap
       ok: p.ok,
       command,
       ownOptions: command ? splitOptions(command).filter((o) => !shared.includes(o)) : [],
-      params: params[key(p.conc)] || {},
+      params: entry(params, p.conc) || {},
       picked: i === pickedIndex,
     }
   })

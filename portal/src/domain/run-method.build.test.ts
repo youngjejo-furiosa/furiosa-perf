@@ -94,12 +94,41 @@ describe('buildRunMethod: the batches of the shape (run.js:46, 62-67)', () => {
     expect(model.picked?.conc).toBe('1')
   })
 
-  it('two shapes with the same ISL, OSL and concurrency share one command and one set of parameters: the last the site wrote (site.py:45-47, 143-144)', () => {
+  it('two shapes with the same ISL, OSL and concurrency each keep their own command and parameters (site.py _point_key)', () => {
     const b10 = buildRunMethod(rerank, rerankRun, { shape: '256/0#10' })
     const b50 = buildRunMethod(rerank, rerankRun, { shape: '256/0#50' })
-    expect(b10.batches[0]!.command).toBe(b50.batches[0]!.command)
-    expect(b10.batches[0]!.command).toContain('--random-batch-size 50')
-    expect(b10.batches[0]!.params).toEqual(b50.batches[0]!.params)
+    expect(b10.batches[0]!.command).toContain('--random-batch-size 10')
+    expect(b50.batches[0]!.command).toContain('--random-batch-size 50')
+    expect(b10.batches[0]!.params).toMatchObject({ 'random-batch-size': 10 })
+    expect(b50.batches[0]!.params).toMatchObject({ 'random-batch-size': 50 })
+  })
+
+  it('data written before the shape was in the key: a shape alone at its ISL and OSL is still found', () => {
+    const image: RunSummary = { ...text, client: null, shapes: ['768/1024@512x512', '1024/1024'] }
+    const at4 = toPoint({
+      'Input Tokens': 768,
+      'Output Tokens': 1024,
+      Concurrent: 4,
+      Image: '512x512',
+      'Output Throughput(tok/s)': 1,
+    })
+    const old = made([at4], { commands: { '768/1024/4': cmd(4) }, params: { '768/1024/4': { seed: 1 } } })
+    const model = buildRunMethod(image, old, { shape: '768/1024@512x512' })
+    expect([model.batches[0]!.command, model.batches[0]!.params]).toEqual([cmd(4), { seed: 1 }])
+  })
+
+  it('data written before the shape was in the key: two shapes at one ISL and OSL get no command, not the other’s', () => {
+    const two: RunSummary = { ...rerank, shapes: ['256/0#10', '256/0#50'] }
+    const at1 = toPoint({
+      'Input Tokens': 256,
+      'Output Tokens': 0,
+      Concurrent: 1,
+      'Inputs per Request': 10,
+      'Sequence Throughput(seq/s)': 1,
+    })
+    const old = made([at1], { commands: { '256/0/1': cmd(1) }, params: { '256/0/1': { seed: 1 } } })
+    const model = buildRunMethod(two, old, { shape: '256/0#10' })
+    expect([model.batches[0]!.command, model.batches[0]!.params]).toEqual([null, {}])
   })
 })
 

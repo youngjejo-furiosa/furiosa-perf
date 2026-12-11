@@ -42,8 +42,8 @@ PAGES.run = async function (st) {
   await loadPoints([run]);
   const d = DATA.details[run.id] || {}, commands = d.commands || {}, params = d.params || {};
   const shapes = run.shapes || [], scen = shapes.indexOf(st.scen) >= 0 ? st.scen : shapes.indexOf('1024/1024') >= 0 ? '1024/1024' : shapes[0];
-  const { isl, osl } = shapeParts(scen);
-  const pts = pointsAt(run, scen || '0/0'), key = (p) => isl + '/' + osl + '/' + p.conc;
+  // A batch's command and parameters are keyed '<shape>/<concurrency>' (site.py _point_key).
+  const pts = pointsAt(run, scen || '0/0'), key = (p) => (scen || '0/0') + '/' + p.conc;
 
   // Server
   const server = portable(d.server_command || '');

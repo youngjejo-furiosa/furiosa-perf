@@ -59,10 +59,10 @@ describe('pointsAt (common.js:67-70)', () => {
   })
 })
 
-describe('detailsKey (site.py:45-47, run.js:46)', () => {
-  it('keys a batch of a shape by ISL, OSL and concurrency, as the site writes the commands', () => {
+describe('detailsKey (site.py _point_key, run.js:46)', () => {
+  it('keys a batch by its shape and concurrency, as the site writes the commands', () => {
     expect(detailsKey('1024/1024', 16)).toBe('1024/1024/16')
-    expect(detailsKey('768/1024@512x512', 4)).toBe('768/1024/4')
-    expect(detailsKey('512/0#10', 1)).toBe('512/0/1')
+    expect(detailsKey('768/1024@512x512', 4)).toBe('768/1024@512x512/4')
+    expect(detailsKey('512/0#10', 1)).toBe('512/0#10/1')
   })
 })
