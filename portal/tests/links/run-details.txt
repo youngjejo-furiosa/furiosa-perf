@@ -1,0 +1,53 @@
+// Run details links for `npm run parity` (scripts/parity.mjs). One link per line: a name, then " | ", then the
+// address as the old viewer writes it (URLSearchParams encoding). Lines starting with // are notes.
+// Every run named here is in the reference site, .local/site-old (the fixtures plus tests/results-extra).
+
+// One run of each task in the fixtures, with no scen and no b (as the Data page links).
+text, no scen and no b | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300
+chat | #run?id=RNGD_4_furiosa-llm_2026.4.0--scenario--chat--gpt-oss-120b--202611030300
+embedding | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300
+rerank | #run?id=H100-80GB-HBM3_1_vllm_0.11.0--baseline--rerank--bge-reranker-v2-m3--202610010300
+image-text | #run?id=RTX-PRO-6000_1_vllm_0.12.0--baseline--image-text--gemma-4-31B-it-FP8-block--202611100300
+
+// A scenario run, and variant runs.
+scenario, with its shape (as the generation legend links) | #run?id=RNGD_4_furiosa-llm_2026.4.0--scenario--chat--Qwen3.6-27B-FP8--202611030300&scen=2000%2F300
+variant, max-num-seqs | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--text--Qwen3.6-27B-FP8--max-num-seqs-64--202611030300
+variant, image, a quoted JSON option | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--image-text--gemma-4-31B-it-FP8-block--mm-processor-kwargs-image-max_soft_tokens-560---202611030300&scen=768%2F1024%40512x512
+variant, scenario, no prefix caching | #run?id=RNGD_4_furiosa-llm_2026.4.0--scenario--chat--gpt-oss-120b--no-enable-prefix-caching--202611030300
+a layout run, tp2-dp2 | #run?id=RNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--gemma-4-31B-it-FP8-block--202611030300
+
+// Every hand-made run (tests/results-extra).
+hand-made, no client command | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--text--no-client-command--202611200300
+hand-made, some commands missing | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--text--some-commands-missing--202611210300
+hand-made, no environment | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--text--no-environment--202611220300
+hand-made, no server command | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--text--no-server-command--202611230300
+hand-made, AIPerf with real columns (no shape) | #run?id=RNGD_4_furiosa-llm_2026.4.0--scenario--chat--aiperf-real-columns--202611240300
+hand-made, legacy bench_space | #run?id=RNGD_4_furiosa-llm_2026.3.0--baseline--text--legacy--202607080453
+
+// One run, many ways (the text run above).
+each shape: 128/128 | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=128%2F128
+each shape: 1024/1024 | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=1024%2F1024
+each shape: 2048/128 | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=2048%2F128
+a middle batch | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=1024%2F1024&b=16
+a middle batch of a second shape | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=2048%2F128&b=16
+the last batch | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=128%2F128&b=256
+b with no scen | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&b=64
+an unknown shape | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=9%2F9&b=64
+an unknown batch | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=2048%2F128&b=777
+b=08 is not batch 8 | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=1024%2F1024&b=08
+b=8.0 is not batch 8 | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=1024%2F1024&b=8.0
+extra kw_ keys | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&scen=1024%2F1024&b=16&kw_rngd=15&kw_h100=10.2
+a kw_ key and an unrelated key | #run?id=H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300&b=16&kw_rngd=15&foo=bar
+
+// Batches with no command, and failed batches.
+a batch with no command, asked for | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--text--some-commands-missing--202611210300&b=4
+a failed batch with no command, asked for | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--text--some-commands-missing--202611210300&b=64
+a failed batch with a command | #run?id=H100-80GB-HBM3_1_vllm_0.11.0--baseline--rerank--bge-reranker-v2-m3--202610010300&scen=4096%2F0%2350&b=1
+legacy, b of the batch with no command | #run?id=RNGD_4_furiosa-llm_2026.3.0--baseline--text--legacy--202607080453&b=4
+rerank, two shapes sharing ISL, OSL and concurrency | #run?id=H100-80GB-HBM3_1_vllm_0.11.0--baseline--rerank--bge-reranker-v2-m3--202610010300&scen=256%2F0%2310&b=16
+embedding, a shape with a request size | #run?id=RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300&scen=2048%2F0%2316&b=8
+AIPerf with kw_ and a b it cannot have | #run?id=RNGD_4_furiosa-llm_2026.4.0--scenario--chat--aiperf-real-columns--202611240300&b=4&kw_rngd=15
+
+// No such run.
+an unknown id | #run?id=nope
+no id | #run

@@ -1,0 +1,50 @@
+import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import type { Param } from './params'
+import type { CurrentRoute, SettingsStore } from './store'
+import type { HistoryMode, PageId } from './types'
+
+const StoreContext = createContext<SettingsStore | null>(null)
+
+export function SettingsProvider({ store, children }: { store: SettingsStore; children: ReactNode }): React.JSX.Element {
+  return <StoreContext value={store}>{children}</StoreContext>
+}
+
+function useStore(): SettingsStore {
+  const store = useContext(StoreContext)
+  if (!store) throw new Error('The settings hooks need a SettingsProvider above them.')
+  return store
+}
+
+export function useRoute(): CurrentRoute {
+  const store = useStore()
+  return useSyncExternalStore(store.subscribe, store.getRoute, store.getRoute)
+}
+
+// One setting of the current page, read through its Param. Setting undefined removes the key from the address.
+export function useSetting<T>(
+  key: string,
+  param: Param<T>,
+  options?: { history?: HistoryMode },
+): [T | undefined, (value: T | undefined) => void] {
+  const store = useStore()
+  const { settings } = useRoute()
+  const value = param.read(Object.hasOwn(settings, key) ? settings[key] : undefined)
+  const history = options?.history
+  const setValue = useCallback(
+    (next: T | undefined) => store.set({ [key]: next === undefined ? null : param.write(next) }, { history }),
+    [store, key, param, history],
+  )
+  return [value, setValue]
+}
+
+// Links follow the route, so a component using this redraws when the carried keys change.
+export function useHrefFor(): SettingsStore['hrefFor'] {
+  const store = useStore()
+  useRoute()
+  return store.hrefFor
+}
+
+// Go to a page as a link to it would (SettingsStore.open): a new history entry, carried keys kept.
+export function useOpenPage(): (page: PageId) => void {
+  return useStore().open
+}

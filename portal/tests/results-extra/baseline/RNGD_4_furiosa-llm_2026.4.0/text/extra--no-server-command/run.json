@@ -1,0 +1,32 @@
+{
+  "kind": "baseline",
+  "task": "text",
+  "model": "extra/no-server-command",
+  "hardware": "RNGD",
+  "hardware_product": "RNGD",
+  "num_devices": 4,
+  "layout": "",
+  "backend": "furiosa-llm",
+  "backend_version": "2026.4.0",
+  "status": "complete",
+  "started": "2026-11-23T03:00:00+00:00",
+  "finished": "2026-11-23T05:00:00+00:00",
+  "client": "vllm-bench",
+  "environment": {
+    "host": {
+      "os": "Ubuntu 22.04.5 LTS",
+      "kernel": "5.15.0-131-generic",
+      "python": "3.12.3",
+      "cpu": "AMD EPYC 9354 32-Core Processor",
+      "memory_gb": 1024
+    },
+    "devices": {
+      "count": 4,
+      "product": "RNGD",
+      "driver": "2026.4.0",
+      "power_limit_w": null
+    }
+  },
+  "num_points": 4,
+  "num_invalid": 0
+}

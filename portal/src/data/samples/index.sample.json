@@ -1,0 +1,202 @@
+{
+ "generated": "2026-12-11T03:05:16+00:00",
+ "runs": [
+  {
+   "kind": "baseline",
+   "task": "text",
+   "model": "Qwen3.6-27B-FP8",
+   "model_id": "Qwen/Qwen3.6-27B-FP8",
+   "hw": "H100-80GB-HBM3",
+   "n": 2,
+   "layout": "",
+   "backend": "vllm",
+   "ver": "0.11.0",
+   "date": "2026-10-01T03:00:00+00:00",
+   "flags": [],
+   "variant": "",
+   "source": "results/baseline/H100-80GB-HBM3_2_vllm_0.11.0/text/Qwen--Qwen3.6-27B-FP8",
+   "client": "vllm-bench",
+   "status": "complete",
+   "capacity": null,
+   "id": "H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300",
+   "num_points": 27,
+   "failed": 0,
+   "shapes": [
+    "128/128",
+    "1024/1024",
+    "2048/128"
+   ]
+  },
+  {
+   "kind": "baseline",
+   "task": "text",
+   "model": "gemma-4-31B-it-FP8-block",
+   "model_id": "google/gemma-4-31B-it-FP8-block",
+   "hw": "RNGD",
+   "n": 4,
+   "layout": "tp2-dp2",
+   "backend": "furiosa-llm",
+   "ver": "2026.4.0",
+   "date": "2026-11-03T03:00:00+00:00",
+   "flags": [
+    "enable-overlap-scheduling",
+    "experimental-enable-npu-sampling"
+   ],
+   "variant": "",
+   "source": "results/baseline/RNGD_4-tp2-dp2_furiosa-llm_2026.4.0/text/google--gemma-4-31B-it-FP8-block",
+   "client": "vllm-bench",
+   "status": "complete",
+   "capacity": null,
+   "id": "RNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--gemma-4-31B-it-FP8-block--202611030300",
+   "num_points": 27,
+   "failed": 0,
+   "shapes": [
+    "128/128",
+    "1024/1024",
+    "2048/128"
+   ]
+  },
+  {
+   "kind": "baseline",
+   "task": "image-text",
+   "model": "gemma-4-31B-it-FP8-block",
+   "model_id": "google/gemma-4-31B-it-FP8-block",
+   "hw": "RNGD",
+   "n": 4,
+   "layout": "",
+   "backend": "furiosa-llm",
+   "ver": "2026.4.0",
+   "date": "2026-11-03T03:00:00+00:00",
+   "flags": [
+    "enable-overlap-scheduling",
+    "experimental-enable-npu-sampling"
+   ],
+   "variant": "mm-processor-kwargs={\"image\": {\"max_soft_tokens\": 560}}",
+   "source": "results/baseline/RNGD_4_furiosa-llm_2026.4.0/image-text/google--gemma-4-31B-it-FP8-block__mm-processor-kwargs=-image-max_soft_tokens-560-",
+   "client": "vllm-bench",
+   "status": "complete",
+   "capacity": null,
+   "id": "RNGD_4_furiosa-llm_2026.4.0--baseline--image-text--gemma-4-31B-it-FP8-block--mm-processor-kwargs-image-max_soft_tokens-560---202611030300",
+   "num_points": 7,
+   "failed": 0,
+   "shapes": [
+    "768/1024@512x512"
+   ]
+  },
+  {
+   "kind": "scenario",
+   "task": "chat",
+   "model": "aiperf-real-columns",
+   "model_id": "extra/aiperf-real-columns",
+   "hw": "RNGD",
+   "n": 4,
+   "layout": "",
+   "backend": "furiosa-llm",
+   "ver": "2026.4.0",
+   "date": "2026-11-24T03:00:00+00:00",
+   "flags": [
+    "enable-overlap-scheduling"
+   ],
+   "variant": "",
+   "source": "results-extra/scenario/RNGD_4_furiosa-llm_2026.4.0/chat/extra--aiperf-real-columns",
+   "client": "aiperf",
+   "status": "complete",
+   "capacity": {
+    "max_users": 16,
+    "slo": {
+     "ttft_p95_ms": 2000,
+     "tpot_p95_ms": 100
+    }
+   },
+   "id": "RNGD_4_furiosa-llm_2026.4.0--scenario--chat--aiperf-real-columns--202611240300",
+   "num_points": 2,
+   "failed": 0,
+   "shapes": []
+  },
+  {
+   "kind": "baseline",
+   "task": "text",
+   "model": "legacy",
+   "model_id": "extra/legacy",
+   "hw": "RNGD",
+   "n": 4,
+   "layout": "",
+   "backend": "furiosa-llm",
+   "ver": "2026.3.0",
+   "date": "2026-07-08T04:53:49+00:00",
+   "flags": [
+    "enable-overlap-scheduling"
+   ],
+   "variant": "",
+   "source": "results-extra/bench_space/RNGD_4_furiosa-llm_2026.3.0/vllm/offline/extra-legacy",
+   "id": "RNGD_4_furiosa-llm_2026.3.0--baseline--text--legacy--202607080453",
+   "num_points": 2,
+   "failed": 1,
+   "shapes": [
+    "128/128"
+   ]
+  },
+  {
+   "kind": "baseline",
+   "task": "embedding",
+   "model": "bge-m3",
+   "model_id": "BAAI/bge-m3",
+   "hw": "H100-80GB-HBM3",
+   "n": 1,
+   "layout": "",
+   "backend": "vllm",
+   "ver": "0.11.0",
+   "date": "2026-10-01T03:00:00+00:00",
+   "flags": [],
+   "variant": "",
+   "source": "results/baseline/H100-80GB-HBM3_1_vllm_0.11.0/embedding/BAAI--bge-m3",
+   "client": "vllm-bench",
+   "status": "complete",
+   "capacity": null,
+   "id": "H100-80GB-HBM3_1_vllm_0.11.0--baseline--embedding--bge-m3--202610010300",
+   "num_points": 56,
+   "failed": 0,
+   "shapes": [
+    "128/0#1",
+    "128/0#16",
+    "512/0#1",
+    "512/0#16",
+    "2048/0#1",
+    "2048/0#16",
+    "8192/0#1",
+    "8192/0#16"
+   ]
+  },
+  {
+   "kind": "baseline",
+   "task": "rerank",
+   "model": "bge-reranker-v2-m3",
+   "model_id": "BAAI/bge-reranker-v2-m3",
+   "hw": "H100-80GB-HBM3",
+   "n": 1,
+   "layout": "",
+   "backend": "vllm",
+   "ver": "0.11.0",
+   "date": "2026-10-01T03:00:00+00:00",
+   "flags": [],
+   "variant": "",
+   "source": "results/baseline/H100-80GB-HBM3_1_vllm_0.11.0/rerank/BAAI--bge-reranker-v2-m3",
+   "client": "vllm-bench",
+   "status": "complete",
+   "capacity": null,
+   "id": "H100-80GB-HBM3_1_vllm_0.11.0--baseline--rerank--bge-reranker-v2-m3--202610010300",
+   "num_points": 56,
+   "failed": 14,
+   "shapes": [
+    "256/0#10",
+    "256/0#50",
+    "512/0#10",
+    "512/0#50",
+    "1024/0#10",
+    "1024/0#50",
+    "4096/0#10",
+    "4096/0#50"
+   ]
+  }
+ ]
+}

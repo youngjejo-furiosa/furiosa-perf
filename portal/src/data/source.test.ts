@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest'
+import { createDataSource } from './source'
+import index from './samples/index.sample.json'
+import text from './samples/run-text.sample.json'
+
+const TEXT_ID = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
+
+type Reply = () => Response | Promise<Response>
+interface Call {
+  url: string
+  init: RequestInit | undefined
+}
+
+// A fetch that answers from a table of paths and records every call. A path not in the table is a 404.
+function fakeFetch(table: Record<string, Reply | undefined>) {
+  const calls: Call[] = []
+  const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    calls.push({ url, init })
+    const reply = table[url]
+    return reply ? reply() : new Response('Not found', { status: 404 })
+  }) as typeof globalThis.fetch
+  return { fetch, calls, count: (url: string) => calls.filter((c) => c.url === url).length }
+}
+const json = (body: unknown) => () => new Response(JSON.stringify(body), { status: 200 })
+
+describe('index()', () => {
+  it('reads data/index.json and keeps the generated stamp', async () => {
+    const net = fakeFetch({ 'data/index.json': json(index) })
+    const site = await createDataSource({ fetch: net.fetch }).index()
+    expect(site.generated).toBe(index.generated)
+    expect(site.runs.map((r) => r.id)).toContain(TEXT_ID)
+  })
+
+  it('fetches the index once, however many ask, at the same time or later', async () => {
+    const net = fakeFetch({ 'data/index.json': json(index) })
+    const source = createDataSource({ fetch: net.fetch })
+    await Promise.all([source.index(), source.index(), source.index()])
+    await source.index()
+    expect(net.count('data/index.json')).toBe(1)
+  })
+
+  it('fails with the path and the HTTP status, as the old viewer words it (common.js:11)', async () => {
+    const net = fakeFetch({})
+    await expect(createDataSource({ fetch: net.fetch }).index()).rejects.toThrow('data/index.json: HTTP 404')
+  })
+
+  it('asks again after a failure', async () => {
+    let ok = false
+    const net = fakeFetch({
+      'data/index.json': () => (ok ? json(index)() : new Response('', { status: 503 })),
+    })
+    const source = createDataSource({ fetch: net.fetch })
+    await expect(source.index()).rejects.toThrow('HTTP 503')
+    ok = true
+    await expect(source.index()).resolves.toMatchObject({ generated: index.generated })
+    expect(net.count('data/index.json')).toBe(2)
+  })
+
+  it('fails on a file that is not an index', async () => {
+    const net = fakeFetch({ 'data/index.json': json({ generated: 'x' }) })
+    await expect(createDataSource({ fetch: net.fetch }).index()).rejects.toThrow('data/index.json')
+  })
+
+  it('reads paths relative to base', async () => {
+    const net = fakeFetch({ 'site/data/index.json': json(index) })
+    await createDataSource({ base: 'site/', fetch: net.fetch }).index()
+    expect(net.calls.map((c) => c.url)).toEqual(['site/data/index.json'])
+  })
+})
+
+describe('run(id)', () => {
+  const runPath = `data/runs/${TEXT_ID}.json`
+
+  it('reads data/runs/<id>.json into points and details', async () => {
+    const net = fakeFetch({ [runPath]: json(text) })
+    const run = await createDataSource({ fetch: net.fetch }).run(TEXT_ID)
+    expect(run.points).toHaveLength(8)
+    expect(run.details.server_command).toContain('serve')
+  })
+
+  it('fetches a run once, however many ask', async () => {
+    const net = fakeFetch({ [runPath]: json(text) })
+    const source = createDataSource({ fetch: net.fetch })
+    await Promise.all([source.run(TEXT_ID), source.run(TEXT_ID)])
+    await source.run(TEXT_ID)
+    expect(net.count(runPath)).toBe(1)
+  })
+
+  it('encodes the id as the old viewer does (common.js:44)', async () => {
+    const net = fakeFetch({ 'data/runs/a%2Bb%2Fc.json': json(text) })
+    await createDataSource({ fetch: net.fetch }).run('a+b/c')
+    expect(net.calls[0]!.url).toBe('data/runs/a%2Bb%2Fc.json')
+  })
+
+  it('fails with the run id and the HTTP status (common.js:45), and asks again after', async () => {
+    const net = fakeFetch({})
+    const source = createDataSource({ fetch: net.fetch })
+    await expect(source.run(TEXT_ID)).rejects.toThrow(`${TEXT_ID}: HTTP 404`)
+    await expect(source.run(TEXT_ID)).rejects.toThrow('HTTP 404')
+    expect(net.count(runPath)).toBe(2)
+  })
+})
+
+describe('featured()', () => {
+  it('reads featured.json, asking the server to check it is fresh (common.js:15)', async () => {
+    const net = fakeFetch({ 'featured.json': json({ default: ['gpt-oss-120b'] }) })
+    await expect(createDataSource({ fetch: net.fetch }).featured()).resolves.toEqual({ default: ['gpt-oss-120b'] })
+    expect(net.calls[0]!.init).toEqual({ cache: 'no-cache' })
+  })
+
+  it('is {} when the file is missing', async () => {
+    const net = fakeFetch({})
+    await expect(createDataSource({ fetch: net.fetch }).featured()).resolves.toEqual({})
+  })
+
+  it('is {} when the file cannot be read as JSON', async () => {
+    const net = fakeFetch({ 'featured.json': () => new Response('{ "default": [', { status: 200 }) })
+    await expect(createDataSource({ fetch: net.fetch }).featured()).resolves.toEqual({})
+  })
+
+  it('is {} when the request itself fails', async () => {
+    const fetch = (async () => {
+      throw new TypeError('Failed to fetch')
+    }) as typeof globalThis.fetch
+    await expect(createDataSource({ fetch }).featured()).resolves.toEqual({})
+  })
+
+  it('is {} when the file holds something other than an object', async () => {
+    for (const body of [null, ['gpt-oss-120b'], 'gpt-oss-120b']) {
+      const net = fakeFetch({ 'featured.json': json(body) })
+      await expect(createDataSource({ fetch: net.fetch }).featured()).resolves.toEqual({})
+    }
+  })
+
+  it('is {} when a value is not a list of model names (Codex review, 11 Dec)', async () => {
+    for (const body of [{ default: 'model-a' }, { default: ['model-a', 3] }, { default: ['model-a'], '2026.4.0': {} }]) {
+      const net = fakeFetch({ 'featured.json': json(body) })
+      await expect(createDataSource({ fetch: net.fetch }).featured()).resolves.toEqual({})
+    }
+  })
+
+  it('is fetched once', async () => {
+    const net = fakeFetch({ 'featured.json': json({ default: [] }) })
+    const source = createDataSource({ fetch: net.fetch })
+    await Promise.all([source.featured(), source.featured()])
+    expect(net.count('featured.json')).toBe(1)
+  })
+})

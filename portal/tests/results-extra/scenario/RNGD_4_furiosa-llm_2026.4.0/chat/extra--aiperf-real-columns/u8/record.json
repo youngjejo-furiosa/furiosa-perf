@@ -1,0 +1,31 @@
+{
+  "model": "extra/aiperf-real-columns",
+  "hardware_product": "RNGD",
+  "backend_version": "2026.4.0",
+  "point": {
+    "concurrency": 8,
+    "benchmark-duration": 300
+  },
+  "command": "/root/aiperf-env/bin/aiperf profile --model extra/aiperf-real-columns --url http://127.0.0.1:8000 --artifact-dir /home/bench/results/scenario/RNGD_4_furiosa-llm_2026.4.0/chat/extra--aiperf-real-columns/u8 --ui-type none --tokenizer extra/aiperf-real-columns --endpoint-type chat --concurrency 8 --benchmark-duration 300",
+  "ok": true,
+  "summary": {
+    "Users": 8,
+    "ok": true,
+    "fail_reason": null,
+    "slo_met": true,
+    "completed": 40,
+    "Error Rate(%)": 0.0,
+    "Request Throughput(req/s)": 0.96,
+    "Goodput(req/s)": 0.88,
+    "Output Throughput(tok/s)": 292.0,
+    "Total Throughput(tok/s)": 2240.8,
+    "Mean ISL": 2000.4,
+    "Mean OSL": 299.7,
+    "P50 TTFT(ms)": 210.5,
+    "P95 TTFT(ms)": 320.2,
+    "P50 TPOT(ms)": 25.1,
+    "P95 TPOT(ms)": 29.8,
+    "P50 E2EL(ms)": 7800.0,
+    "P95 E2EL(ms)": 9100.0
+  }
+}

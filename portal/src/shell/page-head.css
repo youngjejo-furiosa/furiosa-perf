@@ -1,0 +1,20 @@
+/*
+ * Copied from the kit's pattern `dist/patterns/page-header.css` at @furiosa-ai/ui-kit 0.1.0, the class renamed.
+ *
+ * Page head pattern — the one thing the kit has no part for: a line of muted body text under a title. The
+ * pattern's own class, tokens only. Never a rule on a kit class (ui-*).
+ */
+.page-head-description {
+  max-inline-size: 60ch;
+  margin: 0;
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground-muted);
+}
+
+/* Lines that are data, not a sentence (an ID, a run line): they run the page's width, as the old viewer's run line
+   does, rather than breaking at the sentence measure. An ID with no break opportunity wraps anywhere rather than
+   widening the page on a narrow screen (Codex review, 11 Dec). Not in the kit's pattern. */
+.page-head-data {
+  max-inline-size: none;
+  overflow-wrap: anywhere;
+}

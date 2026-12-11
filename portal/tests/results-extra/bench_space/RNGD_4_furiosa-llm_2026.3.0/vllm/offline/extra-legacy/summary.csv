@@ -1,0 +1,8 @@
+* Framework Version: furiosa-llm_2026.3.0
+* API Server Command: furiosa-llm serve extra/legacy --port 8000 --enable-overlap-scheduling --enable-payload-logging
+* Model Info: extra/legacy
+* date: 20260708-045349
+* Scenario Results:
+Input Tokens,Output Tokens,Concurrent,Output Throughput(tok/s),mean_power
+128,128,1,70.77,231.0
+128,128,4,0,99.9

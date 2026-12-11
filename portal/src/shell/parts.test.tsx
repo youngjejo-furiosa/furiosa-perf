@@ -1,0 +1,64 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { PageHead } from './page-head'
+import { PageEmpty, PageFailed, PageLoading } from './page-states'
+import { Panel } from './panel'
+
+// Parts no page uses yet in this build: what they put in the page, read from the server-rendered markup.
+describe('the shell parts', () => {
+  it('Panel: a plain card whose title is a level-2 heading inside the card title, then its content', () => {
+    const html = renderToStaticMarkup(
+      <Panel title="Server" description="How the server was started." action={<span>act</span>}>
+        body
+      </Panel>,
+    )
+    expect(html).toMatch(/^<div data-slot="card" class="ui-card" [^>]*data-variant="plain"/)
+    expect(html).toContain('<div data-slot="card-title" class="ui-card-title-part"><h2 class="ui-heading ui-text-card-title">Server</h2></div>')
+    expect(html).toContain('>How the server was started.</div>')
+    expect(html).toContain('<div data-slot="card-action" class="ui-card-action"><span>act</span></div>')
+    expect(html).toContain('<div data-slot="card-content" class="ui-card-content">body</div>')
+  })
+
+  it('Panel without a description or an action draws neither', () => {
+    const html = renderToStaticMarkup(<Panel title="Server">body</Panel>)
+    expect(html).not.toContain('card-description')
+    expect(html).not.toContain('card-action')
+  })
+
+  it('PageHead: the actions at the right only when given, and no line when none is given', () => {
+    const bare = renderToStaticMarkup(<PageHead title="Run details" />)
+    expect(bare).not.toContain('page-head-description')
+    expect(bare.match(/class="ui-stack"/g)).toHaveLength(2)
+    const full = renderToStaticMarkup(<PageHead title="Run details" actions={<span>act</span>}>model</PageHead>)
+    expect(full).toContain('<p class="page-head-description">model</p>')
+    expect(full.match(/class="ui-stack"/g)).toHaveLength(3)
+  })
+
+  it('PageHead with data lines drops the sentence measure, and only then', () => {
+    expect(renderToStaticMarkup(<PageHead title="Run details" data>id</PageHead>)).toContain(
+      '<p class="page-head-description page-head-data">id</p>',
+    )
+    expect(renderToStaticMarkup(<PageHead title="Run details">line</PageHead>)).toContain('<p class="page-head-description">line</p>')
+  })
+
+  it('PageFailed words the failure as the old viewer does (common.js:325), as an alert', () => {
+    const html = renderToStaticMarkup(<PageFailed message="HTTP 404 for data/index.json" />)
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('data-variant="destructive"')
+    expect(html.replace(/<!-- -->/g, '')).toContain('>Could not load the data: HTTP 404 for data/index.json</div>')
+  })
+
+  it('PageLoading: one status for assistive technology, the visible word hidden from it', () => {
+    const html = renderToStaticMarkup(<PageLoading />)
+    expect(html.match(/role="status"/g)).toHaveLength(1)
+    expect(html).toContain('Loading the data')
+    expect(html).toContain('<span aria-hidden="true">Loading…</span>')
+  })
+
+  it('PageEmpty: the title, and the line under it only when given', () => {
+    expect(renderToStaticMarkup(<PageEmpty title="No run x in this site." />)).not.toContain('empty-description')
+    const html = renderToStaticMarkup(<PageEmpty title="No run x in this site.">Pick another run.</PageEmpty>)
+    expect(html).toContain('>No run x in this site.</div>')
+    expect(html).toContain('>Pick another run.</div>')
+  })
+})

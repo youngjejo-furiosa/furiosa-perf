@@ -1,0 +1,57 @@
+/* The Run method part (blocks/run-method.tsx). No rule aims at a kit class. */
+
+/* Batch and parameter columns read as numbers, at the end of their cell (style.css:76). */
+.run-method-end {
+  text-align: end;
+}
+.run-method-number {
+  font-family: var(--ui-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A batch that cannot be picked: its label in the same box, size and type as a batch button's, so the column's
+   labels line up. */
+.run-method-batch-text {
+  display: inline-block;
+  padding-inline: var(--ui-space-2);
+  border: 1px solid transparent;
+  font-size: var(--ui-font-size-xs);
+}
+
+/* A batch's own options: mono at the code size, wrapping anywhere so a long value never widens the table past
+   its box, and wide enough to read (style.css:163). */
+.run-method-options {
+  font: var(--ui-text-code);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-inline-size: 20rem;
+}
+
+/* A row that can be picked takes a pointer anywhere on it. */
+.run-method-pickable {
+  cursor: pointer;
+}
+
+/* A failed batch, and "not recorded": quieter by colour, never by opacity, so the text keeps its contrast. The
+   batch button sets its own colour, so it is named here too. */
+.run-method-failed,
+.run-method-failed .run-method-batch,
+.run-method-quiet {
+  color: var(--ui-color-foreground-muted);
+}
+
+/* ui-kit-gap: a block of formatted JSON in the Environment list. The guide's recipe for a multi-line block: the
+   code type role, the muted surface with a subtle stroke, space tokens and the tight corner. Long values wrap
+   anywhere, as in the old viewer (style.css:156). */
+.run-method-json {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  font: var(--ui-text-code);
+  color: var(--ui-color-foreground);
+  background-color: var(--ui-color-surface-muted);
+  border: 1px solid var(--ui-color-border-subtle);
+  border-radius: var(--ui-radius-tight);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-x: auto;
+}

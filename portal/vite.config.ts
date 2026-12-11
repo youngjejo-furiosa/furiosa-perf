@@ -1,0 +1,76 @@
+import { createReadStream, statSync } from 'node:fs'
+import { extname, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import react from '@vitejs/plugin-react'
+import { defineConfig, type Plugin } from 'vite'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+
+// The site the dev server takes its data from: `npm run site:old` builds it with the old viewer from the fixtures
+// and tests/results-extra. PORTAL_SITE points the dev server at another site folder.
+const SITE = resolve(here, process.env.PORTAL_SITE ?? '.local/site-old')
+// What a site holds besides the app (D8): the data, the theme and the featured list.
+const SITE_FILES = /^\/(data\/.+|theme\/.+|featured\.json)$/
+const TYPES: Record<string, string> = {
+  '.json': 'application/json',
+  '.css': 'text/css',
+  '.otf': 'font/otf',
+  '.woff2': 'font/woff2',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+}
+
+// In development, data/, theme/ and featured.json are read from the site folder, so the app loads them by the same
+// relative paths as when it sits in a site. Nothing of the site goes into the build.
+const siteFiles: Plugin = {
+  name: 'portal-site-files',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const path = decodeURIComponent((req.url ?? '').split('?')[0] ?? '')
+      if (!SITE_FILES.test(path)) return next()
+      const file = resolve(SITE, `.${path}`)
+      let found = false
+      try {
+        found = file.startsWith(SITE + sep) && statSync(file).isFile()
+      } catch {
+        found = false
+      }
+      if (!found) {
+        res.statusCode = 404
+        res.end('Not found')
+        return
+      }
+      res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream')
+      res.setHeader('Cache-Control', 'no-cache')
+      createReadStream(file).pipe(res)
+    })
+  },
+}
+
+// The site's theme/theme.css declares the fonts. It is linked after the built stylesheet so it comes last, and it
+// is added here rather than written in index.html so that Vite never looks for it: it does not exist at build time.
+const themeLast: Plugin = {
+  name: 'portal-theme-last',
+  transformIndexHtml: {
+    order: 'post',
+    handler: () => [{ tag: 'link', attrs: { rel: 'stylesheet', href: 'theme/theme.css' }, injectTo: 'head' }],
+  },
+}
+
+export default defineConfig({
+  // Relative paths, so a site works from any folder of any static server.
+  base: './',
+  plugins: [react(), siteFiles, themeLast],
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    // Flat: index.html, one script and one stylesheet side by side (`write_viewer` copies files, not folders).
+    assetsDir: '',
+    // No file is inlined or split off: fonts come from the theme, and the app has no other assets.
+    assetsInlineLimit: 0,
+  },
+  server: { host: '127.0.0.1', port: 5181, strictPort: true },
+  preview: { host: '127.0.0.1', port: 5182, strictPort: true },
+})

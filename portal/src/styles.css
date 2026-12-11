@@ -1,0 +1,115 @@
+/* Kit tokens without the kit's font files: the fonts come from the site's theme/theme.css, linked after this
+   stylesheet, which declares faces under the names the kit's font stacks start with ('ABC Favorit',
+   'ABC Favorit Mono'). Without a theme, text falls back to the system's fonts. */
+@import "@furiosa-ai/ui-kit/foundation/styles/tokens";
+@import "@furiosa-ai/ui-kit/components/styles";
+
+/* The app's own CSS. No rule aims at a kit class. */
+body {
+  margin: 0;
+  background-color: var(--ui-color-surface);
+  color: var(--ui-color-foreground);
+  font: var(--ui-text-body);
+}
+
+/* The red of the symbol in the bar's logo link. A mark takes the colour of its own element's `color`; the kit's
+   guide says to set it in a class of our own with the brand role token. */
+.portal-brand-mark {
+  color: var(--ui-color-brand);
+}
+
+/* ui-kit-gap: a narrow form for page tabs in the NavBar (kit ask K6). The kit's NavBar has no narrow form for a row
+   of page tabs. The same <nav> of kit Tabs is drawn twice (shell/app-shell.tsx): in the bar's actions slot on wide
+   screens, and as a row of its own under the bar on narrow ones. One is always display: none, so only one set
+   reaches assistive technology. The tabs, their gap and the selected mark are the kit's own. */
+.portal-nav-row {
+  display: none;
+  padding: var(--ui-space-1) var(--ui-space-4);
+  border-block-end: 1px solid var(--ui-color-border-subtle);
+}
+/* Inside the row's sideways scroll area: room on every side for a focused tab's ring, which the scroll area would
+   clip, and as wide as the tabs, so the room stays after the last tab. With the row's own padding the tabs start
+   24px in, under the logo, and sit 12px from the bar and the hairline, as the links did. */
+.portal-nav-row-tabs {
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  padding: var(--ui-space-2);
+}
+/* The row moves under the bar below 720px (task 3, for the links). The tabs are wider than the links were; at 720px
+   the bar still keeps them clear of the title (bar v2 report). */
+@media (width < 45rem) {
+  .portal-nav-in-bar {
+    display: none;
+  }
+  .portal-nav-row {
+    display: block;
+  }
+}
+
+/* ui-kit-gap: NavBar tabs: full-height tabs with the underline on the bar's edge. The kit's underline Tabs stand
+   36px tall over a hairline of their own, centred in the bar, so in the bar their line floats over the bar's own.
+   For the underline variant only (shell/app-shell.tsx sets these classes then; segmented keeps the kit's shape):
+   - In the bar: the bar's slots fill its height (the logo stays centred in its slot); the nav, the Tabs and the list
+     fill the actions slot, and each tab fills the list. The list draws no line: the bar's own bottom border is the
+     one line, and the kit's underline, 1px below the tab, lies on it.
+   - In the row below 720px: the row is as tall as the kit's sm NavBar (48px) and the tabs fill it. The row draws no
+     line of its own; the list's own line, in the bar's hairline colour, is the row's bottom edge and runs its whole
+     width, and the kit's underline lies on it, as the kit draws it. The list's side padding lines the first label
+     up with the logo. */
+.portal-bar-edge-tabs {
+  align-items: stretch;
+}
+/* Wide only: below 720px this nav is display: none (the media rule further down), and this rule would win over it. */
+@media (width >= 45rem) {
+  .portal-nav-in-bar.portal-edge {
+    display: flex;
+    align-self: stretch;
+  }
+}
+.portal-edge-tabs-list {
+  flex: 1;
+}
+.portal-nav-in-bar .portal-edge-tabs-list {
+  border-block-end: none;
+}
+.portal-edge-tab {
+  block-size: auto;
+}
+/* The kit's focus ring, drawn inside the tab: outside it, a full-height tab's ring would be cut by the top of the
+   window and by the row's scroll area. Same token, same colour and width. */
+.portal-edge-tab:focus-visible {
+  box-shadow: inset var(--ui-shadow-focus-ring);
+}
+.portal-nav-row.portal-edge {
+  padding: 0;
+  border-block-end: none;
+}
+.portal-nav-row .portal-edge-tabs {
+  block-size: calc(var(--ui-space-8) + var(--ui-space-4));
+  padding: 0;
+}
+.portal-nav-row .portal-edge-tabs-list {
+  padding-inline: var(--ui-space-4);
+  border-block-end-color: var(--ui-color-border-subtle);
+}
+/* Square, so the scroll area's rounded corners do not clip the ends of the line. When its viewport (its one child)
+   has keyboard focus, the kit's ring is drawn inside it: the area spans the window and sits flush under the bar, so
+   a ring outside would fall off the window's sides and under the bar. */
+.portal-edge-scroll {
+  border-radius: var(--ui-radius-none);
+}
+.portal-edge-scroll:has(> :focus-visible) {
+  box-shadow: inset var(--ui-shadow-focus-ring);
+}
+
+/* ui-kit-gap: the page frame (kit ask K7). The kit has no page shell for a width-capped page under a NavBar.
+   The sides take the bar's own side padding (24px), so the page lines up with the logo. The content is at most
+   1392px (87rem) wide, centred: with those sides the frame is 1440px, so up to a 1440px window the title starts
+   exactly under the logo. (The old viewer's 1376px with 32px sides would sit 8px right of the logo at 1440.) */
+.portal-frame {
+  box-sizing: content-box;
+  max-inline-size: 87rem;
+  margin-inline: auto;
+  padding: var(--ui-space-8) var(--ui-space-6) var(--ui-space-16);
+}

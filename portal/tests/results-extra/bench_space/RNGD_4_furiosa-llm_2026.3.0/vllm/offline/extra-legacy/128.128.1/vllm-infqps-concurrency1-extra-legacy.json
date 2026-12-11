@@ -1,0 +1,10 @@
+{
+  "max_concurrency": 1,
+  "num_prompts": 3,
+  "duration": 12.5,
+  "completed": 3,
+  "failed": 0,
+  "ttfts": [
+    0.1
+  ]
+}

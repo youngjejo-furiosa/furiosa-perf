@@ -1,0 +1,25 @@
+{
+  "model": "extra/some-commands-missing",
+  "hardware_product": "RNGD",
+  "backend_version": "2026.4.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 64,
+    "num-prompts": 1024
+  },
+  "ok": false,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 64,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 0,
+    "Median TTFT(s)": 0.1393,
+    "P99 TTFT(s)": 0.2438,
+    "Median TPOT(ms)": 26.8,
+    "P99 TPOT(ms)": 34.0,
+    "completed": 0,
+    "ok": false
+  }
+}

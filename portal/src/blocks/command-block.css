@@ -1,0 +1,36 @@
+/* The command block (blocks/command-block.tsx), laid out by a kit Stack. No rule aims at a kit class. */
+
+/* The muted line at the left of the head row, e.g. "Full command of b16 · 1024/1024 — …". */
+.command-block-caption {
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}
+
+/* ui-kit-gap: a block of code (kit ask K11). The guide's recipe for a multi-line block: the code type role, the
+   muted surface with a subtle stroke, space tokens and the tight corner. Long options wrap at the edge, anywhere
+   in a word, as in the old viewer (style.css:155), so the block never scrolls sideways; overflow-x is the guide's
+   guard all the same. */
+.command-block-text {
+  margin: 0;
+  padding: var(--ui-space-3) var(--ui-space-4);
+  font: var(--ui-text-code);
+  color: var(--ui-color-foreground);
+  background-color: var(--ui-color-surface-muted);
+  border: 1px solid var(--ui-color-border-subtle);
+  border-radius: var(--ui-radius-tight);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-x: auto;
+}
+
+/* Read by assistive technology only, as the kit's own copy status (SecretInput) is. */
+.command-block-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,0 +1,50 @@
+import type { Point, Value } from './types'
+
+// A shape of a run: '<isl>/<osl>', '<isl>/<osl>@<WxH>' when an image is sent with every request, or, for embedding and
+// rerank (no output), '<isl>/0#<texts or documents per request>' (site.py:235-247).
+export interface Shape {
+  isl: number
+  osl: number
+  img: string
+  batch: number
+}
+
+// common.js:54-57. An empty shape reads as 0/0, which no point has.
+export function parseShape(key: string): Shape {
+  const [rest = '', batch] = String(key || '0/0').split('#')
+  const [pair = '', img] = rest.split('@')
+  const [isl, osl] = pair.split('/').map(Number)
+  return { isl: isl as number, osl: osl as number, img: img || '', batch: Number(batch) || 0 }
+}
+
+// '512²' for a square image as the preset names it, else 'W×H', else as written (common.js:59).
+function imageLabel(img: string): string {
+  const m = /^(\d+)x(\d+)$/.exec(img || '')
+  return !m ? img : m[1] === m[2] ? `${m[1]}²` : `${m[1]}×${m[2]}`
+}
+
+// '768/1024 · 512² image', 'ISL 512 · 16 texts / request', 'ISL 256 · 10 documents / query' (common.js:60-64).
+export function shapeLabel(key: string, task: string): string {
+  const x = parseShape(key)
+  if (x.batch) {
+    const carried =
+      task === 'rerank' ? `${x.batch} documents / query` : x.batch === 1 ? '1 text / request' : `${x.batch} texts / request`
+    return `ISL ${x.isl} · ${carried}`
+  }
+  return `${x.isl}/${x.osl}` + (x.img ? ` · ${imageLabel(x.img)} image` : '')
+}
+
+// The points of one shape, sorted by concurrency (common.js:67-70).
+export function pointsAt(points: readonly Point[], shape: string): Point[] {
+  const s = parseShape(shape)
+  return points
+    .filter((p) => p.isl === s.isl && p.osl === s.osl && (p.image || '') === s.img && (!s.batch || p.batch === s.batch))
+    .sort((a, b) => Number(a.conc) - Number(b.conc))
+}
+
+// The key of a batch's command and parameters in a run's details: '<isl>/<osl>/<concurrency>' (site.py:45-47,
+// run.js:46). It names neither the image nor the request size, as the site writes it.
+export function detailsKey(shape: string, concurrency: Value | undefined): string {
+  const { isl, osl } = parseShape(shape)
+  return `${isl}/${osl}/${String(concurrency)}`
+}

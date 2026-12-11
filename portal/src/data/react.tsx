@@ -1,0 +1,76 @@
+import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
+import { findRun, runState, type RunLoadable } from './run-state'
+import { useRoute } from '../settings'
+import type { DataSource } from './source'
+import type { Loadable, SiteIndex } from './types'
+
+const SourceContext = createContext<DataSource | null>(null)
+
+export function DataProvider({ source, children }: { source: DataSource; children: ReactNode }): React.JSX.Element {
+  return <SourceContext value={source}>{children}</SourceContext>
+}
+
+function useSource(): DataSource {
+  const source = useContext(SourceContext)
+  if (!source) throw new Error('The data hooks need a DataProvider above them.')
+  return source
+}
+
+const LOADING: Loadable<never> = { state: 'loading' }
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+// How each promise the hooks were given ended, so a load that is already in shows at once, with no loading flash.
+const settled = new WeakMap<Promise<unknown>, Loadable<unknown>>()
+function track<T>(promise: Promise<T>): Promise<unknown> {
+  if (!settled.has(promise)) {
+    settled.set(promise, LOADING)
+    return promise.then(
+      (value) => settled.set(promise, { state: 'ready', value }),
+      (e: unknown) => settled.set(promise, { state: 'failed', message: messageOf(e) }),
+    )
+  }
+  return promise.then(
+    () => undefined,
+    () => undefined,
+  )
+}
+
+// The state of one promise. The state is read by promise, so a late answer to an earlier promise (an earlier run)
+// can never stand in for the current one, as the old viewer's render ticket ensures (common.js:318-325).
+function useSettled<T>(promise: Promise<T> | null): Loadable<T> | null {
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    if (!promise) return
+    let live = true
+    void track(promise).then(() => {
+      if (live) redraw()
+    })
+    return () => {
+      live = false
+    }
+  }, [promise])
+  if (!promise) return null
+  return (settled.get(promise) as Loadable<T> | undefined) ?? LOADING
+}
+
+// data/index.json. The source fetches it once per visit and forgets a failed load; the memo asks it again when the
+// address changes, so a failure is shown, not asked for on every draw, and the next page or pick tries once more,
+// as the old viewer's loadIndex did on each render (common.js:8-17). A kept load is the same promise, so nothing
+// reloads (Codex review, 11 Dec).
+export function useIndex(): Loadable<SiteIndex> {
+  const source = useSource()
+  const route = useRoute()
+  const promise = useMemo(() => (void route, source.index()), [source, route])
+  return useSettled(promise) ?? LOADING
+}
+
+// The run an id names, with its points and details; ready null when the site has no such run. A failed run file is
+// asked for again on the next address, as the index is.
+export function useRun(id: string | undefined): RunLoadable {
+  const source = useSource()
+  const route = useRoute()
+  const index = useIndex()
+  const run = index.state === 'ready' ? findRun(index.value, id) : undefined
+  const promise = useMemo(() => (void route, run ? source.run(run.id) : null), [source, run, route])
+  return runState(index, id, useSettled(promise))
+}

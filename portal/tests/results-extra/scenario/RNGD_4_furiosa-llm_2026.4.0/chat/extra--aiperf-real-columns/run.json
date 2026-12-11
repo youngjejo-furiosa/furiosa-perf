@@ -1,0 +1,45 @@
+{
+  "kind": "scenario",
+  "task": "chat",
+  "model": "extra/aiperf-real-columns",
+  "hardware": "RNGD",
+  "hardware_product": "RNGD",
+  "num_devices": 4,
+  "layout": "",
+  "backend": "furiosa-llm",
+  "backend_version": "2026.4.0",
+  "status": "complete",
+  "started": "2026-11-24T03:00:00+00:00",
+  "finished": "2026-11-24T05:00:00+00:00",
+  "client": "aiperf",
+  "environment": {
+    "host": {
+      "os": "Ubuntu 22.04.5 LTS",
+      "kernel": "5.15.0-131-generic",
+      "python": "3.12.3",
+      "cpu": "AMD EPYC 9354 32-Core Processor",
+      "memory_gb": 1024
+    },
+    "devices": {
+      "count": 4,
+      "product": "RNGD",
+      "driver": "2026.4.0",
+      "power_limit_w": null
+    }
+  },
+  "server": {
+    "backend": "furiosa-llm",
+    "model": "extra/aiperf-real-columns",
+    "port": 8000,
+    "command": "/root/venv/bin/furiosa-llm serve extra/aiperf-real-columns --host 0.0.0.0 --port 8000 --devices npu:0-3 --enable-overlap-scheduling"
+  },
+  "num_points": 2,
+  "num_invalid": 0,
+  "capacity": {
+    "max_users": 16,
+    "slo": {
+      "ttft_p95_ms": 2000,
+      "tpot_p95_ms": 100
+    }
+  }
+}

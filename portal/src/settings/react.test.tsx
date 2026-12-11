@@ -1,0 +1,35 @@
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { createFakeWindow } from './fake-window'
+import { positiveNumberParam, textParam } from './params'
+import { SettingsProvider, useHrefFor, useRoute, useSetting } from './react'
+import { createSettingsStore } from './store'
+
+function Probe() {
+  const route = useRoute()
+  const [b] = useSetting('b', textParam)
+  const [kw] = useSetting('kw_rngd', positiveNumberParam)
+  const [missing] = useSetting('nothing', textParam)
+  const hrefFor = useHrefFor()
+  return (
+    <p>
+      {route.page}|{b}|{String(kw)}|{String(missing)}|{hrefFor('data')}
+    </p>
+  )
+}
+
+describe('the hooks', () => {
+  it('read the route, settings through their reader, and links with carried keys', () => {
+    const store = createSettingsStore({ window: createFakeWindow('#run?id=r&b=08&kw_rngd=15') })
+    const html = renderToString(
+      <SettingsProvider store={store}>
+        <Probe />
+      </SettingsProvider>,
+    )
+    expect(html).toBe('<p>run|08|15|undefined|#data?kw_rngd=15</p>'.replace(/\|/g, '<!-- -->|<!-- -->'))
+  })
+
+  it('fail clearly outside a provider', () => {
+    expect(() => renderToString(<Probe />)).toThrow(/SettingsProvider/)
+  })
+})

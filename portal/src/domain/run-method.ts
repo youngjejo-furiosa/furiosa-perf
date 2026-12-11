@@ -1,0 +1,146 @@
+import { detailsKey, parseShape, pointsAt, shapeLabel, type LoadedRun, type RunSummary, type Value } from '../data'
+import { portable, serverOf, splitOptions, type ServerCommand } from './commands'
+import { backendLabel, hwName } from './platforms'
+
+// How one run was measured: the rules of Run details, kept apart from the drawing so tests and the comparison with
+// the old viewer check them. Every rule follows run.js:39-86.
+
+// '<hardware> ×n[ layout] · <backend> <version> · <kind> · <task>[ · variant] · measured <YYYY-MM-DD HH:MM> UTC'
+// (run.js:84-85). A run with no date reads 'measured  UTC', as in the old viewer.
+export function runLine(run: RunSummary): string {
+  return (
+    `${hwName(run.hw)} ×${run.n}` +
+    (run.layout ? ` ${run.layout}` : '') +
+    ` · ${backendLabel(run.backend)} ${run.ver} · ${run.kind} · ${run.task}` +
+    (run.variant ? ` · ${run.variant}` : '') +
+    ` · measured ${(run.date || '').replace('T', ' ').slice(0, 16)} UTC`
+  )
+}
+
+// The shape shown: the asked one if the run has it, else 1024/1024, else the first; none when the run has no shape
+// (run.js:44).
+export function runShape(run: RunSummary, asked: string | undefined): string | undefined {
+  const shapes = run.shapes || []
+  if (asked !== undefined && shapes.includes(asked)) return asked
+  return shapes.includes('1024/1024') ? '1024/1024' : shapes[0]
+}
+
+// The settings of the Explorer the back link opens: the run's model and task, and the shape shown, if any (run.js:81).
+export function explorerLink(run: RunSummary, asked: string | undefined): Record<string, string> {
+  const scen = runShape(run, asked)
+  return { model: run.model, task: run.task, ...(scen ? { scen } : {}) }
+}
+
+// One shape a reader can pick, as the old tiles name it (run.js:70): its label, and a second line saying what the
+// numbers are.
+export interface ShapeChoice {
+  key: string
+  label: string
+  kind: 'ISL / OSL' | 'ISL · request'
+}
+
+// One batch of the shape shown: a row of the batch table.
+export interface BatchRow {
+  // The concurrency as text, String(concurrency): what the row shows after 'b', and what `b` in the address is
+  // compared with, exactly (run.js:61).
+  conc: string
+  ok: boolean
+  // Portable, on one line; null when the batch recorded none.
+  command: string | null
+  // The options of this batch's command that not every recorded command of the shape has.
+  ownOptions: string[]
+  params: Record<string, unknown>
+  // The batch whose full command is shown above the table.
+  picked: boolean
+}
+
+export interface RunMethodModel {
+  shapes: ShapeChoice[]
+  shape: string | undefined
+  server: ServerCommand | null
+  // The client that measured: the run's own name for it, else 'vllm bench serve' when the first command says so.
+  client: string
+  hasCommands: boolean
+  // Batches of the shape with no command.
+  missingCommands: number
+  picked: { conc: string; command: string } | null
+  batches: BatchRow[]
+  paramColumns: string[]
+  environment: [key: string, value: unknown][]
+}
+
+// Everything Run details shows below its head, for the shape and batch the address asks for (run.js:43-79).
+// `asked.batch` is the raw text of `b`.
+export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shape?: string; batch?: string }): RunMethodModel {
+  const details = loaded.details || {}
+  const commands = details.commands || {}
+  const params = details.params || {}
+  const shape = runShape(run, asked.shape)
+  // A run with no shape reads as 0/0, which no point has (run.js:46).
+  const points = pointsAt(loaded.points, shape || '0/0')
+  // Commands and parameters are keyed by ISL, OSL and concurrency only (site.py:45-47), so two shapes that share
+  // those three share one entry: the last record the site read. The old page shows it for both; so does this one.
+  const key = (conc: Value | undefined) => detailsKey(shape || '0/0', conc)
+  const commandOf = (conc: Value | undefined): string | null => {
+    const recorded = commands[key(conc)]
+    return recorded ? portable(recorded) || null : null
+  }
+
+  const rowCommands = points.map((p) => commandOf(p.conc))
+  const recorded = rowCommands.filter((c): c is string => c !== null)
+  const lists = recorded.map(splitOptions)
+  // The options of the first command that every other command also has (run.js:58).
+  const shared = lists.length ? lists[0]!.filter((o) => lists.every((l) => l.includes(o))) : []
+  // In the order first seen (run.js:59).
+  const paramColumns = [...new Set(points.flatMap((p) => Object.keys(params[key(p.conc)] || {})))]
+
+  // The batch asked for if it has a command, else the first that has one (run.js:61).
+  const withCommand = points.map((_, i) => i).filter((i) => rowCommands[i] !== null)
+  const pickedIndex = withCommand.find((i) => String(points[i]!.conc) === asked.batch) ?? withCommand[0]
+
+  const batches: BatchRow[] = points.map((p, i) => {
+    const command = rowCommands[i]!
+    return {
+      conc: String(p.conc),
+      ok: p.ok,
+      command,
+      ownOptions: command ? splitOptions(command).filter((o) => !shared.includes(o)) : [],
+      params: params[key(p.conc)] || {},
+      picked: i === pickedIndex,
+    }
+  })
+  const pickedRow = pickedIndex === undefined ? undefined : batches[pickedIndex]
+
+  return {
+    shapes: (run.shapes || []).map((s) => ({
+      key: s,
+      label: shapeLabel(s, run.task),
+      kind: parseShape(s).batch ? 'ISL · request' : 'ISL / OSL',
+    })),
+    shape,
+    server: serverOf(details),
+    // run.js:69 tests the first recorded command of the shape only.
+    client: run.client || (recorded.length && /bench serve/.test(recorded[0]!) ? 'vllm bench serve' : ''),
+    hasCommands: recorded.length > 0,
+    missingCommands: points.length - recorded.length,
+    picked: pickedRow ? { conc: pickedRow.conc, command: pickedRow.command! } : null,
+    batches,
+    paramColumns,
+    environment: Object.entries(details.environment || {}),
+  }
+}
+
+// The muted line above the picked batch's command (run.js:71). The shape is written as the address has it.
+export function pickedCaption(model: RunMethodModel): string | null {
+  return model.picked ? `Full command of b${model.picked.conc} · ${model.shape} — click a batch below to switch` : null
+}
+
+// The warnings of the Benchmark panel, worded as built (run.js:72-73).
+export function benchmarkNotes(model: RunMethodModel): string[] {
+  const notes: string[] = []
+  if (!model.picked)
+    notes.push('This run did not record its client command; the table shows what the client recorded about each batch instead.')
+  if (model.missingCommands > 0 && model.hasCommands)
+    notes.push(`${model.missingCommands} of ${model.batches.length} batches have no recorded command.`)
+  return notes
+}
