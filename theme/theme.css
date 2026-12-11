@@ -1,4 +1,6 @@
 /* Furiosa theme: ABC Favorit (Dinamo, licensed to Furiosa; internal use only, not part of the furiosa-perf repo).
+   The font files are supplied at publish time: put the five .otf files in fonts/ next to this file (git-ignored)
+   before `furiosa-perf report --theme`. Without them the text uses the next fonts in --font and --mono below.
    Hangul and other scripts Favorit lacks fall back to Pretendard / the system font. */
 @font-face { font-family: "ABC Favorit"; src: url("fonts/ABCFavorit-Light.otf") format("opentype"); font-weight: 300; font-display: swap; }
 @font-face { font-family: "ABC Favorit"; src: url("fonts/ABCFavorit-Regular.otf") format("opentype"); font-weight: 400; font-display: swap; }

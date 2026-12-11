@@ -10,7 +10,7 @@
     "build": "npm run typecheck && vite build",
     "test": "vitest run",
     "check": "ui-kit check",
-    "site:old": "rm -rf .local/site-old && PYTHONPATH=.. .local/py/bin/furiosa-perf report \"${FIXTURES:-$HOME/Documents/Dev/furiosa-perf-kit-test/fixtures/results}\" tests/results-extra -o .local/site-old --theme ../theme",
+    "site:old": "node scripts/theme.mjs && rm -rf .local/site-old && PYTHONPATH=.. .local/py/bin/furiosa-perf report \"${FIXTURES:-$HOME/Documents/Dev/furiosa-perf-kit-test/fixtures/results}\" tests/results-extra -o .local/site-old --theme .local/theme",
     "site": "node scripts/site.mjs",
     "parity": "npm run build && npm run site && node scripts/parity.mjs",
     "checks": "npm run build && npm run site && node scripts/browser-checks.mjs",
