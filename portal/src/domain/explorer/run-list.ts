@@ -4,7 +4,9 @@
 // scenario, the address and the default pair; the list and the select draw what this returns.
 import type { RunSummary, SiteIndex } from '../../data/types'
 import type { Patch, RawSettings } from '../../settings/types'
+import { readCustomY } from '../custom-y'
 import { family } from '../platforms'
+import { powerFigures } from '../server-power'
 import { cmpVer, generationRuns, latestRuns, measurementKey } from '../versions'
 import { sideOf } from './compare'
 import { hardwareLabel, nameParts, runName, type NamePart } from './series'
@@ -233,8 +235,17 @@ export function newestPatch(pick: RunPick, on: boolean): Patch | undefined {
 
 // "Copy link to these exact runs" (D43; Codex 11): the full address with every key that decides what is drawn written
 // out, defaults included: task, model, shape, view, the runs drawn, the reference, both axes and the SLO. Every other
-// key stays as it is, server power overrides included; the drawer does not. Server power defaults are not written:
-// the link pins runs, not every default (a changed default changes TPS per kW). The named views stay live.
+// key stays as it is; the drawer does not. The named views stay live.
+//
+// Slice 4, task 2:
+// - Server power (portal-orch on slice 3's Codex #2): the figures in use for each family Power and cost lists, defaults
+//   included, so a tab whose address carries another power (the store carries kw_ keys a link lacks) still draws the
+//   sender's figures. Where a run of no known family is drawn and the address gives it no power, kw_other is written
+//   empty, which reads as no power and is not replaced by a carried one.
+// - A custom Y's formula and name (D77), defaults included; its parameters stay as the address has them.
+// - The rack power and the chart options (D77): yscale, scale, rackview, rack, and overlay for Image + text, each as
+//   the address asks it, the default where it asks none or something that is not a value (Codex 7: a scale that does
+//   not apply to this Y stays as asked, so it works again once Y is a total). A dormant overlay on Text stays as it is.
 export function exactLink(settings: RawSettings, s: ExplorerScenario, pick: RunPick): Record<string, string> {
   const out: Record<string, string> = { ...settings }
   delete out.drawer
@@ -248,6 +259,21 @@ export function exactLink(settings: RawSettings, s: ExplorerScenario, pick: RunP
   out.x = s.x
   out.y = s.y.id
   out.slo = String(s.slo)
+  const power = powerFigures(settings)
+  for (const f of power.server) out[`kw_${f.family}`] = String(f.kw)
+  if (pick.ticked.some((r) => family(r.hw) === 'other') && !Object.hasOwn(settings, 'kw_other')) out.kw_other = ''
+  out.rack = String(power.rack)
+  out.yscale = s.asked.yscale
+  out.scale = s.asked.scale
+  out.rackview = s.asked.rackview
+  if (s.task === 'image-text') out.overlay = s.asked.overlay
+  // A custom Y (D77): the formula and its name, defaults included, since an absent fy means "the default formula",
+  // which could change. Its parameters are already in the address.
+  if (s.y.id === 'custom') {
+    const custom = readCustomY(settings)
+    out.fy = custom.formula
+    out.fname = custom.name
+  }
   return out
 }
 

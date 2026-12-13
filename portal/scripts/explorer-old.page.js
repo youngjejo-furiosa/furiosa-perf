@@ -104,6 +104,166 @@ window.__explorerOld = {
   },
 
   /**
+   * Slice 4's facts for the address the page is on (slice 4 plan, task 1), read beside facts(), never instead of it, so
+   * slice 2's and slice 3's facts stay as they were. Where a figure is local to the old page's render (the rack bars,
+   * the text-only curves, the image tokens), it is worked out again with the old page's own globals (usersPerRack,
+   * pointsAt, shapeParts, generationRuns, median, compileFormula) or with its lines copied (explorer.js:267-270,
+   * 328-342, 436-441, 447-449, 485-486), and then checked by explorer-old.mjs `selfCheck4` against what the page shows,
+   * so a wrong reading fails rather than prints.
+   */
+  async facts4() {
+    await render();
+    const app = document.getElementById('app');
+    const select = (k) => app.querySelector('select[data-k="' + k + '"]');
+    const value = (k) => (select(k) ? select(k).value : null);
+    const optionList = (k) => (select(k) ? [...select(k).options].map((o) => ({ value: o.value, label: o.textContent })) : null);
+    const radios = (k) => [...app.querySelectorAll('input[type="radio"][data-k="' + k + '"]')];
+    const index = await loadIndex();
+    const gen = await generationRuns();
+    const runById = (id) => index.find((r) => r.id === id);
+    const runOf = (p) => Object.keys(DATA.points).find((id) => DATA.points[id].indexOf(p) >= 0) || null;
+    const task = (radios('task').find((i) => i.checked) || {}).value || null;
+    const scen = value('scen');
+    const st = STATE;
+    const f = {};
+
+    // The options as the old controls show them, and what the address asked.
+    f.asked = { yscale: st.yscale ?? null, scale: st.scale ?? null, rackview: st.rackview ?? null, rack: st.rack ?? null, overlay: st.overlay ?? null, fy: st.fy ?? null, fname: st.fname ?? null };
+    f.controls = {
+      yscale: value('yscale'), scale: value('scale'), rackview: value('rackview'), overlay: value('overlay'), rack: (app.querySelector('input[data-k="rack"]') || {}).value ?? null,
+      scaleOptions: optionList('scale'), overlayOptions: optionList('overlay'),
+    };
+
+    // The curve's axes as drawn (Codex 8, 11): tick labels, the SLO guide and its label, log grid lines, the rings at the SLO.
+    const svg = app.querySelector('svg.chart[data-chart="main"]');
+    const texts = svg ? [...svg.querySelectorAll(':scope > text')] : [];
+    f.axes = !svg ? null : {
+      xTicks: texts.filter((t) => t.getAttribute('y') === '460' && !t.classList.contains('axis-title')).map((t) => t.textContent),
+      yTicks: texts.filter((t) => t.getAttribute('x') === '62' && t.getAttribute('text-anchor') === 'end').map((t) => t.textContent),
+      titles: [...svg.querySelectorAll('text.axis-title')].map((t) => t.textContent),
+      logGrid: svg.querySelectorAll(':scope > line[stroke="var(--grid)"]').length,
+      sloGuide: !!svg.querySelector(':scope > line[stroke-dasharray="2 4"]'),
+      sloLabel: (texts.find((t) => /^SLO /.test(t.textContent)) || {}).textContent || null,
+      rings: svg.querySelectorAll(':scope > circle[r="7"]').length,
+    };
+
+    // Image tokens of each run the old list offers (explorer.js:267-270, copied), and the label it shows them in.
+    const imageTokens = (pts) => {
+      const xs = pts.filter((p) => p.ok && p.raw.server_prompt_tps > 0 && p.raw.active_s > 0 && p.raw.completed > 0).map((p) => p.raw.server_prompt_tps * p.raw.active_s / p.raw.completed - p.isl);
+      return xs.length ? Math.round(median(xs)) : null;
+    };
+    const tokOf = (r) => (task === 'image-text' ? imageTokens(pointsAt(r, scen)) : null);
+    const labelOf = (r) => { const t = tokOf(r); return seriesLabel(r) + (r.variant ? ' · ' + variantShort(r.variant) : '') + (t !== null ? ' · ' + t + ' image tokens' : ''); };
+    f.imageTokens = [...app.querySelectorAll('label.series')].map((l) => {
+      const id = l.querySelector('input[data-toggle]').dataset.toggle, r = runById(id);
+      return { run: id, value: r ? tokOf(r) : null, label: labelOf(r), shown: l.querySelector('span').textContent };
+    });
+
+    // The rack chart (explorer.js:453-486): the bars as usersPerRack gives them for the runs drawn, unrounded, in
+    // drawn order; the old rack line (first RNGD bar ÷ the best GPU bar); the bars and line as the page shows them.
+    const slo = st.slo > 0 ? st.slo : 20;
+    const rackKw = +st.rack > 0 ? +st.rack : RACK_KW;
+    const bars = SHOWN.map((id) => {
+      const r = runById(id), x = usersPerRack(pointsAt(r, scen), r, slo, rackKw);
+      return x ? { run: id, users: x.v, servers: x.servers, perServer: x.perServer, ge: !!x.ge, kw: x.kw } : { run: id, none: true };
+    });
+    const withBar = bars.filter((b) => !b.none);
+    const rB = withBar.filter((b) => family(runById(b.run).hw) === 'rngd')[0];
+    const gB = withBar.filter((b) => family(runById(b.run).hw) !== 'rngd').sort((a, b) => b.users - a.users)[0];
+    const rackCol = app.querySelector('.rack');
+    const rackSvg = app.querySelector('svg.rack-chart');
+    f.rack = {
+      shown: st.rackview === 'show' && !!rackCol, slo: slo, rackKw: rackKw, bars: bars,
+      multiple: rB && gB && gB.users > 0 ? { value: rB.users / gB.users, of: rB.run, over: gB.run, overBound: gB.ge, text: (gB.ge ? '≤ ' : '') + (rB.users / gB.users).toFixed(2) + '×' } : null,
+      texts: withBar.map((b) => ({ value: (b.ge ? '≥ ' : '') + fmt(b.users), servers: fmt(b.servers) + ' srv × ' + (b.ge ? '≥ ' : '') + fmt(b.perServer) })),
+      page: !rackCol ? null : {
+        heading: (rackCol.querySelector('h3') || {}).textContent || null,
+        line: (rackCol.querySelector('.rack-mult') || {}).textContent || null,
+        lineValue: (rackCol.querySelector('.rack-mult b') || {}).textContent || null,
+        status: (rackCol.querySelector('.status') || {}).textContent || null,
+        values: rackSvg ? [...rackSvg.querySelectorAll('text.rack-v')].map((t) => t.textContent) : [],
+        names: rackSvg ? [...rackSvg.querySelectorAll('text.rack-n')].map((t) => t.textContent) : [],
+        servers: rackSvg ? [...rackSvg.querySelectorAll('text.rack-s')].map((t) => t.textContent) : [],
+      },
+    };
+
+    // The text-only runs (explorer.js:328-342, copied): for each run drawn, the Text run of the same model, hardware,
+    // count, layout, backend and version, its shape, whether exact, its name; then its points as the chart plotted them.
+    const { isl, osl } = shapeParts(scen);
+    const overlayMode = ['total', 'text', 'off'].indexOf(st.overlay) >= 0 ? st.overlay : 'total';
+    const overlay = task === 'image-text' && overlayMode !== 'off';
+    const textRunOf = (r) => gen.filter((t) => t.task === 'text' && t.model === r.model && t.hw === r.hw && t.n === r.n && t.layout === r.layout && t.backend === r.backend && t.ver === r.ver)[0];
+    const overlays = !overlay ? [] : SHOWN.map((id) => { const r = runById(id); return { of: id, label: labelOf(r), r: textRunOf(r), imgTok: tokOf(r) }; }).filter((x) => x.r);
+    await loadPoints(overlays.map((x) => x.r));
+    overlays.forEach((x) => {
+      const target = overlayMode === 'total' && x.imgTok !== null ? isl + x.imgTok : isl;
+      const cands = (x.r.shapes || []).map(shapeParts).filter((q) => q.osl === osl && !q.img);
+      const best = cands.sort((a, b) => Math.abs(a.isl - target) - Math.abs(b.isl - target))[0];
+      x.target = target;
+      x.scen = best ? best.isl + '/' + best.osl : null;
+      x.pts = x.scen ? pointsAt(x.r, x.scen) : [];
+      x.exact = !!best && Math.abs(best.isl - target) <= target * 0.1;
+      x.name = x.label + ' · text only ' + (x.scen || '') + (overlayMode === 'total' && x.imgTok !== null ? ' ≈ ' + isl + ' text + ' + x.imgTok + ' image' : '');
+    });
+    // The chart's text-only curves, in order, matched to their overlay by Text run and shape (two image runs can
+    // share one Text run, Codex 2).
+    const textCurves = (HOVER ? HOVER.curves : []).filter((c) => / · text only$/.test(c.label));
+    let k = 0;
+    f.textOnly = overlays.map((x) => {
+      const c = textCurves[k];
+      const mine = c && x.pts.length && runOf(c.vals[0].p) === x.r.id && c.vals[0].p.isl === shapeParts(x.scen).isl;
+      if (mine) k++;
+      return { of: x.of, textRun: x.r.id, shape: x.scen, target: x.target, exact: x.exact, imageTokens: x.imgTok, name: x.name, points: mine ? c.vals.map((v) => [runOf(v.p), v.p.conc, v.x, v.y]) : [] };
+    });
+    f.textOnlyUnmatched = textCurves.length - k;
+    // The sentences about them (explorer.js:436-441, copied) and the page's own lines, as shown.
+    const drawn = overlays.filter((x) => x.pts.length);
+    f.textOnlyNote = !overlay ? '' : !drawn.length ? ' No text-only run of these servers to overlay.'
+      : overlayMode === 'total'
+        ? ' Dotted: the same server serving text only at the same total input length, text + image tokens (image tokens = the server\'s prompt tokens per request − the text ISL).'
+          + (drawn.some((x) => !x.exact) ? ' Where the text preset has no row at that length, the nearest one is drawn: ' + drawn.filter((x) => !x.exact).map((x) => x.scen + ' for ' + (isl + x.imgTok)).join(', ') + '.' : '')
+          + (drawn.some((x) => x.imgTok === null) ? ' A run without the server prompt-token counter falls back to the same text length.' : '')
+        : ' Dotted: the same server serving the same text (' + isl + '/' + osl + ') without the image.' + (drawn.some((x) => shapeParts(x.scen).isl !== isl) ? ' The text preset has no ' + isl + '/' + osl + ' row, so the nearest is drawn: ' + [...new Set(drawn.map((x) => x.scen))].join(', ') + '.' : '');
+    f.captionShort = (app.querySelector('.explorer .cap-note > p.caption') || {}).textContent || null;
+    f.legendTextOnly = [...app.querySelectorAll('.chart-legend > span.faint')].map((s) => s.textContent);
+    f.legendExpected = drawn.map((x) => x.name.replace(x.label + ' · ', ''));
+
+    // The formula panel (explorer.js:488-500) as shown, and the formula compiled by the old page's own parser.
+    const panel = app.querySelector('.custom-y');
+    let compiled = { params: [], error: null };
+    if (STATE.y === 'custom') { try { compiled = { params: compileFormula(st.fy || 'out / n * 8 / a').params, error: null }; } catch (e) { compiled = { params: [], error: e.message }; } }
+    f.formula = !panel ? null : {
+      name: panel.querySelector('input[data-k="fname"]').value,
+      formula: panel.querySelector('input[data-k="fy"]').value,
+      validity: (panel.querySelector('.custom-row > span.ok, .custom-row > span.fail') || {}).textContent || null,
+      validityClass: (panel.querySelector('.custom-row > span.ok, .custom-row > span.fail') || {}).className || null,
+      params: [...panel.querySelectorAll('code.param')].map((c) => c.textContent),
+      pointValues: [...panel.querySelectorAll('.chips > code:not(.param)')].map((c) => c.textContent),
+      rows: [...panel.querySelectorAll('tbody tr')].map((tr) => ({
+        label: tr.querySelector('td').textContent.replace(/^●\s*/, ''),
+        fields: [...tr.querySelectorAll('input[data-k]')].map((i) => ({ key: i.dataset.k, value: i.value })),
+      })),
+      caption: (panel.querySelector('p.caption') || {}).textContent || null,
+      compiled: compiled,
+    };
+
+    // The Batches metric: its key, the label of its tile and of the table's heading; every tile offered.
+    const tile = radios('table').find((i) => i.checked);
+    f.batchesMetric = { key: tile ? tile.value : null, tile: tile ? tile.closest('label').querySelector('.name').textContent : null, heading: (app.querySelector('.batches .picked h3') || {}).textContent || null };
+    f.batchesTiles = radios('table').map((i) => ({ key: i.value, label: i.closest('label').querySelector('.name').textContent, sub: i.closest('label').querySelector('.sub').textContent }));
+
+    // What the old files would say (EXPORTS, explorer.js:447-451, 472-475, 485-486): the curve's file always; the rack
+    // chart's and the combined file while the rack chart is shown. And the main file's name worked out again.
+    const file = (e) => (e ? { title: e.title, subtitle: e.subtitle, legend: (e.legend || []).map((l) => ({ name: l.name, ver: l.ver })), file: e.file, w: e.w, h: e.h } : null);
+    f.exports = { main: file(EXPORTS.main), rack: f.rack.shown ? file(EXPORTS.rack) : null, both: f.rack.shown ? file(EXPORTS.both) : null };
+    const { img } = shapeParts(scen);
+    const xKey = X_KEYS.indexOf(st.x) >= 0 ? st.x : 'tps_user', yKey = Y_KEYS.indexOf(st.y) >= 0 ? st.y : 'tps_kw';
+    const base = [value('model'), isl + '-' + osl + (img ? '-' + img : '')].join('_');
+    f.fileExpected = { main: (base + '_' + yKey + '_vs_' + xKey).replace(/[^\w.-]+/g, '-'), both: (base + '_' + yKey + '_and_rack_slo' + slo + '_' + rackKw + 'kW').replace(/[^\w.-]+/g, '-'), rack: (base + '_rack-users_slo' + slo + '_' + rackKw + 'kW').replace(/[^\w.-]+/g, '-') };
+    return f;
+  },
+
+  /**
    * Each drawn run's value at the SLO, by the old page's own yAtX (explorer.js:109-113) on the points it plotted for the
    * address it is on (slice 3, plan task 1). A drawn run with no curve (no finite point on this Y, Codex 16) reads
    * null with `curve: false`. The value is read on the page's X axis: on X as Concurrency it is the curve at
@@ -243,16 +403,17 @@ window.__explorerOld = {
    */
   async expectedReleases(asked) {
     const pair = await this.expected(asked);
-    if (pair.task !== 'text') return { task: pair.task, note: 'not built in slice 3' };
+    // Slice 4 (asked.imageText): Image + text follows the rules Text already uses (D66).
+    if (pair.task !== 'text' && !(asked.imageText && pair.task === 'image-text')) return { task: pair.task, note: 'not built in slice 3' };
     const gen = await generationRuns();
     const rngdId = pair.rngd, run = rngdId ? gen.find((r) => r.id === rngdId) : null;
     const n = run ? run.n : null;
-    const here = gen.filter((r) => r.task === 'text' && r.model === pair.model && family(r.hw) === 'rngd' && r.n === n && (r.shapes || []).indexOf(pair.shape) >= 0);
+    const here = gen.filter((r) => r.task === pair.task && r.model === pair.model && family(r.hw) === 'rngd' && r.n === n && (r.shapes || []).indexOf(pair.shape) >= 0);
     const plainFirst = (a, b) => (a.layout ? 1 : 0) - (b.layout ? 1 : 0) || a.layout.localeCompare(b.layout) || a.id.localeCompare(b.id);
     const vers = [...new Set(here.map((r) => r.ver))].sort((a, b) => cmpVer(b, a));
     const runs = vers.map((v) => here.filter((r) => r.ver === v).sort(plainFirst)[0]);
-    const taskVers = [...new Set(gen.filter((r) => r.task === 'text' && family(r.hw) === 'rngd').map((r) => r.ver))].sort((a, b) => cmpVer(b, a));
-    return { task: 'text', model: pair.model, shape: pair.shape, shortcut: pair.shortcut, slo: pair.slo, count: n, runs: runs.map((r) => r.id), versions: vers, missing: taskVers.filter((v) => vers.indexOf(v) < 0) };
+    const taskVers = [...new Set(gen.filter((r) => r.task === pair.task && family(r.hw) === 'rngd').map((r) => r.ver))].sort((a, b) => cmpVer(b, a));
+    return { task: pair.task, model: pair.model, shape: pair.shape, shortcut: pair.shortcut, slo: pair.slo, count: n, runs: runs.map((r) => r.id), versions: vers, missing: taskVers.filter((v) => vers.indexOf(v) < 0) };
   },
 
   /**
@@ -299,8 +460,9 @@ window.__explorerOld = {
   async expected(asked) {
     const gen = await generationRuns();
     const task = asked.task === 'text' || asked.task === undefined ? 'text' : asked.task;
-    if (task !== 'text') return { task: task, note: 'not built in slice 2' };
-    const pool = gen.filter((r) => r.task === 'text');
+    // Slice 4 (asked.imageText): Image + text by the same rules (D66); its pool is the Image + text runs.
+    if (task !== 'text' && !(asked.imageText && task === 'image-text')) return { task: task, note: 'not built in slice 2' };
+    const pool = gen.filter((r) => r.task === task);
     const models = [...new Set(pool.map((r) => r.model))].sort((a, b) => a.localeCompare(b));
     const model = models.indexOf(asked.model) >= 0 ? asked.model : featuredFor(null).filter((m) => models.indexOf(m) >= 0)[0] || models[0];
     const mine = pool.filter((r) => r.model === model);

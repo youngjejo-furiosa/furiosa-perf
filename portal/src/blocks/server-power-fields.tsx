@@ -3,9 +3,10 @@
 // describes every field, so it is read with each. Steps of 0.1 kW, as the old fields (common.js:157). A typed 0 or
 // a figure below zero is passed on, not clamped to 0.1: the page then drops the key and the default shows, as the old
 // page did (common.js:466). The kit's min would clamp it, so the field's floor is 0, which the page never keeps.
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet, NumberField } from '@furiosa-ai/ui-kit/components'
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
 import type { PowerFamily, PowerFigures } from '../domain/server-power'
+import { TypedNumberField } from './typed-number-field'
 import './server-power-fields.css'
 
 // The field shows the figure the page computes with, at every digit (the old inputs held the full value,
@@ -14,11 +15,14 @@ export const EVERY_DIGIT: Intl.NumberFormatOptions = { maximumFractionDigits: 20
 
 export interface ServerPowerFieldsProps {
   figures: PowerFigures['server']
+  // The address the fields are drawn on; a typed figure goes with the address it was typed on (TypedNumberField), so a
+  // late blur after a Back cannot write it onto the entry Back reached (follow-up, 14 Dec).
+  at?: string | undefined
   // null: the field was emptied.
-  onChange(family: PowerFamily, kw: number | null): void
+  onChange(family: PowerFamily, kw: number | null, typedAt?: string): void
 }
 
-export function ServerPowerFields({ figures, onChange }: ServerPowerFieldsProps): React.JSX.Element {
+export function ServerPowerFields({ figures, at, onChange }: ServerPowerFieldsProps): React.JSX.Element {
   const id = useId()
   const placeholders = figures.filter((f) => f.placeholder).map((f) => f.name)
   const lineId = `${id}-line`
@@ -29,14 +33,15 @@ export function ServerPowerFields({ figures, onChange }: ServerPowerFieldsProps)
         {figures.map((f) => (
           <Field key={f.family} orientation="horizontal">
             <FieldLabel htmlFor={`${id}-${f.family}`}>{f.name}</FieldLabel>
-            <NumberField
+            <TypedNumberField
               aria-describedby={placeholders.length ? lineId : undefined}
               id={`${id}-${f.family}`}
               min={0}
               formatOptions={EVERY_DIGIT}
               step={0.1}
               value={f.kw}
-              onValueChange={(kw) => onChange(f.family, kw)}
+              at={at}
+              onValueChange={(kw, typedAt) => onChange(f.family, kw, typedAt)}
             />
           </Field>
         ))}

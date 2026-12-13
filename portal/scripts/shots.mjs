@@ -20,6 +20,11 @@
 // selected, with the switcher open over five releases, on a failed batch, on a run with no recorded command; one of
 // the drawer at 375 px. The views' and the drawer's pictures are taken by their check scripts' own picture options
 // (explorer-views.mjs --shots and --shots-picks, explorer-drawer.mjs --shots), run here against the new site.
+//
+// Slice 4 (plan task 12), into .local/shots/s4-final/: scripts/explorer-s4-shots.mjs (every state of Chart options,
+// the rack chart, the formula panel, Image + text, the Export menu and the toasts at 1440 and 375 px, and the rest of
+// plan section 6's list at 1440, the old Explorer beside Image + text among them), and the eight addresses of the
+// slice's own gate exported as SVG and PNG by explorer-export.mjs --only gate, into s4-final/gate/.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,6 +35,9 @@ const PORT_OLD = 5183
 const PORT_NEW = 5184
 const PORT_NO_DATA = 5185
 const OUT = join(PORTAL, '.local', 'shots', 'final')
+// Slice 4 (task 12): every state of this slice at 1440 and 375 px for the design review, and the eight exported files
+// of the slice's own gate, in a folder of their own (its index file and the Figma reference are kept there).
+const OUT_S4 = join(PORTAL, '.local', 'shots', 's4-final')
 
 const TEXT_RUN = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
 const NO_CLIENT = 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--no-client-command--202611200300'
@@ -227,8 +235,11 @@ await run(async () => {
   await page.waitForTimeout(450)
   await shot('explorer-batches-more-failed-selected-1440.png')
 
-  await open(NEW + '#explorer?task=image-text', explorer)
+  // A task not rebuilt (Embedding); Image + text is drawn from slice 4 task 9, with its text-only lines.
+  await open(NEW + '#explorer?task=embedding', explorer)
   await shot('explorer-other-task-1440.png')
+  await open(NEW + '#explorer?task=image-text', explorer)
+  await shot('explorer-image-text-1440.png')
 
   // Loading: the pair's run files held until the picture is taken.
   /** @type {(() => void)[]} */
@@ -290,6 +301,32 @@ await run(async () => {
     for (const f of readdirSync(OUT)) if (!made.includes(f)) made.push(f)
   }
 
+  // Slice 4 (task 12).
+  mkdirSync(OUT_S4, { recursive: true })
+  for (const [script, ...flags] of /** @type {string[][]} */ ([
+    ['explorer-s4-shots.mjs', '--out', OUT_S4, '--old', OLD],
+    ['explorer-export.mjs', '--only', 'gate', '--shots', OUT_S4],
+  ])) {
+    const r = await new Promise((done) => {
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', /** @type {string} */ (script)), '--base', NEW, ...flags], { cwd: PORTAL })
+      let out = ''
+      child.stdout.on('data', (/** @type {Buffer} */ b) => (out += b))
+      child.stderr.on('data', (/** @type {Buffer} */ b) => (out += b))
+      child.on('close', (code) => done({ code, out }))
+    })
+    if (/** @type {any} */ (r).code !== 0) throw new Error(`${script} pictures failed:\n${/** @type {any} */ (r).out}`)
+  }
+  const s4 = readdirSync(OUT_S4)
+  const s4Gate = readdirSync(join(OUT_S4, 'gate'))
+  const s4States = ['options-closed', 'options-open', 'options-open-disabled-rows', 'rack-default', 'rack-bound', 'rack-both-bounds', 'rack-no-users', 'formula-valid', 'formula-broken', 'formula-empty-parameter', 'image-text-lines-on', 'image-text-lines-off', 'menu-open-enabled', 'menu-open-disabled-nothing-drawn', 'menu-open-disabled-loading', 'toast-link-copied', 'toast-copy-failed', 'toast-picture-failed']
+  const s4Absent = [
+    ...s4States.flatMap((n) => [`${n}-1440.png`, `${n}-375.png`]),
+    'log-axis-tps-kw-1440.png', 'output-tps-per-8-card-unequal-counts-1440.png', 'rack-five-releases-1440.png', 'rack-nothing-to-draw-1440.png', 'image-text-same-text-length-1440.png', 'image-text-larger-image-nearest-1440.png', 'old-image-text-lines-on-1440.png',
+  ].filter((n) => !s4.includes(n))
+  for (const n of ['1-default', '2-best-per-side', '3-across-releases-three', '4-pick-runs-four-reference', '5-rack-chart', '6-custom-formula', '7-image-text', '8-output-tps-per-8-card'])
+    for (const ext of ['svg', 'png']) if (!s4Gate.includes(`${n}.${ext}`)) s4Absent.push(`gate/${n}.${ext}`)
+  console.log(s4Absent.length ? `\nFAIL: slice 4 pictures not made: ${s4Absent.join(', ')}` : `\nslice 4: ${s4.filter((f) => f.endsWith('.png')).length} pictures and ${s4Gate.length} exported files in ${OUT_S4}`)
+
   const expected = [
     'old-run-details-1440.png',
     'new-run-details-1440.png',
@@ -320,6 +357,7 @@ await run(async () => {
     'explorer-model-list-search-1440.png',
     'explorer-batches-more-failed-selected-1440.png',
     'explorer-other-task-1440.png',
+    'explorer-image-text-1440.png',
     'explorer-loading-1440.png',
     'explorer-failed-load-1440.png',
     'explorer-fresh-default-375.png',
@@ -349,5 +387,5 @@ await run(async () => {
   const onDisk = new Set(readdirSync(OUT))
   const absent = expected.filter((name) => !onDisk.has(name))
   console.log(absent.length ? `\nFAIL: not made: ${absent.join(', ')}` : `\n${made.length} pictures in ${OUT}`)
-  return absent.length ? 1 : 0
+  return absent.length || s4Absent.length ? 1 : 0
 })

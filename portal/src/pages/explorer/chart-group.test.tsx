@@ -2,10 +2,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { findMetric, type MetricDef } from '../../domain/metrics'
+import { customMetric, readCustomY } from '../../domain/custom-y'
 import { ChartGroup } from './chart-group'
 
-// Chart (structure doc, CHART; D28): "Y axis · metric" as the kit's Select with groups, "Cost (TCO) or custom…" last
-// and disabled; "X axis" as two chips across the row. Chart options are slice 4's.
+// Chart (structure doc, CHART; D28): "Y axis · metric" as the kit's Select with groups, "Cost (TCO) or custom…" last,
+// choosable (slice 4 task 7); "X axis" as two chips across the row.
 
 const kit = vi.hoisted(() => ({ select: [] as ((v: string) => void)[], toggles: [] as ((v: string) => void)[] }))
 vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
@@ -41,7 +42,7 @@ describe('ChartGroup', () => {
     expect(html).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?TTFT p99`))
   })
 
-  it('the list: Efficiency, Throughput, Latency with their headings; Power after a rule, with no heading over its one entry of the same name; then a rule and the unbuilt entry, disabled', () => {
+  it('the list: Efficiency, Throughput, Latency with their headings; Power after a rule, with no heading over its one entry of the same name; then a rule and "Cost (TCO) or custom…", choosable (task 7)', () => {
     const html = draw()
     const list = html.slice(html.indexOf('role="listbox"'))
     const parts = [...list.matchAll(/data-slot="select-label"[^>]*>([^<]+)<|role="option"([^>]*)>(?:<[^>]+>)*([^<]+)<|data-slot="select-separator"/g)].map((m) =>
@@ -52,8 +53,14 @@ describe('ChartGroup', () => {
       '# Throughput', 'Output TPS', 'Total TPS',
       '# Latency', 'TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99',
       '—', 'Power',
-      '—', 'Cost (TCO) or custom… (disabled)',
+      '—', 'Cost (TCO) or custom…',
     ])
+  })
+
+  it('while Y is custom the trigger shows the entry chosen', () => {
+    const html = renderToStaticMarkup(<ChartGroup y={customMetric(readCustomY({ fname: 'Tokens per dollar' }))} x="tps_user" onY={() => {}} onX={() => {}} />)
+    const id = labelFor(html, 'Y axis · metric')
+    expect(html).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?Cost \\(TCO\\) or custom…`))
   })
 
   it('X axis: two chips sharing the row, the axis drawn pressed', () => {
@@ -65,7 +72,7 @@ describe('ChartGroup', () => {
     expect(chips).toEqual([['TPS / User', false], ['Concurrency', true]])
   })
 
-  it('reports a metric and an axis; never the unbuilt entry, nor "" from the chips', () => {
+  it('reports a metric, "Cost (TCO) or custom…" included, and an axis; never an unknown value, nor "" from the chips', () => {
     const onY = vi.fn()
     const onX = vi.fn()
     draw('tps_kw', 'tps_user', { onY, onX })
@@ -74,7 +81,7 @@ describe('ChartGroup', () => {
     kit.select[0]!('nope')
     kit.toggles[0]!('conc')
     kit.toggles[0]!('')
-    expect(onY.mock.calls).toEqual([['out']])
+    expect(onY.mock.calls).toEqual([['out'], ['custom']])
     expect(onX.mock.calls).toEqual([['conc']])
   })
 })

@@ -20,9 +20,23 @@ export interface OldViewer {
   serverKw: (hw: string) => number | undefined
   toPoint: Fn
   tpsPerKwAtSlo: (pts: readonly object[], run: object, slo: number) => { v: number; ge?: boolean } | null
+  // The rack chart's readers (common.js:171-185, :203-210).
+  usersAtSlo: (pts: readonly object[], slo: number) => { v: number; ge: boolean } | null
+  usersPerServer: (pts: readonly object[], run: object, slo: number) => { v: number; ge: boolean } | null
+  usersPerRack: (
+    pts: readonly object[],
+    run: object,
+    slo: number,
+    rackKw: number,
+  ) => { v: number; ge: boolean; servers: number; perServer: number; kw: number } | null
   yAtX: (vals: readonly { x: number; y: number }[], x: number) => number | null
   fmt: (v: unknown) => string
-  AXES: Record<string, { f: Fn }>
+  // The custom Y formula's parser and names (explorer.js:37-84).
+  compileFormula: (src: string) => { f: (vars: Record<string, unknown>) => unknown; params: string[] }
+  POINT_VARS: Record<string, Fn>
+  FUNCS: Record<string, Fn>
+  paramKey: (name: string, run: object) => string
+  AXES: Record<string, { f: Fn; label: () => string }>
   X_KEYS: string[]
   Y_KEYS: string[]
   HIGHER_IS_BETTER: Record<string, number>
@@ -39,7 +53,7 @@ export interface OldViewer {
 export function oldViewer(): OldViewer {
   const names =
     'cmpVer, newestVersions, latestRuns, generationRuns, poolingRuns, shapeOptions, pickShape, serverKw, toPoint, ' +
-    'tpsPerKwAtSlo, yAtX, fmt, AXES, X_KEYS, Y_KEYS, HIGHER_IS_BETTER, SERVER_KW, FAMILY_NAME, RACK_KW, GEN_TASKS, ' +
+    'tpsPerKwAtSlo, usersAtSlo, usersPerServer, usersPerRack, yAtX, fmt, compileFormula, POINT_VARS, FUNCS, paramKey, AXES, X_KEYS, Y_KEYS, HIGHER_IS_BETTER, SERVER_KW, FAMILY_NAME, RACK_KW, GEN_TASKS, ' +
     'TASK_LABELS'
   const setters =
     'setState: (s) => { STATE = s }, setIndex: (runs) => { DATA.index = runs }, setScale8: (on) => { SCALE8 = on }'

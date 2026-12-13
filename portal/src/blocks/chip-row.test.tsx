@@ -110,4 +110,18 @@ describe('ChipRow', () => {
     picks.last!('')
     expect(shortcuts.mock.calls).toEqual([['']])
   })
+
+  // A row that does not apply (Chart options, D55): every chip disabled, the chosen one still pressed, and the note
+  // saying why describes the group.
+  it('disabled: every chip disabled, the value still pressed, the note describing the group; nothing is reported', () => {
+    const onChange = vi.fn()
+    const html = draw({ disabled: true, value: 'image-text', note: 'Does not apply', onChange })
+    const chips = [...html.matchAll(/<button [^>]*role="radio"[^>]*>([^<]*)<\/button>/g)].map((m) => m[0])
+    expect(chips.map((c) => /\sdisabled=""/.test(c))).toEqual([true, true, true, true])
+    expect(chips.map((c) => /aria-checked="true"/.test(c))).toEqual([false, true, false, false])
+    const id = /<p [^>]*id="([^"]+)"[^>]*>Does not apply<\/p>/.exec(html)?.[1]
+    expect(html).toMatch(new RegExp(`aria-describedby="${id}"`))
+    picks.last!('embedding')
+    expect(onChange).not.toHaveBeenCalled()
+  })
 })

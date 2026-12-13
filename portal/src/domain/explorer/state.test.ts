@@ -44,11 +44,11 @@ describe('readExplorer', () => {
     expect(
       readExplorer({
         task: 'text', model: 'm', scen: '1024/1024', view: 'releases', counts: 'hand', rn: '4', gn: '2', x: 'conc',
-        y: 'out', slo: '12.5', table: 'tpot99', on: 'a~b', scale: '8card', zzz: '1',
+        y: 'out', slo: '12.5', table: 'tpot99', on: 'a~b', scale: '8card', zzz: '1', yscale: 'log', rackview: 'show', overlay: 'off',
       }),
     ).toEqual({
       task: 'text', model: 'm', scen: '1024/1024', view: 'releases', counts: 'hand', rn: 4, gn: 2, x: 'conc', y: 'out',
-      slo: 12.5, table: 'tpot99', on: 'a~b', scale: '8card',
+      slo: 12.5, table: 'tpot99', on: 'a~b', scale: '8card', yscale: 'log', rackview: 'show', overlay: 'off',
     })
   })
 
@@ -120,8 +120,8 @@ describe('resolveScenario against the old Explorer, for every link of the list',
         expect(s.shapes).toEqual(link.shapes)
         expect(s.shape).toBe(link.shape)
         expect(s.x).toBe(link.x)
-        // y=custom is not built: the page draws the default metric (D13), a listed difference.
-        expect(s.y.id).toBe(link.y === 'custom' ? 'tps_kw' : link.y)
+        // y=custom draws the custom metric (slice 4 task 7).
+        expect(s.y.id).toBe(link.y)
         expect(s.slo).toBe(link.slo)
       })
     }
@@ -220,8 +220,30 @@ describe('the view', () => {
 })
 
 describe('axes, metrics and the Batches metric', () => {
-  it('y=custom is not built in this slice: the default metric (D13)', () => {
-    expect(resolve('#explorer?y=custom').y.id).toBe('tps_kw')
+  // Slice 4, task 7 (D63-D65): y=custom draws the formula the address holds, under its name.
+  const resolveWith = (hash: string) => {
+    const { page, settings } = parseAddress(hash)
+    const raw = readOldLink(page, settings).settings
+    return resolveScenario(INDEX, FEATURED, readExplorer(raw), raw)
+  }
+  it('y=custom: Y is the custom metric of the address\'s formula, named by fname, and the scenario carries it', () => {
+    const s = resolveWith('#explorer?y=custom&fname=Tokens+per+dollar&fy=out+*+a&p.a.RNGD.4=2')
+    expect([s.y.id, s.y.label, s.y.axisTitle, s.y.built]).toEqual(['custom', 'Tokens per dollar', 'Tokens per dollar', true])
+    expect([s.custom?.name, s.custom?.formula, s.custom?.params]).toEqual(['Tokens per dollar', 'out * a', ['a']])
+    // The Batches metric follows it, and the page's metric list ends with it (Codex 6).
+    expect([s.tableMetric.id, s.tableFollows]).toEqual(['custom', true])
+    expect(s.metrics.at(-1)?.label).toBe('Tokens per dollar')
+  })
+  it('y=custom with no formula in the address: the old defaults, "out / n * 8 / a" named "Custom"', () => {
+    const s = resolveWith('#explorer?y=custom')
+    expect([s.y.id, s.custom?.formula, s.custom?.name]).toEqual(['custom', 'out / n * 8 / a', 'Custom'])
+  })
+  it('table=custom while Y is custom picks it; with Y on another metric there is no custom metric and the table follows Y', () => {
+    const picked = resolveWith('#explorer?y=custom&table=custom&fname=Cost')
+    expect([picked.tableMetric.id, picked.tableMetric.label, picked.tableFollows]).toEqual(['custom', 'Cost', false])
+    const other = resolveWith('#explorer?y=out&table=custom&fname=Cost')
+    expect([other.y.id, other.custom, other.tableMetric.id, other.tableFollows]).toEqual(['out', undefined, 'out', true])
+    expect(other.metrics.some((m) => m.id === 'custom')).toBe(false)
   })
 
   it('the Batches metric follows Y until one is picked (explorer.js:411-414)', () => {
@@ -240,8 +262,57 @@ describe('axes, metrics and the Batches metric', () => {
     }
   })
 
-  it('scale=8card is kept in the address but not applied in slice 2: totals are as measured (Codex 9)', () => {
-    expect(resolve('#explorer?y=out&scale=8card').scale).toBe('measured')
+  it('scale=8card applies when Y is Output TPS, Total TPS or Power (D56; explorer.js:257-258)', () => {
+    for (const y of ['out', 'total', 'power']) expect(resolve(`#explorer?y=${y}&scale=8card`).scale, y).toBe('8card')
+    expect(resolve('#explorer?y=out').scale).toBe('measured')
+  })
+
+  it('scale=8card with any other Y is not applied, but the asked value is kept for the row that shows it (Codex 7)', () => {
+    for (const y of ['tps_kw', 'tpw', 'ttft50', 'tpot99', 'custom']) {
+      const s = resolve(`#explorer?y=${y}&scale=8card`)
+      expect(s.scale, y).toBe('measured')
+      expect(s.asked.scale, y).toBe('8card')
+    }
+    // Back to a total: applied again.
+    expect(resolve('#explorer?y=power&scale=8card').asked.scale).toBe('8card')
+  })
+})
+
+// Slice 4, task 2 (D52): the chart options' keys, read with the old values; anything else is the default.
+describe('the chart options in the address (D52)', () => {
+  it('readExplorer reads yscale, scale, rackview and overlay with their old values', () => {
+    expect(readExplorer({ yscale: 'log', scale: '8card', rackview: 'show', overlay: 'text' })).toEqual({
+      yscale: 'log', scale: '8card', rackview: 'show', overlay: 'text',
+    })
+    expect(readExplorer({ yscale: 'linear', scale: 'measured', rackview: 'hide', overlay: 'off' })).toEqual({
+      yscale: 'linear', scale: 'measured', rackview: 'hide', overlay: 'off',
+    })
+  })
+  it('an unknown value of each key is absent, so the default shows without a message', () => {
+    for (const [k, v] of [['yscale', 'LOG'], ['yscale', 'ln'], ['scale', '8CARD'], ['scale', '8'], ['rackview', 'on'], ['rackview', ''], ['overlay', 'all'], ['overlay', '1']])
+      expect(readExplorer({ [k]: v }), `${k}=${v}`).toEqual({})
+  })
+  it('the defaults: a linear axis, totals as measured, no rack chart, the text-only run at the same total length', () => {
+    const s = resolve('#explorer')
+    expect([s.yScale, s.scale, s.rack, s.overlay]).toEqual(['linear', 'measured', false, 'off'])
+    expect(s.asked).toEqual({ yscale: 'linear', scale: 'measured', rackview: 'hide', overlay: 'total' })
+    for (const [hash, want] of [
+      ['#explorer?yscale=bad&scale=bad&rackview=bad&overlay=bad', ['linear', 'measured', false, 'off']],
+      ['#explorer?yscale=log', ['log', 'measured', false, 'off']],
+      ['#explorer?rackview=show', ['linear', 'measured', true, 'off']],
+    ] as const) {
+      const s = resolve(hash)
+      expect([s.yScale, s.scale, s.rack, s.overlay], hash).toEqual(want)
+    }
+  })
+  it('the text-only run applies to Image + text only: off for any other task, the asked mode kept (Codex 7)', () => {
+    const text = resolve('#explorer?overlay=text')
+    expect([text.overlay, text.asked.overlay]).toEqual(['off', 'text'])
+    for (const mode of ['total', 'text', 'off'] as const) {
+      const s = resolve(`#explorer?task=image-text&overlay=${mode}`)
+      expect([s.overlay, s.asked.overlay], mode).toEqual([mode, mode])
+    }
+    expect(resolve('#explorer?task=image-text').overlay).toBe('total')
   })
 })
 

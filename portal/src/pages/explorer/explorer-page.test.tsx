@@ -11,7 +11,10 @@ import type { RunFile } from '../../data/types'
 import runsSample from '../../data/samples/explorer-runs.sample.json'
 import { createFakeWindow } from '../../settings/fake-window'
 import { createSettingsStore } from '../../settings/store'
-import { CHANGES, DRAWER, DRAWER_MARK, drawerOf, ExplorerView, GROUPS, isPlainClick, POWER, runsToLoad, shownCopyText, swapNoteKey } from './explorer-page'
+import { CHANGES, DRAWER, DRAWER_MARK, drawerOf, explorerLoads, ExplorerView, foldRows, GROUPS, isPlainClick, metricContext, POWER, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
+import { createDataSource } from '../../data/source'
+import { I_INDEX, IMAGE_LINKS, imageCtx, imageLink, imageLoaded, imageRun, imageRunFile, imageScenario } from '../../domain/explorer-image.testing'
+import { textOnlyRuns, textOnlyToLoad } from '../../domain/explorer/image-text'
 import { R_FEATURED, R_INDEX, R_LINKS, R_LOADED, releasesLink, settingsOf, CTX as R_CTX } from '../../domain/explorer-releases.testing'
 import { P_LINKS, P_LOADED, picksLink } from '../../domain/explorer-picks.testing'
 import { goneTitle, rowNames } from '../../domain/explorer/run-list'
@@ -21,7 +24,7 @@ const INDEX = sample.index as unknown as SiteIndex
 const FEATURED = sample.featured as Featured
 const scenario = (settings: Record<string, string>): Loadable<ExplorerScenario> => ({
   state: 'ready',
-  value: resolveScenario(INDEX, FEATURED, readExplorer(settings)),
+  value: resolveScenario(INDEX, FEATURED, readExplorer(settings), settings),
 })
 const NOOP = {
   onTask() {}, onModel() {}, onShape() {}, onSlo() {}, onView() {}, onShortcut() {}, onCount() {}, onY() {}, onX() {}, onPower() {}, onTable() {}, onSelect() {},
@@ -36,7 +39,7 @@ const extras = (state: Loadable<ExplorerScenario>, settings: Record<string, stri
     compare,
     shown: state.state === 'ready' ? resolveShown(INDEX, state.value, readExplorer(settings), compare) : undefined,
     power: powerFigures(settings),
-    ctx: { serverPower: serverPower(settings), scale: 'measured' as const },
+    ctx: metricContext(settings, state.state === 'ready' ? state.value : undefined),
   }
 }
 const draw = (state: Loadable<ExplorerScenario>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = NO_RUNS, settings: Record<string, string> = {}) =>
@@ -140,12 +143,16 @@ describe('ExplorerView', () => {
   })
 
   // Codex 21: the deferred-view message is one line in the page, not a second page head.
-  // Pick runs… is drawn from slice 3 task 7 (Codex 1): only the tasks not rebuilt say so.
-  it('says a task not rebuilt yet in one line, with no second page title; Pick runs… is drawn', () => {
+  // Pick runs… is drawn from slice 3 task 7 (Codex 1), and Image + text from slice 4 task 9 (Codex 1 on the slice 4
+  // build): only the tasks not rebuilt say so.
+  it('says a task not rebuilt yet in one line, with no second page title; Pick runs… and Image + text are drawn', () => {
     expect(draw(scenario({ view: 'runs' }))).not.toContain('is not rebuilt yet')
+    const image = draw(scenario({ task: 'image-text' }))
+    expect(image).not.toContain('is not rebuilt yet')
+    expect(image.split('side-page-main')[1] ?? '').toMatch(/data-facts=/)
     for (const [settings, words] of [
-      [{ task: 'image-text' }, 'Image + text is not rebuilt yet.'],
       [{ task: 'embedding' }, 'Embedding is not rebuilt yet.'],
+      [{ task: 'rerank' }, 'Rerank is not rebuilt yet.'],
     ] as const) {
       const html = draw(scenario(settings))
       expect(html).toContain(words)
@@ -211,9 +218,13 @@ describe('the chart of the pair (plan task 7)', () => {
     const loads = runsToLoad(bestReleases.state === 'ready' ? bestReleases.value : undefined, waiting.shown)
     expect(loads.slice(0, waiting.compare!.toLoad.length)).toEqual(waiting.compare!.toLoad)
     for (const r of drawn.runs) expect(loads).toContain(r.id)
-    // A task not rebuilt loads nothing, whatever its runs.
+    // A task not rebuilt loads nothing, whatever its runs; Image + text, rebuilt in slice 4 task 9, loads its pair.
+    const embedding = scenario({ task: 'embedding' })
+    expect(runsToLoad(embedding.state === 'ready' ? embedding.value : undefined, extras(embedding, { task: 'embedding' }).shown)).toEqual([])
     const image = scenario({ task: 'image-text' })
-    expect(runsToLoad(image.state === 'ready' ? image.value : undefined, extras(image, { task: 'image-text' }).shown)).toEqual([])
+    const imageShown = extras(image, { task: 'image-text' }).shown!
+    expect(imageShown.runs.length).toBe(2)
+    expect(runsToLoad(image.state === 'ready' ? image.value : undefined, imageShown)).toEqual(imageShown.runs.map((r) => r.id))
   })
   it('draws the pair: its two series and task 2’s multiple, in the chart’s blob', () => {
     const s = scenario({})
@@ -357,6 +368,101 @@ describe('Batches of the pair (plan task 9)', () => {
   }
 })
 
+// Slice 4, task 2 (D56): the page reads every number at the scenario's scale.
+describe('per 8-card server on the page (D56)', () => {
+  const LOADED: Loadable<ReadonlyMap<string, LoadedRun>> = {
+    state: 'ready',
+    value: new Map(Object.entries(runsSample as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)])),
+  }
+  const page = (settings: Record<string, string>) =>
+    renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={LOADED} {...extras(scenario(settings), settings)} {...NOOP} />)
+  const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
+  it('the metrics read at the scenario’s scale: per 8-card server only on a total the address scales', () => {
+    const at = (settings: Record<string, string>) => metricContext(settings, (scenario(settings) as { value: ExplorerScenario }).value).scale
+    expect(at({ y: 'out', scale: '8card' })).toBe('8card')
+    expect(at({ y: 'power', scale: '8card' })).toBe('8card')
+    expect(at({ scale: '8card' })).toBe('measured')
+    expect(at({ y: 'out' })).toBe('measured')
+    expect(metricContext({ kw_rngd: '4' }, undefined)).toMatchObject({ scale: 'measured' })
+    expect(metricContext({ kw_rngd: '4' }, undefined).serverPower('RNGD')).toBe(4)
+  })
+  it('Output TPS per 8-card server: the blob, the old page’s 0.9× at the arrow and in line 2, the scaling sentence', () => {
+    const html = page({ y: 'out', scale: '8card' })
+    expect(resolved(html)).toMatchObject({ y: 'out', scale: '8card', options: { yscale: 'linear', scale: '8card', rackview: 'hide', overlay: 'total' } })
+    expect([...html.matchAll(/class="ui-pareto-chart-multiplier"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['0.9×'])
+    const two = text(/<span data-basis="2"[^>]*>(.*?)<\/span><\/div>/.exec(html)?.[1] ?? '')
+    expect(two).toBe(
+      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 0.9× the output tokens per second per 8-card server at 20 tok/s per user. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).',
+    )
+    // The Y axis title, as the kit writes it (upper case).
+    expect(html).toContain('OUTPUT TPS · PER 8-CARD SERVER')
+  })
+  it('Batches on Power while Y is Output TPS per 8-card server: named and valued per 8-card server', () => {
+    const html = page({ y: 'out', scale: '8card', table: 'power' })
+    const measured = page({ y: 'out', table: 'power' })
+    expect(html).toMatch(/<table [^>]*aria-label="Batches · Power · per 8-card server"/)
+    expect(measured).toMatch(/<table [^>]*aria-label="Batches · Power"/)
+    // The chip names the scaled total too.
+    expect(html).toMatch(/role="radio"[^>]*>Power · per 8-card server</)
+    const cells = (h: string) => [...h.slice(h.indexOf('<table')).matchAll(/<td\b[^>]*batches-num[^>]*>(.*?)<\/td>/g)].map((m) => text(m[1] ?? ''))
+    expect(cells(html)).not.toEqual(cells(measured))
+    expect(cells(html).length).toBe(cells(measured).length)
+    expect(cells(html).length).toBeGreaterThan(10)
+  })
+  it('scale=8card with Y as TPS per kW: nothing is scaled; the asked scale is kept in the blob (Codex 7)', () => {
+    const html = page({ scale: '8card', table: 'power' })
+    expect(resolved(html)).toMatchObject({ y: 'tps_kw', scale: 'measured', options: { scale: '8card' } })
+    expect(html).toMatch(/<table [^>]*aria-label="Batches · Power"/)
+    expect(text(html)).not.toContain('per 8-card server')
+  })
+})
+
+describe('CHANGES: the chart options (D52, D53)', () => {
+  const s = (settings: Record<string, string>) => (scenario(settings) as { value: ExplorerScenario }).value
+  it('an option replaces the address; its default removes the key; the value shown or an option that does not apply writes nothing', () => {
+    expect(CHANGES.option('yscale', 'log', s({}))).toEqual({ patch: { yscale: 'log' }, history: 'replace' })
+    expect(CHANGES.option('scale', 'measured', s({ y: 'out', scale: '8card' }))).toEqual({ patch: { scale: null }, history: 'replace' })
+    expect(CHANGES.option('yscale', 'linear', s({}))).toBeUndefined()
+    expect(CHANGES.option('scale', '8card', s({}))).toBeUndefined()
+  })
+})
+
+// Chart options on the page (slice 4 tasks 3 and 5, D54, D55): all four rows, the rack chart's since task 5; the
+// text-only run's row works on Image + text (slice 4 task 9) and is disabled with its reason elsewhere.
+describe('foldRows: the rows of the Chart options fold (tasks 3 and 5)', () => {
+  const s = (settings: Record<string, string>) => (scenario(settings) as { value: ExplorerScenario }).value
+  it('Y scale, Rack capacity chart, Scale and Text-only run, in that order (D54)', () => {
+    expect(foldRows(s({})).map((r) => r.key)).toEqual(['yscale', 'rackview', 'scale', 'overlay'])
+  })
+  it('on Text: Y scale and the rack chart apply, Scale greyed on TPS per kW and live on Output TPS, the text-only run greyed with its reason', () => {
+    const [y, rack, scale, overlay] = foldRows(s({}))
+    expect([y!.applies, rack!.applies, rack!.value, scale!.applies, scale!.reason, overlay!.applies, overlay!.reason]).toEqual([
+      true, true, 'hide', false, 'Does not apply: used with Output TPS, Total TPS and Power', false, 'Does not apply: used with Image + text',
+    ])
+    expect(foldRows(s({ y: 'out' }))[2]).toMatchObject({ applies: true, reason: undefined })
+    expect(foldRows(s({ rackview: 'show', x: 'conc', y: 'ttft50' }))[1]).toMatchObject({ key: 'rackview', applies: true, value: 'show' })
+  })
+  // Slice 4 task 9 (Codex 1 on the build): Image + text is built, so its text-only run row works.
+  it('on Image + text the text-only run applies, with no reason, its asked value shown; a choice replaces the address, its default removes the key', () => {
+    const overlay = foldRows(s({ task: 'image-text', overlay: 'text' }))[3]
+    expect(overlay).toMatchObject({ key: 'overlay', applies: true, reason: undefined, value: 'text' })
+    expect(foldRows(s({ task: 'image-text' }))[3]).toMatchObject({ applies: true, value: 'total' })
+    expect(CHANGES.option('overlay', 'off', s({ task: 'image-text' }))).toEqual({ patch: { overlay: 'off' }, history: 'replace' })
+    expect(CHANGES.option('overlay', 'total', s({ task: 'image-text', overlay: 'text' }))).toEqual({ patch: { overlay: null }, history: 'replace' })
+    // On Text and on a task not rebuilt, it does not apply: the reason is the option's own.
+    expect(foldRows(s({ task: 'embedding', overlay: 'text' }))[3]).toMatchObject({ applies: false, reason: 'Does not apply: used with Image + text', value: 'text' })
+    expect(CHANGES.option('overlay', 'off', s({}))).toBeUndefined()
+  })
+  it('the fold is drawn under the X axis row, closed, its closed row naming what is inside', () => {
+    const html = draw(scenario({}))
+    const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
+    const fold = column.indexOf('data-slot="collapsible"')
+    expect(fold).toBeGreaterThan(column.indexOf('>X axis<'))
+    expect(fold).toBeLessThan(column.indexOf('Power and cost'))
+    expect(column.slice(fold)).toMatch(/data-slot="collapsible-trigger"[^>]*aria-expanded="false"[^>]*>.*?Chart options.*?Y scale, rack capacity chart, Scale, text-only run/)
+  })
+})
+
 describe('CHANGES: what each control writes to the address (D17)', () => {
   const s = resolveScenario(INDEX, FEATURED, readExplorer({}))
   // Slice 3 (D41): a change of task or model also removes the ticks and the reference, on and vs.
@@ -409,10 +515,12 @@ describe('CHANGES: Compare, Chart, Power and cost (D17; decision 8, Codex 17)', 
     expect(CHANGES.count('rngd', '8', compare)).toEqual({ patch: { counts: 'hand', rn: 8, gn: 2 }, history: 'push' })
     expect(CHANGES.count('rngd', '4', compare)).toBeUndefined()
   })
-  it('Y and X replace the address; the one drawn, an unbuilt metric or an unknown value writes nothing', () => {
+  it('Y and X replace the address; "Cost (TCO) or custom…" is a Y like any other (task 7); the one drawn or an unknown value writes nothing', () => {
     expect(CHANGES.y('out', s)).toEqual({ patch: { y: 'out' }, history: 'replace' })
     expect(CHANGES.y('tps_kw', s)).toBeUndefined()
-    expect(CHANGES.y('custom', s)).toBeUndefined()
+    expect(CHANGES.y('custom', s)).toEqual({ patch: { y: 'custom' }, history: 'replace' })
+    const custom = resolveScenario(INDEX, FEATURED, readExplorer({ y: 'custom' }), { y: 'custom' })
+    expect(CHANGES.y('custom', custom)).toBeUndefined()
     expect(CHANGES.y('nope', s)).toBeUndefined()
     expect(CHANGES.x('conc', s)).toEqual({ patch: { x: 'conc' }, history: 'replace' })
     expect(CHANGES.x('tps_user', s)).toBeUndefined()
@@ -426,11 +534,121 @@ describe('CHANGES: Compare, Chart, Power and cost (D17; decision 8, Codex 17)', 
     expect(CHANGES.table('out', picked)).toBeUndefined()
     expect(CHANGES.table('custom', s)).toBeUndefined()
     expect(CHANGES.table('nope', s)).toBeUndefined()
+    // While Y is custom, the custom metric is in "More" and can be picked (explorer.js:413; Codex 6).
+    const custom = resolveScenario(INDEX, FEATURED, readExplorer({ y: 'custom' }), { y: 'custom' })
+    expect(CHANGES.table('custom', custom)).toEqual({ patch: { table: 'custom' }, history: 'replace' })
+  })
+  it('the formula panel’s fields replace the address (D53, D65): the text as typed, the default or empty removing the key; a parameter as its number', () => {
+    expect(CHANGES.formula('fy', 'out * a', {})).toEqual({ patch: { fy: 'out * a' }, history: 'replace' })
+    expect(CHANGES.formula('fy', 'out / n * 8 / a', { fy: 'out' })).toEqual({ patch: { fy: null }, history: 'replace' })
+    expect(CHANGES.formula('fname', 'Tokens per dollar', {})).toEqual({ patch: { fname: 'Tokens per dollar' }, history: 'replace' })
+    expect(CHANGES.formula('fname', 'Custom', {})).toBeUndefined()
+    expect(CHANGES.param('p.a.RNGD.4', 1000, {})).toEqual({ patch: { 'p.a.RNGD.4': 1000 }, history: 'replace' })
+    expect(CHANGES.param('p.a.RNGD.4', null, { 'p.a.RNGD.4': '3' })).toEqual({ patch: { 'p.a.RNGD.4': null }, history: 'replace' })
+    expect(CHANGES.param('p.a.RNGD.4', 1000, { 'p.a.RNGD.4': '1e3' })).toBeUndefined()
   })
   it('server power replaces the address, as kw_<family>; emptied, the key goes', () => {
     expect(CHANGES.power('rngd', 4, {})).toEqual({ patch: { kw_rngd: 4 }, history: 'replace' })
     expect(CHANGES.power('rtx', null, { kw_rtx: '7' })).toEqual({ patch: { kw_rtx: null }, history: 'replace' })
     expect(CHANGES.power('rngd', 3, {})).toBeUndefined()
+  })
+  it('rack power replaces the address, as rack; zero or less, or emptied, the key goes; the figure shown writes nothing (D62)', () => {
+    expect(CHANGES.rack(20, {})).toEqual({ patch: { rack: 20 }, history: 'replace' })
+    expect(CHANGES.rack(null, { rack: '20' })).toEqual({ patch: { rack: null }, history: 'replace' })
+    expect(CHANGES.rack(0, { rack: '20' })).toEqual({ patch: { rack: null }, history: 'replace' })
+    expect(CHANGES.rack(15, {})).toBeUndefined()
+  })
+})
+
+// Slice 4, task 5 (D58-D62): the rack chart on the page.
+describe('the rack chart on the page (D59, D70)', () => {
+  const LOADED: Loadable<ReadonlyMap<string, LoadedRun>> = {
+    state: 'ready',
+    value: new Map(Object.entries(runsSample as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)])),
+  }
+  const page = (settings: Record<string, string>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = LOADED) =>
+    renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={runs} {...extras(scenario(settings), settings)} {...NOOP} />)
+  const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
+  const line3 = (html: string) => text(/<span data-basis="3"[^>]*>(.*?)<\/span><\/div>/.exec(html)?.[1] ?? '')
+  const rackBlob = (html: string) => {
+    const m = /data-rack="([^"]*)"/.exec(html)
+    return m ? JSON.parse((m[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&')) : null
+  }
+  it('off: no rack column, and line 3 has no rack power', () => {
+    const html = page({})
+    expect(rackBlob(html)).toBeNull()
+    expect(line3(html)).not.toMatch(/rack power/)
+  })
+  it('on: the rack column beside the curve, its bars at the rack power the address gives, line 3 naming it', () => {
+    const on = page({ rackview: 'show' })
+    const b = rackBlob(on)
+    expect(b).toMatchObject({ slo: 20, rackKw: 15 })
+    expect(b.bars.length).toBeGreaterThan(0)
+    expect(line3(on)).toMatch(/ · rack power: 15 kW$/)
+    const at20 = rackBlob(page({ rackview: 'show', rack: '20' }))
+    expect(at20.rackKw).toBe(20)
+    expect(at20.bars.map((x: { servers: number }) => x.servers)).not.toEqual(b.bars.map((x: { servers: number }) => x.servers))
+    expect(line3(page({ rackview: 'show', rack: '20' }))).toMatch(/ · rack power: 20 kW$/)
+    // Another SLO: the bars are read there.
+    expect(rackBlob(page({ rackview: 'show', slo: '30' })).slo).toBe(30)
+  })
+  it('the bars read at the SLO on TPS per user even with X as Concurrency', () => {
+    expect(rackBlob(page({ rackview: 'show', x: 'conc' })).bars).toEqual(rackBlob(page({ rackview: 'show' })).bars)
+  })
+  it('while the files arrive: the heading and the rack line, no bar, and no "nothing to draw"', () => {
+    const html = page({ rackview: 'show' }, { state: 'loading' })
+    expect(rackBlob(html)).toMatchObject({ bars: [], rackKw: 15 })
+    expect(html).toMatch(/<h3\b[^>]*>Users per rack at 20 tok\/s per user<\/h3>/)
+    expect(html).not.toMatch(/data-rack-empty/)
+  })
+  it('Power and cost: the rack power field is editable (D62)', () => {
+    const html = page({ rackview: 'show', rack: '20' })
+    const field = /<input [^>]*id="([^"]+)"[^>]*>/g
+    const id = /<label [^>]*for="([^"]+)"[^>]*>Rack power · kW<\/label>/.exec(html)?.[1]
+    const tag = [...html.matchAll(field)].find((m) => m[1] === id)?.[0] ?? ''
+    expect(tag).toMatch(/value="20"/)
+    expect(tag).not.toMatch(/\sdisabled=""/)
+  })
+})
+
+describe('Custom Y on the page (slice 4 task 7; D63-D65)', () => {
+  const LOADED: Loadable<ReadonlyMap<string, LoadedRun>> = {
+    state: 'ready',
+    value: new Map(Object.entries(runsSample as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)])),
+  }
+  const facts = (html: string) => {
+    const m = /data-facts="([^"]*)"/.exec(html)
+    return m ? JSON.parse((m[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&')) : null
+  }
+  const at = (html: string, needle: string) => html.indexOf(needle)
+  it('the formula panel shows only while Y is custom, between the chart and Batches', () => {
+    const settings = { y: 'custom', 'p.a.RNGD.4': '3', 'p.a.RTX-PRO-6000.2': '6.5' }
+    const html = draw(scenario(settings), LOADED, settings)
+    const panel = at(html, '>Cost (TCO) or custom metric</h2>')
+    expect(panel).toBeGreaterThan(at(html, 'data-facts='))
+    expect(panel).toBeLessThan(at(html, '>Batches</h2>'))
+    expect(draw(scenario({}), LOADED)).not.toContain('Cost (TCO) or custom metric')
+  })
+  it('one parameter row per hardware and count drawn; the chart draws each run whose parameters are all in', () => {
+    const settings = { y: 'custom', 'p.a.RNGD.4': '3' }
+    const html = draw(scenario(settings), LOADED, settings)
+    expect([...html.matchAll(/data-params="([^"]+)"/g)].map((m) => m[1])).toEqual(['RNGD.4', 'RTX-PRO-6000.2'])
+    const f = facts(html)
+    const withPoints = f.series.filter((x: { points: unknown[] }) => x.points.length > 0).map((x: { run: string }) => x.run.split('_')[0])
+    expect(withPoints).toEqual(['RNGD'])
+  })
+  it('the axis title and line 3 say what Y is: its name, the formula and its parameters (D64, D70)', () => {
+    const settings = { y: 'custom', fname: 'Tokens per dollar', fy: 'out * a', 'p.a.RNGD.4': '2', 'p.a.RTX-PRO-6000.2': '1' }
+    const html = draw(scenario(settings), LOADED, settings)
+    expect(html).toMatch(/data-basis="3"[^>]*>[^<]*y = out \* a · a: RNGD ×4 2, RTX PRO 6000 ×2 1/)
+    expect(html).toContain('on “Tokens per dollar”')
+  })
+  it('the Batches "More" menu offers the custom metric by its name while Y is custom (Codex 6)', () => {
+    const settings = { y: 'custom', table: 'custom', fname: 'Cost per token', fy: 'a / out', 'p.a.RNGD.4': '30', 'p.a.RTX-PRO-6000.2': '65' }
+    const html = draw(scenario(settings), LOADED, settings)
+    expect(html).toMatch(/aria-label="Batches · Cost per token"/)
+    // The "More" menu's button names the metric picked from it (batches-panel MetricChips).
+    expect(/<button [^>]*class="[^"]*batches-more[^"]*"[^>]*>(.*?)<\/button>/.exec(html)?.[1]?.replace(/<[^>]+>/g, '')).toBe('Cost per token')
   })
 })
 
@@ -522,7 +740,7 @@ describe('Across releases on the page (slice 3, task 5)', () => {
     (new RegExp(`<span data-basis="${n}"[^>]*>(.*?)</span></div>`).exec(html)?.[1] ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
   const columns = (html: string) => [...html.slice(html.indexOf('>Batches</h2>')).matchAll(/<th\b[^>]*data-run="([^"]+)"/g)].map((m) => m[1])
   const count = (html: string, cls: string) => html.match(new RegExp(`class="${cls}"`, 'g'))?.length ?? 0
-  const note = (html: string) => /<p [^>]*data-chart-note=""[^>]*>([^<]*)<\/p>/.exec(html)?.[1]?.replace(/&amp;/g, '&')
+  const note = (html: string) => /<p [^>]*data-chart-note="colour"[^>]*>([^<]*)<\/p>/.exec(html)?.[1]?.replace(/&amp;/g, '&')
 
   it('drawn, not "not rebuilt": the chart under its basis lines, then Batches (Codex 1)', () => {
     const { html } = view(at('five releases'))
@@ -847,5 +1065,204 @@ describe('the drawer on the page (D45, D46)', () => {
     expect(drawerOf(shown, LOADED.value, 'nope', '1024/1024', 32, ctx)).toBeUndefined()
     expect(drawerOf(shown, new Map(), pair.rngd!.id, '1024/1024', 32, ctx)).toBeUndefined()
     expect(drawerOf(shown, LOADED.value, undefined, '1024/1024', 32, ctx)).toBeUndefined()
+  })
+})
+
+// Slice 4, task 8 (D68, D29; Codex 1): the Text files the text-only lines are read from follow the runs the page draws.
+// Under Best per side the first, unscored result draws nothing, so they are asked for from the scored result, once
+// the candidates are in. Each load is driven here as the page drives it (explorerLoads, then withTextOnly), through the
+// site's data source, with the winners' Text files held back on the way: the page waits for them, then draws them.
+// Image + text is marked built for these tests through `built`; the page marks it built since task 9.
+describe('explorerLoads: the text-only lines\' files follow the runs drawn (Codex 1)', () => {
+  const BUILT = () => true
+  const ready = <T,>(value: T): Loadable<T> => ({ state: 'ready', value })
+  // A data source over the Image + text sample whose fetch records each file asked for and holds back the ones `slow`
+  // names until `release` is called.
+  const slowSource = (slow: (id: string) => boolean) => {
+    const asked: string[] = []
+    let release = () => {}
+    const held = new Promise<void>((done) => {
+      release = done
+    })
+    const source = createDataSource({
+      fetch: (async (input: RequestInfo | URL) => {
+        const id = decodeURIComponent(/data\/runs\/(.+)\.json$/.exec(String(input))?.[1] ?? '')
+        asked.push(id)
+        const file = imageRunFile(id)
+        if (!file) return new Response('', { status: 404 })
+        if (slow(id)) await held
+        return new Response(JSON.stringify(file), { status: 200 })
+      }) as typeof fetch,
+    })
+    return { source, asked, release: () => release() }
+  }
+  const settled = async <T,>(p: Promise<T>, ms = 30): Promise<T | 'pending'> =>
+    Promise.race([p, new Promise<'pending'>((done) => setTimeout(() => done('pending'), ms))])
+  const cold = async (settings: Record<string, string>) => {
+    const s = imageScenario(settings)
+    const asked = readExplorer(settings)
+    const ctx = imageCtx(settings)
+    const { source, asked: fetched, release } = slowSource((id) => imageRun(id).task === 'text')
+    const first = explorerLoads(I_INDEX, s, asked, ctx, undefined, BUILT)
+    const files = await source.runs(first.runs)
+    const scored = explorerLoads(I_INDEX, s, asked, ctx, files, BUILT)
+    const text = source.runs(scored.textOnly)
+    const waiting = await settled(text)
+    const whileOut = withTextOnly({ runs: ready(files), refreshing: false }, { runs: { state: 'loading' }, refreshing: false }, scored.textOnly)
+    release()
+    const textFiles = await text
+    const merged = withTextOnly({ runs: ready(files), refreshing: false }, { runs: ready(textFiles), refreshing: false }, scored.textOnly)
+    const loaded = merged.runs.state === 'ready' ? merged.runs.value : new Map()
+    const drawn = shownPoints(scored.shown, loaded, s.shape as string)
+    return { s, first, scored, fetched, waiting, whileOut, lines: textOnlyRuns(I_INDEX, s, drawn, loaded) }
+  }
+
+  for (const [view, settings] of [
+    ['comparison', { task: 'image-text', model: 's4-image', scen: '768/1024@512x512', counts: 'best' }],
+    ['Across releases', { task: 'image-text', model: 's4-image', scen: '768/1024@512x512', counts: 'best', view: 'releases' }],
+  ] as const) {
+    it(`Best per side, ${view}, from cold: the winners' Text files are asked for once scored; the page waits for them, then draws their lines`, async () => {
+      const r = await cold(settings)
+      // The first step: the candidates, no Text file, nothing drawn.
+      expect(r.first.shown.pending).toBe(true)
+      expect(r.first.textOnly).toEqual([])
+      expect(r.first.runs.length).toBeGreaterThan(2)
+      expect(r.first.runs.every((id) => imageRun(id).task === 'image-text')).toBe(true)
+      // The second: the winners drawn, and their Text files.
+      expect(r.scored.shown.pending).toBe(false)
+      expect(r.scored.shown.runs.length).toBeGreaterThan(1)
+      expect(r.scored.textOnly).toEqual(textOnlyToLoad(I_INDEX, r.s, r.scored.shown.runs))
+      expect(r.scored.textOnly.length).toBeGreaterThan(0)
+      for (const id of r.scored.textOnly) expect(r.fetched).toContain(id)
+      // While a Text file is on its way, the page is still loading; once in, every winner with a Text run has its line.
+      expect(r.waiting).toBe('pending')
+      expect(r.whileOut.runs.state).toBe('loading')
+      expect(r.lines.map((t) => t.run.id).sort()).toEqual([...r.scored.textOnly].sort())
+      expect(r.lines.every((t) => r.scored.shown.runs.includes(t.of))).toBe(true)
+    })
+  }
+
+  it('Same count: both steps known at once, from the first result; nothing asked for on Text or for a task not built', () => {
+    const settings = { task: 'image-text', model: 's4-image', scen: '768/1024@512x512' }
+    const s = imageScenario(settings)
+    const loads = explorerLoads(I_INDEX, s, readExplorer(settings), imageCtx(settings), undefined, BUILT)
+    expect(loads.shown.pending).toBe(false)
+    expect(loads.runs).toEqual(loads.shown.runs.map((r) => r.id))
+    expect(loads.textOnly).toEqual(textOnlyToLoad(I_INDEX, s, loads.shown.runs))
+    expect(loads.textOnly).toHaveLength(2)
+    // As the page stands (task 9): Image + text is built, so the page asks for both steps' files.
+    expect(explorerLoads(I_INDEX, s, readExplorer(settings), imageCtx(settings), undefined)).toEqual(loads)
+    // A task not rebuilt still asks for nothing.
+    expect(explorerLoads(I_INDEX, s, readExplorer(settings), imageCtx(settings), undefined, () => false)).toMatchObject({ runs: [], textOnly: [] })
+    // Text: its runs as before, no Text file for a text-only line.
+    const text = scenario({})
+    if (text.state !== 'ready') throw new Error('not ready')
+    const t = explorerLoads(INDEX, text.value, readExplorer({}), CTX, undefined)
+    expect(t.runs).toEqual(runsToLoad(text.value, extras(text).shown))
+    expect(t.textOnly).toEqual([])
+  })
+
+  // Task 8's list for task 9: in Pick runs… a tick keeps what is on screen while the new files load, the Text files
+  // too. With a Text file asked for that none was before (a tick of a run that has one, beside runs that have none), the
+  // files last on screen are kept, marked refreshing, rather than the chart going back to its placeholder.
+  it('withTextOnly with the files last on screen (Pick runs…): kept, refreshing, while a new Text file loads; only those the new set holds', () => {
+    const a = {} as LoadedRun
+    const gone = {} as LoadedRun
+    const last = new Map([['a', a], ['gone', gone]])
+    const kept = withTextOnly({ runs: ready(new Map([['a', a]])), refreshing: false }, { runs: { state: 'loading' }, refreshing: false }, ['t'], last)
+    expect(kept.refreshing).toBe(true)
+    expect(kept.runs.state === 'ready' ? [...kept.runs.value.keys()] : kept.runs.state).toEqual(['a'])
+    // Nothing on screen before (a cold load): loading, as Codex 1 wants.
+    expect(withTextOnly({ runs: ready(new Map([['a', a]])), refreshing: false }, { runs: { state: 'loading' }, refreshing: false }, ['t'], undefined).runs.state).toBe('loading')
+    expect(withTextOnly({ runs: ready(new Map([['a', a]])), refreshing: false }, { runs: { state: 'loading' }, refreshing: false }, ['t'], new Map()).runs.state).toBe('loading')
+    // Once in, the new set as it is.
+    const t = {} as LoadedRun
+    const both = withTextOnly({ runs: ready(new Map([['a', a]])), refreshing: false }, { runs: ready(new Map([['t', t]])), refreshing: false }, ['t'], last)
+    expect([both.refreshing, both.runs.state === 'ready' ? [...both.runs.value.keys()] : []]).toEqual([false, ['a', 't']])
+  })
+
+  it('withTextOnly: the runs as they are with no Text file asked for; else loading until both are in, failed when either fails', () => {
+    const files = new Map([['a', {} as LoadedRun]])
+    const text = new Map([['t', {} as LoadedRun]])
+    const kept = { runs: ready(files), refreshing: true }
+    expect(withTextOnly(kept, { runs: { state: 'loading' }, refreshing: false }, [])).toBe(kept)
+    expect(withTextOnly({ runs: { state: 'loading' }, refreshing: false }, { runs: ready(text), refreshing: false }, ['t']).runs.state).toBe('loading')
+    expect(withTextOnly(kept, { runs: { state: 'failed', message: 'no' }, refreshing: false }, ['t']).runs).toEqual({ state: 'failed', message: 'no' })
+    const both = withTextOnly(kept, { runs: ready(text), refreshing: false }, ['t'])
+    expect(both.refreshing).toBe(true)
+    expect(both.runs.state === 'ready' ? [...both.runs.value.keys()] : []).toEqual(['a', 't'])
+  })
+
+  it('the drawer never opens on a text-only line\'s Text run (D69)', () => {
+    const settings = { task: 'image-text', model: 's4-image', scen: '768/1024@512x512' }
+    const s = imageScenario(settings)
+    const loads = explorerLoads(I_INDEX, s, readExplorer(settings), imageCtx(settings), undefined, BUILT)
+    const loaded = imageLoaded()
+    for (const id of loads.textOnly) expect(drawerOf(loads.shown, loaded, id, s.shape, undefined, imageCtx(settings))).toBeUndefined()
+    expect(drawerOf(loads.shown, loaded, loads.shown.runs[0]?.id, s.shape, undefined, imageCtx(settings))?.run.id).toBe(loads.shown.runs[0]?.id)
+  })
+})
+
+// Slice 4 task 9 (D66-D70, D80): Image + text drawn as Text is, with its text-only lines, the line about them under the
+// chart, the image tokens in line 3 and the chart's blob, from task 1's old facts.
+describe('Image + text on the page (task 9)', () => {
+  const unescape = (x: string) => x.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  const blob = (html: string) => JSON.parse(unescape(/data-facts="([^"]*)"/.exec(html)?.[1] ?? '{}'))
+  const notes = (html: string) => [...html.matchAll(/<p [^>]*data-chart-note="([^"]*)"[^>]*>([^<]*)<\/p>/g)].map((m) => [m[1], unescape(m[2] ?? '')])
+  const line3 = (html: string) => unescape((/<span data-basis="3"[^>]*>(.*?)<\/span><\/div>/.exec(html)?.[1] ?? '').replace(/<[^>]+>/g, ''))
+  const imageView = (part: string | (typeof IMAGE_LINKS)[number]) => {
+    const l = typeof part === 'string' ? imageLink(part) : part
+    const settings = l.settings
+    const s = imageScenario(settings)
+    const asked = readExplorer(settings)
+    const ctx = imageCtx(settings)
+    const loads = explorerLoads(I_INDEX, s, asked, ctx, imageLoaded())
+    const state: Loadable<ExplorerScenario> = { state: 'ready', value: s }
+    const html = renderToStaticMarkup(
+      <ExplorerView state={state} runs={{ state: 'ready', value: imageLoaded() }} compare={loads.compare} shown={loads.shown} power={powerFigures(settings)} ctx={ctx} index={I_INDEX} generated={I_INDEX.generated} {...NOOP} />,
+    )
+    return { l, s, html, loads, ctx }
+  }
+
+  it('the runs drawn, then one text-only line per run that has one, each marked in the blob, equal to the old page\'s', () => {
+    let checked = 0
+    for (const l of IMAGE_LINKS) {
+      const { html } = imageView(l)
+      const f = blob(html)
+      const runs = f.series.filter((x: { textOnly?: unknown }) => !x.textOnly)
+      const lines = f.series.filter((x: { textOnly?: unknown }) => x.textOnly)
+      expect(runs.map((x: { run: string }) => x.run), l.name).toEqual(l.shown)
+      expect(lines.map((x: { textOnly: { of: string; textRun: string; shape: string } }) => [x.textOnly.of, x.textOnly.textRun, x.textOnly.shape]), l.name).toEqual(
+        l.textOnly.filter((t) => t.points.length && l.shown.includes(t.of)).map((t) => [t.of, t.textRun, t.shape]),
+      )
+      checked += lines.length
+    }
+    expect(checked).toBeGreaterThan(10)
+  })
+
+  it('the line about the paler lines under the chart, the old sentences reworded, before any colour line', () => {
+    const { html, l } = imageView("s4-image's default")
+    const under = notes(html)
+    expect(under[0]?.[0]).toBe('text-only')
+    expect(under[0]?.[1]).toBe(l.textOnlyNote.trim().replace(/^Dotted:/, 'Paler lines:'))
+    const releases = notes(imageView('every release ticked').html).map((n) => n[0])
+    expect(releases).toEqual(['text-only', 'colour'])
+    expect(notes(imageView('a model where no server has a Text run').html)).toEqual([['text-only', 'No text-only run of these servers to draw.']])
+    expect(notes(imageView('overlay=off').html)).toEqual([])
+  })
+
+  it('line 3 names each run\'s image tokens, and the blob holds them', () => {
+    const { html, l } = imageView("s4-image's default")
+    expect(line3(html)).toMatch(/ · image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276 · /)
+    expect(blob(html).imageTokens).toEqual(Object.fromEntries(l.imageTokens.filter((t) => t.value !== null && l.shown.includes(t.run)).map((t) => [t.run, t.value])))
+  })
+
+  it('no text-only line in Batches\' columns or "copy all metrics"; copy\'s line 3 names the image tokens too', () => {
+    const { html, l, s, loads, ctx } = imageView("s4-image's default")
+    const heads = [...html.slice(html.indexOf('>Batches</h2>')).matchAll(/<th\b[^>]*data-run="([^"]+)"/g)].map((m) => m[1])
+    expect(heads).toEqual(l.shown)
+    const copied = shownCopyText(s, loads.shown, loads.compare, imageLoaded(), I_INDEX.generated, ctx)(32).split('\n')
+    expect(copied[2]).toMatch(/image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
+    expect(copied.join('\n')).not.toMatch(/text only/)
   })
 })

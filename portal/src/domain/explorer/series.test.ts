@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../../data/types'
 import { link, OLD, points, run, type OldLink } from '../explorer-samples.testing'
 import { CTX as R_CTX, releasesLink, rpoints, rrun } from '../explorer-releases.testing'
+import { I_INDEX, IMAGE_LINKS, imageCtx, imageDrawn, imageLink, imageLoaded, imageScenario } from '../explorer-image.testing'
+import { imageTokenMap, textOnlyRuns } from './image-text'
+import { customMetric, readCustomY } from '../custom-y'
 import { findMetric, scaleOf, type AxisId, type MetricContext, type MetricDef } from '../metrics'
 import { serverPower } from '../server-power'
 import { multipleAtSlo, type Multiple } from '../slo'
@@ -19,9 +22,10 @@ import {
 } from './series'
 
 const ctxOf = (l: OldLink): MetricContext => ({ serverPower: serverPower(l.settings), scale: scaleOf(l.y, l.settings.scale) })
-const metric = (id: string) => findMetric(id) as MetricDef
+// A link's Y as the page reads it: the custom one from the link's formula (slice 4, task 7).
+const metric = (id: string, settings: Record<string, string> = {}) => (id === 'custom' ? customMetric(readCustomY(settings)) : (findMetric(id) as MetricDef))
 const shownOf = (l: OldLink, ids = l.shown) => ids.map((id) => ({ run: run(id), points: points(id, l.shape) }))
-const seriesOf = (l: OldLink, y = metric(l.y), x = l.x as AxisId) => buildSeries(shownOf(l), x, y, ctxOf(l))
+const seriesOf = (l: OldLink, y = metric(l.y, l.settings), x = l.x as AxisId) => buildSeries(shownOf(l), x, y, ctxOf(l))
 const fake = (hw: string, n: number, ver: string, layout = '', o: Partial<RunSummary> = {}): RunSummary =>
   ({
     id: `${hw}_${n}${layout ? `-${layout}` : ''}_${ver}${o.variant ? `--${o.variant}` : ''}${o.date ? `--${o.date}` : ''}`,
@@ -43,8 +47,6 @@ describe('buildSeries (D23)', () => {
   it('plots every (run, batch, x, y) the old chart plotted, unrounded, on every sample link (Codex 1)', () => {
     let n = 0
     for (const l of OLD.links) {
-      // y=custom is drawn as TPS per kW until slice 4 (D13): the old page's custom points are not the new page's.
-      if (l.y === 'custom') continue
       const series = toParetoSeries(seriesOf(l))
       for (const id of l.shown) {
         const old = l.curves.find((c) => c.run === id)?.points ?? []
@@ -339,7 +341,7 @@ describe('swatchColor: the kit’s colour rule at 0.1.0, copied (K1, D24)', () =
 })
 
 describe('chartCallout: the SLO guide, the arrow and its number, and the read-out’s multiples (D22, Codex 18, 19)', () => {
-  const at = (l: OldLink, y = metric(l.y), x = l.x as AxisId, slo = l.slo) => {
+  const at = (l: OldLink, y = metric(l.y, l.settings), x = l.x as AxisId, slo = l.slo) => {
     const series = buildSeries(shownOf(l), x, y, ctxOf(l))
     const [r, g] = l.shown
     const multiple: Multiple =
@@ -360,7 +362,6 @@ describe('chartCallout: the SLO guide, the arrow and its number, and the read-ou
   it('the arrow’s number is task 2’s multiple on every sample link that has one, and no arrow where the old page had none', () => {
     let arrows = 0
     for (const l of OLD.links) {
-      if (l.y === 'custom') continue
       const { multiple, out } = at(l)
       const ratio = out.callout?.ratio?.[l.slo]
       if (l.multiple === null) expect(out.callout?.against, l.name).toBeUndefined()
@@ -460,6 +461,47 @@ describe('chartCallout: Pick runs… with no reference, no multiple anywhere (D4
   })
 })
 
+describe('chartCallout: the SLO guide while the rack chart is on (D59; Codex 8)', () => {
+  // The old page drew the SLO on TPS / User whenever the rack chart was on, also where no multiple read it
+  // (explorer.js:361-362, :376). The kit draws a guide only where a curve reaches the SLO; where none does, there is no
+  // guide, and the rack column's heading names the SLO (an accepted difference, Codex 8).
+  const l = link('the default pair')
+  it('a metric with no multiple, on TPS / User: the guide alone, the read-out’s multiples still hidden', () => {
+    for (const y of ['ttft50', 'total', 'power']) {
+      const series = seriesOf(l, metric(y))
+      expect(chartCallout(series, 'tps_user', metric(y), 20, { state: 'none' }, { against: series[1]?.id, rack: true }), y).toEqual({
+        callout: { at: 20 },
+        hideRatio: true,
+        better: y === 'total' ? 'higher' : 'lower',
+      })
+    }
+  })
+  it('no run read against (Pick runs… with no reference), or one run: the guide alone', () => {
+    const series = seriesOf(l)
+    expect(chartCallout(series, 'tps_user', metric('tps_kw'), 20, { state: 'none' }, { hideRatioAlone: true, rack: true })).toEqual({ callout: { at: 20 }, hideRatio: true, better: 'higher' })
+    expect(chartCallout(series.slice(0, 1), 'tps_user', metric('tps_kw'), 20, { state: 'none' }, { rack: true }).callout).toEqual({ at: 20 })
+  })
+  it('Across releases on a metric with no figure: the guide', () => {
+    const series = seriesOf(l, metric('ttft50'))
+    expect(chartCallout(series, 'tps_user', metric('ttft50'), 20, { state: 'none' }, { guideOnly: true, rack: true }).callout).toEqual({ at: 20 })
+  })
+  it('a multiple: the arrow and its number as without the rack chart', () => {
+    const series = seriesOf(l)
+    const value: Multiple = { state: 'value', value: 1.5 }
+    const opts = { against: series[1]?.id } as const
+    expect(chartCallout(series, 'tps_user', metric('tps_kw'), 20, value, { ...opts, rack: true })).toEqual(chartCallout(series, 'tps_user', metric('tps_kw'), 20, value, opts))
+  })
+  it('X as Concurrency, or nothing drawn: no guide (the SLO is a speed per user)', () => {
+    const series = seriesOf(l, metric('tps_kw'), 'conc')
+    expect(chartCallout(series, 'conc', metric('tps_kw'), 20, { state: 'none' }, { against: series[1]?.id, rack: true }).callout).toBeUndefined()
+    expect(chartCallout([], 'tps_user', metric('tps_kw'), 20, { state: 'none' }, { rack: true }).callout).toBeUndefined()
+  })
+  it('the rack chart off: as before, no guide on a latency', () => {
+    const series = seriesOf(l, metric('ttft50'))
+    expect(chartCallout(series, 'tps_user', metric('ttft50'), 20, { state: 'none' }, { against: series[1]?.id }).callout).toBeUndefined()
+  })
+})
+
 describe('chartFacts: what the chart was given, for the comparison with the old page (D30, D51)', () => {
   it('each series’ run, brand and points as [batch, x, y], unrounded; the unrounded multiple; the view, lead and run read against', () => {
     const l = link('the default pair')
@@ -475,10 +517,163 @@ describe('chartFacts: what the chart was given, for the comparison with the old 
     expect(chartFacts(series, { state: 'none' }, { callout: undefined, hideRatio: true, better: 'lower' }, { view: 'vs', lead: undefined, against: undefined }).multiple).toBeNull()
     expect(facts).not.toHaveProperty('changes')
   })
+  it('the Y scale and the scale the chart is drawn at (D80); linear and as measured where none is given', () => {
+    const series = seriesOf(link('the default pair'))
+    const c = { callout: undefined, hideRatio: true, better: 'higher' as const }
+    const shown = { view: 'vs' as const, lead: undefined, against: undefined }
+    expect(chartFacts(series, { state: 'none' }, c, shown, undefined, { yScale: 'log', scale: '8card' })).toMatchObject({ yScale: 'log', scale: '8card' })
+    expect(chartFacts(series, { state: 'none' }, c, shown)).toMatchObject({ yScale: 'linear', scale: 'measured' })
+    // The points are the same on either axis (D57).
+    expect(chartFacts(series, { state: 'none' }, c, shown, undefined, { yScale: 'log', scale: 'measured' }).series).toEqual(chartFacts(series, { state: 'none' }, c, shown).series)
+  })
   it('Across releases: the two change figures, unrounded, null where there is none (D51)', () => {
     const series = seriesOf(link('the default pair'))
     const c = { callout: { at: 20 }, hideRatio: true, better: 'higher' as const }
     const shown = { view: 'releases' as const, lead: series[0]?.id, against: undefined }
     expect(chartFacts(series, { state: 'none' }, c, shown, { fromPrevious: 1.0089, sinceFirst: null }).changes).toEqual({ fromPrevious: 1.0089, sinceFirst: null })
+  })
+})
+
+// Slice 4, task 8 (D69): the text-only lines on Image + text, from task 1's old facts (explorer-image.sample.json).
+describe('buildSeries with the text-only lines (D69)', () => {
+  const imageSeries = (part: string, names: 'run' | 'version' = 'run') => {
+    const l = imageLink(part)
+    const s = imageScenario(l.settings)
+    const drawn = imageDrawn(l)
+    const textOnly = textOnlyRuns(I_INDEX, s, drawn, imageLoaded())
+    return { l, textOnly, series: buildSeries(drawn, 'tps_user', metric(l.y), imageCtx(l.settings), { names, textOnly }) }
+  }
+
+  it('one more line per text-only run, after every run drawn, in its run\'s order, keyed by the run it belongs to', () => {
+    const { l, series } = imageSeries("s4-image's default")
+    expect(ids(series)).toEqual([...l.shown, ...l.shown.map((id) => `text-only:${id}`)])
+    expect(series.slice(2).map((x) => x.textOnly?.of)).toEqual(l.shown)
+    expect(series.slice(0, 2).every((x) => x.textOnly === undefined)).toBe(true)
+    // The line is drawn from the Text run's file: its run is the Text run.
+    expect(series.slice(2).map((x) => x.run.id)).toEqual(l.textOnly.map((t) => t.textRun))
+  })
+
+  it('in the second shade of its run\'s colour (the kit has no dash: K2), never the first brand line the kit measures from', () => {
+    const { series } = imageSeries("s4-image's default")
+    expect(series.map((x) => x.identity)).toEqual([
+      { brand: true, shade: 1 },
+      { brand: false, slot: 2, shade: 1 },
+      { brand: true, shade: 2 },
+      { brand: false, slot: 2, shade: 2 },
+    ])
+    for (const part of ["s4-image's default", 'every release ticked', 'max_soft_tokens=1120', "gemma's plain run and its max_soft_tokens=560 run"]) {
+      const { l, series: s } = imageSeries(part)
+      // The kit puts brand series first and reads the arrow from its first one (Codex 2): that is the lead's run.
+      const firstBrand = toParetoSeries(s).find((x) => x.brand)
+      expect(firstBrand?.id, part).toBe(l.lead)
+      expect(s.filter((x) => x.textOnly).every((x) => x.identity.shade === 2), part).toBe(true)
+    }
+  })
+
+  it('named after its run: "RNGD ×4 · 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image"; "· text only" in the read-out', () => {
+    const { series } = imageSeries("s4-image's default")
+    expect(series.map((x) => x.name)).toEqual([
+      'RNGD ×4 · 2026.4.0',
+      'RTX PRO 6000 ×4 · 0.12.0',
+      'RNGD ×4 · 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image',
+      'RTX PRO 6000 ×4 · 0.12.0 · text only 1024/1024 ≈ 768 text + 276 image',
+    ])
+    expect(series.map((x) => x.shortName)).toEqual(['RNGD ×4', 'RTX PRO 6000 ×4', 'RNGD ×4 · text only', 'RTX PRO 6000 ×4 · text only'])
+    // Across releases names lines by version (D38), the text-only lines too.
+    expect(imageSeries('every release ticked', 'version').series.map((x) => x.name).slice(3)).toEqual([
+      '2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image',
+      '2026.3.0 · text only 1024/1024 ≈ 768 text + 280 image',
+      '2026.2.0 · text only 1024/1024 ≈ 768 text + 280 image',
+    ])
+  })
+
+  it('two image runs that share one Text run: two lines, two IDs, each named after its own run (Codex 2)', () => {
+    for (const part of ["gemma's plain run and its max_soft_tokens=560 run", 'max_soft_tokens=1120']) {
+      const { l, series } = imageSeries(part)
+      expect(new Set(ids(series)).size, part).toBe(series.length)
+      const lines = series.filter((x) => x.textOnly)
+      expect(lines.map((x) => x.textOnly?.of)).toEqual(l.textOnly.map((t) => t.of))
+      expect(lines[0]?.run.id).toBe(lines[1]?.run.id)
+      expect(lines[0]?.name).not.toBe(lines[1]?.name)
+    }
+    expect(imageSeries('max_soft_tokens=1120').series.filter((x) => x.textOnly).map((x) => x.name)).toEqual([
+      'RNGD ×4 · 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image',
+      'RNGD ×4 · 2026.4.0 · max_soft_tokens=1120 · text only 2048/1024 ≈ 768 text + 1120 image',
+      'RTX PRO 6000 ×4 · 0.12.0 · text only 1024/1024 ≈ 768 text + 276 image',
+    ])
+  })
+
+  it('each text-only line plots the old chart\'s points; the runs\' own lines are as without them', () => {
+    const { l, series } = imageSeries('the larger image (1024²)')
+    for (const t of l.textOnly) {
+      const line = series.find((x) => x.textOnly?.of === t.of)
+      expect(line?.curve.map((p) => [t.textRun, p.conc, p.x, p.y])).toEqual(t.points)
+    }
+    const plain = buildSeries(imageDrawn(l), 'tps_user', metric(l.y), imageCtx(l.settings))
+    expect(series.slice(0, plain.length)).toEqual(plain)
+  })
+
+  it('a text-only line whose run is not drawn is not drawn', () => {
+    const l = imageLink("s4-image's default")
+    const textOnly = textOnlyRuns(I_INDEX, imageScenario(l.settings), imageDrawn(l), imageLoaded())
+    const onlyRtx = imageDrawn(l).slice(1)
+    expect(ids(buildSeries(onlyRtx, 'tps_user', metric(l.y), imageCtx(l.settings), { textOnly }))).toEqual([l.shown[1], `text-only:${l.shown[1]}`])
+  })
+
+  it('the arrow and its number: read from the lead against the run read against, with the text-only lines drawn', () => {
+    const { l, series } = imageSeries("s4-image's default")
+    const c = chartCallout(series, 'tps_user', metric(l.y), 20, { state: 'value', value: 1.9 }, { against: l.against ?? undefined })
+    expect(c.callout).toEqual({ at: 20, against: l.against, ratio: { 20: 1.9 } })
+  })
+
+  // D80 (slice 4 task 9): the chart's blob carries each text-only line (its run, its Text run, the shape, whether the
+  // match is exact) and each run's image tokens, against task 1's old facts on every Image + text link.
+  it('chartFacts: each text-only line\'s run, Text run, shape, target and "exact"; each run\'s image tokens (D80)', () => {
+    let lines = 0
+    for (const l of IMAGE_LINKS) {
+      const s = imageScenario(l.settings)
+      const drawn = imageDrawn(l)
+      const textOnly = textOnlyRuns(I_INDEX, s, drawn, imageLoaded())
+      const series = buildSeries(drawn, 'tps_user', metric(l.y), imageCtx(l.settings), { textOnly })
+      const c = { callout: undefined, hideRatio: true, better: 'higher' as const }
+      const facts = chartFacts(series, { state: 'none' }, c, { view: 'vs', lead: undefined, against: undefined }, undefined, {
+        yScale: 'linear', scale: 'measured', imageTokens: imageTokenMap(s, drawn),
+      })
+      const marked = facts.series.filter((x) => x.textOnly)
+      expect(marked.map((x) => x.textOnly), l.name).toEqual(
+        l.textOnly.filter((t) => t.points.length).map((t) => ({ of: t.of, textRun: t.textRun, shape: t.shape, target: t.target, exact: t.exact })),
+      )
+      expect(marked.map((x) => x.run), l.name).toEqual(marked.map((x) => `text-only:${x.textOnly?.of}`))
+      expect(facts.series.filter((x) => !x.textOnly).map((x) => x.run), l.name).toEqual(drawn.map((d) => d.run.id))
+      const want = Object.fromEntries(l.imageTokens.filter((t) => t.value !== null && l.shown.includes(t.run)).map((t) => [t.run, t.value]))
+      expect(facts.imageTokens, l.name).toEqual(want)
+      lines += marked.length
+    }
+    expect(lines).toBeGreaterThan(10)
+    // On Text there is no text-only line and no image token: neither key.
+    const text = chartFacts(seriesOf(link('the default pair')), { state: 'none' }, { callout: undefined, hideRatio: true, better: 'higher' }, { view: 'vs', lead: undefined, against: undefined })
+    expect(text.series.every((x) => !('textOnly' in x))).toBe(true)
+    expect(text).not.toHaveProperty('imageTokens')
+  })
+
+  it('colourNote names a text-only line that shares a colour; Batches names the runs only', () => {
+    // Every release ticked: the older two releases and all three text-only lines are RNGD's second shade.
+    const { series } = imageSeries('every release ticked', 'version')
+    expect(colourNote(series)).toBe(
+      '2026.3.0, 2026.2.0, 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image, 2026.3.0 · text only 1024/1024 ≈ 768 text + 280 image and 2026.2.0 · text only 1024/1024 ≈ 768 text + 280 image are drawn in the same colour; the chart has two shades for each hardware. The read-out names each line, and Batches each run.',
+    )
+    // The default pair with its two text-only lines: four colours, none shared.
+    expect(colourNote(imageSeries("s4-image's default").series)).toBeUndefined()
+  })
+  // Task 13's polish (task 11's note): an exported file holds neither the read-out nor Batches, so its sentence stops
+  // at the shades.
+  it('in a file: the same sentence without what the page names each by', () => {
+    const { series } = imageSeries('every release ticked', 'version')
+    const file = colourNote(series, 'file')
+    expect(file).toBe((colourNote(series) as string).replace(' The read-out names each line, and Batches each run.', ''))
+    expect(file).toMatch(/; the chart has two shades for each hardware\.$/)
+    const runs = seriesOfRuns([fake('RNGD', 2, '2026.4.0'), fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0')])
+    expect(colourNote(runs, 'file')).toBe('RNGD ×4 · 2026.4.0 and RNGD ×8 · 2026.4.0 are drawn in the same colour; the chart has two shades for each hardware.')
+    expect(colourNote(seriesOf(link('the default pair')), 'file')).toBeUndefined()
   })
 })

@@ -1,0 +1,30 @@
+{
+  "model": "extra/s4-formula",
+  "hardware_product": "H100-80GB-HBM3",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 4,
+    "num-prompts": 16
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s4-formula --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 4 --num-prompts 16 --save-result --result-dir /home/bench/results/baseline/H100-80GB-HBM3_1_vllm_0.12.0/text/extra--s4-formula/i1024-o1024-c4",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 4,
+    "Output Throughput(tok/s)": 93.12,
+    "Total Throughput(tok/s)": 186.24,
+    "Request Throughput(req/s)": 0.0909,
+    "Median TTFT(s)": 0.0772,
+    "P99 TTFT(s)": 0.139,
+    "Median TPOT(ms)": 42.955,
+    "P99 TPOT(ms)": 55.842,
+    "Median E2EL(s)": 44.063,
+    "P99 E2EL(s)": 66.095,
+    "active_s": 62,
+    "completed": 24,
+    "ok": true
+  }
+}

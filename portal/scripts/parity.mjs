@@ -15,7 +15,7 @@
 //   npm run parity                         Run details, then Explorer
 //   npm run parity -- rerank               only links whose name or address contains "rerank" (both lists)
 //   npm run parity -- --only explorer      only Explorer (or --only run-details); a filter may follow
-//   npm run parity -- --only explorer --part slice3,drawer   only those Explorer parts (slice2, slice3, drawer)
+//   npm run parity -- --only explorer --part slice3,drawer   only those Explorer parts (slice2, slice3, drawer, slice4)
 //   PARITY_SHOW=1 npm run parity           also print every Run details fact read
 //   PARITY_ALL=1 npm run parity            print every Explorer difference, not the first 12 of each link
 import { readFileSync } from 'node:fs'
@@ -302,7 +302,7 @@ await run(async () => {
   const args = process.argv.slice(2)
   const part = args.indexOf('--only') >= 0 ? args.splice(args.indexOf('--only'), 2)[1] : undefined
   // Explorer's parts (slice 3 task 10): slice2 (its links, the fresh default, Best per side), slice3 (slice 3's links),
-  // drawer (the drawer links). All by default.
+  // drawer (the drawer links), slice4 (slice 4's links as their tasks switch them on: Scale from task 2). All by default.
   const explorerParts = args.indexOf('--part') >= 0 ? (args.splice(args.indexOf('--part'), 2)[1] ?? '').split(',') : undefined
   const only = args[0]
   const runDetails = part === undefined || part === 'run-details'

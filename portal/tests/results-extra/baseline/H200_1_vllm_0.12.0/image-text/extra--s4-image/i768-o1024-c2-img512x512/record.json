@@ -1,0 +1,34 @@
+{
+  "model": "extra/s4-image",
+  "hardware_product": "H200",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 768,
+    "random-output-len": 1024,
+    "max-concurrency": 2,
+    "num-prompts": 16,
+    "random-mm-bucket-config": "{(512, 512, 1): 1.0}"
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s4-image --dataset-name random --random-input-len 768 --random-output-len 1024 --max-concurrency 2 --num-prompts 16 --random-mm-bucket-config '{(512, 512, 1): 1.0}' --save-result --result-dir /home/bench/results/baseline/H200_1_vllm_0.12.0/image-text/extra--s4-image/i768-o1024-c2-img512x512",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 768,
+    "Output Tokens": 1024,
+    "Concurrent": 2,
+    "Output Throughput(tok/s)": 59.74,
+    "Total Throughput(tok/s)": 104.545,
+    "Request Throughput(req/s)": 0.0583,
+    "Median TTFT(s)": 0.0841,
+    "P99 TTFT(s)": 0.1513,
+    "Median TPOT(ms)": 33.478,
+    "P99 TPOT(ms)": 43.522,
+    "Median E2EL(s)": 34.366,
+    "P99 E2EL(s)": 51.549,
+    "mean_power": 428.4,
+    "active_s": 61,
+    "completed": 16,
+    "ok": true,
+    "Image": "512x512",
+    "server_prompt_tps": 274.754
+  }
+}

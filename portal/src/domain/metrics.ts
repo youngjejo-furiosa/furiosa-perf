@@ -20,6 +20,8 @@ export interface MetricDef {
   axisTitle: string // the old axis label, unit included
   unit: string // after a value in the chart's read-out
   phrase?: string // "the tokens per second per kW", for the header's multiple
+  // The multiple's phrase per 8-card server (D56): "the output tokens per second per 8-card server".
+  scaledPhrase?: string
   group: 'Efficiency' | 'Throughput' | 'Latency' | 'Power' | 'Custom'
   higherIsBetter: boolean
   hasMultiple: boolean // explorer.js:26
@@ -83,6 +85,7 @@ export const METRICS: readonly MetricDef[] = [
     axisTitle: 'Output TPS',
     unit: 'TPS',
     phrase: 'the output tokens per second',
+    scaledPhrase: 'the output tokens per second per 8-card server',
     group: 'Throughput',
     higherIsBetter: true,
     hasMultiple: true,
@@ -122,7 +125,10 @@ export const METRICS: readonly MetricDef[] = [
     value: (p, run, ctx) => scaled(p.power, run, ctx), // explorer.js:19
   },
   {
-    // The formula panel comes in slice 4: listed, shown disabled, no value (explorer.js:20). The structure doc's words.
+    // "Cost (TCO) or custom…" in the Y axis list (explorer.js:20), the structure doc's words. Choosing it opens the formula
+    // panel (slice 4 task 7); the metric drawn is then the address's formula (custom-y.ts customMetric), which
+    // explorerMetrics puts in this entry's place. The entry itself has no value and stays unbuilt, so no list offers it
+    // on another Y (Codex 6).
     id: 'custom',
     label: 'Cost (TCO) or custom…',
     axisTitle: 'Custom',
@@ -165,8 +171,24 @@ export function metricGroups(): { group: MetricDef['group']; metrics: MetricDef[
   return groups
 }
 
+// What the Y axis list lets a reader choose (slice 4 task 7): every built metric, and "Cost (TCO) or custom…", which
+// draws the address's formula and opens its panel (D64, D65).
+export function isYChoice(id: string): boolean {
+  const m = findMetric(id)
+  return m !== undefined && (m.built || m.id === 'custom')
+}
+
 export function findMetric(id: string | undefined): MetricDef | undefined {
   return METRICS.find((m) => m.id === id)
+}
+
+// The metrics a page lists where it lists them all (Codex 6): Batches' chips and "More" menu, "copy all metrics", the
+// drawer's numbers, and the Batches metric an address may pick. Every built metric of the shared list in its order; and,
+// while Y is custom, the custom metric (custom-y.ts customMetric) in the placeholder's place, under its own name, as
+// the old page offered it only then (explorer.js:413). With no custom metric the placeholder is left out, so it is
+// never offered and the shared list never marks it built.
+export function explorerMetrics(custom?: MetricDef): readonly MetricDef[] {
+  return METRICS.flatMap((m) => (m.id === 'custom' ? (custom ? [custom] : []) : m.built ? [m] : []))
 }
 
 // X: what is swept or held to an SLO (explorer.js:9, :13, :23).
@@ -187,4 +209,25 @@ export const DEFAULT_SLO = 20 // explorer.js:260
 // asks for it; it then also scales a total in Batches (explorer.js:257-258).
 export function scaleOf(y: string, asked: string | undefined): Scale {
   return findMetric(y)?.dependsOn.deviceCount && asked === '8card' ? '8card' : 'measured'
+}
+
+// What a metric is called where the page names it (D56; slice 4, task 2): a total read per 8-card server gains
+// " · per 8-card server", as the old labels did (explorer.js:7). Every surface names a metric through these: the
+// chart's Y axis title and read-out, the Batches chips and head, "copy all metrics", the drawer's numbers and the basis
+// lines. Only the scale is read, so a part with no server power at hand can name a metric too.
+export type NameContext = Pick<MetricContext, 'scale'>
+const PER_SERVER = ' · per 8-card server'
+const isScaled = (m: MetricDef, ctx: NameContext) => ctx.scale === '8card' && m.dependsOn.deviceCount
+
+export function metricLabel(m: MetricDef, ctx: NameContext): string {
+  return isScaled(m, ctx) ? m.label + PER_SERVER : m.label
+}
+
+export function metricAxisTitle(m: MetricDef, ctx: NameContext): string {
+  return isScaled(m, ctx) ? m.axisTitle + PER_SERVER : m.axisTitle
+}
+
+// The multiple's phrase (D56, D64): undefined for a metric with no multiple.
+export function metricPhrase(m: MetricDef, ctx: NameContext): string | undefined {
+  return isScaled(m, ctx) ? m.scaledPhrase : m.phrase
 }

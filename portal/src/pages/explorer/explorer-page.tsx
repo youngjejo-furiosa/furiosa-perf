@@ -5,28 +5,38 @@
 // 7) adds its run list under the chosen row and, above the chart, the warning for ticked runs that cannot be drawn.
 // The run drawer (task 9) opens from a run's name in header line 2 or a Batches column head, and is in the address
 // (`drawer`, with the selected batch `b`).
-import { Stack } from '@furiosa-ai/ui-kit/components'
+import { Stack, useToast } from '@furiosa-ai/ui-kit/components'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useFeatured, useIndex, useRunsKeeping, type Loadable, type LoadedRun } from '../../data'
-import type { Point, RunSummary } from '../../data/types'
+import { keptRuns, useFeatured, useIndex, useRunsKeeping, type KeptRuns, type Loadable, type LoadedRun } from '../../data'
+import type { Point, RunSummary, SiteIndex } from '../../data/types'
+import { typedHere } from '../../blocks/typed-number-field'
 import { buildBasis, type Basis } from '../../domain/explorer/basis'
 import { compareOf, countPatch, shortcutPatch, swapPatch, swapsOf, withSwaps, type CompareModel, type Side, type Swaps } from '../../domain/explorer/compare'
-import { buildBatches, copyRowText } from '../../domain/explorer/batches'
+import { buildBatches, copyRowText, type BatchesModel } from '../../domain/explorer/batches'
+import { curveDrawn, exportReady, exportWhy } from '../../domain/explorer/export'
 import type { ReleaseChanges } from '../../domain/explorer/releases'
+import { buildRack, type RackModel } from '../../domain/explorer/rack'
 import { buildSeries, colourNote, type ChangeFacts, type ExplorerSeries, type SeriesIdentity } from '../../domain/explorer/series'
+import { imageTokenMap, textOnlyNote, textOnlyRuns } from '../../domain/explorer/image-text'
 import { exactLink, newestPatch, referencePatch, tickPatch, type RunPick } from '../../domain/explorer/run-list'
 import { buildRunDrawer, drawerRunNames, type RunDrawerModel } from '../../domain/explorer/run-drawer'
 import { resolveShown, shownChanges, shownMultiple, shownPoints, viewPatch, type ShownRuns } from '../../domain/explorer/shown'
-import { readExplorer, resolveScenario, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
-import { AXES, findMetric, type MetricContext, type MetricId } from '../../domain/metrics'
+import { chartOptions, optionPatch, type OptionKey, type OptionRow } from '../../domain/explorer/options'
+import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
+import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
+import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
 import { TASKS, type TaskId } from '../../domain/scenario'
-import { FAMILY_NAME, powerFigures, powerPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
+import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, PageEmpty, PageFailed, PageHead, PageLoading, Panel, SidePage, useFoldOpen } from '../../shell'
 import { BatchesPanel } from './batches-panel'
 import { ChartGroup } from './chart-group'
-import { ChartPanel } from './chart-panel'
+import { ChartPanel, type ChartPanelProps } from './chart-panel'
+type ChartPanelStage = ChartPanelProps['stage']
+import { ExportMenu } from './export-menu'
+import { useExport, type Notice } from './use-export'
+import { FormulaPanel } from './formula-panel'
 import { CompareGroup } from './compare-group'
 import { ModelScenarioGroup } from './model-scenario-group'
 import { PowerCostGroup, PowerCostSummary } from './power-cost-group'
@@ -48,13 +58,67 @@ function notRebuilt(s: ExplorerScenario): string | undefined {
   return undefined
 }
 
+// The rows of the Chart options fold (D54, D55): all four, Y scale, Rack capacity chart (task 5), Scale and the
+// text-only run, in that order, each as options.ts gives it. The text-only run applies on Image + text, rebuilt in
+// task 9; on any other task it does not, with its own reason.
+export function foldRows(s: ExplorerScenario): OptionRow[] {
+  return [...chartOptions(s)]
+}
+
 // The run files the page loads (D29): the resolver's (shown.ts): for "vs RTX PRO 6000" the pair, or, for Best per
 // side, every candidate of both sides until it is scored; under Across releases, Best per side's candidates for the
 // count row (Codex, task 11). None where the task is not rebuilt.
-export function runsToLoad(s: ExplorerScenario | undefined, shown: ShownRuns | undefined): string[] {
+export function runsToLoad(s: ExplorerScenario | undefined, shown: ShownRuns | undefined, built: (task: TaskId) => boolean = taskBuilt): string[] {
   if (s === undefined || shown === undefined) return []
-  if (s.task !== undefined && !taskBuilt(s.task)) return []
+  if (s.task !== undefined && !built(s.task)) return []
   return [...shown.toLoad]
+}
+
+export interface ExplorerLoads {
+  // Compare's model and the runs drawn: from the first files once Best per side has scored them, else the first result.
+  compare: CompareModel | undefined
+  shown: ShownRuns
+  // The first step's files: the runs drawn, or every candidate while Best per side waits (runsToLoad).
+  runs: string[]
+  // The second step's: the Text files of the text-only lines of the runs drawn (D68; shown.ts ShownRuns.textOnly).
+  textOnly: string[]
+}
+
+// The run files the page asks for, in two steps (D29; Codex 1, slice 4 task 8). First the runs Compare's first,
+// unscored result needs. Then the Text files of the runs drawn, read from the result once the first files are in: under
+// Best per side the first result draws nothing, so the winners' Text files are known only once they are scored. With
+// no Best per side to wait for, both are known at once. `loaded`: the first step's files, once in. `built`: whether a
+// task is rebuilt (the task list's; task 9 marks Image + text built).
+export function explorerLoads(
+  index: SiteIndex,
+  s: ExplorerScenario,
+  asked: ExplorerAsked,
+  ctx: MetricContext,
+  loaded: ReadonlyMap<string, LoadedRun> | undefined,
+  built: (task: TaskId) => boolean = taskBuilt,
+): ExplorerLoads {
+  const first = compareOf(index, s, asked, undefined, ctx)
+  const firstShown = resolveShown(index, s, asked, first)
+  const compare = first?.pending && loaded ? compareOf(index, s, asked, loaded, ctx) : first
+  const shown = compare === first ? firstShown : resolveShown(index, s, asked, compare)
+  const rebuilt = s.task === undefined || built(s.task)
+  return { compare, shown, runs: runsToLoad(s, firstShown, built), textOnly: rebuilt ? [...shown.textOnly] : [] }
+}
+
+// The files the page draws from (D29): the first step's (useRunsKeeping), and, while the text-only lines need Text files,
+// those too. With none asked for, the first step's as they are. Otherwise loading until both are in, so the chart is
+// never drawn without the lines it has (Codex 1); failed when either fails. Files kept from the set before while a new
+// tick loads (Pick runs…) are kept in both. `last` (Pick runs… only): the files last on screen. While a Text file
+// that none of those was loads (a tick of a run that has one beside runs that have none), the ones the new set still
+// holds stay shown, marked refreshing, rather than the chart going back to its placeholder (task 9).
+export function withTextOnly(runs: KeptRuns, text: KeptRuns, textIds: readonly string[], last?: ReadonlyMap<string, LoadedRun>): KeptRuns {
+  if (!textIds.length || runs.runs.state !== 'ready') return runs
+  if (text.runs.state === 'failed') return { runs: text.runs, refreshing: false }
+  if (text.runs.state === 'loading') {
+    const loading: KeptRuns['runs'] = { state: 'loading' }
+    return keptRuns(loading, last, [...runs.runs.value.keys(), ...textIds])
+  }
+  return { runs: { state: 'ready', value: new Map([...runs.runs.value, ...text.runs.value]) }, refreshing: runs.refreshing || text.refreshing }
 }
 
 // The resolved facts as one blob, read by the comparison with the old page (as D30's data-facts will be). In Pick
@@ -76,6 +140,8 @@ function facts(s: ExplorerScenario, shown: ShownRuns | undefined) {
     tableFollows: s.tableFollows,
     slo: s.slo,
     scale: s.scale,
+    // Slice 4 (D52; Codex 7): what the address asks of each chart option, applied or not.
+    options: s.asked,
   }
 }
 
@@ -124,18 +190,46 @@ export const CHANGES = {
   },
   shortcut: (clicked: string, c: CompareModel): Change | undefined => pushed(shortcutPatch(c.shortcut, clicked)),
   count: (side: Side, clicked: string, c: CompareModel): Change | undefined => pushed(countPatch(c, side, clicked)),
+  // "Cost (TCO) or custom…" is a Y as any other (slice 4 task 7): it draws the address's formula and opens its panel.
   y: (y: string, s: ExplorerScenario): Change | undefined =>
-    y === s.y.id || !findMetric(y)?.built ? undefined : { patch: { y }, history: 'replace' },
+    y === s.y.id || !isYChoice(y) ? undefined : { patch: { y }, history: 'replace' },
   x: (x: string, s: ExplorerScenario): Change | undefined =>
     x === s.x || !Object.hasOwn(AXES, x) ? undefined : { patch: { x }, history: 'replace' },
   // The Batches metric, as the old `table` key (explorer.js:411-414). Picking the chart's own metric while the table
   // follows it pins it, as the old pick did (common.js:453); the metric already picked writes nothing.
+  // Only a metric of the page's list (Codex 6): the custom one only while Y is custom.
   table: (table: string, s: ExplorerScenario): Change | undefined =>
-    !findMetric(table)?.built || (table === s.tableMetric.id && !s.tableFollows) ? undefined : { patch: { table }, history: 'replace' },
+    !s.metrics.some((m) => m.id === table) || (table === s.tableMetric.id && !s.tableFollows) ? undefined : { patch: { table }, history: 'replace' },
   power: (family: PowerFamily, kw: number | null, settings: RawSettings): Change | undefined => {
     const patch = powerPatch(settings, family, kw)
     return patch === undefined ? undefined : { patch, history: 'replace' }
   },
+  // Rack power (D53, D62): as server power, a replace; zero or less, or an emptied field, removes the key.
+  rack: (kw: number | null, settings: RawSettings): Change | undefined => {
+    const patch = rackPatch(settings, kw)
+    return patch === undefined ? undefined : { patch, history: 'replace' }
+  },
+  // The formula panel (D53, D65): its Name and Formula fields write the text as typed, the default or an empty field
+  // removing the key; a parameter its number, an emptied field removing the key (custom-y.ts). Each replaces.
+  formula: (field: 'fy' | 'fname', text: string, settings: RawSettings): Change | undefined => {
+    const patch = formulaPatch(settings, field, text)
+    return patch === undefined ? undefined : { patch, history: 'replace' }
+  },
+  param: (key: string, value: number | null, settings: RawSettings): Change | undefined => {
+    const patch = paramPatch(settings, key, value)
+    return patch === undefined ? undefined : { patch, history: 'replace' }
+  },
+  // A chart option (D53): it replaces the address; its default removes the key (options.ts optionPatch).
+  option: (key: OptionKey, value: string, s: ExplorerScenario): Change | undefined => {
+    const patch = optionPatch(s, key, value)
+    return patch === undefined ? undefined : { patch, history: 'replace' }
+  },
+}
+
+// How every number on the page reads (D56): server power from the address, and the scenario's scale, per 8-card server
+// only on a total the address scales. As measured while the scenario is not resolved.
+export function metricContext(settings: RawSettings, s: ExplorerScenario | undefined): MetricContext {
+  return { serverPower: serverPower(settings), scale: s?.scale ?? 'measured' }
 }
 const keepRuns = (s: ExplorerScenario): Patch => (s.view === 'runs' ? { view: 'runs' } : {})
 
@@ -172,11 +266,13 @@ export function drawerOf(
   shape: string | undefined,
   selected: number | undefined,
   ctx: MetricContext,
+  metrics?: ExplorerScenario['metrics'],
 ): RunDrawerModel | undefined {
   if (runId === undefined || shape === undefined || shown === undefined || shown.pending) return undefined
   const run = shown.runs.find((r) => r.id === runId)
   const file = run && loaded?.get(run.id)
-  return run && file ? buildRunDrawer(run, file, shape, selected, ctx) : undefined
+  // The page's metrics (Codex 6): the custom one too while Y is custom.
+  return run && file ? buildRunDrawer(run, file, shape, selected, ctx, metrics) : undefined
 }
 function pushed(patch: Patch | undefined): Change | undefined {
   return patch === undefined ? undefined : { patch, history: 'push' }
@@ -193,6 +289,8 @@ export interface ExplorerViewProps {
   power: PowerFigures
   // How the metrics read: server power and scale.
   ctx: MetricContext
+  // The site's index (Image + text, D68): where each run drawn finds its text-only run. Without it, none is drawn.
+  index?: SiteIndex
   // data/index.json's `generated` stamp, for "data as of" in the basis lines.
   generated?: string
   // Where a run's name in the basis lines and the Batches heads goes: this view with the drawer on that run (slice 3).
@@ -211,16 +309,28 @@ export interface ExplorerViewProps {
   // Whether Power and cost is open; closed by default.
   powerOpen?: boolean
   onPowerOpenChange?(open: boolean): void
+  // Whether Chart options is open, closed by default; and a choice in it (D53: it replaces the address).
+  optionsOpen?: boolean
+  onOptionsOpenChange?(open: boolean): void
+  onOption?(key: OptionKey, value: string): void
   onTask(task: TaskId): void
   onModel(model: string): void
   onShape(shape: string): void
-  onSlo(slo: number | null): void
+  // With a typed figure, the address it was typed on (TypedNumberField; follow-up, 14 Dec).
+  onSlo(slo: number | null, typedAt?: string): void
   onView(view: ViewId): void
   onShortcut(clicked: string): void
   onCount(side: Side, clicked: string): void
   onY(metric: string): void
   onX(axis: string): void
-  onPower(family: PowerFamily, kw: number | null): void
+  onPower(family: PowerFamily, kw: number | null, typedAt?: string): void
+  // Rack power (D62); null: the field was emptied.
+  onRack?(kw: number | null, typedAt?: string): void
+  // The formula panel (D65), while Y is custom: the address it is drawn on (a field's draft belongs to it, Codex 18), and
+  // what its fields write, each with the address the text was typed on.
+  at?: string
+  onFormula?(field: 'fy' | 'fname', text: string, at: string): void
+  onParam?(key: string, value: number | null, at: string): void
   onTable(metric: MetricId): void
   // The hand-picked counts swapped for the nearest measured one that the page keeps saying after it rewrote the
   // address to the counts drawn (useSwapNote; designer, 13 Dec).
@@ -238,6 +348,10 @@ export interface ExplorerViewProps {
   // Some of the run files are still on their way and the ones already in are drawn (useRunsKeeping): the chart is
   // marked busy, not replaced by its placeholder.
   refreshing?: boolean
+  // Export (D71-D76): the address "Copy link" copies (the page's own; in Pick runs… the link to these exact runs, D75),
+  // and where a toast goes (the kit's ToastProvider in the shell).
+  link?: string
+  onNotice?(notice: Notice): void
 }
 const NOTHING_TO_DO = () => {}
 
@@ -268,6 +382,7 @@ function Resolved({
   swapped,
   power,
   ctx,
+  index,
   generated = '',
   runHref = defaultRunHref,
   onRunOpen,
@@ -279,6 +394,9 @@ function Resolved({
   onDrawerClosed,
   powerOpen = false,
   onPowerOpenChange = () => {},
+  optionsOpen = false,
+  onOptionsOpenChange = NOTHING_TO_DO,
+  onOption = NOTHING_TO_DO,
   onTask,
   onModel,
   onShape,
@@ -289,6 +407,10 @@ function Resolved({
   onY,
   onX,
   onPower,
+  onRack = NOTHING_TO_DO,
+  at = '',
+  onFormula = NOTHING_TO_DO,
+  onParam = NOTHING_TO_DO,
   onTable,
   selected,
   onSelect,
@@ -297,6 +419,8 @@ function Resolved({
   onNewestOnly = NOTHING_TO_DO,
   exactHref = '',
   refreshing = false,
+  link = '',
+  onNotice = NOTHING_TO_DO,
 }: { scenario: ExplorerScenario } & Omit<ExplorerViewProps, 'state'>) {
   // A model of a rebuilt task with no fixed-length shape draws nothing: the old page's words (explorer.js:261), so the
   // main column does not wait for a pair that cannot come (Codex, task 11).
@@ -306,10 +430,15 @@ function Resolved({
   const compare = asResolved && swapped ? withSwaps(asResolved, swapped) : asResolved
   const loaded = runs.state === 'ready' ? runs.value : undefined
   // The chart's series, read by the chart and, for each ticked run's swatch, the run list (D24: the line's own colour).
-  const chart = useShownChart(s, shown, compare, loaded, ctx)
+  // The rack power the rack chart reads, while it is on (D58): line 3 then names it (D70).
+  const rackKw = s.rack ? power.rack : undefined
+  // Custom Y (D63-D65): one parameter row per hardware and count drawn, read by the panel, the basis lines and the
+  // chart's words when it draws nothing.
+  const params = useMemo(() => (s.custom && line === undefined ? parameterRows(waitingFor(shown, compare) ? [] : (shown?.runs ?? []), s.custom) : []), [s.custom, line, shown, compare])
+  const chart = useShownChart(s, shown, compare, loaded, ctx, rackKw, index)
   const identities = useMemo(() => new Map<string, SeriesIdentity>(chart.series.map((x) => [x.id, x.identity])), [chart])
   const pick = s.view === 'runs' && line === undefined ? shown?.pick : undefined
-  const drawerModel = line === undefined && runs.state === 'ready' && !waitingFor(shown, compare) ? drawerOf(shown, loaded, drawer, s.shape, selected, ctx) : undefined
+  const drawerModel = line === undefined && runs.state === 'ready' && !waitingFor(shown, compare) ? drawerOf(shown, loaded, drawer, s.shape, selected, ctx, s.metrics) : undefined
   const drawerRuns = useMemo(() => {
     // Only runs whose file is in (D45: the drawer shows a run on the chart). A ticked run still on its way is not drawn
     // yet; choosing it would leave the drawer with nothing to show, and the sheet would close (Codex #4, task 11).
@@ -317,6 +446,52 @@ function Resolved({
     const names = drawerRunNames(on)
     return on.map((r, i) => ({ id: r.id, label: names[i] ?? r.id, identity: identities.get(r.id) }))
   }, [shown, loaded, identities])
+  // The three basis lines and Batches as shown, read by the chart's head, the table and the files (D74).
+  const waiting = loaded === undefined || waitingFor(shown, compare)
+  const basis = useMemo(
+    () => (line === undefined ? shownBasis(s, shown, compare, chart.figures, generated, ctx, rackKw, params, chart.imageTokens) : undefined),
+    [line, s, shown, compare, chart, generated, ctx, rackKw, params],
+  )
+  // The CSV's: line 3 also names the server power the table's metric divides by (portal-orch, 14 Dec).
+  const csvBasis = useMemo(
+    () => (line === undefined ? shownBasis(s, shown, compare, chart.figures, generated, ctx, rackKw, params, chart.imageTokens, s.tableMetric) : undefined),
+    [line, s, shown, compare, chart, generated, ctx, rackKw, params],
+  )
+  const batches = useMemo<BatchesModel | undefined>(
+    () =>
+      line !== undefined || waiting || s.shape === undefined || shown === undefined
+        ? undefined
+        : buildBatches(shownPoints(shown, loaded, s.shape), s.tableMetric, s.tableFollows, s.slo, ctx),
+    [line, waiting, s, shown, loaded, ctx],
+  )
+  // Export (D71): each file once every file the address asks for is in (Codex 14), the picture once something is
+  // drawn, the CSV once Batches has a row (Codex 13); the menu says why an item cannot run.
+  // The lines under the chart as the file has them: the colour line names no read-out or Batches (task 13).
+  const notes = [chart.textOnlyNote, colourNote(chart.series, 'file')]
+  const exportIn = { files: runs.state, refreshing, waiting, series: chart.series, rackBars: chart.rack?.bars.length ?? 0, batches, yScale: s.yScale }
+  const ready = basis === undefined ? { picture: false, csv: false } : exportReady(exportIn)
+  const why = exportWhy(exportIn)
+  const exporting = useExport({
+    scenario: s,
+    basis,
+    csvBasis,
+    rack: chart.rack,
+    notes,
+    curveDrawn: curveDrawn(chart.series, s.yScale),
+    batches,
+    ready,
+    link,
+    onNotice,
+  })
+  const menu = (
+    <ExportMenu
+      ready={ready}
+      why={why}
+      onPicture={(kind) => void exporting.picture(kind)}
+      onCsv={exporting.csv}
+      onCopyLink={() => void exporting.copyLink()}
+    />
+  )
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
   )
@@ -328,12 +503,20 @@ function Resolved({
       groups={GROUPS.map((g) => ({
         ...g,
         children: {
-          model: <ModelScenarioGroup scenario={s} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} />,
+          model: <ModelScenarioGroup scenario={s} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />,
           compare: <CompareGroup view={s.view} compare={compare} onView={onView} onShortcut={onShortcut} onCount={onCount} runList={runList} />,
-          chart: <ChartGroup y={s.y} x={s.x} onY={onY} onX={onX} />,
+          chart: (
+            <ChartGroup
+              y={s.y}
+              x={s.x}
+              onY={onY}
+              onX={onX}
+              options={{ rows: foldRows(s), open: optionsOpen, onOpenChange: onOptionsOpenChange, onOption }}
+            />
+          ),
         }[g.id],
       }))}
-      folded={{ ...POWER, summary: <PowerCostSummary power={power} />, children: <PowerCostGroup power={power} onPower={onPower} /> }}
+      folded={{ ...POWER, summary: <PowerCostSummary power={power} />, children: <PowerCostGroup power={power} onPower={onPower} at={at} onRack={onRack} /> }}
     />
   )
   return (
@@ -352,16 +535,19 @@ function Resolved({
               <ShownChart
                 scenario={s}
                 shown={shown}
-                compare={compare}
+                basis={basis as Basis}
                 chart={chart}
-                waiting={loaded === undefined || waitingFor(shown, compare)}
+                waiting={waiting}
                 refreshing={refreshing}
-                ctx={ctx}
-                generated={generated}
+                params={params}
                 runHref={runHref}
                 onRunOpen={onRunOpen}
+                action={menu}
+                stage={exporting.stage}
               />
             )}
+            {/* Between the chart and Batches while Y is custom, as the old page placed it (explorer.js:488-500, D65). */}
+            {s.custom && <FormulaPanel custom={s.custom} rows={params} at={at} onFormula={onFormula} onParam={onParam} />}
             {runs.state === 'failed' ? (
               <Panel title="Batches">{null}</Panel>
             ) : (
@@ -370,13 +556,17 @@ function Resolved({
                 shown={shown}
                 compare={compare}
                 loaded={loaded}
+                model={batches}
                 ctx={ctx}
+                rackKw={rackKw}
                 generated={generated}
                 runHref={runHref}
                 onRunOpen={onRunOpen}
                 selected={selected}
                 onSelect={onSelect}
                 onTable={onTable}
+                csvReady={ready.csv}
+                onCsv={exporting.csv}
               />
             )}
           </>
@@ -439,9 +629,22 @@ function shownBasis(
   figures: Figures | undefined,
   generated: string,
   ctx: MetricContext,
+  rackKw?: number,
+  params: readonly ParameterRow[] = [],
+  imageTokens?: ReadonlyMap<string, number>,
+  // For the CSV: the table's metric (basis.ts BasisInput.table).
+  table?: MetricDef,
 ): Basis {
   const drawn = waitingFor(shown, compare) ? undefined : shown
-  const base = { model: s.model, task: s.task, shape: s.shape, y: s.y, slo: s.slo, runs: drawn?.runs ?? [], generated, ctx }
+  const base = {
+    model: s.model, task: s.task, shape: s.shape, y: s.y, slo: s.slo, runs: drawn?.runs ?? [], generated, ctx,
+    ...(rackKw === undefined ? {} : { rack: { rackKw } }),
+    // Image + text (D67, D70): the image tokens of the runs drawn, in line 3, once their files are in.
+    ...(imageTokens === undefined ? {} : { imageTokens }),
+    // A custom Y (D64, D70): the formula and the parameters of the runs drawn, in line 3.
+    ...(s.custom === undefined ? {} : { custom: { custom: s.custom, rows: params } }),
+    ...(table === undefined ? {} : { table }),
+  }
   if (s.view === 'releases') {
     return buildBasis({
       ...base,
@@ -478,6 +681,7 @@ export function shownCopyText(
   loaded: ReadonlyMap<string, LoadedRun>,
   generated: string,
   ctx: MetricContext,
+  rackKw?: number,
 ): (conc: number) => string {
   return (conc) => {
     if (s.shape === undefined) return ''
@@ -488,7 +692,9 @@ export function shownCopyText(
       ? shown
       : { ...shown, runs: shown.runs.filter((r) => loaded.has(r.id)), lead: have(shown.lead), against: have(shown.against) }
     const drawn = shownPoints(inHand, loaded, s.shape)
-    return copyRowText(shownBasis(s, inHand, compare, figuresOf(s, inHand, drawn, ctx), generated, ctx), drawn, conc, ctx)
+    // A custom Y's parameters, of the runs in hand (D70).
+    const rows = s.custom ? parameterRows(inHand.runs, s.custom) : []
+    return copyRowText(shownBasis(s, inHand, compare, figuresOf(s, inHand, drawn, ctx), generated, ctx, rackKw, rows, imageTokenMap(s, drawn)), drawn, conc, ctx, s.metrics)
   }
 }
 
@@ -498,21 +704,42 @@ export function shownCopyText(
 interface ShownChartData {
   series: ExplorerSeries[]
   figures: Figures | undefined
+  // The rack chart, while it is on (D58-D61): its bars for the runs whose files are in; none drawn while they, or Best
+  // per side's scores, are on their way (the heading and the rack line already show).
+  rack: RackModel | undefined
+  // Image + text (D67, D69): the line about the text-only lines under the chart, and each drawn run's image tokens.
+  textOnlyNote: string | undefined
+  imageTokens: ReadonlyMap<string, number> | undefined
 }
+// While nothing is resolved: no run, no pair.
+const NO_RUNS: ShownRuns = { view: 'vs', runs: [], lead: undefined, against: undefined, reference: undefined, toLoad: [], textOnly: [], pending: false }
 function useShownChart(
   s: ExplorerScenario,
   shown: ShownRuns | undefined,
   compare: CompareModel | undefined,
   loaded: ReadonlyMap<string, LoadedRun> | undefined,
   ctx: MetricContext,
+  rackKw: number | undefined,
+  index: SiteIndex | undefined,
 ): ShownChartData {
   const waiting = loaded === undefined || waitingFor(shown, compare)
   return useMemo(() => {
-    if (waiting || s.shape === undefined || shown === undefined) return { series: [], figures: undefined }
+    const rackOf = (drawn: readonly { run: RunSummary; points: readonly Point[] }[]) =>
+      rackKw === undefined ? undefined : buildRack(shown && !waiting ? shown : NO_RUNS, drawn, s.slo, rackKw, ctx)
+    if (waiting || s.shape === undefined || shown === undefined) return { series: [], figures: undefined, rack: rackOf([]), textOnlyNote: undefined, imageTokens: undefined }
     const drawn = shownPoints(shown, loaded, s.shape)
     const names = s.view === 'releases' ? 'version' : 'run'
-    return { series: buildSeries(drawn, s.x, s.y, ctx, { names }), figures: figuresOf(s, shown, drawn, ctx) }
-  }, [waiting, s, shown, loaded, ctx])
+    // Image + text (D68, D69): one text-only line per run drawn whose Text run's file is in. Not in the multiple, the
+    // rack bars, Batches or the drawer, which read `shown` and `drawn` alone.
+    const textOnly = index && s.task === 'image-text' ? textOnlyRuns(index, s, drawn, loaded) : []
+    return {
+      series: buildSeries(drawn, s.x, s.y, ctx, { names, textOnly }),
+      figures: figuresOf(s, shown, drawn, ctx),
+      rack: rackOf(drawn),
+      textOnlyNote: textOnlyNote(textOnly, s, drawn.length),
+      imageTokens: s.task === 'image-text' ? imageTokenMap(s, drawn) : undefined,
+    }
+  }, [waiting, s, shown, loaded, ctx, rackKw, index])
 }
 
 // The curve of the runs drawn under its basis lines, or the kit's placeholder while their files (or Best per side's)
@@ -522,27 +749,30 @@ function useShownChart(
 function ShownChart({
   scenario: s,
   shown,
-  compare,
+  basis,
   chart,
   waiting,
   refreshing,
-  ctx,
-  generated,
+  params,
   runHref,
   onRunOpen,
+  action,
+  stage,
 }: {
   scenario: ExplorerScenario
   shown: ShownRuns | undefined
-  compare: CompareModel | undefined
+  // The three basis lines (shownBasis).
+  basis: Basis
+  params: readonly ParameterRow[]
   chart: ShownChartData
   waiting: boolean
   refreshing: boolean
-  ctx: MetricContext
-  generated: string
   runHref(runId: string, shape: string | undefined): string
   onRunOpen?: ExplorerViewProps['onRunOpen']
+  // The Export menu, and while a picture is made the box off the screen (use-export.tsx).
+  action: React.ReactNode
+  stage: ChartPanelStage
 }) {
-  const basis = useMemo(() => shownBasis(s, shown, compare, chart.figures, generated, ctx), [s, shown, compare, chart, generated, ctx])
   const changes = useMemo(() => changeFacts(chart.figures?.changes), [chart])
   const href = useMemo(() => (runId: string) => runHref(runId, s.shape), [runHref, s.shape])
   const ids = useMemo(() => ({ view: s.view, lead: shown?.lead?.id, against: shown?.against?.id }), [s.view, shown])
@@ -555,12 +785,20 @@ function ShownChart({
       shown={ids}
       x={s.x}
       y={s.y}
+      scale={s.scale}
+      yScale={s.yScale}
       slo={s.slo}
       multiple={chart.figures?.multiple ?? NO_MULTIPLE}
       loading={waiting}
       refreshing={refreshing}
       note={colourNote(chart.series)}
+      textOnlyNote={chart.textOnlyNote}
+      imageTokens={chart.imageTokens}
       changes={changes}
+      rack={chart.rack}
+      empty={s.custom && customEmpty(s.custom, params)}
+      action={action}
+      stage={stage}
     />
   )
 }
@@ -573,19 +811,29 @@ function ShownBatches({
   shown,
   compare,
   loaded,
+  model,
   ctx,
+  rackKw,
   generated,
   runHref,
   onRunOpen,
   selected,
   onSelect,
   onTable,
+  csvReady,
+  onCsv,
 }: {
   scenario: ExplorerScenario
   shown: ShownRuns | undefined
   compare: CompareModel | undefined
   loaded: ReadonlyMap<string, LoadedRun> | undefined
+  // Batches as shown (buildBatches), undefined while the files, or Best per side's scores, are on their way.
+  model: BatchesModel | undefined
+  // "Export CSV" (D71): whether the CSV can be written now, and the code "Table as CSV" runs.
+  csvReady: boolean
+  onCsv(): void
   ctx: MetricContext
+  rackKw: number | undefined
   generated: string
   runHref(runId: string, shape: string | undefined): string
   onRunOpen?: ExplorerViewProps['onRunOpen']
@@ -593,18 +841,10 @@ function ShownBatches({
   onSelect(conc: number | undefined): void
   onTable(metric: MetricId): void
 }) {
-  const waiting = loaded === undefined || waitingFor(shown, compare)
-  const model = useMemo(
-    () =>
-      waiting || s.shape === undefined || shown === undefined
-        ? undefined
-        : buildBatches(shownPoints(shown, loaded, s.shape), s.tableMetric, s.tableFollows, s.slo, ctx),
-    [waiting, s, shown, loaded, ctx],
-  )
   const href = useMemo(() => (runId: string) => runHref(runId, s.shape), [runHref, s.shape])
   const copyText = useMemo(
-    () => (shown === undefined || loaded === undefined ? () => '' : shownCopyText(s, shown, compare, loaded, generated, ctx)),
-    [s, shown, compare, loaded, generated, ctx],
+    () => (shown === undefined || loaded === undefined ? () => '' : shownCopyText(s, shown, compare, loaded, generated, ctx, rackKw)),
+    [s, shown, compare, loaded, generated, ctx, rackKw],
   )
   if (model === undefined)
     return (
@@ -612,7 +852,20 @@ function ShownBatches({
         <PageLoading />
       </Panel>
     )
-  return <BatchesPanel model={model} runHref={href} onRunOpen={onRunOpen} selected={selected} onSelect={onSelect} onMetric={onTable} copyText={copyText} />
+  return (
+    <BatchesPanel
+      model={model}
+      metrics={s.metrics}
+      runHref={href}
+      onRunOpen={onRunOpen}
+      selected={selected}
+      onSelect={onSelect}
+      onMetric={onTable}
+      copyText={copyText}
+      csvReady={csvReady}
+      onCsv={onCsv}
+    />
+  )
 }
 
 // Bound to the address and the data. On an old #embed link a Task choice also leaves the alias, so it survives a
@@ -626,27 +879,44 @@ export function ExplorerPage(): React.JSX.Element {
   const hrefFor = useHrefFor()
   const hrefWith = useHrefWith()
   const leave = useLeave()
+  const { toast } = useToast()
   const [powerOpen, setPowerOpen] = useFoldOpen('explorer')
+  // Chart options, kept for the visit as Power and cost is (D54).
+  const [optionsOpen, setOptionsOpen] = useFoldOpen('explorer-chart-options')
   const [selected, setSelected] = useSelectedBatch()
   const state = useMemo<Loadable<ExplorerScenario>>(() => {
     if (index.state !== 'ready') return index
     if (featured.state !== 'ready') return featured
-    return { state: 'ready', value: resolveScenario(index.value, featured.value, readExplorer(route.settings)) }
+    return { state: 'ready', value: resolveScenario(index.value, featured.value, readExplorer(route.settings), route.settings) }
   }, [index, featured, route.settings])
   const asked = useMemo(() => readExplorer(route.settings), [route.settings])
-  const ctx = useMemo<MetricContext>(() => ({ serverPower: serverPower(route.settings), scale: 'measured' }), [route.settings])
+  const ctx = useMemo<MetricContext>(() => metricContext(route.settings, state.state === 'ready' ? state.value : undefined), [route.settings, state])
   const power = useMemo(() => powerFigures(route.settings), [route.settings])
   // Compare's rows need no run file, except Best per side, which scores every candidate: only then are those files
   // asked for; otherwise the pair's two.
   const ready = state.state === 'ready' && index.state === 'ready' ? { s: state.value, index: index.value } : undefined
-  const first = ready ? compareOf(ready.index, ready.s, asked, undefined, ctx) : undefined
-  const ids = runsToLoad(ready?.s, ready ? resolveShown(ready.index, ready.s, asked, first) : undefined)
+  const first = ready ? explorerLoads(ready.index, ready.s, asked, ctx, undefined) : undefined
   // In Pick runs… a tick keeps the curves already drawn while the new file loads (task 7).
-  const kept = useRunsKeeping(ids, ready?.s.view === 'runs')
-  const runs = kept.runs
-  const compare = ready && first?.pending && runs.state === 'ready' ? compareOf(ready.index, ready.s, asked, runs.value, ctx) : first
-  // The runs drawn (D33), from Compare's model once Best per side is scored.
-  const shown = ready ? resolveShown(ready.index, ready.s, asked, compare) : undefined
+  const keep = ready?.s.view === 'runs'
+  const kept = useRunsKeeping(first?.runs ?? [], keep)
+  // Compare's model and the runs drawn (D33), from the first files once Best per side has scored them.
+  const loads = ready && first?.compare?.pending && kept.runs.state === 'ready' ? explorerLoads(ready.index, ready.s, asked, ctx, kept.runs.value) : first
+  const compare = loads?.compare
+  const shown = loads?.shown
+  // The Text files of the text-only lines of the runs drawn (D68), asked for from that result (Codex 1).
+  const textIds = loads?.textOnly ?? []
+  const keptText = useRunsKeeping(textIds, keep)
+  const textKey = textIds.join('\n')
+  // In Pick runs… the files last on screen, kept while a tick's Text file loads (withTextOnly).
+  const onScreen = useRef<ReadonlyMap<string, LoadedRun> | undefined>(undefined)
+  const files = useMemo(
+    () => withTextOnly({ runs: kept.runs, refreshing: kept.refreshing }, { runs: keptText.runs, refreshing: keptText.refreshing }, textKey === '' ? [] : textKey.split('\n'), keep ? onScreen.current : undefined),
+    [kept.runs, kept.refreshing, keptText.runs, keptText.refreshing, textKey, keep],
+  )
+  useEffect(() => {
+    if (files.runs.state === 'ready') onScreen.current = files.runs.value
+  }, [files])
+  const runs = files.runs
   const swapped = useSwapNote(route.settings, compare, setSettings)
   const pick = ready?.s.view === 'runs' ? shown?.pick : undefined
   // "Copy link to these exact runs" (D43): every key that decides what is drawn written out; any key exactLink leaves
@@ -684,6 +954,7 @@ export function ExplorerPage(): React.JSX.Element {
       shown={shown}
       power={power}
       ctx={ctx}
+      index={index.state === 'ready' ? index.value : undefined}
       generated={index.state === 'ready' ? index.value.generated : ''}
       runHref={(id) => hrefWith({ drawer: id })}
       onRunOpen={(id, e) => {
@@ -701,10 +972,17 @@ export function ExplorerPage(): React.JSX.Element {
       swapped={swapped}
       powerOpen={powerOpen}
       onPowerOpenChange={setPowerOpen}
+      optionsOpen={optionsOpen}
+      onOptionsOpenChange={setOptionsOpen}
+      onOption={(key, value) => {
+        if (state.state === 'ready') apply(CHANGES.option(key, value, state.value))
+      }}
       onTask={on(CHANGES.task)}
       onModel={on(CHANGES.model)}
       onShape={on(CHANGES.shape)}
-      onSlo={on(CHANGES.slo)}
+      // A typed SLO, server power or rack power is written on the address it was typed on, and nowhere else (task 13,
+      // follow-up 14 Dec): after a Back, a late blur of a figure typed before it writes nothing. A step is written.
+      onSlo={(slo, typedAt) => typedHere(typedAt, hrefWith({})) && on(CHANGES.slo)(slo)}
       onView={(view) => shown && apply(CHANGES.view(view, shown))}
       onShortcut={(clicked) => compare && apply(CHANGES.shortcut(clicked, compare))}
       onCount={(side, clicked) => compare && apply(CHANGES.count(side, clicked, compare))}
@@ -713,12 +991,21 @@ export function ExplorerPage(): React.JSX.Element {
       onTable={on(CHANGES.table)}
       selected={selected}
       onSelect={setSelected}
-      onPower={(family, kw) => apply(CHANGES.power(family, kw, route.settings))}
+      onPower={(family, kw, typedAt) => typedHere(typedAt, hrefWith({})) && apply(CHANGES.power(family, kw, route.settings))}
+      onRack={(kw, typedAt) => typedHere(typedAt, hrefWith({})) && apply(CHANGES.rack(kw, route.settings))}
+      at={hrefWith({})}
+      // A field's text is written on the address it was typed on, and nowhere else (Codex 18): after Back, Forward or any
+      // other move, a late blur of a draft typed before it writes nothing.
+      onFormula={(field, text, at) => at === hrefWith({}) && apply(CHANGES.formula(field, text, settingsNow.current))}
+      onParam={(key, value, at) => at === hrefWith({}) && apply(CHANGES.param(key, value, settingsNow.current))}
       onTick={(runId, ticked) => pick && apply(CHANGES.tick(pick, runId, ticked))}
       onReference={(runId) => pick && apply(CHANGES.reference(pick, runId))}
       onNewestOnly={(newest) => pick && apply(CHANGES.newest(pick, newest))}
       exactHref={exactHref}
-      refreshing={kept.refreshing}
+      refreshing={files.refreshing}
+      // "Copy link" (D75): the address as it stands; in Pick runs… the link to these exact runs.
+      link={ready?.s.view === 'runs' && exactHref !== '' ? exactHref : hrefWith({})}
+      onNotice={toast}
     />
   )
 }

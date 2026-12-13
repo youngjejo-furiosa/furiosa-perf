@@ -39,13 +39,16 @@ import { explorerApp, launch, run } from './harness.mjs'
 // The cases of the pictures: [file, address, what the line under the table must say where written out by hand].
 // The swatch check's pages: slice 2's three, and one where a run has no drawable curve (Codex 16): RNGD records no
 // power column, so on Output TPS / W it has no line, and its swatch must still be its series' colour. And Across
-// releases with five releases, four of them in one shade (slice 3, task 5).
+// releases with five releases, four of them in one shade (slice 3, task 5). And Image + text with its text-only lines
+// (slice 4 task 9): those lines are painted, so they count in the paint order, but have no column and no swatch.
 export const SWATCH_HASHES = [
   '#explorer',
   '#explorer?model=explorer-best-layout&counts=best',
   '#explorer?model=no-client-command',
   '#explorer?model=explorer-closest&y=tpw',
   '#explorer?model=s3-releases&view=releases',
+  '#explorer?task=image-text&model=s4-image',
+  '#explorer?task=image-text&model=s4-image&view=releases',
 ]
 const CASES = /** @type {const} */ ([
   ['default-pair-slo-20', '#explorer', undefined],
@@ -127,9 +130,11 @@ async function main() {
       await openBatches(page, base + hash)
       const seen = await page.evaluate(() => {
         const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
-        /** @type {{ series: { run: string, color: string, brand: boolean, points: unknown[] }[] }} */
+        /** @type {{ series: { run: string, color: string, brand: boolean, points: unknown[], textOnly?: unknown }[] }} */
         const facts = JSON.parse(host.dataset.facts ?? '{}')
+        // Every line is painted, text-only ones too (D69); only runs have a column and a swatch.
         const drawable = facts.series.filter((s) => s.points.length > 0)
+        const runs = facts.series.filter((s) => !s.textOnly)
         const painted = [...drawable.filter((s) => s.brand), ...drawable.filter((s) => !s.brand)].reverse().map((s) => s.run)
         const paths = [...host.querySelectorAll('svg .ui-pareto-chart-curve')].map((p) => getComputedStyle(p).stroke)
         const strokeOf = paths.length === painted.length ? Object.fromEntries(painted.map((id, k) => [id, paths[k]])) : {}
@@ -144,7 +149,8 @@ async function main() {
         probe.remove()
         const heads = [...document.querySelectorAll('table[aria-label^="Batches"] thead th[data-run]')]
         return {
-          expected: facts.series.map((s) => s.run),
+          expected: runs.map((s) => s.run),
+          textOnly: facts.series.length - runs.length,
           heads: heads.map((th) => /** @type {HTMLElement} */ (th).dataset.run ?? ''),
           paths: paths.length,
           drawable: drawable.length,
@@ -189,7 +195,8 @@ async function main() {
       const loaded = new Map(shown.map((s) => [s.id, s.loaded]))
       const model = buildBatches(shownPoints(drawn, loaded, resolved.shape), findMetric(resolved.table), resolved.tableFollows, resolved.slo, {
         serverPower: serverPower({}),
-        scale: 'measured',
+        // The scale the page resolved (D56; slice 4 task 2).
+        scale: resolved.scale ?? 'measured',
       })
       const want = { ruled: [], slo: batchesSloText(model) }
       const got = { ruled: seen.ruled, slo: seen.slo }
@@ -371,7 +378,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
       handed: window.__handed.at(-1) }))
     const settings = Object.fromEntries(new URLSearchParams(hash.split('?')[1] ?? ''))
     const s = resolveScenario(index, featured, readExplorer(settings))
-    const ctx = { serverPower: serverPower(settings), scale: 'measured' }
+    const ctx = { serverPower: serverPower(settings), scale: s.scale }
     const compare = compareOf(index, s, readExplorer(settings), undefined, ctx)
     const shown = resolveShown(index, s, readExplorer(settings), compare)
     const loaded = new Map()

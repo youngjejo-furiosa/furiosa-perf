@@ -1,0 +1,49 @@
+/* The formula panel (D65): the Name field narrow beside the Formula field, one column when the panel is narrow; the
+ * formula and the parameters in the mono face; the names a formula may use as a row of codes; the sentence under the
+ * table as a caption, as the lines under the curve. No rule aims at a kit class. */
+.formula-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+.formula-panel-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-4);
+  align-items: start;
+}
+@container (min-width: 40rem) {
+  .formula-panel-fields {
+    grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr);
+  }
+}
+.formula-panel-mono {
+  font-family: var(--ui-font-mono);
+}
+.formula-panel-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-1) var(--ui-space-2);
+}
+.formula-panel-as-typed {
+  text-transform: none;
+}
+.formula-panel-none {
+  color: var(--ui-color-foreground-muted);
+}
+.formula-panel-params {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-inline-size: 0;
+}
+.formula-panel-param {
+  inline-size: 8rem;
+}
+.formula-panel-note {
+  margin: 0;
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}

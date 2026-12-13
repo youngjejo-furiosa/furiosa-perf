@@ -1,0 +1,34 @@
+{
+  "model": "extra/s4-image",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 768,
+    "random-output-len": 1024,
+    "max-concurrency": 16,
+    "num-prompts": 64,
+    "random-mm-bucket-config": "{(512, 512, 1): 1.0}"
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s4-image --dataset-name random --random-input-len 768 --random-output-len 1024 --max-concurrency 16 --num-prompts 64 --random-mm-bucket-config '{(512, 512, 1): 1.0}' --save-result --result-dir /home/bench/results/baseline/RTX-PRO-6000_4_vllm_0.12.0/image-text/extra--s4-image/i768-o1024-c16-img512x512",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 768,
+    "Output Tokens": 1024,
+    "Concurrent": 16,
+    "Output Throughput(tok/s)": 288.48,
+    "Total Throughput(tok/s)": 504.84,
+    "Request Throughput(req/s)": 0.2817,
+    "Median TTFT(s)": 0.176,
+    "P99 TTFT(s)": 0.3169,
+    "Median TPOT(ms)": 55.463,
+    "P99 TPOT(ms)": 72.102,
+    "Median E2EL(s)": 56.97,
+    "P99 E2EL(s)": 85.455,
+    "mean_power": 1776.9,
+    "active_s": 68,
+    "completed": 72,
+    "ok": true,
+    "Image": "512x512",
+    "server_prompt_tps": 1105.941
+  }
+}

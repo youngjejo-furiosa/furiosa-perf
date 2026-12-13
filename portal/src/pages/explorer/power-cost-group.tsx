@@ -1,30 +1,53 @@
 // Explorer's fourth control group, Power and cost (structure doc, POWER AND COST; D28; Codex 11): server power per
-// hardware, rack power, and a placeholder line for cost. Rack power is used only by the rack capacity chart, which is
-// not rebuilt yet (slice 4), so it is shown as not used yet, with that reason; its figure still follows the address
-// by the old rule (15 kW, or a `rack` above zero). Closed, the group shows its values (PowerCostSummary).
-import { Field, FieldDescription, FieldLabel, NumberField } from '@furiosa-ai/ui-kit/components'
+// hardware, rack power, and one line saying where cost figures go (question 12: under the chart, in the formula panel). Rack power is a working field (D62, question 13): always
+// editable, as the server power fields are, with one line saying what uses it; its figure follows the address by the
+// old rule (15 kW, or a `rack` above zero), and a value of zero or less, or an emptied field, removes the key so 15
+// shows. Closed, the group shows its values (PowerCostSummary).
+import { Field, FieldDescription, FieldLabel } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
-import { ServerPowerFields } from '../../blocks/server-power-fields'
+import { EVERY_DIGIT, ServerPowerFields } from '../../blocks/server-power-fields'
+import { TypedNumberField } from '../../blocks/typed-number-field'
 import { powerSummary, type PowerFamily, type PowerFigures } from '../../domain/server-power'
 import './power-cost-group.css'
 
 export interface PowerCostGroupProps {
   power: PowerFigures
-  // null: the field was emptied.
-  onPower(family: PowerFamily, kw: number | null): void
+  // null: the field was emptied. With a typed figure, the address it was typed on: the page writes it only there
+  // (TypedNumberField; follow-up, 14 Dec).
+  onPower(family: PowerFamily, kw: number | null, typedAt?: string): void
+  // The address the group is drawn on (the store's, written out), and with a typed rack power the address it was typed
+  // on: the page writes it only there (task 13; the slice's code review, finding 4).
+  at?: string
+  onRack?(kw: number | null, typedAt?: string): void
 }
 
-export function PowerCostGroup({ power, onPower }: PowerCostGroupProps): React.JSX.Element {
+const NOTHING = () => {}
+
+export function PowerCostGroup({ power, onPower, at, onRack = NOTHING }: PowerCostGroupProps): React.JSX.Element {
   const id = useId()
+  // Each field says on which address a value was typed, so a late blur after a Back cannot write onto the entry Back
+  // reached (TypedNumberField).
   return (
     <>
-      <ServerPowerFields figures={power.server} onChange={onPower} />
+      <ServerPowerFields figures={power.server} at={at} onChange={onPower} />
       <Field>
         <FieldLabel htmlFor={`${id}-rack`}>Rack power · kW</FieldLabel>
-        <NumberField aria-describedby={`${id}-rack-why`} disabled id={`${id}-rack`} value={power.rack} />
-        <FieldDescription id={`${id}-rack-why`}>Not used yet: the rack capacity chart is not rebuilt.</FieldDescription>
+        {/* As the server power fields: every digit shown, steps of 0.1 kW, a floor of 0 so a typed 0 or less is passed
+            on (and drops the key) rather than clamped. */}
+        <TypedNumberField
+          aria-describedby={`${id}-rack-why`}
+          id={`${id}-rack`}
+          min={0}
+          formatOptions={EVERY_DIGIT}
+          step={0.1}
+          value={power.rack}
+          at={at}
+          onValueChange={onRack}
+        />
+        <FieldDescription id={`${id}-rack-why`}>Used by the rack capacity chart.</FieldDescription>
       </Field>
-      <FieldDescription>Cost inputs for TCO come with the TCO design, later.</FieldDescription>
+      {/* Question 12: the formula panel holds cost figures; no "Set up…" row here (TCO's own design is later work). */}
+      <FieldDescription>Cost figures for a formula are entered under the chart, with Y set to Cost (TCO) or custom.</FieldDescription>
     </>
   )
 }

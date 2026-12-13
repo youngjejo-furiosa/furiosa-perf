@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OLD } from './explorer-samples.testing'
 import { oldViewer } from './old-viewer.testing'
-import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerFigures, powerPatch, powerSummary, rackPower, serverPower } from './server-power'
+import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerFigures, powerPatch, powerSummary, rackPatch, rackPower, serverPower } from './server-power'
 
 const OLDV = oldViewer()
 const HW = ['RNGD', 'RTX-PRO-6000', 'H100-80GB-HBM3', 'H200', 'MI300X', '']
@@ -86,5 +86,22 @@ describe('what a server power field writes (common.js:466)', () => {
     expect(powerPatch({}, 'rngd', 3)).toBeUndefined()
     expect(powerPatch({ kw_rngd: '4' }, 'rngd', 4)).toBeUndefined()
     expect(powerPatch({}, 'rngd', null)).toBeUndefined()
+  })
+})
+
+describe('what the rack power field writes (D62; common.js:464-467)', () => {
+  it('a value above zero is written to rack', () => {
+    expect(rackPatch({}, 20)).toEqual({ rack: 20 })
+    expect(rackPatch({ rack: '13' }, 0.3)).toEqual({ rack: 0.3 })
+  })
+  it('an emptied field or a value not above zero removes the key, so 15 shows', () => {
+    for (const v of [null, 0, -5, Number.NaN]) expect(rackPatch({ rack: '20' }, v)).toEqual({ rack: null })
+    // A key the old rule already reads as 15 (not a number) goes too.
+    expect(rackPatch({ rack: 'abc' }, null)).toEqual({ rack: null })
+  })
+  it('the figure already shown writes nothing', () => {
+    expect(rackPatch({}, 15)).toBeUndefined()
+    expect(rackPatch({ rack: '20' }, 20)).toBeUndefined()
+    expect(rackPatch({}, null)).toBeUndefined()
   })
 })

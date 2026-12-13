@@ -3,13 +3,14 @@
 // hand-made swatch until the kit draws its own key (K1). Pure: the chart panel only hands these to the kit.
 import type { ParetoChartCallout, ParetoChartSeries } from '@furiosa-ai/ui-kit/components'
 import type { Point, RunSummary } from '../../data/types'
-import type { AxisId, MetricContext, MetricDef } from '../metrics'
+import type { AxisId, MetricContext, MetricDef, Scale } from '../metrics'
 import { backendLabel, family } from '../platforms'
 import { FAMILY_NAME } from '../server-power'
 import { curveOf, type CurvePoint, type Multiple } from '../slo'
 import { cmpVer } from '../versions'
 import { sideOf } from './compare'
-import type { ViewId } from './state'
+import type { TextOnly } from './image-text'
+import type { ViewId, YScale } from './state'
 
 // brand: Furiosa's line (red). slot: a pinned hue for any other hardware. shade 2: an older release of one system.
 export interface SeriesIdentity {
@@ -25,6 +26,18 @@ export interface ExplorerSeries {
   shortName: string // "RNGD ×4", in the read-out; told apart from the other lines as Batches' columns are (D47)
   identity: SeriesIdentity
   curve: CurvePoint[]
+  // A text-only line (D69): the Image + text run it is drawn beside, by ID. Its `run` is the Text run it is drawn from.
+  textOnly?: TextOnlyFacts
+}
+
+// What a text-only line is, for the chart's blob (D80): the image run it is drawn beside, its Text run, the shape it is
+// drawn at (none when the Text run has none at the OSL), the ISL aimed at, and whether the shape is within 10 % of it.
+export interface TextOnlyFacts {
+  of: string
+  textRun: string
+  shape: string | undefined
+  target: number
+  exact: boolean
 }
 
 // Pinned slots by family (D23), so a run keeps its colour when others come and go (slice 3). The kit's first three
@@ -161,15 +174,43 @@ function shadesOf(runs: readonly RunSummary[]): (1 | 2)[] {
   return runs.map((r, i) => (full.get(colourOf(r)) === i ? 1 : 2))
 }
 
+// Each run's identity on the chart (D23, D39), in the order given: RNGD's red or its hardware's pinned slot, in the full
+// colour or the second shade. One function, so the rack bars take their colour from the same rule as the lines
+// (slice 4, Codex 10).
+export function seriesIdentities(runs: readonly RunSummary[]): SeriesIdentity[] {
+  const shades = shadesOf(runs)
+  return runs.map((run, i) => {
+    const shade = shades[i] ?? 1
+    return family(run.hw) === 'rngd' ? { brand: true, shade } : { brand: false, slot: slotOf(run.hw), shade }
+  })
+}
+
+// Each run's name on its line (D47): "RNGD ×4 · 2026.4.0", always with the version, and a changed server option, as
+// the old legend wrote it (explorer.js:273): a run measured with an option changed is another measurement, not only a
+// name to tell apart (task 7, parity). 'version' names a line by its version alone (D38).
+export function lineNames(runs: readonly RunSummary[], base: 'run' | 'version' = 'run'): string[] {
+  const byVersion = base === 'version'
+  const parts = nameParts(runs, byVersion ? [] : ['version', 'variant'], base)
+  return runs.map((run, i) => runName(run, parts[i] as Set<NamePart>, base))
+}
+
 export interface SeriesOptions {
   // 'run': "RNGD ×4 · 2026.4.0" on the line (the default). 'version': "2026.4.0" on the line and in the read-out, where
   // the header already names the hardware and count (Across releases, D38).
   names?: 'run' | 'version'
+  // Image + text (D69): the text-only lines of the runs given (image-text.ts textOnlyRuns), each drawn after every run.
+  textOnly?: readonly TextOnly[]
 }
 
 // The runs shown, as the chart's series, in the order given: the resolver's chart order, the lead first (D33; the kit
 // measures from its first brand series). Points are the measured ones with a finite x and y (explorer.js:346-355).
-// Shades by D39; names told apart by D47.
+// Shades by D39; names told apart by D47. Then, on Image + text, one text-only line per run that has one (D69), in the
+// runs' order, after every run: the kit puts brand series first and reads the arrow from its first one, which stays the
+// lead's run. A text-only line takes its run's colour in the second shade (the kit has no dash on this chart: K2), its
+// run's name with "text only" and the shape, and an ID of its own keyed by its run (Codex 2: two image runs can share
+// one Text run, and the kit refuses two series of one ID). Its curve is read from the Text run's points.
+// ui-kit-gap: a dash for a line (K2). ParetoChart 0.1.0 has no dash or other style for a line that is a variant of
+// another, so a text-only line is told from its run by the second shade alone.
 export function buildSeries(
   shown: readonly { run: RunSummary; points: readonly Point[] }[],
   x: AxisId,
@@ -178,19 +219,31 @@ export function buildSeries(
   options: SeriesOptions = {},
 ): ExplorerSeries[] {
   const runs = shown.map((s) => s.run)
-  const shades = shadesOf(runs)
+  const identities = seriesIdentities(runs)
   const byVersion = options.names === 'version'
-  // A line's name always has the version, and a changed server option, as the old legend wrote it (explorer.js:273):
-  // a run measured with an option changed is another measurement, not only a name to tell apart (task 7, parity).
-  const lineParts = nameParts(runs, byVersion ? [] : ['version', 'variant'], byVersion ? 'version' : 'run')
+  const names = lineNames(runs, byVersion ? 'version' : 'run')
   const short = byVersion ? undefined : distinctNames(runs)
-  return shown.map(({ run, points }, i) => {
-    const shade = shades[i] ?? 1
-    const brand = family(run.hw) === 'rngd'
-    const identity: SeriesIdentity = brand ? { brand: true, shade } : { brand: false, slot: slotOf(run.hw), shade }
-    const name = runName(run, lineParts[i] as Set<NamePart>, byVersion ? 'version' : 'run')
+  const lines = shown.map(({ run, points }, i): ExplorerSeries => {
+    const identity = identities[i] as SeriesIdentity
+    const name = names[i] as string
     return { run, id: run.id, name, shortName: short?.[i] ?? name, identity, curve: curveOf(points, run, x, y, ctx) }
   })
+  const textOnly = lines.flatMap((of): ExplorerSeries[] => {
+    const t = options.textOnly?.find((o) => o.of.id === of.id)
+    if (!t) return []
+    return [
+      {
+        run: t.run,
+        id: t.id,
+        name: `${of.name} · ${t.name}`,
+        shortName: `${of.shortName} · text only`,
+        identity: { ...of.identity, shade: 2 },
+        curve: curveOf(t.points, t.run, x, y, ctx),
+        textOnly: { of: of.id, textRun: t.run.id, shape: t.shape, target: t.target, exact: t.exact },
+      },
+    ]
+  })
+  return [...lines, ...textOnly]
 }
 
 // 'a', 'a and b', 'a, b and c'.
@@ -199,18 +252,22 @@ function andList(xs: readonly string[]): string {
 }
 
 // The line under the chart when two or more lines end up in one colour (D39): the kit has two shades for each hardware
-// at 0.1.0 (K2). Each colour shared is named by the lines' own names, in chart order; undefined when none is.
-export function colourNote(series: readonly ExplorerSeries[]): string | undefined {
-  const same = new Map<string, string[]>()
+// at 0.1.0 (K2). Each colour shared is named by the lines' own names, in chart order; undefined when none is. A
+// text-only line (D69) is not in Batches, so where one shares a colour the last sentence says Batches names the runs.
+// In an exported file (task 13) the last sentence is left out: the file holds neither the read-out nor Batches.
+export function colourNote(series: readonly ExplorerSeries[], where: 'page' | 'file' = 'page'): string | undefined {
+  const same = new Map<string, ExplorerSeries[]>()
   for (const s of series) {
     const key = swatchColor(s.identity)
-    same.set(key, [...(same.get(key) ?? []), s.name])
+    same.set(key, [...(same.get(key) ?? []), s])
   }
-  const shared = [...same.values()].filter((names) => names.length > 1).map(andList)
-  if (!shared.length) return undefined
-  const [first, ...rest] = shared
+  const groups = [...same.values()].filter((g) => g.length > 1)
+  if (!groups.length) return undefined
+  const [first, ...rest] = groups.map((g) => andList(g.map((s) => s.name)))
   const others = rest.length ? `, ${rest.map((x) => `as are ${x}`).join(', ')}` : ''
-  return `${first} are drawn in the same colour${others}; the chart has two shades for each hardware. The read-out and Batches name each.`
+  const named = groups.some((g) => g.some((s) => s.textOnly)) ? 'The read-out names each line, and Batches each run.' : 'The read-out and Batches name each.'
+  const shades = `${first} are drawn in the same colour${others}; the chart has two shades for each hardware.`
+  return where === 'file' ? shades : `${shades} ${named}`
 }
 
 // What the kit's ParetoChart takes: each point as [x, y, batch].
@@ -245,7 +302,7 @@ export interface ChartCallout {
 // What the chart is told about the SLO and the multiples (D22; decisions 3 and 4; Codex 18, 19). The guide, the
 // arrow and the read-out's multiples each follow the old page where it had them:
 // - guide: X is TPS / User, the metric has a multiple, and an RNGD and another curve are shown (explorer.js:356-362,
-//   :376). Latency, Total TPS and Power drew none (the rack chart, which also used it, is slice 4's).
+//   :376). Latency, Total TPS and Power drew none, unless the rack chart was on (see `rack` below).
 // - arrow and its number: only with a multiple, against the run read against (`against`, from the resolver: Codex 14),
 //   the number being the portal's own figure, so the arrow and the header cannot disagree (explorer.js:397-404). With a
 //   side not measured, the guide alone. No run read against, or one not drawn: no guide either.
@@ -254,23 +311,30 @@ export interface ChartCallout {
 // - guideOnly (Across releases): the guide where the multiple would be read, nothing else.
 // - hideRatioAlone (Pick runs…): with no run read against (no reference), the read-out shows no multiples either, as
 //   there is no multiple (D42, question 6); the kit would give one for every other line against the first RNGD line.
+// - rack (slice 4, D59): with the rack chart on and X as TPS / User, the guide is drawn whatever the metric and whether or
+//   not a multiple reads it, as the old page drew the SLO for the rack chart (explorer.js:361-362, :376). The kit draws
+//   a guide only where a curve reaches the SLO; the old page widened X to the SLO and drew it there too. Where no curve
+//   reaches it there is no guide, and the rack column's heading names the SLO (Codex 8, an accepted difference).
 export function chartCallout(
   series: readonly ExplorerSeries[],
   x: AxisId,
   y: MetricDef,
   slo: number,
   multiple: Multiple,
-  options: { against?: string; guideOnly?: boolean; hideRatioAlone?: boolean } = {},
+  options: { against?: string; guideOnly?: boolean; hideRatioAlone?: boolean; rack?: boolean } = {},
 ): ChartCallout {
   const better = y.higherIsBetter ? 'higher' : 'lower'
   const multiples = x === 'tps_user' && y.hasMultiple && y.built
+  const rackGuide = options.rack === true && x === 'tps_user' && series.length > 0
   // Across releases (D38, Codex 13): the SLO as a guide only, wherever the other views would read a multiple there; no
   // run read against, no arrow, no number, and no multiples in the read-out: the header carries the change figures.
   // The kit draws the guide only where a curve reaches the SLO.
-  if (options.guideOnly) return { callout: multiples && series.length ? { at: slo } : undefined, hideRatio: true, better }
+  if (options.guideOnly) return { callout: (multiples && series.length) || rackGuide ? { at: slo } : undefined, hideRatio: true, better }
   const brand = series.find((s) => s.identity.brand)
   const other = options.against === undefined ? undefined : series.find((s) => s.id === options.against && s !== brand)
-  if (!multiples || !brand || !other) return { callout: undefined, hideRatio: !multiples || (options.hideRatioAlone === true && !other), better }
+  if (!multiples || !brand || !other) {
+    return { callout: rackGuide ? { at: slo } : undefined, hideRatio: !multiples || (options.hideRatioAlone === true && !other), better }
+  }
   const callout: ParetoChartCallout =
     multiple.state === 'value' ? { at: slo, against: other.id, ratio: { [slo]: multiple.value } } : { at: slo }
   return { callout, hideRatio: false, better }
@@ -283,12 +347,19 @@ export interface ChartFacts {
   against: string | undefined
   // color: swatchColor of the series' identity, for the browser check of swatch against line; brand: the kit puts
   // brand series first, so the check can tell which painted curve is whose (Codex 16).
-  series: { run: string; name: string; color: string; brand: boolean; points: [batch: number, x: number, y: number][] }[]
+  // A text-only line (D80) also says what it is; the swatch checks leave it out, as it has no swatch.
+  series: { run: string; name: string; color: string; brand: boolean; points: [batch: number, x: number, y: number][]; textOnly?: TextOnlyFacts }[]
   multiple: number | null
   callout: ParetoChartCallout | undefined
   hideRatio: boolean
   // Across releases: the header's two change figures, unrounded (D51); null where there is none.
   changes?: ChangeFacts
+  // How the Y axis is drawn and the scale its totals are read at (D80, slice 4): the points above are the same on a
+  // linear and a log axis (D57).
+  yScale: YScale
+  scale: Scale
+  // Image + text (D67, D80): each run drawn that recorded the prompt-token counter, its image tokens per request.
+  imageTokens?: Record<string, number>
 }
 
 export interface ChangeFacts {
@@ -298,17 +369,22 @@ export interface ChangeFacts {
 
 // The chart's input as one blob (D30, D51): the view, its lead and the run read against; the run of each series, its
 // name, brand and swatch colour, and its points as [batch, x, y], unrounded; the unrounded multiple; what the chart was
-// told about the SLO; in Across releases the two change figures. Read by the comparison with the old page and the
-// swatch check.
+// told about the SLO; in Across releases the two change figures; the Y scale and the scale (D80); on Image + text each
+// text-only line marked with what it is, and each run's image tokens (D80). Read by the
+// comparison with the old page and the swatch check.
 export function chartFacts(
   series: readonly ExplorerSeries[],
   multiple: Multiple,
   c: ChartCallout,
   shown: { view: ViewId; lead: string | undefined; against: string | undefined },
   changes?: ChangeFacts,
+  read: { yScale: YScale; scale: Scale; imageTokens?: ReadonlyMap<string, number> } = { yScale: 'linear', scale: 'measured' },
 ): ChartFacts {
   return {
     ...(changes === undefined ? {} : { changes }),
+    ...(read.imageTokens === undefined ? {} : { imageTokens: Object.fromEntries(read.imageTokens) }),
+    yScale: read.yScale,
+    scale: read.scale,
     view: shown.view,
     lead: shown.lead,
     against: shown.against,
@@ -318,6 +394,7 @@ export function chartFacts(
       color: swatchColor(s.identity),
       brand: s.identity.brand,
       points: s.curve.map((p) => [p.conc, p.x, p.y]),
+      ...(s.textOnly ? { textOnly: s.textOnly } : {}),
     })),
     multiple: multiple.state === 'value' ? multiple.value : null,
     callout: c.callout,

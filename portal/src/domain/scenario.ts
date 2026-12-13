@@ -4,11 +4,11 @@ import type { RunSummary } from '../data/types'
 
 export type TaskId = 'text' | 'image-text' | 'embedding' | 'rerank'
 
-// Every task Explorer shows, in its order: generation first, then the pooling tasks (common.js:94). Only Text is
-// rebuilt in slice 2 (D13).
+// Every task Explorer shows, in its order: generation first, then the pooling tasks (common.js:94). Text is rebuilt in
+// slice 2 (D13), Image + text in slice 4 task 9 (D66).
 export const TASKS: readonly { id: TaskId; label: string; built: boolean }[] = [
   { id: 'text', label: 'Text', built: true },
-  { id: 'image-text', label: 'Image + text', built: false },
+  { id: 'image-text', label: 'Image + text', built: true },
   { id: 'embedding', label: 'Embedding', built: false },
   { id: 'rerank', label: 'Rerank', built: false },
 ]

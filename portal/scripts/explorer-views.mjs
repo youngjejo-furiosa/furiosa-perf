@@ -41,7 +41,8 @@
 //   picks-exact    "Copy link to these exact runs" with nondefault Y, X, SLO, reference and server power, and a
 //                  drawer key: the label reads "Copied" for a moment; the link read back has no drawer key, and
 //                  opened in a fresh page draws the same runs, points, reference, axes, SLO, power and multiple
-//                  (Codex 11)
+//                  (Codex 11); and, copied with no power of its own and opened in a tab whose address carries
+//                  other server power, it draws the sender's figures (slice 3 Codex #2, slice 4 task 2)
 //   picks-keys     keyboard only: from the "Pick runs…" radio, Tab reaches "Newest only", every fold, every box of
 //                  an open fold, the reference select and the copy button, in that order, each with a ring; Space
 //                  ticks, Enter opens a fold, the select picks from the keyboard
@@ -141,7 +142,7 @@ await run(async () => {
         })),
         two: two?.textContent ?? '',
         figures: [...(two?.querySelectorAll('[data-basis-multiple]') ?? [])].map((m) => m.textContent ?? ''),
-        note: document.querySelector('[data-chart-note]')?.textContent ?? null,
+        note: document.querySelector('[data-chart-note="colour"]')?.textContent ?? null,
         main: document.querySelector('main')?.textContent ?? '',
       }
     })
@@ -546,8 +547,10 @@ await run(async () => {
       /** @type {unknown[]} */
       const seen = []
       let ok = true
-      for (const part of ['six runs across four hardware', 'RTX 4090 and MI300X', 'the fixtures: four hardware', 'the same measurement twice']) {
-        const { page } = await open(picksLink(part).new)
+      // And Image + text with three runs ticked, each with its text-only line, two sharing one Text run (slice 4 task 9).
+      const imagePicks = readLinks(undefined, { slice: 4 }).find((l) => l.name.startsWith('the changed image-token budget'))?.new ?? ''
+      for (const part of ['six runs across four hardware', 'RTX 4090 and MI300X', 'the fixtures: four hardware', 'the same measurement twice', 'image']) {
+        const { page } = await open(part === 'image' ? `${imagePicks}&view=runs` : picksLink(part).new)
         await openFolds(page)
         await openReference(page)
         await page.waitForTimeout(200)
@@ -576,7 +579,9 @@ await run(async () => {
             swatch: (() => { const s = o.querySelector('.series-swatch'); return s ? getComputedStyle(s).backgroundColor : null })(),
           }))
           return {
-            ids: facts.series.map((s) => s.run),
+            // The runs drawn: a text-only line (Image + text, D69) is painted but has no row and no swatch.
+            ids: facts.series.filter((s) => !(/** @type {{ textOnly?: unknown }} */ (s).textOnly)).map((s) => s.run),
+            textOnly: facts.series.filter((s) => !!(/** @type {{ textOnly?: unknown }} */ (s).textOnly)).length,
             paths: paths.length,
             drawable: drawable.length,
             ticked: ticked.map((t) => ({ ...t, stroke: strokeOf[t.run] ?? null, colour: colourOf[t.run], drawn: drawable.some((s) => s.run === t.run) })),
@@ -590,6 +595,7 @@ await run(async () => {
           r.ticked.every((t) => t.swatch !== null && (t.drawn ? t.swatch === t.stroke : t.stroke === null) && t.swatch === t.colour) &&
           r.options.length === r.ids.length && r.options.slice(1).every((o) => o.swatch !== null && o.swatch === o.colour) && r.options[0]?.swatch === null
         if (!good) ok = false
+        if (part === 'image' && r.textOnly !== 3) ok = false
         seen.push({ part, ...r })
         await page.close()
       }
@@ -674,6 +680,59 @@ await run(async () => {
       }
       verdict('picks-exact: "Copy link to these exact runs" reads "Copied" for a moment; the link has every key that decides the drawing and no drawer, and opened fresh draws the same runs, points, reference, axes, SLO, power and multiple (Codex 11)',
         ok, seen)
+
+      // The link pins server power (portal-orch on slice 3's Codex #2; slice 4 task 2): copied in a tab with no power
+      // of its own, then opened in a tab whose address carries other figures (the store carries kw_ keys a link
+      // lacks), it draws the sender's figures, defaults included, and the same points.
+      {
+        const sender = picksLink('two ticks with vs').new
+        const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+        await context.addInitScript(() => {
+          Object.assign(window, { __copied: [] })
+          navigator.clipboard.writeText = (t) => {
+            /** @type {string[]} */ (/** @type {any} */ (window).__copied).push(t)
+            return Promise.resolve()
+          }
+        })
+        const page = await context.newPage()
+        page.on('pageerror', (e) => errors.push(e.message))
+        const ready = (/** @type {Page} */ p) => p.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'), null, { timeout: 15000 })
+        const state = (/** @type {Page} */ p) =>
+          p.evaluate(() => ({
+            series: JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').series.map((/** @type {{ run: string, points: unknown }} */ s) => [s.run, s.points]),
+            three: document.querySelector('[data-basis="3"]')?.textContent ?? '',
+            power: [...document.querySelectorAll('.control-groups-summary')].map((e) => e.textContent).join(' | '),
+          }))
+        await page.goto(app.base + sender)
+        await ready(page)
+        await page.waitForTimeout(300)
+        const before = await state(page)
+        await page.locator('.run-list').getByRole('button', { name: 'Copy link to these exact runs' }).click()
+        await page.waitForTimeout(200)
+        const link = /** @type {string[]} */ (await page.evaluate(() => /** @type {any} */ (window).__copied))[0] ?? ''
+        await context.close()
+        const otherContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+        const other = await otherContext.newPage()
+        other.on('pageerror', (e) => errors.push(e.message))
+        // A tab with another power, then the link pasted into its address bar (the same document: a hash change).
+        await other.goto(`${app.base}#explorer?kw_rngd=5&kw_rtx=9`)
+        await ready(other)
+        const carried = await state(other)
+        await other.evaluate((url) => { location.href = url }, link)
+        // The store may add carried keys to the address it lands on, so the wait is for the link's view, not its text.
+        await other.waitForFunction(() => location.hash.includes('view=runs'))
+        await ready(other)
+        await other.waitForTimeout(500)
+        const opened = await state(other)
+        const hash = await other.evaluate(() => location.hash)
+        await otherContext.close()
+        const keys = qs(new URL(link).hash)
+        const pinned = ['kw_rngd', 'kw_rtx', 'kw_h100', 'kw_h200'].map((k) => keys.get(k))
+        const good = JSON.stringify(pinned) === JSON.stringify(['3', '6.5', '10.2', '10.2']) && carried.power.includes('RNGD 5 kW') &&
+          JSON.stringify(opened) === JSON.stringify(before) && !qs(hash).has('kw_other')
+        verdict('picks-exact-power: copied with no power of its own, opened in a tab whose address carries RNGD 5 kW and RTX PRO 6000 9 kW, the link draws the sender\'s figures and points (slice 3 Codex #2)',
+          good, good ? { pinned, power: opened.power } : { pinned, carried: carried.power, before, opened, hash })
+      }
     }
 
     if (parts.includes('picks-keys')) {

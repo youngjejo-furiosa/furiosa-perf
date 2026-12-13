@@ -26,7 +26,8 @@
 // is shown and that command, the command stored for the exact batch asked, the environment; Codex 7).
 //
 //   node scripts/explorer-old.mjs                 every link of both slices, then the drawer links
-//   node scripts/explorer-old.mjs --slice 2       slice 2's links only (as before slice 3); --slice 3: slice 3's and the drawer links
+//   node scripts/explorer-old.mjs --slice 2       slice 2's links only (as before slice 3); --slice 3: slice 3's and the drawer links;
+//                                                 --slice 4: slice 4's links only
 //   node scripts/explorer-old.mjs same-count      only links whose name or addresses contain "same-count"
 //   node scripts/explorer-old.mjs --json out.json also write every fact as JSON
 //   node scripts/explorer-old.mjs --shots dir     also a full-page picture of each old address at 1440 px
@@ -39,11 +40,12 @@ export const PORT_OLD = 5183
 export const LINKS = join(PORTAL, 'tests', 'links', 'explorer.txt')
 export const DRAWER_LINKS = join(PORTAL, 'tests', 'links', 'drawer.txt')
 const PAGE_CODE = join(PORTAL, 'scripts', 'explorer-old.page.js')
-// The line that starts slice 3's part of a link list; everything before it is slice 2's.
+// The lines that start slice 3's and slice 4's parts of a link list; everything before the first is slice 2's.
 const SLICE_3 = '// @slice 3'
+const SLICE_4 = '// @slice 4'
 
 /**
- * @typedef {{ name: string, old: string, new: string, slice?: 2 | 3 }} Link   slice: absent on a link made up in a script
+ * @typedef {{ name: string, old: string, new: string, slice?: 2 | 3 | 4 }} Link   slice: absent on a link made up in a script
  * @typedef {Record<string, any>} Facts
  * @typedef {{ task: string, model?: string, shape?: string, shortcut?: string, slo?: number, rngd?: string | null,
  *   rtx?: string | null, rngdVersion?: string | null, rngdCounts?: number[], rtxVersion?: string | null,
@@ -51,16 +53,18 @@ const SLICE_3 = '// @slice 3'
  */
 
 /**
- * The link lines of a list, each with the slice it belongs to: slice 2 above the line "// @slice 3", slice 3 below it.
- * @param {string} file @returns {{ line: string, slice: 2 | 3 }[]}
+ * The link lines of a list, each with the slice it belongs to: slice 2 above the line "// @slice 3", slice 3 below it,
+ * slice 4 below the line "// @slice 4".
+ * @param {string} file @returns {{ line: string, slice: 2 | 3 | 4 }[]}
  */
 export function linkLines(file = LINKS) {
-  /** @type {2 | 3} */
+  /** @type {2 | 3 | 4} */
   let slice = 2
-  /** @type {{ line: string, slice: 2 | 3 }[]} */
+  /** @type {{ line: string, slice: 2 | 3 | 4 }[]} */
   const out = []
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (line.trim() === SLICE_3) slice = 3
+    else if (line.trim() === SLICE_4) slice = 4
     else if (line.trim() && !line.startsWith('//')) out.push({ line, slice })
   }
   return out
@@ -68,8 +72,9 @@ export function linkLines(file = LINKS) {
 
 /**
  * The links of tests/links/explorer.txt (or another list in its form). Slice 2's alone by default, so what slice 2's
- * scripts read does not change when slice 3 adds links (Codex 1); `{ slice: 3 }` for slice 3's, `{ slice: 'all' }` for both.
- * @param {string} [file] @param {{ slice?: 2 | 3 | 'all' }} [options] @returns {Link[]}
+ * scripts read does not change when slice 3 adds links (Codex 1); `{ slice: 3 }` for slice 3's, `{ slice: 4 }` for
+ * slice 4's, `{ slice: 'all' }` for every slice.
+ * @param {string} [file] @param {{ slice?: 2 | 3 | 4 | 'all' }} [options] @returns {Link[]}
  */
 export function readLinks(file = LINKS, options = {}) {
   const want = options.slice ?? 2
@@ -112,12 +117,16 @@ export async function readOld(/** @type {import('playwright-core').Page} */ page
   return page.evaluate(() => /** @type {any} */ (window).__explorerOld.facts())
 }
 
-/** The pair the new page must draw for a new address, from the index and the designer's answers. @returns {Promise<Expected>} */
-export async function expectedPair(/** @type {import('playwright-core').Page} */ page, /** @type {string} */ base, /** @type {string} */ newHash) {
+/**
+ * The pair the new page must draw for a new address, from the index and the designer's answers. `imageText` (slice 4):
+ * Image + text by the same rules (D66); without it an Image + text address gets "not built", as in slices 2 and 3.
+ * @param {{ imageText?: boolean }} [options] @returns {Promise<Expected>}
+ */
+export async function expectedPair(/** @type {import('playwright-core').Page} */ page, /** @type {string} */ base, /** @type {string} */ newHash, options = {}) {
   // Opened on the old site at the new address, so its kw_ keys are what Summary's reader uses for Best per side.
   await open(page, base, newHash)
   const s = parseAddress(newHash).settings
-  const asked = { task: s.task, model: s.model, scen: s.scen, counts: s.counts, rn: s.rn ? +s.rn : undefined, gn: s.gn ? +s.gn : undefined, slo: s.slo ? +s.slo : undefined }
+  const asked = { task: s.task, model: s.model, scen: s.scen, counts: s.counts, rn: s.rn ? +s.rn : undefined, gn: s.gn ? +s.gn : undefined, slo: s.slo ? +s.slo : undefined, ...(options.imageText ? { imageText: true } : {}) }
   return page.evaluate((a) => /** @type {any} */ (window).__explorerOld.expected(a), asked)
 }
 
@@ -152,7 +161,9 @@ export async function formatOld(/** @type {import('playwright-core').Page} */ pa
  */
 export function checkPair(link, old, expected, index) {
   const neu = parseAddress(link.new)
-  if (neu.page !== 'explorer' || expected.task !== 'text') return { checked: false, ok: true, line: `new page: ${neu.page}, task ${expected.task}; no pair in slice 2` }
+  // A slice 4 link may draw an Image + text pair (D66); slices 2 and 3 check Text pairs only.
+  const pairTasks = link.slice === 4 ? ['text', 'image-text'] : ['text']
+  if (neu.page !== 'explorer' || !pairTasks.includes(expected.task)) return { checked: false, ok: true, line: `new page: ${neu.page}, task ${expected.task}; no pair in slice 2` }
   const ticks = (neu.settings.on ?? '').split('~').filter(Boolean)
   if (ticks.some((id) => (old.candidates ?? []).some((/** @type {{ id: string }} */ c) => c.id === id)))
     return { checked: false, ok: true, line: 'new page: "Pick runs…" (a tick the old page applied, D18); drawn in slice 3, no pair checked' }
@@ -214,11 +225,11 @@ export async function readReleases(/** @type {import('playwright-core').Page} */
   return page.evaluate((a) => /** @type {any} */ (window).__explorerOld.releases(a), { model: at.model, n: at.n })
 }
 
-/** The runs "Across releases" must draw for a new address, from the index and the designer's answers. @returns {Promise<Facts>} */
-export async function expectedReleases(/** @type {import('playwright-core').Page} */ page, /** @type {string} */ base, /** @type {string} */ newHash) {
+/** The runs "Across releases" must draw for a new address, from the index and the designer's answers. @param {{ imageText?: boolean }} [options] @returns {Promise<Facts>} */
+export async function expectedReleases(/** @type {import('playwright-core').Page} */ page, /** @type {string} */ base, /** @type {string} */ newHash, options = {}) {
   await open(page, base, newHash)
   const s = parseAddress(newHash).settings
-  const asked = { task: s.task, model: s.model, scen: s.scen, counts: s.counts, rn: s.rn ? +s.rn : undefined, gn: s.gn ? +s.gn : undefined, slo: s.slo ? +s.slo : undefined }
+  const asked = { task: s.task, model: s.model, scen: s.scen, counts: s.counts, rn: s.rn ? +s.rn : undefined, gn: s.gn ? +s.gn : undefined, slo: s.slo ? +s.slo : undefined, ...(options.imageText ? { imageText: true } : {}) }
   return page.evaluate((a) => /** @type {any} */ (window).__explorerOld.expectedReleases(a), asked)
 }
 
@@ -364,6 +375,109 @@ export function checkDrawer(link, run) {
   return { ok: problems.length === 0, line: problems.length ? `MISMATCH ${problems.join('; ')}` : 'one run, shape and batch in both addresses' }
 }
 
+// ---- slice 4 ----------------------------------------------------------------------------------------------------
+
+/** Slice 4's facts for the address the page is on (explorer-old.page.js `facts4`), read after `readOld`. @returns {Promise<Facts>} */
+export async function readOld4(/** @type {import('playwright-core').Page} */ page) {
+  return page.evaluate(() => /** @type {any} */ (window).__explorerOld.facts4())
+}
+
+/**
+ * The reader's own checks on a slice 4 link's facts, so a wrong reading fails rather than prints (each went red on a
+ * planted fault, slice 4 task 1 report): what was worked out again from the old page's globals or its copied lines
+ * must equal what the page shows.
+ * - Rack bars: with the rack chart shown, each bar's figure and "N srv × M", written by the old fmt, equal the bars
+ *   drawn, in order; the rack line's figure equals the old line's; with no bar, the page says so.
+ * - Text-only runs: each one drawn has its points on the chart (none left unmatched), each legend entry equals its name,
+ *   and the sentences are in the caption.
+ * - Image tokens: each run's figure is in its label in the old run list, and a run with none has no figure there.
+ * - Formula: the panel shows the old parser's message or "✓ valid", one code per parameter, and one field per parameter
+ *   and hardware × count, keyed p.<name>.<hardware>.<count>.
+ * - File names: the curve's (and with the rack chart the combined and rack files') name worked out again equals EXPORTS'.
+ * @param {Facts} f the facts of `readOld` @param {Facts} s4 the facts of `readOld4` @returns {string[]} the problems
+ */
+export function selfCheck4(f, s4) {
+  const problems = []
+  const rack = s4.rack
+  if (rack.shown) {
+    const page = rack.page
+    if (!page) problems.push('rack chart: no rack column on the page')
+    else {
+      const withBar = rack.bars.filter((/** @type {any} */ b) => !b.none)
+      if (!withBar.length && !page.status) problems.push('rack chart: no bar and no status line')
+      if (rack.texts.map((/** @type {any} */ t) => t.value).join(' | ') !== page.values.join(' | ')) problems.push(`rack bars: worked out ${rack.texts.map((/** @type {any} */ t) => t.value).join(' | ')}, drawn ${page.values.join(' | ')}`)
+      if (rack.texts.map((/** @type {any} */ t) => t.servers).join(' | ') !== page.servers.join(' | ')) problems.push(`rack servers: worked out ${rack.texts.map((/** @type {any} */ t) => t.servers).join(' | ')}, drawn ${page.servers.join(' | ')}`)
+      if ((rack.multiple?.text ?? null) !== (page.lineValue ?? null)) problems.push(`rack line: worked out ${rack.multiple?.text ?? 'none'}, shown ${page.lineValue ?? 'none'}`)
+    }
+  }
+  if (s4.textOnlyUnmatched) problems.push(`${s4.textOnlyUnmatched} text-only curve(s) on the chart match no text-only run worked out`)
+  for (const t of s4.textOnly) if (t.shape && !t.points.length && f.curves.some((/** @type {any} */ c) => c.run === t.of)) {
+    // A text-only run with a shape is drawn wherever its run has a curve on this Y.
+    problems.push(`text-only run of ${short(t.of)} (${t.shape}) has no curve on the chart`)
+  }
+  if (s4.legendTextOnly.join(' | ') !== s4.legendExpected.join(' | ')) problems.push(`text-only legend: shown ${s4.legendTextOnly.join(' | ') || 'none'}, worked out ${s4.legendExpected.join(' | ') || 'none'}`)
+  // The sentences as the caption shows them: from "Dotted:" (or "No text-only run…") to the next part of the caption
+  // (the formula, the missing multiple, the rack chart's server power or its "≥" line, explorer.js:303-304, 380).
+  const cap = s4.captionShort ?? ''
+  const at = cap.search(/Dotted: |No text-only run of these servers/)
+  const shownNote = at < 0 ? '' : /** @type {string} */ (cap.slice(at).split(/ (?=y = |No RNGD vs |8-card server power: |≥ = lower bound\.)/)[0])
+  if (shownNote !== s4.textOnlyNote.trim()) problems.push(`text-only sentences: shown "${shownNote}", worked out "${s4.textOnlyNote.trim()}"`)
+  for (const t of s4.imageTokens) {
+    if (t.label !== t.shown) problems.push(`run list: ${short(t.run)} shown "${t.shown}", worked out "${t.label}"`)
+  }
+  if (s4.formula) {
+    const fm = s4.formula
+    const want = fm.compiled.error ?? '✓ valid'
+    if (fm.validity !== want) problems.push(`formula: shown "${fm.validity}", the old parser says "${want}"`)
+    if (fm.params.join(',') !== fm.compiled.params.join(',')) problems.push(`formula parameters: shown ${fm.params.join(',')}, parsed ${fm.compiled.params.join(',')}`)
+    for (const row of fm.rows) {
+      const keys = row.fields.map((/** @type {any} */ x) => x.key)
+      const m = /^(.*) ×(\d+)$/.exec(row.label)
+      if (keys.length !== fm.params.length || !keys.every((/** @type {string} */ k, /** @type {number} */ i) => k.startsWith(`p.${fm.params[i]}.`) && k.endsWith(`.${m?.[2]}`))) problems.push(`formula row ${row.label}: fields ${keys.join(', ')}`)
+    }
+  }
+  const ex = s4.exports
+  if (ex.main?.file !== s4.fileExpected.main) problems.push(`file name: EXPORTS ${ex.main?.file}, worked out ${s4.fileExpected.main}`)
+  if (rack.shown && ex.both?.file !== s4.fileExpected.both) problems.push(`combined file name: EXPORTS ${ex.both?.file}, worked out ${s4.fileExpected.both}`)
+  if (rack.shown && ex.rack?.file !== s4.fileExpected.rack) problems.push(`rack file name: EXPORTS ${ex.rack?.file}, worked out ${s4.fileExpected.rack}`)
+  return problems
+}
+
+/** Slice 4's facts as lines. @param {Facts} s */
+export function facts4Lines(s) {
+  const out = []
+  const a = s.asked
+  out.push(`asked: ${Object.entries(a).filter(([, v]) => v !== null).map(([k, v]) => `${k}=${v}`).join(' ') || 'none of this slice\'s keys'}`)
+  const c = s.controls
+  out.push(`old controls: Y scale ${c.yscale} · Scale ${c.scale ?? '— (not shown)'} · Rack capacity ${c.rackview} · rack power ${c.rack ?? '— (not shown)'} · Text-only run ${c.overlay ?? '— (not shown)'}`)
+  if (c.overlayOptions) out.push(`  Text-only run offers ${c.overlayOptions.map((/** @type {any} */ o) => `${o.value} "${o.label}"`).join(', ')}`)
+  if (s.axes) out.push(`axes: x ticks ${s.axes.xTicks.join(' ')} · y ticks ${s.axes.yTicks.join(' ')} · titles ${s.axes.titles.join(' / ')} · log grid lines ${s.axes.logGrid} · SLO guide ${s.axes.sloGuide ? `yes, "${s.axes.sloLabel}"` : 'no'} · rings at the SLO ${s.axes.rings}`)
+  const r = s.rack
+  out.push(`rack chart ${r.shown ? 'shown' : 'not shown'} · SLO ${r.slo} · rack ${r.rackKw} kW`)
+  for (const b of r.bars) out.push(`  bar ${short(b.run)}: ${b.none ? 'none (no server power or no result)' : `users ${b.users}${b.ge ? ' (≥, a bound)' : ''} = ${b.servers} servers × ${b.perServer} per server (server ${b.kw} kW)`}`)
+  out.push(`  old rack line: ${r.multiple ? `${r.multiple.text} (unrounded ${r.multiple.value}, ${short(r.multiple.of)} ÷ ${short(r.multiple.over)}${r.multiple.overBound ? ', the GPU figure a bound' : ''})` : '— (none)'}`)
+  if (r.shown && r.page) out.push(`  on the page: "${r.page.heading}" · line ${r.page.line ? `"${r.page.line}"` : '—'} · bars ${r.page.values.map((/** @type {string} */ v, /** @type {number} */ i) => `${r.page.names[i]} ${v} (${r.page.servers[i]})`).join('; ') || '—'}${r.page.status ? ` · "${r.page.status}"` : ''}`)
+  out.push(`image tokens: ${s.imageTokens.filter((/** @type {any} */ t) => t.value !== null || /image-text/.test(t.run)).map((/** @type {any} */ t) => `${short(t.run)} ${t.value ?? 'none'}`).join('; ') || '— (not Image + text)'}`)
+  for (const t of s.textOnly) {
+    out.push(`text-only of ${short(t.of)}: Text run ${short(t.textRun)} · shape ${t.shape ?? '—'} for ${t.target} · ${t.exact ? 'exact' : 'not exact (nearest)'} · image tokens ${t.imageTokens ?? 'none'} · "${t.name}" · ${t.points.length} points`)
+    for (const p of t.points) out.push(`  (${short(p[0])}, ${p[1]}, ${p[2]}, ${p[3]})`)
+  }
+  if (s.textOnlyNote) out.push(`text-only sentences:${s.textOnlyNote}`)
+  if (s.formula) {
+    const fm = s.formula
+    out.push(`formula panel: name "${fm.name}" · y = ${fm.formula} · "${fm.validity}" · parameters ${fm.params.join(', ') || 'none'}`)
+    for (const row of fm.rows) out.push(`  ${row.label}: ${row.fields.map((/** @type {any} */ x) => `${x.key}=${x.value === '' ? '(empty)' : x.value}`).join(' ')}`)
+    if (fm.caption) out.push(`  "${fm.caption}"`)
+  }
+  out.push(`Batches metric ${s.batchesMetric.key} · tile "${s.batchesMetric.tile}" · heading "${s.batchesMetric.heading}" · tiles ${s.batchesTiles.map((/** @type {any} */ t) => `${t.key} "${t.label}"${t.sub ? ` (${t.sub})` : ''}`).join(', ')}`)
+  for (const [k, e] of Object.entries(s.exports)) {
+    if (!e) continue
+    out.push(`old file ${k}: "${e.file}" · title "${e.title}" · subtitle "${e.subtitle}" · ${e.w}×${e.h}`)
+    if (e.legend.length) out.push(`  legend: ${e.legend.map((/** @type {any} */ l) => `${l.name} · ${l.ver}`).join('; ')}`)
+  }
+  return out
+}
+
 // ---- printing ---------------------------------------------------------------------------------------------------
 
 const list =(/** @type {unknown[] | null | undefined} */ xs) => (xs ? xs.join(', ') : '—')
@@ -455,11 +569,11 @@ async function main() {
   const jsonOut = option('--json')
   const shots = option('--shots')
   const sliceArg = option('--slice')
-  const slice = sliceArg === '2' ? 2 : sliceArg === '3' ? 3 : 'all'
+  const slice = sliceArg === '2' ? 2 : sliceArg === '3' ? 3 : sliceArg === '4' ? 4 : 'all'
   const filter = args[0]
   const match = (/** @type {Link} */ l) => !filter || `${l.name} ${l.old} ${l.new}`.includes(filter)
   const links = readLinks(LINKS, { slice }).filter(match)
-  const drawerLinks = slice === 2 ? [] : readDrawerLinks().filter(match)
+  const drawerLinks = slice === 2 || slice === 4 ? [] : readDrawerLinks().filter(match)
   /** @type {{ id: string, model: string }[]} */
   const index = JSON.parse(readFileSync(join(SITE_OLD, 'data', 'index.json'), 'utf8')).runs
   const base = await serve(SITE_OLD, PORT_OLD)
@@ -473,14 +587,18 @@ async function main() {
   let failed = 0
   let checked = 0
   let checked3 = 0
+  let checked4 = 0
   for (const [i, link] of links.entries()) {
     console.log(`\n== ${i + 1}. [slice ${link.slice}] ${link.name}\nold ${link.old}\nnew ${link.new}`)
     errors.length = 0
     const facts = await readOld(page, base, link.old)
+    // Slice 4's facts are read beside the earlier ones, on the same address, so those stay as they were.
+    if (link.slice === 4 && facts.models) facts.slice4 = await readOld4(page)
     if (shots) await page.screenshot({ path: join(resolve(shots), `${String(i + 1).padStart(2, '0')}.png`), fullPage: true })
-    if (link.slice === 3 && facts.models && facts.x !== 'tps_user') facts.atSloTpsUser = await readAtSloTpsUser(page, base, link.old)
+    if ((link.slice === 3 || link.slice === 4) && facts.models && facts.x !== 'tps_user') facts.atSloTpsUser = await readAtSloTpsUser(page, base, link.old)
     for (const line of factLines(facts)) console.log(line)
-    const expected = await expectedPair(page, base, link.new)
+    if (facts.slice4) for (const line of facts4Lines(facts.slice4)) console.log(line)
+    const expected = await expectedPair(page, base, link.new, { imageText: link.slice === 4 })
     if (link.slice === 2) {
       const pair = checkPair(link, facts, expected, index)
       if (pair.checked) checked++
@@ -489,6 +607,26 @@ async function main() {
       if (errors.length) console.log(`page errors: ${errors.join(' / ')}`)
       if (!pair.ok || errors.length) failed++
       all.push({ link, old: facts, expected, pair })
+      continue
+    }
+    if (link.slice === 4) {
+      // Slice 4: the view's runs checked as slices 2 and 3 check theirs, Image + text by the same rules (D66); then
+      // the reader's own checks of slice 3 and slice 4.
+      const view4 = parseAddress(link.new).settings.view
+      const set4 = parseAddress(link.new).settings
+      /** @type {{ releases?: Facts, pair?: Expected }} */
+      const want4 = { pair: expected }
+      if (view4 === 'releases') want4.releases = await expectedReleases(page, base, link.new, { imageText: true })
+      const own = (view4 ?? 'vs') === 'vs' && set4.on === undefined ? checkPair(link, facts, expected, index) : checkSlice3(link, facts, want4)
+      // A slice 4 link that opens the default view always has a pair to check (Text or Image + text).
+      if ('checked' in own && !own.checked) Object.assign(own, { ok: false, line: `MISMATCH no pair checked: ${own.line}` })
+      checked4++
+      console.log(`slice 4 check (index + designer's answers): ${own.line}`)
+      const self = [...selfCheck(facts, undefined), ...(facts.slice4 ? selfCheck4(facts, facts.slice4) : ['no slice 4 facts (not the generation Explorer)'])]
+      console.log(`reader's own checks: ${self.length ? `FAIL ${self.join('; ')}` : 'pass'}`)
+      if (errors.length) console.log(`page errors: ${errors.join(' / ')}`)
+      if (!own.ok || self.length || errors.length) failed++
+      all.push({ link, old: facts, expected, releasesExpected: want4.releases, check: own })
       continue
     }
     // Slice 3: the view's own runs, checked against the index and the designer's answers; the old Releases row.
@@ -535,8 +673,8 @@ async function main() {
   // With --slice 2 the JSON keeps slice 2's form (an array), which scripts/explorer-samples.mjs reads.
   if (jsonOut) writeFileSync(resolve(jsonOut), JSON.stringify(slice === 2 ? all : { explorer: all, drawer: drawers }, null, 1))
   console.log(
-    `\n${links.length} Explorer links read (${links.filter((l) => l.slice === 2).length} of slice 2, ${links.filter((l) => l.slice === 3).length} of slice 3)` +
-      `; ${checked} pairs and ${checked3} slice 3 views checked against the index and the designer's answers; ${drawerLinks.length} drawer links read; ${failed} failed`,
+    `\n${links.length} Explorer links read (${links.filter((l) => l.slice === 2).length} of slice 2, ${links.filter((l) => l.slice === 3).length} of slice 3, ${links.filter((l) => l.slice === 4).length} of slice 4)` +
+      `; ${checked} pairs, ${checked3} slice 3 views and ${checked4} slice 4 views checked against the index and the designer's answers; ${drawerLinks.length} drawer links read; ${failed} failed`,
   )
   return failed ? 1 : 0
 }

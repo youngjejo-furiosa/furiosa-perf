@@ -4,7 +4,8 @@ import type { RawPoint, RunSummary } from '../data/types'
 import { OLD, points, run } from './explorer-samples.testing'
 import { formatNumber } from './format'
 import {
-  AXES, DEFAULT_AXIS, DEFAULT_METRIC, DEFAULT_SLO, findMetric, METRICS, metricGroups, scaleOf, type MetricContext, type MetricId,
+  AXES, DEFAULT_AXIS, DEFAULT_METRIC, DEFAULT_SLO, findMetric, isYChoice, METRICS, metricAxisTitle, metricGroups, metricLabel, metricPhrase, scaleOf,
+  type MetricContext, type MetricId,
 } from './metrics'
 import { oldViewer } from './old-viewer.testing'
 import { serverPower } from './server-power'
@@ -39,10 +40,14 @@ describe('the metric list (D15)', () => {
     expect([DEFAULT_METRIC, DEFAULT_AXIS, DEFAULT_SLO]).toEqual(['tps_kw', 'tps_user', 20])
     expect(Object.keys(AXES)).toEqual(OLDV.X_KEYS)
   })
-  it('only the custom formula is not built yet', () => {
+  it('the custom entry is the one placeholder: its metric is made from the address while Y is custom (custom-y.ts; Codex 6)', () => {
     expect(METRICS.filter((m) => !m.built).map((m) => m.id)).toEqual(['custom'])
     expect(findMetric('tps_kw')?.label).toBe('TPS per kW')
     expect(findMetric('nope')).toBeUndefined()
+  })
+  it('the Y axis list: every built metric can be chosen, and "Cost (TCO) or custom…", which opens the formula panel (slice 4 task 7)', () => {
+    expect(METRICS.filter((m) => isYChoice(m.id)).map((m) => m.id)).toEqual(METRICS.map((m) => m.id))
+    expect([isYChoice('nope'), isYChoice('')]).toEqual([false, false])
   })
   it('each metric’s unit, for the chart’s read-out (the old axis labels’ units)', () => {
     expect(Object.fromEntries(METRICS.map((m) => [m.id, m.unit]))).toEqual({
@@ -61,6 +66,69 @@ describe('scaleOf: per 8-card server only for the totals on the chart (explorer.
     for (const y of ['out', 'total', 'power']) expect(scaleOf(y, '8card')).toBe('8card')
     for (const y of ['tps_kw', 'tpw', 'ttft50', 'custom', 'bad']) expect(scaleOf(y, '8card')).toBe('measured')
     for (const s of [undefined, '', 'measured', '8CARD']) expect(scaleOf('out', s)).toBe('measured')
+  })
+})
+
+// Slice 4, task 2 (D56): the scale is said wherever a scaled total is named.
+describe('a metric as named on the page, measured or per 8-card server (D56; explorer.js:7)', () => {
+  const at = (scale: 'measured' | '8card') => ({ scale })
+  const TOTALS = ['out', 'total', 'power']
+  it('per 8-card server: each total gains " · per 8-card server" in its label and its axis title', () => {
+    for (const id of TOTALS) {
+      const m = findMetric(id)!
+      expect(metricLabel(m, at('8card')), id).toBe(`${m.label} · per 8-card server`)
+      expect(metricAxisTitle(m, at('8card')), id).toBe(`${m.axisTitle} · per 8-card server`)
+    }
+  })
+  it('the axis title of a scaled total is the old axis label, word for word (explorer.js:7, :10-11, :19)', () => {
+    OLDV.setState({})
+    for (const id of TOTALS) {
+      OLDV.setScale8(true)
+      expect(metricAxisTitle(findMetric(id)!, at('8card'))).toBe(OLDV.AXES[id]?.label())
+      OLDV.setScale8(false)
+      expect(metricAxisTitle(findMetric(id)!, at('measured'))).toBe(OLDV.AXES[id]?.label())
+    }
+  })
+  it('as measured, and any metric that is not a total: the plain label, axis title and phrase', () => {
+    for (const m of METRICS) {
+      expect(metricLabel(m, at('measured')), m.id).toBe(m.label)
+      expect(metricAxisTitle(m, at('measured')), m.id).toBe(m.axisTitle)
+      expect(metricPhrase(m, at('measured')), m.id).toBe(m.phrase)
+      if (TOTALS.includes(m.id)) continue
+      expect(metricLabel(m, at('8card')), m.id).toBe(m.label)
+      expect(metricAxisTitle(m, at('8card')), m.id).toBe(m.axisTitle)
+      expect(metricPhrase(m, at('8card')), m.id).toBe(m.phrase)
+    }
+  })
+  it('the multiple’s phrase per 8-card server: "the output tokens per second per 8-card server"; Total TPS and Power have none', () => {
+    expect(metricPhrase(findMetric('out')!, at('8card'))).toBe('the output tokens per second per 8-card server')
+    expect(metricPhrase(findMetric('total')!, at('8card'))).toBeUndefined()
+    expect(metricPhrase(findMetric('power')!, at('8card'))).toBeUndefined()
+  })
+})
+
+describe('a total per 8-card server (explorer.js:5-6)', () => {
+  const RNGD4 = { hw: 'RNGD', n: 4 } as RunSummary
+  const RTX2 = { hw: 'RTX-PRO-6000', n: 2 } as RunSummary
+  const raw: RawPoint = {
+    'Input Tokens': 1024, 'Output Tokens': 1024, Concurrent: 8, 'Output Throughput(tok/s)': 800,
+    'Total Throughput(tok/s)': 1600, 'Median TTFT(s)': 0.2, 'P99 TTFT(s)': 0.4, 'Median TPOT(ms)': 9, 'P99 TPOT(ms)': 12,
+    mean_power: 400, ok: true,
+  }
+  const p = toPoint(raw)
+  const value = (id: string, r: RunSummary, scale: 'measured' | '8card') => findMetric(id)!.value(p, r, { serverPower: serverPower({}), scale })
+  it('times 8 ÷ the run’s devices: ×2 on RNGD ×4, ×4 on RTX PRO 6000 ×2', () => {
+    expect([value('out', RNGD4, '8card'), value('total', RNGD4, '8card'), value('power', RNGD4, '8card')]).toEqual([1600, 3200, 800])
+    expect([value('out', RTX2, '8card'), value('total', RTX2, '8card'), value('power', RTX2, '8card')]).toEqual([3200, 6400, 1600])
+  })
+  it('every other metric is untouched', () => {
+    for (const m of METRICS.filter((x) => x.built && !['out', 'total', 'power'].includes(x.id)))
+      for (const r of [RNGD4, RTX2]) expect(value(m.id, r, '8card'), m.id).toBe(value(m.id, r, 'measured'))
+  })
+  it('a missing value stays missing', () => {
+    const gone = toPoint(Object.fromEntries(Object.entries(raw).filter(([k]) => k !== 'mean_power')) as RawPoint)
+    expect(findMetric('total')!.value(toPoint({ ...raw, 'Total Throughput(tok/s)': null }), RNGD4, { serverPower: serverPower({}), scale: '8card' })).toBeNull()
+    expect(findMetric('power')!.value(gone, RNGD4, { serverPower: serverPower({}), scale: '8card' })).toBeNull()
   })
 })
 
@@ -155,7 +223,7 @@ describe('odd cells against the old formulas (D14, Codex 10)', () => {
         }
       }
   })
-  it('custom is listed, not built, and has no value', () => {
+  it('the custom placeholder is listed, not built, and has no value of its own', () => {
     const p = toPoint(oddPoint('mean_power', 400))
     expect(findMetric('custom' as MetricId)?.value(p, RNGD4, { serverPower: serverPower({}), scale: 'measured' })).toBeNull()
   })

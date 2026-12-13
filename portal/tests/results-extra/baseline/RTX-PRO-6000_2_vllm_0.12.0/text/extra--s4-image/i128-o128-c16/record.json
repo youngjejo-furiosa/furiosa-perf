@@ -1,0 +1,31 @@
+{
+  "model": "extra/s4-image",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 128,
+    "random-output-len": 128,
+    "max-concurrency": 16,
+    "num-prompts": 64
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s4-image --dataset-name random --random-input-len 128 --random-output-len 128 --max-concurrency 16 --num-prompts 64 --save-result --result-dir /home/bench/results/baseline/RTX-PRO-6000_2_vllm_0.12.0/text/extra--s4-image/i128-o128-c16",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 128,
+    "Output Tokens": 128,
+    "Concurrent": 16,
+    "Output Throughput(tok/s)": 239.2,
+    "Total Throughput(tok/s)": 478.4,
+    "Request Throughput(req/s)": 1.8688,
+    "Median TTFT(s)": 0.2102,
+    "P99 TTFT(s)": 0.3784,
+    "Median TPOT(ms)": 66.89,
+    "P99 TPOT(ms)": 86.957,
+    "Median E2EL(s)": 8.772,
+    "P99 E2EL(s)": 13.158,
+    "mean_power": 1042.3,
+    "active_s": 68,
+    "completed": 72,
+    "ok": true
+  }
+}

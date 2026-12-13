@@ -4,8 +4,9 @@
 // colour, and basisText() joins the same parts into three plain strings for every export (slice 4; answers to the
 // kit, K3: the portal writes them above the chart for the screen and for every export).
 import type { RunSummary } from '../../data/types'
+import type { CustomY, ParameterRow } from '../custom-y'
 import { shapeLabel } from '../../data/shapes'
-import type { MetricContext, MetricDef } from '../metrics'
+import { metricLabel, metricPhrase, type MetricContext, type MetricDef } from '../metrics'
 import { backendLabel, family } from '../platforms'
 import { FAMILY_NAME } from '../server-power'
 import { TASKS, type TaskId } from '../scenario'
@@ -57,6 +58,17 @@ export interface BasisInput {
   // data/index.json's `generated` stamp.
   generated: string
   ctx: MetricContext
+  // With the rack chart on (D70): the rack power its figures are read at.
+  rack?: { rackKw: number }
+  // For a file that carries the Batches table (the CSV, D74): the table's metric, so line 3 names the server power it
+  // divides by even when Y does not (portal-orch, 14 Dec: a file forwarded with no message still says what it rests
+  // on). The screen and the picture leave it out: they show no table.
+  table?: MetricDef
+  // While Y is custom (D64, D70): the formula and the parameter rows of the runs drawn (custom-y.ts parameterRows).
+  custom?: { custom: CustomY; rows: readonly ParameterRow[] }
+  // Image + text (D67, D70; question 9): the image tokens per request of the runs drawn that recorded the server's
+  // prompt-token counter, by run id (image-text.ts imageTokenMap).
+  imageTokens?: ReadonlyMap<string, number>
 }
 
 export type BasisPart =
@@ -72,6 +84,20 @@ export interface Basis {
 
 // The SLO's unit, as the SLO field names it (model-scenario-group.tsx).
 export const PER_USER = 'tok/s per user'
+// Per 8-card server (D56): said whenever the scale is on, whether or not the counts differ, in place of the sentence
+// that totals at different counts are as measured.
+export const SCALED_SENTENCE = 'Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).'
+
+// The sentence on how the totals read: scaled to an 8-card server, or, at different device counts on a total, as
+// measured; none otherwise.
+function scaleSentence(i: BasisInput): string | undefined {
+  if (i.ctx.scale === '8card' && i.y.dependsOn.deviceCount) return SCALED_SENTENCE
+  if (i.y.dependsOn.deviceCount && new Set(i.runs.map((r) => r.n)).size > 1) {
+    return `Device counts differ; ${metricLabel(i.y, i.ctx)} is as measured, not scaled to one count.`
+  }
+  return undefined
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 
 export interface Day {
@@ -140,23 +166,38 @@ function comparison(i: BasisInput): BasisPart[] {
     parts.push({ kind: 'run', runId: r.id, text: `${runShortName(r)}${swap} · ${backendLabel(r.backend)} ${r.ver}` })
   })
   const m = c.multiple
-  if (m?.state === 'value' && i.runs.length >= 2 && i.y.phrase !== undefined) {
-    parts.push(text(' → '), { kind: 'multiple', text: multipleText(m.value), value: m.value }, text(` ${i.y.phrase} at ${i.slo} ${PER_USER}`))
+  const phrase = metricPhrase(i.y, i.ctx)
+  if (m?.state === 'value' && i.runs.length >= 2 && phrase !== undefined) {
+    parts.push(text(' → '), { kind: 'multiple', text: multipleText(m.value), value: m.value }, text(` ${phrase} at ${i.slo} ${PER_USER}`))
   }
   const sentences: string[] = []
   if (m?.state === 'not-measured') {
     const run = i.runs[m.side === 'rngd' ? 0 : 1]
-    if (run) sentences.push(`No multiple: ${named(run)} was not measured at ${i.slo} ${PER_USER}.`)
+    if (run) sentences.push(`No multiple: ${whyNone(i, run, named(run))}.`)
   }
   if (c.absent.length) sentences.push(`No ${list(c.absent, 'or')} run for this model and shape.`)
-  if (i.y.dependsOn.deviceCount && i.ctx.scale === 'measured' && new Set(i.runs.map((r) => r.n)).size > 1) {
-    sentences.push(`Device counts differ; ${i.y.label} is as measured, not scaled to one count.`)
-  }
+  const scale = scaleSentence(i)
+  if (scale) sentences.push(scale)
   if (sentences.length) parts.push(text((parts.length ? '. ' : '') + sentences.join(' ')))
   return parts
 }
 
 type RunsCompare = Extract<BasisCompare, { view: 'runs' }>
+
+// Why a run has no value at the SLO, after "No multiple: " (task 13, task 7's note). On a custom Y a run with no value
+// was measured all the same: the formula does not read, or a parameter of the run has none. Otherwise, or when it has
+// every parameter, it was not measured at the SLO.
+function whyNone(i: BasisInput, run: RunSummary, name: string): string {
+  return customGap(i, run, name) ?? `${name} was not measured at ${i.slo} ${PER_USER}`
+}
+function customGap(i: BasisInput, run: RunSummary, name: string): string | undefined {
+  const c = i.custom?.custom
+  if (c === undefined) return undefined
+  if (c.error !== undefined) return 'the formula is not valid'
+  const missing = c.params.filter((p) => c.param(p, run) === undefined)
+  if (!missing.length) return undefined
+  return `${name} has no value for ${missing.length > 1 ? 'parameters' : 'parameter'} ${list(missing, 'and')}`
+}
 
 // The sentences after a multiple, as "vs RTX PRO 6000" writes them: why there is none (the run not measured at the SLO,
 // the lead named first when neither was), and, once, that totals at different device counts are as measured.
@@ -165,11 +206,10 @@ function multipleSentences(i: BasisInput, m: Multiple | undefined, lead: RunSumm
   const out: string[] = []
   if (m?.state === 'not-measured') {
     const run = m.side === 'rngd' ? lead : against
-    if (run) out.push(`No multiple: ${named(run)} was not measured at ${i.slo} ${PER_USER}.`)
+    if (run) out.push(`No multiple: ${whyNone(i, run, named(run))}.`)
   }
-  if (i.y.dependsOn.deviceCount && i.ctx.scale === 'measured' && new Set(i.runs.map((r) => r.n)).size > 1) {
-    out.push(`Device counts differ; ${i.y.label} is as measured, not scaled to one count.`)
-  }
+  const scale = scaleSentence(i)
+  if (scale) out.push(scale)
   return out
 }
 
@@ -193,12 +233,13 @@ function runsComparison(i: BasisInput, c: RunsCompare): BasisPart[] {
     out.push(full(r, k))
   })
   const m = c.multiple
-  const figure = m?.state === 'value' && c.lead !== undefined && c.against !== undefined && i.y.phrase !== undefined
+  const phrase = metricPhrase(i.y, i.ctx)
+  const figure = m?.state === 'value' && c.lead !== undefined && c.against !== undefined && phrase !== undefined
   const sentences = multipleSentences(i, m, c.lead, c.against)
   if (figure && m?.state === 'value') {
     const named = sentenceNames(runs)
     const multiple: BasisPart = { kind: 'multiple', text: multipleText(m.value), value: m.value }
-    const at = ` ${i.y.phrase} at ${i.slo} ${PER_USER}`
+    const at = ` ${phrase} at ${i.slo} ${PER_USER}`
     if (pair) out.push(text(' → '), multiple, text(at))
     else {
       out.push(text(`. ${named(c.lead as RunSummary)} against ${named(c.against as RunSummary)} → `), multiple, text(`${at}.`))
@@ -217,7 +258,8 @@ type ReleasesCompare = Extract<BasisCompare, { view: 'releases' }>
 const release = (r: RunSummary): BasisPart => ({ kind: 'run', runId: r.id, text: r.layout ? `${r.ver} (${r.layout})` : r.ver })
 
 // The metric's phrase after "in": "tokens per second per kW" (the plan's wording; the multiple's phrase has "the").
-const inPhrase = (phrase: string) => phrase.replace(/^the /, '')
+// A custom Y's phrase is "on “Custom”", so its figures are "in “Custom”" (D64).
+const inPhrase = (phrase: string) => phrase.replace(/^(the|on) /, '')
 
 // 'a and b', 'a, b and c': the release figures' sentences name versions with "and", as line 3 does.
 const andList = (xs: readonly string[]) => list(xs, 'and')
@@ -236,10 +278,12 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): BasisPart[] {
   const newest = runs[0]
   if (!newest) return c.absent.length ? [text(`No ${list(c.absent, 'or')} run for this model and shape.`)] : []
   const count = c.count ?? newest.n
+  // Per 8-card server, said at the end of the line, as "vs RTX PRO 6000" says it (D56).
+  const scaled = i.ctx.scale === '8card' && i.y.dependsOn.deviceCount ? ` ${SCALED_SENTENCE}` : ''
   if (runs.length === 1) {
     return [
       { kind: 'run', runId: newest.id, text: `${runShortName(newest)} · ${backendLabel(newest.backend)} ${newest.ver}` },
-      text(`, the only release with a run at ×${count} for this model and shape.`),
+      text(`, the only release with a run at ×${count} for this model and shape.${scaled}`),
     ]
   }
   const oldest = runs[runs.length - 1] as RunSummary
@@ -250,7 +294,11 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): BasisPart[] {
     release(newest),
   ]
   const ch = c.changes
-  if (!ch || i.y.phrase === undefined || !i.y.hasMultiple) return parts
+  const phrase = metricPhrase(i.y, i.ctx)
+  if (!ch || phrase === undefined || !i.y.hasMultiple) {
+    if (scaled) parts.push(text(`.${scaled}`))
+    return parts
+  }
   const figures: { change: Change; word: string; run: RunSummary | undefined }[] = [
     { change: ch.fromPrevious, word: 'from', run: ch.previous },
     { change: ch.sinceFirst, word: 'since', run: ch.first },
@@ -260,15 +308,20 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): BasisPart[] {
     const v = f.change.state === 'value' ? f.change.value : 0
     parts.push(text(n === 0 ? ' → ' : ', '), { kind: 'multiple', text: changeText(v), value: v }, text(` ${f.word} `), release(f.run as RunSummary))
   })
-  if (shown.length) parts.push(text(`, in ${inPhrase(i.y.phrase)} at ${i.slo} ${PER_USER}`))
+  if (shown.length) parts.push(text(`, in ${inPhrase(phrase)} at ${i.slo} ${PER_USER}`))
   const unmeasured = figures.flatMap((f) => (f.change.state === 'not-measured' ? [{ ...f, version: f.change.version }] : []))
   const sentences: string[] = []
-  if (!shown.length && unmeasured.length) {
+  // On a custom Y every release of one hardware and count shares its parameters, so a gap there is said once (task 13).
+  const gap = unmeasured.length ? customGap(i, newest, `${hardwareLabel(newest.hw)} ×${count}`) : undefined
+  if (gap !== undefined) {
+    sentences.push(`No change figure: ${gap}.`)
+  } else if (!shown.length && unmeasured.length) {
     const versions = [...new Set(unmeasured.map((f) => f.version))]
     sentences.push(`No change figure: ${andList(versions)} ${versions.length > 1 ? 'were' : 'was'} not measured at ${i.slo} ${PER_USER}.`)
   } else {
     for (const f of unmeasured) sentences.push(`No change ${f.word} ${f.version}: it was not measured at ${i.slo} ${PER_USER}.`)
   }
+  if (scaled) sentences.push(SCALED_SENTENCE)
   if (sentences.length) parts.push(text(`. ${sentences.join(' ')}`))
   return parts
 }
@@ -317,17 +370,48 @@ function facts(i: BasisInput): BasisPart[] {
   // 13 Dec: say it once).
   const missing = releases?.count === undefined || i.runs.length < 2 ? undefined : missingText(releases.count, releases.missing)
   if (missing) out.push(missing)
-  if (i.y.dependsOn.serverPower) {
+  // Image + text (D67): what the server prepended for the image, for each run drawn that recorded it, so a forwarded
+  // chart says it; a changed image setting changes it. A run with no counter is not named. A name that carries a
+  // changed option ends in a figure of its own ("max_soft_tokens=560"), so a colon parts it from the count: "RNGD ×4 ·
+  // max_soft_tokens=560: 560" (portal-orch, task 9).
+  const parts = nameParts(i.runs)
+  const tokens = i.runs.flatMap((r, k) => {
+    const v = i.imageTokens?.get(r.id)
+    const option = !!r.variant && !!parts[k]?.has('variant')
+    return v === undefined ? [] : [`${named(r)}${option ? ':' : ''} ${v}`]
+  })
+  if (tokens.length) out.push(`image tokens per request: ${tokens.join(', ')}`)
+  // A custom Y (D64, D70): what it is, so a forwarded chart says what its Y means.
+  if (i.custom) out.push(...customText(i.custom.custom, i.custom.rows))
+  // The server power, where the metric divides by it or the rack chart reads it (D70). A hardware of no known family
+  // that has a power (kw_other) is named by its own name, since its curve or its bar uses that power (Codex 16), with
+  // the rack chart on or off (portal-orch's call, slice 4 task 5). The old caption left such hardware out: a listed
+  // difference in parity. In the CSV, also where the table's metric divides by it (portal-orch, 14 Dec).
+  if (i.y.dependsOn.serverPower || i.table?.dependsOn.serverPower || i.rack) {
     const kw = new Map<string, number>()
     for (const r of i.runs) {
       const v = i.ctx.serverPower(r.hw)
       const f = family(r.hw)
-      if (v !== undefined && f !== 'other') kw.set(FAMILY_NAME[f], v)
+      if (v === undefined) continue
+      kw.set(f === 'other' ? hardwareLabel(r.hw) : FAMILY_NAME[f], v)
     }
     // Numbers as JavaScript writes them, as Power and cost shows them (common.js:159).
     if (kw.size) out.push(`server power: ${[...kw].map(([name, v]) => `${name} ${v} kW`).join(', ')}`)
   }
+  if (i.rack) out.push(`rack power: ${i.rack.rackKw} kW`)
   return [text(out.join(' · '))]
+}
+
+// "y = out / n * 8 / a", then one part per parameter with each row's value as the address holds it, "a: RNGD ×4 3,
+// RTX PRO 6000 ×2 6.5", "empty" where a row has none (the runs it leaves out). A formula that does not read: the old
+// message after it.
+function customText(custom: CustomY, rows: readonly ParameterRow[]): string[] {
+  if (custom.error !== undefined) return [`y = ${custom.formula}`, `not valid: ${custom.error}`]
+  const params = custom.params.map((param, k) => {
+    const values = rows.map((r) => `${r.label} ${r.cells[k]?.text || 'empty'}`)
+    return `${param}: ${values.join(', ')}`
+  })
+  return [`y = ${custom.formula}`, ...(rows.length ? params : [])]
 }
 
 export function buildBasis(input: BasisInput): Basis {

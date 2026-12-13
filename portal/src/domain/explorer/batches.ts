@@ -5,7 +5,7 @@
 // returns.
 import type { Point, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
-import { METRICS, type MetricContext, type MetricDef } from '../metrics'
+import { explorerMetrics, METRICS, metricLabel, type MetricContext, type MetricDef, type NameContext } from '../metrics'
 import { num } from '../numbers'
 import { curveOf, sloPlace, type SloPlace } from '../slo'
 import { basisText, PER_USER, type Basis } from './basis'
@@ -47,6 +47,10 @@ export interface BatchesMark {
 
 export interface BatchesModel {
   metric: MetricDef
+  // The metric as the table's head names it: " · per 8-card server" on a total read so (D56).
+  label: string
+  // The scale the table reads its metric at, so its chips name each metric the same way (D56).
+  scale: MetricContext['scale']
   follows: boolean // the table follows the chart's Y until a metric is picked (explorer.js:411-414)
   slo: number
   columns: readonly BatchesColumn[]
@@ -100,7 +104,7 @@ export function buildBatches(
     return { runId: s.id, place: sloPlace(curve, slo) }
   })
   failures.sort((a, b) => columns.findIndex((c) => c.runId === a.runId) - columns.findIndex((c) => c.runId === b.runId) || a.conc - b.conc)
-  return { metric, follows, slo, columns, rows, marks, failures }
+  return { metric, label: metricLabel(metric, ctx), scale: ctx.scale, follows, slo, columns, rows, marks, failures }
 }
 
 // 'b1', 'b1 and b2', 'b1, b2 and b4'.
@@ -147,13 +151,20 @@ export function batchesFailureText(model: BatchesModel): string | undefined {
 
 // The metric chips (D15): the list's five chip metrics up front, the other built ones in "more". `pressed` is the
 // chip of the table's metric, '' when it is a "more" one, which then names itself on the menu's button.
-export function batchesChips(metric: MetricDef): { chips: MetricDef[]; more: MetricDef[]; pressed: string; moreActive: MetricDef | undefined } {
-  const built = METRICS.filter((m) => m.built)
+// `label` names each chip and menu item as the page reads it (D56: a total per 8-card server says so). `metrics` is the
+// page's list (explorerMetrics: the custom metric, by its name, only while Y is custom; Codex 6).
+export function batchesChips(
+  metric: MetricDef,
+  ctx: NameContext = MEASURED,
+  metrics: readonly MetricDef[] = explorerMetrics(),
+): { chips: MetricDef[]; more: MetricDef[]; pressed: string; moreActive: MetricDef | undefined; label(m: MetricDef): string } {
+  const built = metrics.filter((m) => m.built)
   const chips = built.filter((m) => m.chip)
   const more = built.filter((m) => !m.chip)
   const isChip = chips.some((m) => m.id === metric.id)
-  return { chips, more, pressed: isChip ? metric.id : '', moreActive: isChip ? undefined : more.find((m) => m.id === metric.id) }
+  return { chips, more, pressed: isChip ? metric.id : '', moreActive: isChip ? undefined : more.find((m) => m.id === metric.id), label: (m) => metricLabel(m, ctx) }
 }
+const MEASURED: NameContext = { scale: 'measured' }
 
 // The line under the chips while the table follows the chart's Y (explorer.js:411-414); none once a metric is picked.
 export function batchesFollowText(model: BatchesModel): string | undefined {
@@ -162,21 +173,38 @@ export function batchesFollowText(model: BatchesModel): string | undefined {
 
 // A metric's name in a pasted table, and in the run drawer's numbers: with its unit where the name has none (latency in
 // s or ms, power in W).
-export function copyName(m: MetricDef): string {
-  return m.group === 'Latency' || m.group === 'Power' ? `${m.label} (${m.unit})` : m.label
+// Per 8-card server, a total says so after its unit, as the old label did ("Power (W) · per 8-card server",
+// explorer.js:19).
+export function copyName(m: MetricDef, ctx: NameContext = MEASURED): string {
+  const named = m.group === 'Latency' || m.group === 'Power' ? `${m.label} (${m.unit})` : m.label
+  return metricLabel({ ...m, label: named }, ctx)
 }
 
 // "Copy all metrics" of one batch (decision 7): tab-separated, so a paste lands in cells. The three basis lines, a
 // header row (the batch, then one column per run, in the chart's order, each by its full name), then one row per
 // built metric with each run's raw value at that batch, unrounded: "failed" for a failed batch, empty where the run
-// lacks the batch or the metric has no value.
-export function copyRowText(basis: Basis, shown: readonly { run: RunSummary; points: readonly Point[] }[], conc: number, ctx: MetricContext): string {
+// lacks the batch or the metric has no value. `metrics` is the page's list (explorerMetrics; Codex 6).
+// A text cell of the copied rows (task 13; the slice's code review, finding 6): a tab or a line break is a space, so a
+// name cannot split the row, and a cell a spreadsheet would read as a formula (=, +, -, @ first) gets an apostrophe
+// first, as the CSV's cells do. A value is a number and is written as it is.
+function pasted(text: string): string {
+  const one = text.replace(/[\t\r\n]/g, ' ')
+  return /^[=+\-@]/.test(one) ? `'${one}` : one
+}
+
+export function copyRowText(
+  basis: Basis,
+  shown: readonly { run: RunSummary; points: readonly Point[] }[],
+  conc: number,
+  ctx: MetricContext,
+  metrics: readonly MetricDef[] = explorerMetrics(),
+): string {
   const series = buildSeries(shown, 'tps_user', METRICS[0] as MetricDef, ctx)
   const pointsOf = new Map(shown.map((s) => [s.run.id, s.points]))
   const at = series.map((s) => (pointsOf.get(s.id) ?? []).find((p) => num(p.conc) === conc))
-  const header = [`Metric at b${conc}`, ...columnNames(series.map((s) => s.run)).map((n) => n.full)]
-  const rows = METRICS.filter((m) => m.built).map((m) => [
-    copyName(m),
+  const header = [`Metric at b${conc}`, ...columnNames(series.map((s) => s.run)).map((n) => pasted(n.full))]
+  const rows = metrics.filter((m) => m.built).map((m) => [
+    pasted(copyName(m, ctx)),
     ...series.map((s, i) => {
       const p = at[i]
       if (!p) return ''
@@ -185,5 +213,5 @@ export function copyRowText(basis: Basis, shown: readonly { run: RunSummary; poi
       return v === null ? '' : String(v)
     }),
   ])
-  return [...basisText(basis), ...[header, ...rows].map((r) => r.join('\t'))].join('\n')
+  return [...basisText(basis).map(pasted), ...[header, ...rows].map((r) => r.join('\t'))].join('\n')
 }

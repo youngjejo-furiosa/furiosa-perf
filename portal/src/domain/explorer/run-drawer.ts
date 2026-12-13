@@ -5,7 +5,7 @@
 import { pointsAt, shapeLabel } from '../../data/shapes'
 import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
-import { AXES, METRICS, type MetricContext } from '../metrics'
+import { AXES, explorerMetrics, type MetricContext, type MetricDef } from '../metrics'
 import { num } from '../numbers'
 import { batchCommand, buildRunMethod, type RunMethodModel } from '../run-method'
 import { TASKS } from '../scenario'
@@ -46,7 +46,7 @@ function reasonOf(p: Point): string | undefined {
 // One batch's numbers: TPS / User as the chart's X reads it, then every built metric of the shared list in its order,
 // each formatted as Batches formats its cell and named as "copy all metrics" names it (a latency or power with its
 // unit). A failed batch has no values, as its Batches cells read "failed".
-function numbersOf(p: Point, run: RunSummary, ctx: MetricContext): DrawerNumbers {
+function numbersOf(p: Point, run: RunSummary, ctx: MetricContext, metrics: readonly MetricDef[]): DrawerNumbers {
   const conc = num(p.conc)
   if (!p.ok) return { conc, failed: { reason: reasonOf(p) }, rows: [] }
   return {
@@ -54,7 +54,7 @@ function numbersOf(p: Point, run: RunSummary, ctx: MetricContext): DrawerNumbers
     failed: undefined,
     rows: [
       { label: AXES.tps_user.label, text: formatNumber(AXES.tps_user.value(p)) },
-      ...METRICS.filter((m) => m.built).map((m) => ({ label: copyName(m), text: formatNumber(m.value(p, run, ctx)) })),
+      ...metrics.filter((m) => m.built).map((m) => ({ label: copyName(m, ctx), text: formatNumber(m.value(p, run, ctx)) })),
     ],
   }
 }
@@ -75,8 +75,16 @@ function batchCount(points: readonly Point[]): string {
 // The batch shown: the selected batch when this run measured it, whether or not it recorded a command (Codex 7);
 // otherwise the batch Run details would show, the first with a recorded command (run.js:61); and when no batch of the
 // run at this shape recorded one, its first batch. A selected batch the run lacks is said in `note`. The stepper
-// starts at the batch shown.
-export function buildRunDrawer(run: RunSummary, loaded: LoadedRun, shape: string, selected: number | undefined, ctx: MetricContext): RunDrawerModel {
+// starts at the batch shown. `metrics` is the page's list (explorerMetrics: the custom metric only while Y is custom;
+// Codex 6).
+export function buildRunDrawer(
+  run: RunSummary,
+  loaded: LoadedRun,
+  shape: string,
+  selected: number | undefined,
+  ctx: MetricContext,
+  metrics: readonly MetricDef[] = explorerMetrics(),
+): RunDrawerModel {
   const points = pointsAt(loaded.points, shape)
   const batches = points.map((p) => num(p.conc))
   const has = selected !== undefined && batches.includes(selected)
@@ -95,7 +103,7 @@ export function buildRunDrawer(run: RunSummary, loaded: LoadedRun, shape: string
     note: selected !== undefined && !has && batch !== undefined ? `This run has no b${selected}; b${batch} is shown.` : undefined,
     previous: at > 0 ? batches[at - 1] : undefined,
     next: at >= 0 && at < batches.length - 1 ? batches[at + 1] : undefined,
-    numbers: at >= 0 ? numbersOf(points[at] as Point, run, ctx) : undefined,
+    numbers: at >= 0 ? numbersOf(points[at] as Point, run, ctx, metrics) : undefined,
     method,
     command: batch === undefined ? null : batchCommand(method, String(batch)),
     details: { id: run.id, scen: shape, ...(batch === undefined ? {} : { b: String(batch) }) },

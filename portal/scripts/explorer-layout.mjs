@@ -16,7 +16,8 @@
 //   taskrow   the Task row (four chips that do not wrap, K8) at the column's side padding: no chip cut by any box
 //             that clips, and the column's scroll area does not scroll sideways; prints how far the row runs past
 //             the other controls' right edge (designer, 12 Dec: 16 px sides if it fits)
-//   fold      only Power and cost folds (designer, 12 Dec): closed at first, its values on the closed row; it opens
+//   fold      of the groups, only Power and cost folds (designer, 12 Dec; Chart options, a fold inside Chart, is slice 4's
+//             and checked by explorer-options.mjs): closed at first, its values on the closed row; it opens
 //             and closes by pointer and by keyboard (Enter, Space); the other three groups are a title and their
 //             controls, with no fold control; its open state is kept when the reader leaves the page and comes back
 // Task 6 (Compare, Chart, Power and cost):
@@ -115,15 +116,31 @@ await run(async () => {
       const page = await open('#explorer')
       const first = await at(page)
 
-      // Task: replaces; survives a reload.
+      // Task: replaces; survives a reload. Image + text is drawn (slice 4 task 9): its default pair, each run with its
+      // text-only line (D69). Embedding, not rebuilt, says so in the main column.
+      const chartIn = () => page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'), null, { timeout: 15000 })
+      const drawnNow = () => page.evaluate(() => {
+        const f = JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{"series":[]}')
+        return { runs: f.series.filter((/** @type {any} */ x) => !x.textOnly).map((/** @type {any} */ x) => x.run), lines: f.series.filter((/** @type {any} */ x) => x.textOnly).map((/** @type {any} */ x) => x.textOnly.of) }
+      })
       await page.getByRole('radio', { name: 'Image + text', exact: true }).click()
       await page.waitForFunction(() => location.hash.includes('task=image-text'))
+      await chartIn()
       const task = await at(page)
+      const imageDrawn = await drawnNow()
       const taskReloaded = (await reload(page)).task
-      const mainLine = (await page.locator('.side-page-main').innerText()).trim()
-      verdict('Task replaces the address and survives a reload; the main column says it is not rebuilt',
-        task.length === first.length && taskReloaded === 'image-text' && mainLine === 'Image + text is not rebuilt yet.',
-        { hash: task.hash, historyAdded: task.length - first.length, reloaded: taskReloaded, main: mainLine })
+      await chartIn()
+      const imageReloaded = await drawnNow()
+      const imageMain = (await page.locator('.side-page-main').innerText()).trim()
+      verdict('Task replaces the address and survives a reload; on Image + text the default pair is drawn, each run with its text-only line',
+        task.length === first.length && taskReloaded === 'image-text' && imageDrawn.runs.length === 2 && JSON.stringify(imageDrawn.lines) === JSON.stringify(imageDrawn.runs) &&
+          JSON.stringify(imageReloaded) === JSON.stringify(imageDrawn) && !/is not rebuilt yet/.test(imageMain),
+        { hash: task.hash, historyAdded: task.length - first.length, reloaded: taskReloaded, drawn: imageDrawn, afterReload: imageReloaded })
+      await page.getByRole('radio', { name: 'Embedding', exact: true }).click()
+      await page.waitForFunction(() => location.hash.includes('task=embedding'))
+      await page.waitForTimeout(300)
+      const embedLine = (await page.locator('.side-page-main').innerText()).trim()
+      verdict('a task not rebuilt (Embedding) says so in the main column', embedLine === 'Embedding is not rebuilt yet.', embedLine)
       await page.getByRole('radio', { name: 'Text', exact: true }).click()
       await page.waitForFunction(() => location.hash.includes('task=text'))
 
@@ -314,9 +331,10 @@ await run(async () => {
       // Model and scenario, Compare and Chart are plain titles (no fold control, so no stop of their own).
       const want = ['radio Text', 'combobox Model', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
         'input vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2',
-        'combobox Y axis · metric', 'radio TPS / User', 'button Power and cost']
-      // The closed Power and cost button's name also holds its values (the summary): its start is enough.
-      const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w || (w === 'button Power and cost' && what.startsWith(w))
+        'combobox Y axis · metric', 'radio TPS / User', 'button Chart options', 'button Power and cost']
+      // The closed Power and cost and Chart options buttons' names also hold their values or contents (the summary):
+      // their start is enough (slice 4 task 3 added Chart options).
+      const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w || ((w === 'button Power and cost' || w === 'button Chart options') && what.startsWith(w))
       const reached = want.every((w) => inColumn.some((s) => is(s.what, w)))
       const order = want.map((w) => inColumn.findIndex((s) => is(s.what, w)))
       const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart)$/.test(s.what))
@@ -368,8 +386,8 @@ await run(async () => {
           ring.focusVisible === true && ring.shows,
         { ring, walk: walk.map((w) => `${w.key} → ${w.focused}${w.checked ? ' (checked)' : ''} ${w.hash.replace(/^.*\?/, '')}`) })
 
-      // Power and cost, opened: Tab goes through the four server power fields, each with a ring, and skips the
-      // disabled rack power field.
+      // Power and cost, opened: Tab goes through the four server power fields and then rack power, a working field
+      // since slice 4 task 5 (D62), each with a ring.
       await page.getByRole('button', { name: /^Power and cost/ }).click()
       await page.waitForTimeout(400)
       await page.getByRole('button', { name: 'Power and cost', exact: true }).focus()
@@ -393,10 +411,9 @@ await run(async () => {
         if (!stop.inColumn) break
         powerStops.push(stop)
       }
-      const fieldsReached = ['RNGD', 'RTX PRO 6000', 'H100', 'H200'].map((n) => powerStops.findIndex((x) => x.what === `spinbutton ${n}`))
-      verdict('Power and cost: Tab reaches the four server power fields in order, each with a ring; rack power (disabled) is skipped',
-        fieldsReached.every((n, i) => n >= 0 && (i === 0 || n > (fieldsReached[i - 1] ?? -1))) && powerStops.every((x) => x.ring) &&
-          !powerStops.some((x) => x.what.includes('Rack power')),
+      const fieldsReached = ['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power · kW'].map((n) => powerStops.findIndex((x) => x.what === `spinbutton ${n}`))
+      verdict('Power and cost: Tab reaches the four server power fields and then rack power, in order, each with a ring (D62)',
+        fieldsReached.every((n, i) => n >= 0 && (i === 0 || n > (fieldsReached[i - 1] ?? -1))) && powerStops.every((x) => x.ring),
         powerStops.map((x) => `${x.what}${x.ring ? '' : ' (NO RING)'}`).join(' | '))
 
       // The model list: type, arrow, Enter; Escape and Tab leave the field showing the chosen model.
@@ -483,8 +500,9 @@ await run(async () => {
         })
       })
       const cut = await cutNow()
-      // Power and cost opened too, so every group's controls are on the page.
+      // Power and cost opened too, and Chart options (slice 4 task 3), so every group's controls are on the page.
       await page.getByRole('button', { name: /^Power and cost/ }).click()
+      await page.getByRole('button', { name: /^Chart options/ }).click()
       await page.waitForTimeout(500)
       cut.push(...(await cutNow()))
       verdict('every control of the column shows whole at 1440 px, every group open (nothing cut by a clipping box)', cut.length === 0, cut.length ? cut : 'none cut')
@@ -593,9 +611,13 @@ await run(async () => {
       await page.waitForSelector('[data-resolved] .side-page')
       await page.waitForTimeout(400)
       const back = await state()
-      const closed = (/** @type {typeof first} */ s) => s.folds.length === 1 && s.folds[0]?.endsWith('=false') && !s.fieldShown &&
+      // Two folds since slice 4 task 3: Power and cost, and Chart options inside Chart (D54), which stays closed here.
+      const powerFold = (/** @type {typeof first} */ s) => s.folds.filter((f) => f.startsWith('Power and cos'))
+      const foldsOk = (/** @type {typeof first} */ s, /** @type {string} */ open) =>
+        s.folds.length === 2 && powerFold(s).length === 1 && powerFold(s)[0]?.endsWith(`=${open}`) && s.folds.some((f) => f.startsWith('Chart options') && f.endsWith('=false'))
+      const closed = (/** @type {typeof first} */ s) => foldsOk(s, 'false') && !s.fieldShown &&
         /Server power: RNGD 3 kW/.test(s.trigger ?? '') && /Rack power: 15 kW/.test(s.trigger ?? '')
-      const opened = (/** @type {typeof first} */ s) => s.folds.length === 1 && s.folds[0]?.endsWith('=true') && s.fieldShown &&
+      const opened = (/** @type {typeof first} */ s) => foldsOk(s, 'true') && s.fieldShown &&
         !/Server power:/.test(s.trigger ?? '')
       verdict('Power and cost: closed at first with its values on the closed row; pointer and keyboard (Enter, Space) open and close it; kept when the reader comes back',
         closed(first) && opened(clickOpen) && closed(clickClosed) && opened(enterOpen) && closed(spaceClosed) && opened(spaceOpen) && opened(back),
@@ -637,7 +659,7 @@ await run(async () => {
       const { settings } = readOldLink(raw.page, raw.settings)
       const asked = readExplorer(settings)
       const s = resolveScenario(index, featured, asked)
-      const ctx = { serverPower: serverPower(settings), scale: 'measured' }
+      const ctx = { serverPower: serverPower(settings), scale: s.scale }
       const first = compareOf(index, s, asked, undefined, ctx)
       const loaded = new Map((first?.toLoad ?? []).map((/** @type {string} */ id) => [id, file(id)]))
       return { view: s.view, model: compareOf(index, s, asked, loaded, ctx) }
@@ -948,10 +970,10 @@ await run(async () => {
           why: (el.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent).join(' '),
         }))
         const summary = await page.getByRole('button', { name: 'Power and cost', exact: true }).count()
-        seen.push({ name: c.name, want: c.want, ...f, ok: Number(f.value) === c.want && f.disabled && f.why === 'Not used yet: the rack capacity chart is not rebuilt.' && summary === 1 })
+        seen.push({ name: c.name, want: c.want, ...f, ok: Number(f.value) === c.want && !f.disabled && f.why === 'Used by the rack capacity chart.' && summary === 1 })
         await page.close()
       }
-      verdict('rack power: 15 kW by default, an override above zero, else 15, equal to the old page; disabled, with its reason (Codex 11)',
+      verdict('rack power: 15 kW by default, an override above zero, else 15, equal to the old page; a working field saying what uses it (Codex 11, D62)',
         cases.length >= 5 && seen.every((x) => x.ok), seen.map((x) => `${x.name}: ${x.value} (old ${x.want})${x.ok ? '' : ` NOT OK ${JSON.stringify(x)}`}`))
     } catch (e) {
       verdict('rack', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
@@ -1145,7 +1167,7 @@ await run(async () => {
       const sharp = await open('#explorer', 1440, 900, 2)
       await shot(sharp, 'column-1440-2x', '.side-page-column')
       await sharp.close()
-      // The Y axis list open: its group headings, the rule and the unbuilt entry.
+      // The Y axis list open: its group headings, the rule and "Cost (TCO) or custom…" (choosable from slice 4 task 7).
       const list = await open('#explorer', 1440, 1400)
       await list.getByRole('combobox', { name: 'Y axis · metric' }).click()
       await list.waitForTimeout(400)

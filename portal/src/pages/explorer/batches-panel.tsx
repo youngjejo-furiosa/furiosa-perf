@@ -28,12 +28,14 @@ import { ChipRow } from '../../blocks/chip-row'
 import { COPIED_MS } from '../../blocks/command-block'
 import { SeriesSwatch } from '../../blocks/series-swatch'
 import { batchesChips, batchesFailureText, batchesFollowText, batchesSloText, type BatchCell, type BatchesModel } from '../../domain/explorer/batches'
-import type { MetricId } from '../../domain/metrics'
+import type { MetricDef, MetricId } from '../../domain/metrics'
 import { Panel } from '../../shell'
 import './batches-panel.css'
 
 export interface BatchesPanelProps {
   model: BatchesModel
+  // The page's metrics (Codex 6): while Y is custom, the custom one is in "More" under its name (explorer.js:413).
+  metrics?: readonly MetricDef[]
   // Where a run's name in a column head goes: this view with the drawer on that run (D45). A plain click is handed to
   // onRunOpen, which opens the drawer in the page.
   runHref(runId: string): string
@@ -45,6 +47,9 @@ export interface BatchesPanelProps {
   onMetric(id: MetricId): void
   // The text "copy all metrics" writes for a batch (copyRowText).
   copyText(conc: number): string
+  // "Export CSV" in the head (D71): the same code as the Export menu's "Table as CSV", disabled while it cannot run.
+  csvReady?: boolean
+  onCsv?(): void
 }
 
 function cellText(c: BatchCell | undefined): string {
@@ -53,8 +58,8 @@ function cellText(c: BatchCell | undefined): string {
 }
 
 // The chips, then the "more" menu at the group's end (the kit: a ToggleGroup may end in a DropdownMenu).
-function MetricChips({ model, onMetric }: Pick<BatchesPanelProps, 'model' | 'onMetric'>) {
-  const { chips, more, pressed, moreActive } = batchesChips(model.metric)
+function MetricChips({ model, metrics, onMetric }: Pick<BatchesPanelProps, 'model' | 'metrics' | 'onMetric'>) {
+  const { chips, more, pressed, moreActive, label } = batchesChips(model.metric, model, metrics)
   const [open, setOpen] = useState(false)
   const menu = (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -63,7 +68,7 @@ function MetricChips({ model, onMetric }: Pick<BatchesPanelProps, 'model' | 'onM
           a trigger take Button's; the trigger sets its own data-state (open/closed), so the kit's pressed rule cannot
           reach it, and the pressed look is the portal's class (batches-panel.css). */}
       <DropdownMenuTrigger caret className="ui-toggle-group-item batches-more" data-active={moreActive ? '' : undefined}>
-        {moreActive?.label ?? 'More'}
+        {moreActive ? label(moreActive) : 'More'}
       </DropdownMenuTrigger>
       {/* Named on its own: its button reads "More" or the metric shown, so the open menu would otherwise go unnamed. */}
       <DropdownMenuContent align="end" aria-label="More metrics">
@@ -77,7 +82,7 @@ function MetricChips({ model, onMetric }: Pick<BatchesPanelProps, 'model' | 'onM
         >
           {more.map((m) => (
             <DropdownMenuRadioItem key={m.id} value={m.id}>
-              {m.label}
+              {label(m)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -87,7 +92,7 @@ function MetricChips({ model, onMetric }: Pick<BatchesPanelProps, 'model' | 'onM
   return (
     <ChipRow
       label="Metric"
-      options={chips.map((m) => ({ value: m.id, label: m.label }))}
+      options={chips.map((m) => ({ value: m.id, label: label(m) }))}
       value={pressed}
       onChange={(v) => {
         const m = chips.find((x) => x.id === v)
@@ -132,14 +137,20 @@ function CopyAll({ conc, copyText }: { conc: number; copyText(conc: number): str
   )
 }
 
-export function BatchesPanel({ model, runHref, onRunOpen, selected, onSelect, onMetric, copyText }: BatchesPanelProps): React.JSX.Element {
+export function BatchesPanel({ model, metrics, runHref, onRunOpen, selected, onSelect, onMetric, copyText, csvReady = false, onCsv }: BatchesPanelProps): React.JSX.Element {
+  const action =
+    onCsv === undefined ? undefined : (
+      <Button type="button" variant="outline" disabled={!csvReady} onClick={onCsv}>
+        Export CSV
+      </Button>
+    )
   const failed = batchesFailureText(model)
-  const name = `Batches · ${model.metric.label}`
-  const chips = <MetricChips model={model} onMetric={onMetric} />
+  const name = `Batches · ${model.label}`
+  const chips = <MetricChips model={model} metrics={metrics} onMetric={onMetric} />
   // No run drawn (the basis lines say why): no empty table.
   if (!model.columns.length)
     return (
-      <Panel title="Batches">
+      <Panel title="Batches" action={action}>
         <Stack gap="md">
           {chips}
           <p className="batches-note">No run to show.</p>
@@ -149,7 +160,7 @@ export function BatchesPanel({ model, runHref, onRunOpen, selected, onSelect, on
   const shown = model.rows.some((r) => r.conc === selected) ? selected : undefined
   const pick = (conc: number) => onSelect(conc === shown ? undefined : conc)
   return (
-    <Panel title="Batches">
+    <Panel title="Batches" action={action}>
       <Stack gap="md">
         {chips}
         <Stack gap="sm">

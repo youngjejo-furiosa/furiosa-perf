@@ -1,0 +1,39 @@
+/* ui-kit-gap: chart export (K3). The box the kit's charts are drawn in once more for the file (use-export.tsx
+ * ExportStage, D73): off the screen to the left, never under the pointer, on the page's surface. Its padding, its two
+ * gaps and its three probes are what the picture takes as its spacing, its type roles and its colours (D72), so the
+ * file's look comes from the page's tokens. */
+.export-stage {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  translate: -110% 0;
+  pointer-events: none;
+  display: grid;
+  justify-items: start;
+  padding: var(--ui-space-6);
+  column-gap: var(--ui-space-8);
+  row-gap: var(--ui-space-1);
+  background-color: var(--ui-color-surface);
+  color: var(--ui-color-foreground);
+  font: var(--ui-text-body);
+}
+.export-stage-title {
+  font: var(--ui-text-card-title);
+  color: var(--ui-color-foreground);
+}
+.export-stage-body {
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground-muted);
+}
+.export-stage-caption {
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}
+/* The curve less the padding on both sides, the rack bars less it on the right (composePicture centres the curve in its
+ * slot and starts the bars at their column's left). */
+.export-stage-curve {
+  inline-size: calc(var(--export-curve-slot) - 2 * var(--ui-space-6));
+}
+.export-stage-rack {
+  inline-size: calc(var(--export-rack-slot) - var(--ui-space-6));
+}

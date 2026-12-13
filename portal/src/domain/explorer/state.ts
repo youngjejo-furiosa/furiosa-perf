@@ -4,13 +4,16 @@
 import type { Featured, RunSummary, SiteIndex } from '../../data/types'
 import { enumParam, positiveIntParam, textParam, type Param } from '../../settings/params'
 import type { RawSettings } from '../../settings/types'
+import { customMetric, readCustomY, type CustomY } from '../custom-y'
 import {
   AXES,
   DEFAULT_AXIS,
   DEFAULT_METRIC,
   DEFAULT_SLO,
   METRICS,
+  explorerMetrics,
   findMetric,
+  scaleOf,
   type AxisId,
   type MetricDef,
   type MetricId,
@@ -41,7 +44,12 @@ export interface ExplorerAsked {
   slo?: number
   table?: MetricId
   on?: string
-  scale?: string
+  // Slice 4 (D52): the chart options, with the old keys and values (explorer.js:255-259, :328, :506-510). Each is read
+  // only as one of the old page's values; anything else is absent, so the default shows.
+  scale?: Scale
+  yscale?: YScale
+  rackview?: RackView
+  overlay?: OverlayMode
   // Slice 3 (D34). `vs`: the run the multiple is read against, the old "× RNGD vs" pick. `newest`: "off" when the run
   // list shows older versions too; absent means on. `drawer`: the run the drawer shows. `b`: the selected batch.
   vs?: string
@@ -66,6 +74,21 @@ const axis = enumParam(Object.keys(AXES) as AxisId[])
 const metric = enumParam(METRICS.map((m) => m.id))
 const newest = enumParam(['off'] as const)
 
+// The chart options' values, as the old selects wrote them (explorer.js:506-510). The first of each is the default.
+export type YScale = 'linear' | 'log'
+export type RackView = 'hide' | 'show'
+// The text-only run of an Image + text run (explorer.js:328): at the same total length (text + image tokens), at the
+// same text length, or none.
+export type OverlayMode = 'total' | 'text' | 'off'
+export const YSCALES: readonly YScale[] = ['linear', 'log']
+export const RACKVIEWS: readonly RackView[] = ['hide', 'show']
+export const SCALES: readonly Scale[] = ['measured', '8card']
+export const OVERLAYS: readonly OverlayMode[] = ['total', 'text', 'off']
+const yscaleParam = enumParam(YSCALES)
+const rackviewParam = enumParam(RACKVIEWS)
+const scaleParam = enumParam(SCALES)
+const overlayParam = enumParam(OVERLAYS)
+
 // The SLO as the old router reads it: any number above zero, Infinity included (common.js:303, explorer.js:260).
 function sloParam(raw: string | undefined): number | undefined {
   const v = Number(raw)
@@ -87,7 +110,10 @@ export function readExplorer(settings: RawSettings): ExplorerAsked {
     slo: sloParam(at('slo')),
     table: metric.read(at('table')),
     on: textParam.read(at('on')),
-    scale: textParam.read(at('scale')),
+    scale: scaleParam.read(at('scale')),
+    yscale: yscaleParam.read(at('yscale')),
+    rackview: rackviewParam.read(at('rackview')),
+    overlay: overlayParam.read(at('overlay')),
     vs: textParam.read(at('vs')),
     newest: newest.read(at('newest')),
     drawer: textParam.read(at('drawer')),
@@ -143,8 +169,32 @@ export interface ExplorerScenario {
   /** The Batches metric follows Y: no metric picked for it. */
   tableFollows: boolean
   slo: number
-  /** Totals as measured; scale=8card is not applied in slice 2 (Chart options are slice 4's; Codex 9). */
+  /**
+   * The scale every metric is read at (D56): per 8-card server only when the address asks for it and Y is Output TPS,
+   * Total TPS or Power (scaleOf, explorer.js:257-258); as measured otherwise.
+   */
   scale: Scale
+  /** The Y axis: log when the address asks for it (D57). */
+  yScale: YScale
+  /** The rack capacity chart is on (rackview=show, explorer.js:259). */
+  rack: boolean
+  /** The text-only run drawn beside each Image + text run (D68); 'off' for any other task. */
+  overlay: OverlayMode
+  /**
+   * What the address asks of each chart option, applied or not (Codex 7): an option that does not apply still shows
+   * its value, and works again once it applies. The defaults where the address asks nothing.
+   */
+  asked: { yscale: YScale; scale: Scale; rackview: RackView; overlay: OverlayMode }
+  /**
+   * Custom Y (D63-D65; slice 4 task 7): the formula, its name and its parameters, while Y is custom; then `y` is its
+   * metric (customMetric). Undefined for any other Y.
+   */
+  custom: CustomY | undefined
+  /**
+   * The metrics the page lists where it lists them all (Codex 6): Batches' chips and "More", "copy all metrics" and the
+   * drawer's numbers. The custom metric is last, under its name, only while Y is custom (explorerMetrics).
+   */
+  metrics: readonly MetricDef[]
   /** This model's runs in the default comparison pool: baseline, no server option changed, newest of each (D19). */
   runs: readonly RunSummary[]
   /** This model's runs with server options changed: in the shape list and the old ticks, never drawn by default. */
@@ -152,9 +202,10 @@ export interface ExplorerScenario {
 }
 
 const GENERATION: ReadonlySet<TaskId> = new Set(['text', 'image-text'])
-const built = (m: MetricDef | undefined) => (m?.built ? m : undefined)
 
-export function resolveScenario(index: SiteIndex, featured: Featured, asked: ExplorerAsked): ExplorerScenario {
+// `settings` is the address as read (the store's route): the custom formula, its name and its parameters are read from
+// it while Y is custom (D63). An address with none gives the old defaults.
+export function resolveScenario(index: SiteIndex, featured: Featured, asked: ExplorerAsked, settings: RawSettings = {}): ExplorerScenario {
   // The tasks: those with runs in either pool, in the fixed order (explorer.js:238-242; embed.js:27-28).
   const gen = generationRuns(index)
   const pool = poolingRuns(index)
@@ -205,8 +256,13 @@ export function resolveScenario(index: SiteIndex, featured: Featured, asked: Exp
   const ticks = (asked.on ?? '').split('~')
   const ticked = listed.some((r) => ticks.includes(r.id))
 
-  const y = built(findMetric(asked.y)) ?? (findMetric(DEFAULT_METRIC) as MetricDef)
-  const picked = built(findMetric(asked.table))
+  // Y and the Batches metric come from the page's list of metrics (Codex 6): while Y is custom, the custom metric of the
+  // address's formula is in it, last, under its name (slice 4 task 7); a table=custom left in the address while Y is
+  // another metric is in no list, so the table follows Y, as the old page's tiles did (explorer.js:413-414).
+  const custom = asked.y === 'custom' ? readCustomY(settings) : undefined
+  const metrics = explorerMetrics(custom && customMetric(custom))
+  const y = metrics.find((m) => m.id === asked.y) ?? (findMetric(DEFAULT_METRIC) as MetricDef)
+  const picked = metrics.find((m) => m.id === asked.table)
   return {
     tasks,
     task,
@@ -221,8 +277,13 @@ export function resolveScenario(index: SiteIndex, featured: Featured, asked: Exp
     tableMetric: picked ?? y,
     tableFollows: picked === undefined,
     slo: asked.slo ?? DEFAULT_SLO,
-    // Slice 4 (Chart options) applies it: scaleOf(y.id, asked.scale).
-    scale: 'measured',
+    scale: scaleOf(y.id, asked.scale),
+    yScale: asked.yscale ?? 'linear',
+    rack: asked.rackview === 'show',
+    overlay: task === 'image-text' ? (asked.overlay ?? 'total') : 'off',
+    asked: { yscale: asked.yscale ?? 'linear', scale: asked.scale ?? 'measured', rackview: asked.rackview ?? 'hide', overlay: asked.overlay ?? 'total' },
+    custom,
+    metrics,
     runs,
     variants,
   }

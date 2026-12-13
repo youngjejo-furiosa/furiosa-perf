@@ -29,7 +29,8 @@
 //               the resolved facts, the fields); then Back undoes the five steps one at a time, in reverse order
 //   explorer-one-multiple  on every address of tests/links/explorer.txt, the arrow's number and the header's multiple
 //               are the same text wherever both show (and on SLO changes made from the field)
-//   explorer-keyboard-main  from the header's first run link, Tab reaches the run links, the Batches metric chips, the
+//   explorer-keyboard-main  from the header's first run link, Tab reaches the run links, the Export menu's button and
+//               "Export CSV" (slice 4 task 11), the Batches metric chips, the
 //               "More" menu, the column heads' run links and every batch row in document order, each with a visible
 //               ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
 //               and picks from the keyboard
@@ -53,6 +54,27 @@
 //               and returned; Copy inside it; Cmd-click to a new tab; a run not on the chart; the switcher's swatches
 //   explorer-resolved scripts/explorer-resolved.mjs --only visit,runs,embed: the index and each run file fetched once
 //               over a whole visit, late and failed run files (Codex 22), #embed to Text (Codex 15)
+//   explorer-options  scripts/explorer-options.mjs (slice 4 task 3): Chart options: the fold, its closed row, the rows
+//               fitting the column, Y scale and Scale through a reload with no Back step, a row that does not apply
+//               (disabled, skipped by Tab, its reason its description), scale kept when Y changes, the log axis read
+//               from the drawing (Codex 11), 375 px with the fold open; the rack chart and rack power (task 5); the
+//               formula panel (task 7); task 12: every option and field of the slice through a reload with no Back step,
+//               375 px with the fold, the rack chart, the formula panel and the Export menu all open, and Tab order with a
+//               ring through the fold, its rows, rack power, Export, the formula's fields and Export CSV
+//   explorer-image    scripts/explorer-image.mjs (slice 4 task 9): Image + text: one click draws the default pair with
+//               its text-only lines; the three text-only modes through a reload with no Back step, and by keyboard;
+//               the three views, a selected batch and the drawer; the changed-option run ticked and named; Best per
+//               side from cold with the Text files held back (Codex 1); a Pick runs… tick keeping what is drawn while
+//               its Text file loads; 375 px
+//   explorer-export   scripts/explorer-export.mjs (slice 4 task 11): Export: the kit drawing's shape the copy relies on; the
+//               menu's four items by pointer and keyboard, focus back on Export; the SVG (parses, the screen's three
+//               lines, the lines' strokes, no var() or currentColor) and the PNG (2×, not flat); one size at 1440, 900
+//               and 375 (Codex 12); the two CSV entry points and their cells; Copy link opened fresh; a refused or
+//               absent clipboard; the toast by keyboard; disabled while files load and while a third tick loads
+//               (Codex 14); the off-screen copy inert (Codex 17); every release named in the five-release file;
+//               task 12: the picture items off where nothing is drawn (a log axis with no value above zero among them),
+//               the exact-runs link with D77's keys opened fresh, and the slice's own gate on eight addresses, read off
+//               the downloaded SVG and PNG
 //
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
@@ -560,10 +582,14 @@ await run(async () => {
       const want = await page.evaluate((pressed) => {
         const name = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
         const head = [...document.querySelectorAll('[data-basis="2"] a')].map(name)
+        // Slice 4 task 11: the Export menu's button at the right of the chart's head, and "Export CSV" in Batches'
+        // head, each after its panel's lines in document order.
+        const exportMenu = [...document.querySelectorAll('[data-slot="dropdown-menu-trigger"]')].filter((b) => b.textContent === 'Export').map(name)
+        const exportCsv = [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Export CSV').map(name)
         const more = [...document.querySelectorAll('.batches-more')].map(name)
         const cols = [...document.querySelectorAll('table.batches-table thead th[data-run] a')].map(name)
         const rows = [...document.querySelectorAll('table.batches-table tbody th button')].map(name)
-        return [...head, pressed, ...more, ...cols, ...rows]
+        return [...head, ...exportMenu, ...exportCsv, pressed, ...more, ...cols, ...rows]
       }, chip)
       await page.locator('[data-basis="2"] a').first().focus()
       await page.keyboard.press('Shift+Tab')
@@ -611,7 +637,7 @@ await run(async () => {
       await page.waitForFunction(() => /[?&]table=/.test(location.hash), null, { timeout: 3000 })
       const picked = new URLSearchParams(page.url().split('?')[1] ?? '').get('table')
       const ok = inOrder && rings && selected === 'selected' && copy.name === 'Copy all metrics' && copy.ring && copied === 1 && !!picked
-      verdict('explorer-keyboard-main Tab reaches the run links, the Batches chips, More, the column links and every batch row in order, each with a ring; a row selects and copies from the keyboard; More picks',
+      verdict('explorer-keyboard-main Tab reaches the run links, Export, Export CSV, the Batches chips, More, the column links and every batch row in order, each with a ring; a row selects and copies from the keyboard; More picks',
         ok, { inOrder, want, reached: inOrder ? `${reached.length} in order` : reached, rings: rings ? 'all' : reached.filter((r) => !r.ring).map((r) => r.name), selected, copy, copied, picked })
     } catch (e) {
       verdict('explorer-keyboard-main', false, { threw: e instanceof Error ? e.message.split('\n')[0] : String(e) })
@@ -662,6 +688,9 @@ await run(async () => {
     ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
     ['explorer-views', 'explorer-views.mjs', []],
     ['explorer-drawer', 'explorer-drawer.mjs', []],
+    ['explorer-options', 'explorer-options.mjs', []],
+    ['explorer-image', 'explorer-image.mjs', []],
+    ['explorer-export', 'explorer-export.mjs', []],
   ]
   for (const [name, file, defaults] of scripts) {
     if (!wanted(name)) continue

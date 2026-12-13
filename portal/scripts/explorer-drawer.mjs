@@ -729,7 +729,8 @@ await run(async () => {
 
     // ---- swatch: the switcher's swatches (Codex 16) -------------------------------------------------------------------
     if (parts.includes('swatch'))
-      for (const hash of [DEFAULT, RELEASES, PICKS]) {
+      // Image + text too (slice 4 task 9): the switcher lists the runs, never a text-only line.
+      for (const hash of [DEFAULT, RELEASES, PICKS, '#explorer?task=image-text&model=s4-image']) {
         const page = await fresh(hash)
         await headLink(page, 0).click()
         await waitOpen(page)
@@ -747,7 +748,7 @@ await run(async () => {
             return { id: id.slice(0, 40), option: sw ? getComputedStyle(sw).backgroundColor : null, head: head[id] ?? null }
           })
         })
-        verdict(`the switcher's swatches are their runs' Batches head colours, by run ID, ${hash.slice(0, 50)}`, seen.length > 1 && seen.every((s) => s.option !== null && s.option === s.head), seen)
+        verdict(`the switcher's swatches are their runs' Batches head colours, by run ID, ${hash.slice(0, 50)}`, seen.length > 1 && seen.every((s) => s.option !== null && s.option === s.head && !s.id.startsWith('text-only:')), seen)
         await page.context().close()
       }
 

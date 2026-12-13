@@ -213,9 +213,15 @@ describe('buildRunDrawer: the numbers equal the Batches cells', () => {
     ])
   })
 
-  it('per 8-card server, a total is scaled as Batches scales it', () => {
-    const at = (ctx: MetricContext) => build(gemmaRngd, 32, ctx).numbers!.rows.find((r) => r.label === 'Output TPS')!.text
-    expect(at(CTX_8)).not.toBe(at(CTX))
+  it('per 8-card server, a total is scaled as Batches scales it, and named so (D56)', () => {
+    const at = (ctx: MetricContext, label: string) => build(gemmaRngd, 32, ctx).numbers!.rows.find((r) => r.label === label)?.text
+    expect(at(CTX, 'Output TPS')).toBeDefined()
+    expect(at(CTX_8, 'Output TPS · per 8-card server')).toBeDefined()
+    expect(at(CTX_8, 'Output TPS · per 8-card server')).not.toBe(at(CTX, 'Output TPS'))
+    expect(build(gemmaRngd, 32, CTX_8).numbers!.rows.map((r) => r.label)).toEqual([
+      'TPS / User', 'TPS per kW', 'Output TPS / W', 'Output TPS · per 8-card server', 'Total TPS · per 8-card server',
+      'TTFT p50 (s)', 'TTFT p99 (s)', 'TPOT p50 (ms)', 'TPOT p99 (ms)', 'Power (W) · per 8-card server',
+    ])
   })
 })
 

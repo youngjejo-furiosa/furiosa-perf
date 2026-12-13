@@ -14,6 +14,8 @@ import { releaseChanges } from './releases'
 import { shownChanges, shownMultiple, resolveShown, shownPoints, viewPatch } from './shown'
 import { P_LOADED, picksLink } from '../explorer-picks.testing'
 import { readExplorer, resolveScenario } from './state'
+import { I_INDEX, imageCtx, imageLink, imageLoaded, imageRun, imageScenario } from '../explorer-image.testing'
+import { textOnlyToLoad } from './image-text'
 
 // One resolver for the runs drawn, whatever the view (D33). Task 3 moves "vs RTX PRO 6000" onto it with no change in
 // what that view shows: its runs, lead and run read against are Compare's pair, as slice 2 drew them.
@@ -66,7 +68,7 @@ describe('resolveShown: "vs RTX PRO 6000" (D33)', () => {
   it('nothing to compare (no Compare model): nothing drawn and nothing to load', () => {
     const asked = readExplorer({})
     const s = resolveScenario(INDEX, FEATURED, asked)
-    expect(resolveShown(INDEX, s, asked, undefined)).toEqual({ view: 'vs', runs: [], lead: undefined, against: undefined, reference: undefined, toLoad: [], pending: false })
+    expect(resolveShown(INDEX, s, asked, undefined)).toEqual({ view: 'vs', runs: [], lead: undefined, against: undefined, reference: undefined, toLoad: [], textOnly: [], pending: false })
   })
   it('the reference "Pick runs…" starts with is the run read against, RTX PRO 6000 (D41, Codex 8)', () => {
     const { compare, shown } = resolve({})
@@ -371,5 +373,60 @@ describe('shownChanges: the change figures once every release’s file is in', (
   it('not Across releases: none', () => {
     const { s, shown } = resolve({})
     expect(shownChanges(shown, shownPoints(shown, LOADED, s.shape!), metric('tps_kw'), 20, CTX)).toBeUndefined()
+  })
+})
+
+// Slice 4, task 8 (D68, D29; Codex 1): the Text files the text-only lines need follow the runs drawn, so under Best
+// per side they are known once the winners are, never from the unscored first result, which draws nothing.
+describe('resolveShown: the text-only lines\' Text files (D68)', () => {
+  const imageResolve = (settings: Record<string, string>, loaded?: ReadonlyMap<string, LoadedRun>) => {
+    const asked = readExplorer(settings)
+    const s = imageScenario(settings)
+    const compare = compareOf(I_INDEX, s, asked, loaded, imageCtx(settings))
+    return { s, compare, shown: resolveShown(I_INDEX, s, asked, compare) }
+  }
+  const BASE = { task: 'image-text', model: 's4-image', scen: '768/1024@512x512' }
+  const textOf = (runs: readonly { id: string }[]) => textOnlyToLoad(I_INDEX, { overlay: 'total' }, runs.map((r) => imageRun(r.id)))
+
+  it('"vs RTX PRO 6000" under Same count: the pair\'s two Text runs; none with "Hide" or on Text', () => {
+    const { shown } = imageResolve(BASE)
+    expect(shown.runs.map((r) => r.hw)).toEqual(['RNGD', 'RTX-PRO-6000'])
+    expect(shown.textOnly).toEqual(textOf(shown.runs))
+    expect(shown.textOnly).toHaveLength(2)
+    expect(shown.textOnly.every((id) => imageRun(id).task === 'text')).toBe(true)
+    expect(shown.toLoad).toEqual(ids(shown.runs))
+    expect(imageResolve({ ...BASE, overlay: 'off' }).shown.textOnly).toEqual([])
+    expect(resolve({}).shown.textOnly).toEqual([])
+  })
+
+  it('Best per side: none while the scores are out (nothing drawn yet); the winners\' Text runs once scored', () => {
+    const settings = { ...BASE, counts: 'best' }
+    const cold = imageResolve(settings)
+    expect(cold.shown.pending).toBe(true)
+    expect(cold.shown.textOnly).toEqual([])
+    const scored = imageResolve(settings, imageLoaded())
+    expect(scored.shown.pending).toBe(false)
+    expect(scored.shown.runs.length).toBe(2)
+    expect(scored.shown.textOnly).toEqual(textOf(scored.shown.runs))
+    expect(scored.shown.textOnly.length).toBeGreaterThan(0)
+  })
+
+  it('Across releases, with Best per side too: none while waiting; each release drawn\'s Text run once known', () => {
+    const releases = imageResolve({ ...BASE, view: 'releases' })
+    expect(releases.shown.runs.map((r) => r.ver)).toEqual(['2026.4.0', '2026.3.0', '2026.2.0'])
+    expect(releases.shown.textOnly).toEqual(textOf(releases.shown.runs))
+    expect(releases.shown.textOnly).toHaveLength(3)
+    const cold = imageResolve({ ...BASE, view: 'releases', counts: 'best' })
+    expect([cold.shown.pending, cold.shown.textOnly]).toEqual([true, []])
+    const scored = imageResolve({ ...BASE, view: 'releases', counts: 'best' }, imageLoaded())
+    expect(scored.shown.pending).toBe(false)
+    expect(scored.shown.textOnly).toEqual(textOf(scored.shown.runs))
+  })
+
+  it('Pick runs…: the ticked runs\' Text runs, once each where two image runs share one (Codex 2)', () => {
+    const l = imageLink("gemma's plain run and its max_soft_tokens=560 run")
+    const { shown } = imageResolve(l.settings)
+    expect(ids(shown.runs)).toEqual(l.shown)
+    expect(shown.textOnly).toEqual([...new Set(l.textOnly.map((t) => t.textRun))])
   })
 })

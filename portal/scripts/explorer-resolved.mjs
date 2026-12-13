@@ -34,13 +34,9 @@ const chartFacts = async (page) => JSON.parse((await page.locator('[data-resolve
 /** @typedef {Record<string, any>} Facts */
 
 // The differences the new page is meant to have, each with its reason. Each holds only for the exact case named.
-const ACCEPTED = [
-  {
-    fact: 'y',
-    reason: 'Custom Y (the formula panel) is slice 4; until then y=custom draws the default metric, TPS per kW (D13)',
-    holds: (/** @type {any} */ old, /** @type {any} */ now) => old === 'custom' && now === 'tps_kw',
-  },
-]
+// Slice 4 task 7 removed the last one: y=custom draws the custom metric, as on the old page.
+/** @type {{ fact: string, reason: string, holds(old: any, now: any): boolean }[]} */
+const ACCEPTED = []
 
 /** The new page's resolved facts for an address, as a fresh visit. @param {Page} page @param {string} base @param {string} hash */
 async function readNew(page, base, hash) {

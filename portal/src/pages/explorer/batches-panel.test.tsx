@@ -29,6 +29,17 @@ const rows = (html: string) =>
   }))
 
 describe('BatchesPanel', () => {
+  it('"Export CSV" in the head (D71; task 11): an outline button, disabled while the CSV cannot be written; none without onCsv', () => {
+    const model = modelOf(link('the default pair'))
+    const button = (h: string) => /<button[^>]*>Export CSV<\/button>/.exec(h)?.[0]
+    const on = button(renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} csvReady onCsv={() => {}} />))
+    const off = button(renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} csvReady={false} onCsv={() => {}} />))
+    expect(on).toMatch(/data-variant="outline"/)
+    expect(on).not.toMatch(/disabled/)
+    expect(off).toMatch(/disabled=""/)
+    expect(button(renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} />))).toBeUndefined()
+  })
+
   it('a column head per run: a swatch in its line’s colour, its name as a link to the run, backend and version', () => {
     const l = link('the default pair')
     const { model, html } = draw(l)

@@ -72,3 +72,11 @@ export function powerPatch(settings: RawSettings, f: PowerFamily, kw: number | n
   if (valid ? kw === familyPower(settings, f) : !Object.hasOwn(settings, key)) return undefined
   return { [key]: valid ? kw : null }
 }
+
+// What the rack power field writes (D62), as a server power field (common.js:464-467): a value above zero, else the
+// key goes and 15 kW shows. The figure already shown writes nothing.
+export function rackPatch(settings: RawSettings, kw: number | null): Patch | undefined {
+  const valid = kw !== null && kw > 0
+  if (valid ? kw === rackPower(settings) : !Object.hasOwn(settings, 'rack')) return undefined
+  return { rack: valid ? kw : null }
+}

@@ -10,6 +10,7 @@ import { multipleAtSlo, type Multiple } from '../slo'
 import { generationRuns } from '../versions'
 import type { Patch } from '../../settings/types'
 import { candidates, resolveCompare, type CompareModel } from './compare'
+import { textOnlyToLoad } from './image-text'
 import { releaseChanges, releaseSet, type ReleaseChanges } from './releases'
 import { resolveRunPick, type RunPick } from './run-list'
 import type { ExplorerAsked, ExplorerScenario, ViewId } from './state'
@@ -29,6 +30,10 @@ export interface ShownRuns {
   reference: RunSummary | undefined
   // The run files the page loads (D29).
   toLoad: readonly string[]
+  // Image + text (D68): the Text files the text-only lines of the runs drawn are read from (image-text.ts
+  // textOnlyToLoad), once each. None while nothing is drawn: under Best per side they follow the winners, so the page
+  // asks for them from the scored result, not the first one (Codex 1, slice 4 task 8).
+  textOnly: readonly string[]
   // Best per side before its scores: nothing is drawn yet.
   pending: boolean
   // Across releases only, once the count is known: the count drawn and the task's releases with no run at it for this
@@ -38,7 +43,7 @@ export interface ShownRuns {
   pick?: RunPick
 }
 
-const NOTHING = { runs: [], lead: undefined, against: undefined, reference: undefined, toLoad: [], pending: false } as const
+const NOTHING = { runs: [], lead: undefined, against: undefined, reference: undefined, toLoad: [], textOnly: [], pending: false } as const
 const union = (...lists: readonly (readonly string[])[]) => [...new Set(lists.flat())]
 
 // The runs drawn for a resolved scenario. `asked` is what Pick runs… reads.
@@ -57,7 +62,7 @@ export function resolveShown(index: SiteIndex, s: ExplorerScenario, asked: Explo
   if (view === 'vs') {
     if (compare.pending) return { view, ...NOTHING, toLoad: compare.toLoad, pending: true }
     const runs = [compare.rngd, compare.rtx].filter((r): r is RunSummary => r !== undefined)
-    return { view, runs, lead: compare.rngd, against: compare.rtx, reference: compare.rtx, toLoad: compare.toLoad, pending: false }
+    return { view, runs, lead: compare.rngd, against: compare.rtx, reference: compare.rtx, toLoad: compare.toLoad, textOnly: textOnlyToLoad(index, s, runs), pending: false }
   }
   if (view === 'releases') {
     const taskRuns = generationRuns(index).filter((r) => r.task === s.task)
@@ -79,6 +84,7 @@ export function resolveShown(index: SiteIndex, s: ExplorerScenario, asked: Explo
       against: undefined,
       reference: runs[1],
       toLoad: union(best, runs.map((r) => r.id)),
+      textOnly: textOnlyToLoad(index, s, runs),
       pending: false,
       releases: { count: set.count, missing: set.missing },
     }
@@ -91,6 +97,7 @@ export function resolveShown(index: SiteIndex, s: ExplorerScenario, asked: Explo
     against: pick.reference,
     reference: pick.reference,
     toLoad: pick.ticked.map((r) => r.id),
+    textOnly: textOnlyToLoad(index, s, pick.ticked),
     pending: false,
     pick,
   }

@@ -1,0 +1,13 @@
+/* Chart options' closed row: the title, and what the fold holds on a line under it, quieter, as Power and cost's closed
+ * row puts its values under its title. No rule aims at a kit class. */
+.chart-options-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-1);
+  min-inline-size: 0;
+}
+.chart-options-summary {
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}

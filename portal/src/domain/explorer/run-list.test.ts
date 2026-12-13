@@ -5,6 +5,9 @@ import { serverPower } from '../server-power'
 import { compareOf } from './compare'
 import { exactLink, goneTitle, goneWhy, listOrder, newestPatch, referenceNote, referencePatch, resolveRunPick, rowNames, tickedNames, tickPatch, variantShort, type RunPick } from './run-list'
 import { readExplorer, resolveScenario } from './state'
+import { createFakeWindow } from '../../settings/fake-window'
+import { createSettingsStore } from '../../settings/store'
+import { customMetric, readCustomY } from '../custom-y'
 
 // Pick runs… (D40-D44): the list of runs, what is ticked, the run the multiple is read from and the one it is read
 // against, the links to exact runs. Expected lists, ticks and leads are the old Explorer's own (task 1's facts).
@@ -323,7 +326,10 @@ describe('referencePatch (D42)', () => {
   })
 })
 
-describe('exactLink (D43; Codex 11, 12)', () => {
+describe('exactLink (D43, D77; Codex 11, 12; slice 3 Codex #2, slice 4 Codex #7)', () => {
+  // Written out, defaults included, on every exact link: server power (portal-orch on slice 3's Codex #2: a tab with
+  // another power then still draws the sender's figures), the rack power and the chart options (D77).
+  const PINNED = { kw_rngd: '3', kw_rtx: '6.5', kw_h100: '10.2', kw_h200: '10.2', rack: '15', yscale: 'linear', scale: 'measured', rackview: 'hide' }
   it('writes every key that decides what is drawn, defaults included, and no drawer', () => {
     const settings = { model: 's3-picks', on: `${RNGD4}~${H100}~${RTX2}`, vs: RTX2, drawer: RNGD4, b: '32' }
     const { s, pick: p } = pick(settings)
@@ -338,6 +344,7 @@ describe('exactLink (D43; Codex 11, 12)', () => {
       y: 'tps_kw',
       slo: '20',
       b: '32',
+      ...PINNED,
     })
   })
   it('keeps the axes, the SLO and server power overrides; no reference, no vs; only the runs drawn', () => {
@@ -345,7 +352,7 @@ describe('exactLink (D43; Codex 11, 12)', () => {
     const settings = { ...on(RNGD4, stale, H100), vs: 'not-ticked', x: 'conc', y: 'out', slo: '12.5', kw_rngd: '4.5', table: 'tpot99' }
     const { s, pick: p } = pick(settings)
     const link = exactLink(settings, s, p)
-    expect(link).toEqual({ task: 'text', model: 's3-picks', scen: '1024/1024', view: 'runs', on: [RNGD4, H100].join('~'), x: 'conc', y: 'out', slo: '12.5', kw_rngd: '4.5', table: 'tpot99' })
+    expect(link).toEqual({ task: 'text', model: 's3-picks', scen: '1024/1024', view: 'runs', on: [RNGD4, H100].join('~'), x: 'conc', y: 'out', slo: '12.5', table: 'tpot99', ...PINNED, kw_rngd: '4.5' })
     expect(Object.hasOwn(link, 'vs')).toBe(false)
   })
   it('read back, it draws the same runs against the same reference with the same server power', () => {
@@ -358,6 +365,81 @@ describe('exactLink (D43; Codex 11, 12)', () => {
     expect([again.s.model, again.s.shape, again.s.x, again.s.y.id, again.s.slo]).toEqual(['s3-picks', '1024/1024', 'tps_user', 'tpw', 15])
     expect(serverPower(link)('RNGD')).toBe(2.5)
     expect(exactLink(link, again.s, again.pick)).toEqual(link)
+  })
+  it('pins every server power in use, defaults included, so a tab that carries another power draws the sender’s (slice 3 Codex #2)', () => {
+    const settings = { model: 's3-picks', on: `${RNGD4}~${RTX2}`, vs: RTX2 }
+    const { s, pick: p } = pick(settings)
+    const link = exactLink(settings, s, p)
+    expect([link.kw_rngd, link.kw_rtx, link.kw_h100, link.kw_h200]).toEqual(['3', '6.5', '10.2', '10.2'])
+    // Opened in a tab whose address carries another power (the store adds a carried key only where the link has none).
+    const opened = (written: Record<string, string>) => {
+      const win = createFakeWindow('#explorer?kw_rngd=5&kw_rtx=9')
+      const tab = createSettingsStore({ window: win })
+      const stop = tab.subscribe(() => {})
+      win.navigate(`#explorer?${new URLSearchParams(written)}`)
+      stop()
+      return serverPower(tab.getRoute().settings)
+    }
+    expect([opened(link)('RNGD'), opened(link)('RTX-PRO-6000')]).toEqual([3, 6.5])
+    // Without the pinned figures, that tab would draw its own (the fault slice 3's Codex #2 names).
+    const unpinned = Object.fromEntries(Object.entries(link).filter(([k]) => !k.startsWith('kw_')))
+    expect([opened(unpinned)('RNGD'), opened(unpinned)('RTX-PRO-6000')]).toEqual([5, 9])
+  })
+  it('an unknown hardware drawn with no power of its own: kw_other is pinned empty, so a carried one is not taken', () => {
+    const ODD = ['RNGD_4_furiosa-llm_2026.4.0', 'RTX-PRO-6000_2_vllm_0.12.0', 'MI300X_1_vllm_0.12.0'].map((x) => `${x}--baseline--text--s3-odd-hardware--${x.startsWith('RNGD') ? '202611240300' : '202611250300'}`)
+    const settings = { model: 's3-odd-hardware', scen: '1024/1024', on: ODD.join('~'), view: 'runs' }
+    const { s, pick: p } = pick(settings)
+    expect(p.ticked.some((r) => r.hw === 'MI300X')).toBe(true)
+    expect(exactLink(settings, s, p).kw_other).toBe('')
+    expect(exactLink({ ...settings, kw_other: '4' }, s, p).kw_other).toBe('4')
+    // No unknown hardware drawn: no kw_other written.
+    const plain = pick({ model: 's3-picks', on: `${RNGD4}~${RTX2}` })
+    expect(Object.hasOwn(exactLink({ model: 's3-picks', on: `${RNGD4}~${RTX2}` }, plain.s, plain.pick), 'kw_other')).toBe(false)
+  })
+  it('writes the chart options asked, also one that does not apply, so it works again once it does (Codex 7)', () => {
+    const settings = { model: 's3-picks', on: `${RNGD4}~${RTX2}`, scale: '8card', yscale: 'log', rackview: 'show', rack: '20', overlay: 'text' }
+    const { s, pick: p } = pick(settings)
+    expect(s.scale).toBe('measured') // TPS per kW: not applied
+    const link = exactLink(settings, s, p)
+    expect(link).toMatchObject({ scale: '8card', yscale: 'log', rackview: 'show', rack: '20', overlay: 'text' })
+    const again = pick({ ...link, y: 'out' })
+    expect(again.s.scale).toBe('8card')
+    // An unknown value is written as what it reads as.
+    const odd = { model: 's3-picks', on: `${RNGD4}~${RTX2}`, scale: 'x', yscale: 'x', rackview: 'x', rack: 'abc' }
+    const o = pick(odd)
+    expect(exactLink(odd, o.s, o.pick)).toMatchObject({ scale: 'measured', yscale: 'linear', rackview: 'hide', rack: '15' })
+  })
+  it('a custom Y: the formula and its name are written, defaults included; the parameters stay as the address has them (D77)', () => {
+    // Y is custom as task 7's resolver will hand it: the scenario's Y is the custom metric.
+    const custom = (settings: Record<string, string>) => {
+      const p = pick(settings)
+      return { s: { ...p.s, y: customMetric(readCustomY(settings)) }, pick: p.pick }
+    }
+    const plain = { model: 's3-picks', on: `${RNGD4}~${RTX2}`, y: 'custom', 'p.a.RNGD.4': '3', 'p.a.RTX-PRO-6000.2': '1e3' }
+    const a = custom(plain)
+    expect(exactLink(plain, a.s, a.pick)).toMatchObject({ y: 'custom', fy: 'out / n * 8 / a', fname: 'Custom', 'p.a.RNGD.4': '3', 'p.a.RTX-PRO-6000.2': '1e3' })
+    const named = { ...plain, fy: 'out * a', fname: 'Tokens per dollar' }
+    const b = custom(named)
+    expect(exactLink(named, b.s, b.pick)).toMatchObject({ fy: 'out * a', fname: 'Tokens per dollar' })
+    // A broken formula is written as it is, so the link opens on the same message.
+    const broken = { ...plain, fy: 'out / (n * 8' }
+    const c = custom(broken)
+    expect(exactLink(broken, c.s, c.pick).fy).toBe('out / (n * 8')
+    // Y not custom: no fy or fname written; any in the address stay as they are.
+    const other = { model: 's3-picks', on: `${RNGD4}~${RTX2}`, y: 'out' }
+    const o = pick(other)
+    expect(Object.hasOwn(exactLink(other, o.s, o.pick), 'fy')).toBe(false)
+    expect(Object.hasOwn(exactLink(other, o.s, o.pick), 'fname')).toBe(false)
+    expect(exactLink({ ...other, fy: 'out * a' }, o.s, o.pick).fy).toBe('out * a')
+  })
+  it('Image + text: the text-only mode is written too, defaults included (D77)', () => {
+    const run = R_INDEX.runs.find((r) => r.task === 'image-text' && r.kind === 'baseline' && !r.variant)
+    if (!run) throw new Error('no Image + text run in the sample')
+    const settings = { task: 'image-text', model: run.model, on: run.id }
+    const { s, pick: p } = pick(settings)
+    expect(s.task).toBe('image-text')
+    expect(exactLink(settings, s, p).overlay).toBe('total')
+    expect(Object.hasOwn(exactLink({ model: 's3-picks', on: RNGD4 }, pick({ model: 's3-picks', on: RNGD4 }).s, pick({ model: 's3-picks', on: RNGD4 }).pick), 'overlay')).toBe(false)
   })
 })
 

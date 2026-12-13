@@ -1,4 +1,4 @@
-import { FuriosaSymbol, NavBar, ScrollArea, Tabs, TabsList, TabsTrigger } from '@furiosa-ai/ui-kit/components'
+import { FuriosaSymbol, NavBar, ScrollArea, Tabs, TabsList, TabsTrigger, ToastProvider } from '@furiosa-ai/ui-kit/components'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useHrefFor, useOpenPage, type PageId } from '../settings'
 import { NAV_PAGES } from './pages'
@@ -60,14 +60,16 @@ function PageTabs({ current, variant, row }: { current: PageId | null; variant: 
   )
 }
 
-// The top bar, the page tabs and the page frame around the page.
+// The top bar, the page tabs and the page frame around the page. The kit's ToastProvider wraps it all, once, as the
+// kit's guide asks (slice 4 task 11): it draws the toasts itself, after the page; a page says what an action did with
+// useToast (Explorer's Export menu: "Link copied", D75).
 export function AppShell({ current, tabsVariant = 'underline', children }: AppShellProps): React.JSX.Element {
   const hrefFor = useHrefFor()
   // ui-kit-gap: NavBar tabs: full-height tabs with the underline on the bar's edge. With underline tabs the bar's
   // slots fill its height (styles.css), so the tabs can.
   const barClass = tabsVariant === 'underline' ? 'portal-bar-edge-tabs' : undefined
   return (
-    <>
+    <ToastProvider>
       <NavBar
         className={barClass}
         logo={
@@ -83,6 +85,6 @@ export function AppShell({ current, tabsVariant = 'underline', children }: AppSh
       <PageTabs current={current} variant={tabsVariant} row />
       {/* ui-kit-gap: the page frame (kit ask K7): a width cap and padding around the page, from space tokens. */}
       <main className="portal-frame">{children}</main>
-    </>
+    </ToastProvider>
   )
 }

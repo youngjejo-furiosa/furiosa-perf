@@ -21,6 +21,9 @@ export interface ChipRowProps {
   orientation?: 'vertical' | 'horizontal'
   // The chips share the row's width equally.
   fullWidth?: boolean
+  // Every chip disabled: the row does not apply (Chart options, D55). The chosen chip still shows pressed; say why in
+  // the note.
+  disabled?: boolean
   // One line under the row, which describes the group (why a chip is disabled).
   note?: ReactNode
   // After the last chip, inside the group: the Batches "more" menu.
@@ -49,6 +52,7 @@ export function ChipRow({
   allowNone = false,
   orientation = 'vertical',
   fullWidth = false,
+  disabled = false,
   note,
   trailing,
   scrollLabel,
@@ -61,11 +65,13 @@ export function ChipRow({
     <ToggleGroup
       aria-describedby={note === undefined ? undefined : noteId}
       aria-labelledby={labelId}
+      disabled={disabled}
       fullWidth={fullWidth}
       type="single"
       value={value}
       variant="outline"
       onValueChange={(next) => {
+        if (disabled) return
         const chosen = chipValue(next, options, allowNone)
         if (chosen !== undefined) onChange(chosen)
       }}

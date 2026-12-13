@@ -1,0 +1,22 @@
+/* The rack column (D59): its lines under the heading quieter than the heading, the note under the bars as a caption,
+ * as the lines under the curve. No rule aims at a kit class. */
+.rack-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-inline-size: 0;
+}
+.rack-column-line,
+.rack-column-empty {
+  margin: 0;
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}
+.rack-column-empty {
+  color: var(--ui-color-foreground);
+}
+.rack-column-note {
+  margin: var(--ui-space-2) 0 0;
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}

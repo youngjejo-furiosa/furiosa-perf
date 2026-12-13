@@ -1,0 +1,7 @@
+/* The line under the Export menu's items that says why some cannot run (D71; slice 4 task 11): a sentence, so in the
+ * page's caption type and quieter colour, in sentence case, not the kit's capitals for a group's name. */
+.export-menu-why {
+  font: var(--ui-text-caption);
+  text-transform: none;
+  color: var(--ui-color-foreground-muted);
+}

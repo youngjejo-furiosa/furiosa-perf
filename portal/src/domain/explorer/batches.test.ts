@@ -4,10 +4,11 @@ import scenarioSample from '../../data/samples/explorer-scenario.sample.json'
 import { hashCodec } from '../../settings/codec'
 import { readOldLink } from '../../settings/old-links'
 import { link, OLD, points, run, type OldLink } from '../explorer-samples.testing'
-import { findMetric, scaleOf, type MetricContext, type MetricDef } from '../metrics'
+import { customMetric, readCustomY } from '../custom-y'
+import { findMetric, METRICS, scaleOf, type MetricContext, type MetricDef } from '../metrics'
 import { serverPower } from '../server-power'
 import { curveOf, sloPlace } from '../slo'
-import { batchesChips, batchesFailureText, batchesFollowText, batchesSloText, buildBatches, copyRowText } from './batches'
+import { batchesChips, batchesFailureText, batchesFollowText, batchesSloText, buildBatches, copyName, copyRowText } from './batches'
 import { basisText, buildBasis } from './basis'
 import { formatNumber } from '../format'
 import { multipleAtSlo } from '../slo'
@@ -21,6 +22,9 @@ import { readExplorer, resolveScenario } from './state'
 
 const ctxOf = (l: OldLink): MetricContext => ({ serverPower: serverPower(l.settings), scale: scaleOf(l.y, l.settings.scale) })
 const metric = (id: string) => findMetric(id) as MetricDef
+// A link's metric as the page reads it: the custom one from the link's formula (slice 4, task 7).
+const metricOn = (l: OldLink, id: string) => (id === 'custom' ? customMetric(readCustomY(l.settings)) : metric(id))
+const METRICS_BUILT = METRICS.filter((m) => m.built)
 const shownOf = (l: OldLink) => l.shown.map((id) => ({ run: run(id), points: points(id, l.shape) }))
 const model = (l: OldLink, m = metric(l.y), slo = l.slo) => buildBatches(shownOf(l), m, true, slo, ctxOf(l))
 const col = (b: ReturnType<typeof model>, runId: string) => b.columns.findIndex((c) => c.runId === runId)
@@ -31,9 +35,7 @@ describe('buildBatches: the cells (explorer.js:408-420)', () => {
     let cells = 0
     for (const l of OLD.links) {
       for (const [id, old] of Object.entries(l.batches)) {
-        // The custom formula is slice 4's (D13): the old page's custom cells are not the new page's.
-        if (id === 'custom') continue
-        const b = model(l, metric(id))
+        const b = model(l, metricOn(l, id))
         expect(b.rows.map((r) => r.conc), `${l.name}: ${id} rows`).toEqual(old.rows.map((r) => r.batch))
         l.shown.forEach((runId, i) => {
           for (const row of old.rows) {
@@ -205,9 +207,8 @@ describe('buildBatches: the SLO mark (decision 5; Codex 7)', () => {
   it('every run’s place is sloPlace on its curve, on every sample link and metric', () => {
     for (const l of OLD.links)
       for (const id of Object.keys(l.batches)) {
-        if (id === 'custom') continue
-        const b = model(l, metric(id))
-        expect(b.marks.map((m) => [m.runId, m.place]), `${l.name} ${id}`).toEqual(b.columns.map((c) => [c.runId, placeOf(l, c.runId, metric(id))]))
+        const b = model(l, metricOn(l, id))
+        expect(b.marks.map((m) => [m.runId, m.place]), `${l.name} ${id}`).toEqual(b.columns.map((c) => [c.runId, placeOf(l, c.runId, metricOn(l, id))]))
       }
   })
 
@@ -259,6 +260,54 @@ describe('buildBatches: the SLO mark (decision 5; Codex 7)', () => {
   it('the places follow the batches, not the chart’s X: the same on Concurrency', () => {
     const l = link('X as concurrency')
     expect(model(l).marks).toEqual(model(link('the default pair')).marks)
+  })
+})
+
+// Slice 4, task 2 (D56): per 8-card server, Batches reads and names every total scaled, whichever the table shows.
+describe('Batches per 8-card server (D56; explorer.js:5-7)', () => {
+  const scaled = link('Output TPS per 8-card server')
+  it('Power scaled while Y is Output TPS: every cell is the old page’s, named " · per 8-card server"', () => {
+    expect(scaled.settings).toMatchObject({ y: 'out', scale: '8card' })
+    const b = model(scaled, metric('power'))
+    const old = scaled.batches.power!
+    let n = 0
+    scaled.shown.forEach((runId, i) => {
+      for (const row of old.rows) {
+        const got = cell(b, runId, row.batch)
+        if (got?.kind !== 'value') continue
+        expect(got.text, `${runId} b${row.batch}`).toBe(row.cells[i]?.text)
+        n++
+      }
+    })
+    expect(n).toBeGreaterThan(10)
+    expect(b.label).toBe('Power · per 8-card server')
+    // As measured on the pair without scale: the plain name, and RNGD ×4's figures half the scaled ones.
+    const measured = model(link('Output TPS as measured, counts differ'), metric('power'))
+    expect(measured.label).toBe('Power')
+    const [r] = scaled.shown as [string]
+    const at = (bb: typeof b) => { const c = cell(bb, r, 32); return c?.kind === "value" && c.value !== null ? c.value : NaN }
+    expect(at(b)).toBeCloseTo(at(measured) * 2, 9)
+  })
+  it('the chips and the menu name each total scaled; every other metric as it is', () => {
+    const ctx = ctxOf(scaled)
+    const labels = METRICS_BUILT.map((m) => buildBatches(shownOf(scaled), m, true, 20, ctx).label)
+    const c = batchesChips(metric('out'), ctx)
+    expect([...c.chips, ...c.more].map(c.label)).toEqual(['TPS per kW', 'Output TPS · per 8-card server', 'TTFT p50', 'TPOT p50', 'Power · per 8-card server', 'Output TPS / W', 'Total TPS · per 8-card server', 'TTFT p99', 'TPOT p99'])
+    expect(batchesChips(metric('out')).label(metric('out'))).toBe('Output TPS')
+    expect(labels).toEqual(['TPS per kW', 'Output TPS / W', 'Output TPS · per 8-card server', 'Total TPS · per 8-card server', 'TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99', 'Power · per 8-card server'])
+  })
+  it('"copy all metrics": the totals named and valued per 8-card server', () => {
+    const ctx = ctxOf(scaled)
+    expect(['out', 'total', 'power', 'tpot50'].map((id) => copyName(metric(id), ctx))).toEqual([
+      'Output TPS · per 8-card server', 'Total TPS · per 8-card server', 'Power (W) · per 8-card server', 'TPOT p50 (ms)',
+    ])
+    expect(copyName(metric('power'))).toBe('Power (W)')
+    const [r, g] = scaled.shown as [string, string]
+    const basis = buildBasis({ model: scaled.model, task: 'text', shape: scaled.shape, y: metric('out'), slo: 20, runs: [run(r), run(g)], compare: { view: 'vs', absent: [], multiple: undefined }, generated: '', ctx })
+    const rows = copyRowText(basis, shownOf(scaled), 32, ctx).split('\n').map((line) => line.split('\t'))
+    const power = rows.find((x) => x[0] === 'Power (W) · per 8-card server')
+    const b = model(scaled, metric('power'))
+    expect(power?.slice(1)).toEqual([r, g].map((id) => { const c = cell(b, id, 32); return c?.kind === 'value' ? String(c.value) : '' }))
   })
 })
 
