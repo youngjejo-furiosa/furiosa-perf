@@ -4,7 +4,7 @@ import { shownCommand } from '../domain/commands'
 import './command-block.css'
 
 // How long Copy reads "Copied" (run.js:93 waits 1200 ms).
-const COPIED_MS = 1200
+export const COPIED_MS = 1200
 
 export interface CommandBlockProps {
   // One line, already portable: shown one option per line, copied as one line.

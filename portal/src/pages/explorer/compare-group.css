@@ -1,0 +1,5 @@
+/* Compare's count rows: one label column for both sides, so their chips start at the same place (the kit's
+ * field-rows pattern; the approved chip-rows prototype's 6.5rem, which holds "RTX PRO 6000"). */
+.compare-group-counts {
+  --ui-field-label-width: 6.5rem;
+}

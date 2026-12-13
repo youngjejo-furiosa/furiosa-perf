@@ -1,0 +1,8 @@
+/* ui-kit-gap: series key (K1). A line key as the kit draws one in a chart legend: 2 px tall, the width of the
+ * legend's key, its colour set by SeriesSwatch. No rule aims at a kit class. */
+.series-swatch {
+  display: inline-block;
+  inline-size: var(--ui-space-4);
+  block-size: var(--ui-space-0-5);
+  vertical-align: middle;
+}

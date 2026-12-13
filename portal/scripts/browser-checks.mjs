@@ -22,15 +22,43 @@
 //   tabs-row-ring  at 375 px the row's scroll area, a tab stop of its own, shows its whole ring: not off the window's
 //               sides, not under the bar
 //
-//   npm run checks            every check
-//   npm run checks -- 1c      only the checks whose name starts with "1c"
-import { launch, run, serve, SITE_NEW } from './harness.mjs'
+// Explorer (slice 2, plan task 10), on the same assembled site:
+//   explorer-journey  one visit through every control of the column and Batches, each set from the page: a view, Model,
+//               Shape, a count and a count shortcut add one history entry each, everything else (Task, SLO, Y, X, the
+//               Batches metric, server power) adds none; after a reload every setting is still there (the address,
+//               the resolved facts, the fields); then Back undoes the five steps one at a time, in reverse order
+//   explorer-one-multiple  on every address of tests/links/explorer.txt, the arrow's number and the header's multiple
+//               are the same text wherever both show (and on SLO changes made from the field)
+//   explorer-keyboard-main  from the header's first run link, Tab reaches the run links, the Batches metric chips, the
+//               "More" menu, the column heads' run links and every batch row in document order, each with a visible
+//               ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
+//               and picks from the keyboard
+//   explorer-narrow  at 375 px, six Explorer states (a row selected on two) are no wider than the window
+//   The checks of tasks 5 to 9, each its own script run against this site (--base), so `npm run checks` holds them all:
+//   explorer-layout   scripts/explorer-layout.mjs: the default view with no click and "Across releases" with one;
+//               Task, Model, Shape, SLO, counts, shortcuts and server power through a reload and Back; the column's
+//               keyboard order with rings; nothing wider than the window at 375 px; a disabled chip skipped and
+//               explained; rack power (Codex 11); Compare's rows on every link
+//   explorer-batches  scripts/explorer-batches.mjs: swatch equals line in the column heads, the SLO in words with no rule,
+//               the chips and "More", the follow rule, selection, "copy all metrics", the column-head links, 375 px
+//   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,links: guide, arrow and number one by one,
+//               the read-out between two batches, swatch equals line, the header's run links
+//   explorer-resolved scripts/explorer-resolved.mjs --only visit,runs,embed: the index and each run file fetched once
+//               over a whole visit, late and failed run files (Codex 22), #embed to Text (Codex 15)
+//
+//   npm run checks                         every check
+//   npm run checks -- 1c                   only the checks whose name starts with "1c"
+//   npm run checks -- explorer-layout --only views   one Explorer script, with its own arguments
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
 
 const PORT = 5187
 const TEXT = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
 const OTHER = 'RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300'
 const runLink = (/** @type {string} */ id, extra = '') => `#run?id=${encodeURIComponent(id)}${extra}`
-const only = process.argv[2]
+const [only, ...passed] = process.argv.slice(2)
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').Browser} Browser */
@@ -354,6 +382,299 @@ await run(async () => {
     const ok = r.focused === 'region' && r.shadow !== 'none' && r.ring.top >= r.barBottom - 0.5 && r.ring.left >= -0.5 && r.ring.right <= r.window + 0.5
     verdict('tabs-row-ring the row\'s scroll area shows its whole focus ring at 375 px', ok, r)
     await page.context().close()
+  }
+
+  // ---- Explorer (slice 2, task 10) ---------------------------------------------------------------------------------
+
+  // The Explorer page, opened fresh, once the chart is drawn (or the line saying why there is none).
+  const explorer = async (/** @type {string} */ hash, width = 1440) => {
+    const page = await fresh(width)
+    await page.goto(base + hash)
+    await page.waitForFunction(
+      () =>
+        !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') ||
+        /is not rebuilt yet/.test(document.querySelector('main')?.textContent ?? ''),
+      null,
+      { timeout: 15000 },
+    )
+    await page.waitForTimeout(200)
+    return page
+  }
+  const resolvedOf = async (/** @type {Page} */ page) => JSON.parse((await page.locator('[data-resolved]').getAttribute('data-resolved')) ?? '{}')
+  const settle = async (/** @type {Page} */ page) => {
+    await page.waitForFunction(() => !document.querySelector('[data-resolved] [aria-busy="true"]'), null, { timeout: 15000 })
+    await page.waitForTimeout(250)
+  }
+  /** What the page holds: the address, what it resolved, and the Power and cost fields. @param {Page} page */
+  const holds = async (page) => {
+    const r = await resolvedOf(page)
+    // Power and cost's fields (whether the group is open is kept for the visit only, D27: opened here if closed).
+    const fold = page.getByRole('button', { name: /^Power and cost/ })
+    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+    await page.getByRole('spinbutton', { name: 'Rack power · kW' }).waitFor()
+    const power = await page.evaluate(() =>
+      [...document.querySelectorAll('label')].flatMap((l) => {
+        const input = /** @type {HTMLInputElement | null} */ (l.htmlFor ? document.getElementById(l.htmlFor) : null)
+        return input?.tagName === 'INPUT' && input.type !== 'radio' ? [`${l.textContent} ${input.value}`] : []
+      }),
+    )
+    return { hash: await page.evaluate(() => location.hash), resolved: r, power }
+  }
+
+  if (wanted('explorer-journey')) {
+    const page = await explorer('#explorer')
+    /** @type {{ step: string, push: boolean, added: number, hash: string }[]} */
+    const steps = []
+    let length = await page.evaluate(() => history.length)
+    /** @param {string} step @param {boolean} push @param {() => Promise<void>} act */
+    const step = async (step, push, act) => {
+      const before = await page.evaluate(() => location.hash)
+      await act()
+      await page.waitForFunction((h) => location.hash !== h, before, { timeout: 5000 })
+      await settle(page)
+      const now = await page.evaluate(() => ({ hash: location.hash, length: history.length }))
+      steps.push({ step, push, added: now.length - length, hash: now.hash })
+      length = now.length
+    }
+    try {
+      await step('Task: Image + text', false, () => page.getByRole('radio', { name: 'Image + text', exact: true }).click())
+      await step('Task: Text', false, () => page.getByRole('radio', { name: 'Text', exact: true }).click())
+      await step('SLO 25', false, async () => {
+        const slo = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+        await slo.fill('25')
+        await slo.press('Enter')
+      })
+      await step('Y: Output TPS', false, async () => {
+        const y = page.getByRole('combobox', { name: 'Y axis · metric' })
+        // A click that scrolls the column would close the list the kit opens: scrolled into view first.
+        await y.scrollIntoViewIfNeeded()
+        await y.click()
+        await page.getByRole('option', { name: 'Output TPS', exact: true }).click()
+      })
+      await step('X: Concurrency', false, () => page.getByRole('radiogroup', { name: 'X axis' }).getByRole('radio', { name: 'Concurrency', exact: true }).click())
+      await step('Batches metric: TPOT p50', false, () => page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TPOT p50', exact: true }).click())
+      await step('server power RNGD 4', false, async () => {
+        await page.getByRole('button', { name: /^Power and cost/ }).click()
+        const field = page.getByRole('spinbutton', { name: 'RNGD', exact: true })
+        await field.fill('4')
+        await field.press('Enter')
+      })
+      await step('Shape: 2048/128', true, async () => {
+        const shape = page.getByRole('combobox', { name: 'Shape · ISL / OSL' })
+        await shape.scrollIntoViewIfNeeded()
+        await shape.click()
+        await page.getByRole('option', { name: '2048/128', exact: true }).click()
+      })
+      await step('Model: explorer-same-count', true, async () => {
+        const input = page.getByRole('combobox', { name: 'Model' })
+        await input.scrollIntoViewIfNeeded()
+        await input.click()
+        await input.fill('explorer-same')
+        await page.getByRole('option', { name: 'explorer-same-count', exact: true }).click()
+      })
+      await step('shortcut: Best per side', true, () => page.getByRole('radio', { name: 'Best per side · TPS/kW', exact: true }).click())
+      await step('count: RTX PRO 6000 ×2', true, () => page.getByRole('radiogroup', { name: 'RTX PRO 6000', exact: true }).getByRole('radio', { name: '×2', exact: true }).click())
+      await step('view: Across releases', true, () => page.locator('.compare-group-views label').filter({ hasText: 'Across releases' }).click())
+      const end = await holds(page)
+      // Reload: every setting is still there.
+      await page.reload()
+      await page.waitForSelector('[data-resolved] .side-page')
+      await settle(page)
+      const reloaded = await holds(page)
+      const survives = JSON.stringify(reloaded) === JSON.stringify(end)
+      // Back: one step per push, in reverse order; each lands on the address before that step.
+      const pushes = steps.map((x, i) => ({ ...x, before: i ? steps[i - 1]?.hash : '' })).filter((x) => x.push).reverse()
+      /** @type {{ step: string, want: string | undefined, got: string }[]} */
+      const backs = []
+      for (const p of pushes) {
+        await page.goBack()
+        await page.waitForTimeout(350)
+        backs.push({ step: p.step, want: p.before, got: await page.evaluate(() => location.hash) })
+      }
+      const historyOk = steps.every((x) => x.added === (x.push ? 1 : 0))
+      const backOk = backs.every((b) => b.want === b.got)
+      verdict('explorer-journey a view, Model, Shape, a count and a shortcut add one history entry each, nothing else adds one; every setting survives a reload; Back undoes the five one at a time',
+        historyOk && survives && backOk && pushes.length === 5,
+        { steps: steps.map((x) => `${x.step}: +${x.added}${x.push ? ' (push)' : ''}`), reloaded: survives ? 'same' : { end, reloaded }, backs: backs.map((b) => `${b.step}: ${b.want === b.got ? 'undone' : `NOT UNDONE (want ${b.want}, got ${b.got})`}`) })
+    } catch (e) {
+      verdict('explorer-journey', false, { threw: e instanceof Error ? e.message.split('\n')[0] : String(e), steps })
+    }
+    await page.context().close()
+  }
+
+  if (wanted('explorer-one-multiple')) {
+    const lines = readFileSync(join(PORTAL, 'tests', 'links', 'explorer.txt'), 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('//'))
+    const hashes = [...new Set(lines.map((l) => (l.split(' | ')[2] ?? '').trim()))]
+    /** @type {string[]} */
+    const bad = []
+    let both = 0
+    const read = (/** @type {Page} */ page) =>
+      page.evaluate(() => {
+        const svg = document.querySelector('[data-facts] svg')
+        const arrow = [...(svg?.querySelectorAll('.ui-pareto-chart-multiplier') ?? [])].map((t) => t.textContent).join(' ') || null
+        const head = document.querySelector('[data-basis="2"] [data-basis-multiple]')?.textContent ?? null
+        return { arrow, head }
+      })
+    const page = await fresh()
+    for (const hash of hashes) {
+      await page.goto('about:blank')
+      await page.goto(base + hash)
+      await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') || /is not rebuilt yet|No fixed-length/.test(document.querySelector('main')?.textContent ?? ''), null, { timeout: 15000 })
+      await page.waitForTimeout(100)
+      const seen = await read(page)
+      if (seen.arrow !== null && seen.head !== null) both++
+      if (seen.arrow !== null && seen.arrow !== seen.head) bad.push(`${hash}: arrow ${seen.arrow}, header ${seen.head}`)
+    }
+    // SLO changes made from the field, on the default pair: the two move together.
+    await page.goto('about:blank')
+    await page.goto(base + '#explorer')
+    await page.waitForSelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
+    for (const slo of ['30', '45.5', '60', '76']) {
+      const field = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+      await field.fill(slo)
+      await field.press('Enter')
+      await page.waitForFunction((v) => location.hash.includes(`slo=${v}`), slo)
+      await page.waitForTimeout(300)
+      const seen = await read(page)
+      if (seen.arrow !== null && seen.head !== null) both++
+      if (seen.arrow !== null && seen.arrow !== seen.head) bad.push(`SLO ${slo}: arrow ${seen.arrow}, header ${seen.head}`)
+    }
+    verdict('explorer-one-multiple the arrow\'s number is the header\'s wherever both show', bad.length === 0 && both >= 20, { addresses: hashes.length + 4, bothShown: both, different: bad })
+    await page.context().close()
+  }
+
+  if (wanted('explorer-keyboard-main')) {
+    const page = await explorer('#explorer')
+    try {
+      // What Tab must reach, in document order, from the header's first run link.
+      // The metric chips are one tab stop: the pressed chip.
+      const chip = await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).evaluate((e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`)
+      const want = await page.evaluate((pressed) => {
+        const name = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
+        const head = [...document.querySelectorAll('[data-basis="2"] a')].map(name)
+        const more = [...document.querySelectorAll('.batches-more')].map(name)
+        const cols = [...document.querySelectorAll('table.batches-table thead th[data-run] a')].map(name)
+        const rows = [...document.querySelectorAll('table.batches-table tbody th button')].map(name)
+        return [...head, pressed, ...more, ...cols, ...rows]
+      }, chip)
+      await page.locator('[data-basis="2"] a').first().focus()
+      await page.keyboard.press('Shift+Tab')
+      /** @type {{ name: string, ring: boolean }[]} */
+      const reached = []
+      for (let i = 0; i < want.length + 12 && reached.length < 80; i++) {
+        await page.keyboard.press('Tab')
+        await page.waitForTimeout(60)
+        const f = await page.evaluate(() => {
+          const e = /** @type {HTMLElement | null} */ (document.activeElement)
+          if (!e) return null
+          const cs = getComputedStyle(e)
+          const ring = e.matches(':focus-visible') && ((cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow !== 'none' && !/^rgba\(0, 0, 0, 0\)/.test(cs.boxShadow)))
+          return { name: `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`, ring, inChart: !!e.closest('[data-facts]') }
+        })
+        if (f && !f.inChart) reached.push({ name: f.name, ring: f.ring })
+        if (f?.name === want.at(-1)) break
+      }
+      // Each wanted element reached in order, each with its ring; nothing else in between.
+      const names = reached.map((r) => r.name)
+      const inOrder = JSON.stringify(names) === JSON.stringify(want)
+      const rings = reached.every((r) => r.ring)
+      // Enter on b32 selects its row; Tab then reaches "Copy all metrics", with its ring; Enter copies.
+      const b32 = page.locator('table.batches-table tbody th button', { hasText: /^b32$/ })
+      await b32.focus()
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(200)
+      const selected = await page.locator('tr[data-batch="32"]').getAttribute('data-state')
+      await page.keyboard.press('Tab')
+      await page.waitForTimeout(150)
+      const copy = await page.evaluate(() => {
+        const e = /** @type {HTMLElement} */ (document.activeElement)
+        const cs = getComputedStyle(e)
+        return { name: (e.textContent ?? '').trim(), ring: e.matches(':focus-visible') && (cs.outlineStyle !== 'none' || cs.boxShadow !== 'none') }
+      })
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(150)
+      const copied = await page.evaluate(() => /** @type {any} */ (window).__copied.length)
+      // The "More" menu from the keyboard: Enter opens it, the arrows move, Enter picks.
+      await page.locator('.batches-more').focus()
+      await page.keyboard.press('Enter')
+      await page.getByRole('menu').waitFor({ timeout: 3000 })
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => /[?&]table=/.test(location.hash), null, { timeout: 3000 })
+      const picked = new URLSearchParams(page.url().split('?')[1] ?? '').get('table')
+      const ok = inOrder && rings && selected === 'selected' && copy.name === 'Copy all metrics' && copy.ring && copied === 1 && !!picked
+      verdict('explorer-keyboard-main Tab reaches the run links, the Batches chips, More, the column links and every batch row in order, each with a ring; a row selects and copies from the keyboard; More picks',
+        ok, { inOrder, want, reached: inOrder ? `${reached.length} in order` : reached, rings: rings ? 'all' : reached.filter((r) => !r.ring).map((r) => r.name), selected, copy, copied, picked })
+    } catch (e) {
+      verdict('explorer-keyboard-main', false, { threw: e instanceof Error ? e.message.split('\n')[0] : String(e) })
+    }
+    await page.context().close()
+  }
+
+  if (wanted('explorer-narrow')) {
+    /** @type {{ hash: string, select?: number, width: number, wide: string[] }[]} */
+    const seen = []
+    for (const [hash, select] of /** @type {[string, number | undefined][]} */ ([
+      ['#explorer', 32],
+      ['#explorer?model=explorer-same-count&counts=hand&rn=4&gn=2&table=ttft99', 64],
+      ['#explorer?model=no-client-command', undefined],
+      ['#explorer?x=conc&y=out', undefined],
+      ['#explorer?view=releases', undefined],
+      ['#explorer?task=image-text', undefined],
+    ])) {
+      const page = await explorer(hash, 375)
+      if (select !== undefined) {
+        await page.locator(`tr[data-batch="${select}"] th button`).click()
+        await page.waitForTimeout(200)
+      }
+      // The page's width, and what pokes past the window outside a box that scrolls sideways by design (the kit's
+      // table box, a chip row's scroll area, the bar's tab row).
+      const r = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        wide: [...document.querySelectorAll('main *')]
+          .filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5 && !e.closest('.ui-scroll-area, [data-slot="table-container"], .ui-table-container'))
+          .slice(0, 5)
+          .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`),
+      }))
+      seen.push({ hash, select, ...r })
+      await page.context().close()
+    }
+    verdict('explorer-narrow at 375 px no Explorer page is wider than the window (a row selected where named)', seen.every((x) => x.width <= 375), seen)
+  }
+
+  // The scripts of tasks 5 to 9, run against this site. Each prints its own PASS and FAIL lines.
+  /** @type {[string, string, string[]][]} */
+  const scripts = [
+    ['explorer-layout', 'explorer-layout.mjs', []],
+    ['explorer-batches', 'explorer-batches.mjs', []],
+    ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links']],
+    ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
+  ]
+  for (const [name, file, defaults] of scripts) {
+    if (!wanted(name)) continue
+    const own = only === name && passed.length ? passed : defaults
+    console.log(`\n---- ${name}: node scripts/${file} ${own.join(' ')} --base ${base}`)
+    const lines = { pass: 0, fail: 0 }
+    const code = await new Promise((done) => {
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', base], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'] })
+      // Whole lines only, each indented, so the script's own PASS and FAIL lines can be counted.
+      let rest = ''
+      const take = (/** @type {string} */ line) => {
+        console.log(`  | ${line}`)
+        if (line.startsWith('PASS')) lines.pass++
+        if (line.startsWith('FAIL')) lines.fail++
+      }
+      child.stdout.on('data', (/** @type {Buffer} */ chunk) => {
+        const all = (rest + chunk.toString()).split('\n')
+        rest = all.pop() ?? ''
+        for (const line of all) take(line)
+      })
+      child.on('close', (c) => {
+        if (rest) take(rest)
+        done(c)
+      })
+    })
+    verdict(`${name} (scripts/${file}${own.length ? ` ${own.join(' ')}` : ''})`, code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, exit ${code}`)
   }
 
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASS')

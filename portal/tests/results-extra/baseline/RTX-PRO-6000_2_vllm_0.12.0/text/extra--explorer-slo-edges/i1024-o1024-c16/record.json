@@ -1,0 +1,32 @@
+{
+  "model": "extra/explorer-slo-edges",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 16,
+    "num-prompts": 64
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/explorer-slo-edges --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 16 --num-prompts 64 --save-result --result-dir /home/bench/results/baseline/RTX-PRO-6000_2_vllm_0.12.0/text/extra--explorer-slo-edges/i1024-o1024-c16",
+  "ok": false,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 16,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 0,
+    "Request Throughput(req/s)": 0,
+    "Median TTFT(s)": 0.2439,
+    "P99 TTFT(s)": 0.439,
+    "Median TPOT(ms)": 76.923,
+    "P99 TPOT(ms)": 100,
+    "Median E2EL(s)": 79.013,
+    "P99 E2EL(s)": 118.52,
+    "mean_power": 1091.5,
+    "active_s": 68,
+    "completed": 0,
+    "ok": false,
+    "fail_reason": "more than 5% of requests failed"
+  }
+}

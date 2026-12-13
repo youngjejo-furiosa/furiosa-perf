@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 
 export interface PanelProps {
   title: string
-  // A muted line under the title.
-  description?: ReactNode
+  // A muted line under the title; several lines, each its own CardDescription.
+  description?: ReactNode | readonly ReactNode[]
   // A control at the right of the head, such as a button.
   action?: ReactNode
   children: ReactNode
@@ -21,7 +21,9 @@ export function Panel({ title, description, action, children }: PanelProps): Rea
             {title}
           </Heading>
         </CardTitle>
-        {description !== undefined && <CardDescription>{description}</CardDescription>}
+        {Array.isArray(description)
+          ? description.map((line, i) => <CardDescription key={i}>{line}</CardDescription>)
+          : description !== undefined && <CardDescription>{description}</CardDescription>}
         {action !== undefined && <CardAction>{action}</CardAction>}
       </CardHeader>
       <CardContent>{children}</CardContent>

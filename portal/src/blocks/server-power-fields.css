@@ -1,0 +1,5 @@
+/* Server power's rows: one label column, so every field starts at the same place (the kit's field-rows pattern),
+ * as wide as Compare's count rows, so the column's labels line up from group to group. No rule aims at a kit class. */
+.server-power-fields {
+  --ui-field-label-width: 6.5rem;
+}

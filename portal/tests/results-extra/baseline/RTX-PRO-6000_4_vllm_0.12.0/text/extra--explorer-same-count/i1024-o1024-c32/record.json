@@ -1,0 +1,31 @@
+{
+  "model": "extra/explorer-same-count",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 32,
+    "num-prompts": 128
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/explorer-same-count --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 32 --num-prompts 128 --save-result --result-dir /home/bench/results/baseline/RTX-PRO-6000_4_vllm_0.12.0/text/extra--explorer-same-count/i1024-o1024-c32",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 32,
+    "Output Throughput(tok/s)": 558.72,
+    "Total Throughput(tok/s)": 1117.44,
+    "Request Throughput(req/s)": 0.5456,
+    "Median TTFT(s)": 0.1362,
+    "P99 TTFT(s)": 0.2451,
+    "Median TPOT(ms)": 57.274,
+    "P99 TPOT(ms)": 74.456,
+    "Median E2EL(s)": 58.785,
+    "P99 E2EL(s)": 88.177,
+    "mean_power": 1822.1,
+    "active_s": 76,
+    "completed": 136,
+    "ok": true
+  }
+}

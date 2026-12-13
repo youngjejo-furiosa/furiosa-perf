@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createFakeWindow } from './fake-window'
 import { positiveNumberParam, textParam } from './params'
-import { SettingsProvider, useHrefFor, useRoute, useSetting } from './react'
+import { SettingsProvider, useHrefFor, useRoute, useSetSettings, useSetting } from './react'
 import { createSettingsStore } from './store'
 
 function Probe() {
@@ -31,5 +31,26 @@ describe('the hooks', () => {
 
   it('fail clearly outside a provider', () => {
     expect(() => renderToString(<Probe />)).toThrow(/SettingsProvider/)
+  })
+})
+
+describe('useSetSettings', () => {
+  it('changes several keys in one step, with the history mode given', () => {
+    const window = createFakeWindow('#explorer?model=m&on=a%7Eb')
+    const store = createSettingsStore({ window })
+    let setSettings: ReturnType<typeof useSetSettings> | undefined
+    function Grab() {
+      setSettings = useSetSettings()
+      return null
+    }
+    renderToString(
+      <SettingsProvider store={store}>
+        <Grab />
+      </SettingsProvider>,
+    )
+    setSettings?.({ counts: 'hand', rn: 4, gn: 2 }, { history: 'push' })
+    expect(window.entries).toEqual(['#explorer?model=m&on=a%7Eb', '#explorer?model=m&on=a%7Eb&counts=hand&rn=4&gn=2'])
+    setSettings?.({ counts: 'same', rn: null, gn: undefined })
+    expect(window.entries).toEqual(['#explorer?model=m&on=a%7Eb', '#explorer?model=m&on=a%7Eb&counts=same'])
   })
 })

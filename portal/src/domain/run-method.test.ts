@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../data'
 import sample from '../data/samples/index.sample.json'
-import { explorerLink, runLine, runShape } from './run-method'
+import { explorerLink, runLine, runShape, shapeChoices } from './run-method'
 
 const runs = sample.runs as RunSummary[]
 const byId = (part: string) => runs.find((r) => r.id.includes(part))!
@@ -65,5 +65,22 @@ describe('explorerLink: where the back link goes (run.js:81)', () => {
   })
   it('no shape when the run has none', () => {
     expect(explorerLink(byId('aiperf-real-columns'), '2000/300')).toEqual({ model: 'aiperf-real-columns', task: 'chat' })
+  })
+})
+
+describe('shapeChoices: shapes as a reader picks them (run.js:70), for any list of shape keys', () => {
+  it('keeps the order given and names each shape as the old tiles do', () => {
+    expect(shapeChoices(['128/128', '1024/1024'], 'text')).toEqual([
+      { key: '128/128', label: '128/128', kind: 'ISL / OSL' },
+      { key: '1024/1024', label: '1024/1024', kind: 'ISL / OSL' },
+    ])
+  })
+  it('names the image, the texts per request and the documents per query', () => {
+    expect(shapeChoices(['768/1024@512x512'], 'image-text')[0]).toEqual({ key: '768/1024@512x512', label: '768/1024 · 512² image', kind: 'ISL / OSL' })
+    expect(shapeChoices(['128/0#16'], 'embedding')[0]).toEqual({ key: '128/0#16', label: 'ISL 128 · 16 texts / request', kind: 'ISL · request' })
+    expect(shapeChoices(['256/0#50'], 'rerank')[0]?.label).toBe('ISL 256 · 50 documents / query')
+  })
+  it('nothing for no shapes', () => {
+    expect(shapeChoices([], 'text')).toEqual([])
   })
 })

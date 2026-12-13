@@ -126,6 +126,46 @@ export async function run(main) {
   process.exit(interrupted ? 130 : code)
 }
 
+/**
+ * The portal's own modules (src/…), loaded through Vite in middleware mode: no server and no port. Closed by `stop`.
+ * @returns {Promise<(path: string) => Promise<Record<string, any>>>}
+ */
+export async function sourceModules() {
+  const { createServer } = await import('vite')
+  const vite = await createServer({
+    configFile: join(PORTAL, 'vite.config.ts'),
+    root: PORTAL,
+    logLevel: 'warn',
+    appType: 'custom',
+    server: { middlewareMode: true, hmr: false, ws: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
+  })
+  stops.push(() => vite.close())
+  return (path) => vite.ssrLoadModule(path)
+}
+
+/**
+ * The new app for the Explorer check scripts (slice 2): with `--base <url>` in the arguments, an app already served
+ * there (`npm run checks` serves the assembled site and passes its address); otherwise the Vite dev server on 5181
+ * (strictPort), started here. Either way `load` reads the portal's own modules, and `stop` closes what was started.
+ * @param {string[]} args the script's arguments; `--base <url>` is taken out of them
+ * @returns {Promise<{ base: string, load: (path: string) => Promise<Record<string, any>>, served: 'site' | 'dev' }>}
+ */
+export async function explorerApp(args) {
+  const at = args.indexOf('--base')
+  if (at >= 0) {
+    const base = args[at + 1]
+    if (!base) throw new Error('--base needs an address')
+    args.splice(at, 2)
+    return { base: base.endsWith('/') ? base : `${base}/`, load: await sourceModules(), served: 'site' }
+  }
+  const { createServer } = await import('vite')
+  const dev = await createServer({ configFile: join(PORTAL, 'vite.config.ts'), root: PORTAL, logLevel: 'warn' })
+  stops.push(() => dev.close())
+  await dev.listen()
+  return { base: 'http://127.0.0.1:5181/', load: (path) => dev.ssrLoadModule(path), served: 'dev' }
+}
+
 /** The site folders both scripts need, or a message saying how to make them. */
 export function needSites() {
   if (!existsSync(join(SITE_OLD, 'data', 'index.json'))) throw new Error(`no reference site at ${SITE_OLD}; run \`npm run site:old\``)

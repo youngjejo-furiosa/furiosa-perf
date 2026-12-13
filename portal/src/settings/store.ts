@@ -1,5 +1,5 @@
 import { hashCodec, type AddressCodec } from './codec'
-import { addressPageOf, readOldLink } from './old-links'
+import { addressPageAfter, addressPageOf, readOldLink } from './old-links'
 import type { Address, HistoryMode, PageId, Patch, RawSettings, Route } from './types'
 
 // The route a page reads: what is shown, plus the page name the address keeps for later writes. They differ for
@@ -12,7 +12,10 @@ export interface CurrentRoute extends Route {
 export interface SettingsStore {
   getRoute(): CurrentRoute
   subscribe(listener: () => void): () => void
-  /** Change settings of the current page. The default replaces the address, so Back leaves the page in one step. */
+  /**
+   * Change settings of the current page. The default replaces the address, so Back leaves the page in one step. On
+   * an old #embed address, a change naming the task writes #explorer instead (old-links.ts addressPageAfter).
+   */
   set(patch: Patch, options?: { history?: HistoryMode }): void
   /** An address for a link to a page, with the carried keys of the current address added. */
   hrefFor(page: PageId, settings?: Patch): string
@@ -115,7 +118,7 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
 
     set(patch, { history = 'replace' } = {}) {
       const before = codec.write(address)
-      const next: Address = { page: address.page, settings: applyPatch(address.settings, patch) }
+      const next: Address = { page: addressPageAfter(address.page, patch), settings: applyPatch(address.settings, patch) }
       const url = codec.write(next)
       if (url === before) return
       address = next

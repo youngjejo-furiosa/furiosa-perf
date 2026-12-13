@@ -20,3 +20,21 @@ export const positiveNumberParam: Param<number> = {
   },
   write: (value) => String(value),
 }
+
+// One of a fixed list of names (a view, a count shortcut, an axis): anything else is absent, so the page falls back
+// to its default without a message.
+export function enumParam<T extends string>(values: readonly T[]): Param<T> {
+  return {
+    read: (raw) => (raw !== undefined && (values as readonly string[]).includes(raw) ? (raw as T) : undefined),
+    write: (value) => value,
+  }
+}
+
+// A whole number above zero: a device count (rn, gn).
+export const positiveIntParam: Param<number> = {
+  read(raw) {
+    const value = positiveNumberParam.read(raw)
+    return value !== undefined && Number.isInteger(value) ? value : undefined
+  },
+  write: (value) => String(value),
+}

@@ -1,4 +1,4 @@
-import type { PageId, Route } from './types'
+import type { PageId, Patch, Route } from './types'
 
 export const DEFAULT_PAGE: PageId = 'summary'
 
@@ -37,4 +37,17 @@ export function readOldLink(page: string, settings: Record<string, string>): Rou
 // writes Summary's name after an unknown one (common.js:301, 307, 314).
 export function addressPageOf(page: string): string {
   return known(page) ? page : DEFAULT_PAGE
+}
+
+// The setting an alias decides for the page it opens: #embed decides the task (embed.js:170).
+const ALIAS_DECIDES: Readonly<Record<string, string>> = { embed: 'task' }
+
+// The page name the address takes after a change. An alias keeps its name, as the old router does, until a change
+// names a value for the setting the alias decides: the address then becomes the page it shows, so that the choice
+// is written where a reload reads it (Codex 15). An old inbound #embed link still opens Embedding.
+export function addressPageAfter(page: string, patch: Patch): string {
+  const decides = ALIAS_DECIDES[page]
+  if (decides === undefined) return page
+  const value = patch[decides]
+  return value === null || value === undefined ? page : readOldLink(page, {}).page
 }

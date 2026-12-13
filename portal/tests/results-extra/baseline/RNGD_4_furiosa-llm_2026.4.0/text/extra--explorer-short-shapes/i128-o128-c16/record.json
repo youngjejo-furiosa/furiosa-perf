@@ -1,0 +1,31 @@
+{
+  "model": "extra/explorer-short-shapes",
+  "hardware_product": "RNGD",
+  "backend_version": "2026.4.0",
+  "point": {
+    "random-input-len": 128,
+    "random-output-len": 128,
+    "max-concurrency": 16,
+    "num-prompts": 64
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/explorer-short-shapes --dataset-name random --random-input-len 128 --random-output-len 128 --max-concurrency 16 --num-prompts 64 --save-result --result-dir /home/bench/results/baseline/RNGD_4_furiosa-llm_2026.4.0/text/extra--explorer-short-shapes/i128-o128-c16",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 128,
+    "Output Tokens": 128,
+    "Concurrent": 16,
+    "Output Throughput(tok/s)": 324.96,
+    "Total Throughput(tok/s)": 649.92,
+    "Request Throughput(req/s)": 2.5388,
+    "Median TTFT(s)": 0.097,
+    "P99 TTFT(s)": 0.1746,
+    "Median TPOT(ms)": 49.237,
+    "P99 TPOT(ms)": 64.008,
+    "Median E2EL(s)": 6.399,
+    "P99 E2EL(s)": 9.599,
+    "mean_power": 445.5,
+    "active_s": 68,
+    "completed": 72,
+    "ok": true
+  }
+}

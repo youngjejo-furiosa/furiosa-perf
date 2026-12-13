@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import type { Param } from './params'
 import type { CurrentRoute, SettingsStore } from './store'
-import type { HistoryMode, PageId } from './types'
+import type { HistoryMode, PageId, Patch } from './types'
 
 const StoreContext = createContext<SettingsStore | null>(null)
 
@@ -35,6 +35,12 @@ export function useSetting<T>(
     [store, key, param, history],
   )
   return [value, setValue]
+}
+
+// Several settings of the current page changed in one step (one address, one history entry at most).
+export function useSetSettings(): (patch: Patch, options?: { history?: HistoryMode }) => void {
+  const store = useStore()
+  return useCallback((patch: Patch, options?: { history?: HistoryMode }) => store.set(patch, options), [store])
 }
 
 // Links follow the route, so a component using this redraws when the carried keys change.

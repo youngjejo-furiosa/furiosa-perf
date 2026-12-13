@@ -48,6 +48,15 @@ export interface ShapeChoice {
   kind: 'ISL / OSL' | 'ISL · request'
 }
 
+// Shapes as a reader picks them, in the order given: Run details lists a run's shapes, Explorer a model's.
+export function shapeChoices(keys: readonly string[], task: string): ShapeChoice[] {
+  return keys.map((key) => ({
+    key,
+    label: shapeLabel(key, task),
+    kind: parseShape(key).batch ? 'ISL · request' : 'ISL / OSL',
+  }))
+}
+
 // One batch of the shape shown: a row of the batch table.
 export interface BatchRow {
   // The concurrency as text, String(concurrency): what the row shows after 'b', and what `b` in the address is
@@ -127,11 +136,7 @@ export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shap
   const pickedRow = pickedIndex === undefined ? undefined : batches[pickedIndex]
 
   return {
-    shapes: (run.shapes || []).map((s) => ({
-      key: s,
-      label: shapeLabel(s, run.task),
-      kind: parseShape(s).batch ? 'ISL · request' : 'ISL / OSL',
-    })),
+    shapes: shapeChoices(run.shapes || [], run.task),
     shape,
     server: serverOf(details),
     // run.js:69 tests the first recorded command of the shape only.

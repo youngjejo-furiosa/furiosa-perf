@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNo
 import { findRun, runState, type RunLoadable } from './run-state'
 import { useRoute } from '../settings'
 import type { DataSource } from './source'
-import type { Loadable, SiteIndex } from './types'
+import type { Featured, Loadable, LoadedRun, SiteIndex } from './types'
 
 const SourceContext = createContext<DataSource | null>(null)
 
@@ -73,4 +73,23 @@ export function useRun(id: string | undefined): RunLoadable {
   const run = index.state === 'ready' ? findRun(index.value, id) : undefined
   const promise = useMemo(() => (void route, run ? source.run(run.id) : null), [source, run, route])
   return runState(index, id, useSettled(promise))
+}
+
+// featured.json; {} when it is missing or cannot be read, so it never fails.
+export function useFeatured(): Loadable<Featured> {
+  const source = useSource()
+  const promise = useMemo(() => source.featured(), [source])
+  return useSettled(promise) ?? LOADING
+}
+
+// The run files of a set of ids, each fetched once per visit; failed when any one fails. The source gives one promise
+// per set while it is pending or kept, so a new address that keeps the same ids shows them at once (Codex 22), and a
+// late answer for an earlier set never stands for the current one (the state is read by promise). A failed file is
+// asked for again on the next address, as the index is.
+export function useRuns(ids: readonly string[]): Loadable<ReadonlyMap<string, LoadedRun>> {
+  const source = useSource()
+  const route = useRoute()
+  const key = [...new Set(ids)].sort().join('\n')
+  const promise = useMemo(() => (void route, source.runs(key === '' ? [] : key.split('\n'))), [source, key, route])
+  return useSettled(promise) ?? LOADING
 }

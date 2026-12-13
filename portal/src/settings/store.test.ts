@@ -244,3 +244,56 @@ describe('Back, Forward and addresses typed by hand', () => {
     expect(store.getRoute().page).toBe('data')
   })
 })
+
+// Codex 15: from #embed, choosing a task must leave the alias, or the choice is translated straight back to
+// Embedding and lost on reload; an old inbound #embed link still opens Embedding.
+describe('leaving the #embed alias', () => {
+  it('writes #explorer with every setting when a change names the task, and the choice survives a reload', () => {
+    const { store, window } = setup('#embed?task=text&model=m')
+    expect(store.getRoute().settings.task).toBe('embedding')
+    store.set({ task: 'text' })
+    expect(window.location.hash).toBe('#explorer?task=text&model=m')
+    expect(store.getRoute()).toEqual({ page: 'explorer', settings: { task: 'text', model: 'm' }, addressPage: 'explorer' })
+    const reloaded = createSettingsStore({ window: createFakeWindow(window.location.hash) })
+    expect(reloaded.getRoute().settings.task).toBe('text')
+  })
+
+  it('writes #explorer even when the task named is the one already shown', () => {
+    const { store, window } = setup('#embed?model=m')
+    store.set({ task: 'embedding' })
+    expect(window.location.hash).toBe('#explorer?model=m&task=embedding')
+    expect(store.getRoute()).toMatchObject({ page: 'explorer', addressPage: 'explorer' })
+  })
+
+  it('replaces the address by default and adds an entry with push, as any change does', () => {
+    const { store, window } = setup('#embed?model=m')
+    store.set({ task: 'text' })
+    expect(window.entries).toEqual(['#explorer?model=m&task=text'])
+    const pushed = setup('#embed?model=m')
+    pushed.store.set({ task: 'rerank' }, { history: 'push' })
+    expect(pushed.window.entries).toEqual(['#embed?model=m', '#explorer?model=m&task=rerank'])
+  })
+
+  it('keeps writing #embed for a change that does not name the task, or removes it', () => {
+    const { store, window } = setup('#embed?task=rerank')
+    store.set({ model: 'r' })
+    expect(window.location.hash).toBe('#embed?task=rerank&model=r')
+    store.set({ task: null })
+    expect(window.location.hash).toBe('#embed?model=r')
+    expect(store.getRoute()).toMatchObject({ page: 'explorer', settings: { task: 'embedding' }, addressPage: 'embed' })
+  })
+
+  it('still opens an old inbound #embed link on Embedding', () => {
+    const { store } = setup('#embed?task=text')
+    expect(store.getRoute()).toEqual({ page: 'explorer', settings: { task: 'embedding' }, addressPage: 'embed' })
+  })
+
+  it('leaves other pages\' names alone when a change names a task', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ task: 'text' })
+    expect(window.location.hash).toBe('#explorer?model=m&task=text')
+    const summary = setup('#summary')
+    summary.store.set({ task: 'text' })
+    expect(summary.window.location.hash).toBe('#summary?task=text')
+  })
+})

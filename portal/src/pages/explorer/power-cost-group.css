@@ -1,0 +1,4 @@
+/* Power and cost's values on its closed title row: one line each. No rule aims at a kit class. */
+.power-cost-summary-line {
+  display: block;
+}

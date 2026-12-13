@@ -8,11 +8,17 @@
 // with its reason, are listed in ACCEPTED below and do not fail the run; any other difference does (exit 1).
 // Servers and browser are closed on every exit. The live portal plays no part.
 //
-//   npm run parity                 every link
-//   npm run parity -- rerank       only links whose name or address contains "rerank"
-//   PARITY_SHOW=1 npm run parity   also print every fact read
+// Then Explorer (slice 2, plan task 10): every link of tests/links/explorer.txt, the fresh default and Best per side,
+// against the old Explorer and the old RNGD vs GPU page on the same two servers (scripts/explorer-parity.mjs, which
+// lists what is compared and the accepted differences).
+//
+//   npm run parity                         Run details, then Explorer
+//   npm run parity -- rerank               only links whose name or address contains "rerank" (both lists)
+//   npm run parity -- --only explorer      only Explorer (or --only run-details); a filter may follow
+//   PARITY_SHOW=1 npm run parity           also print every Run details fact read
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { explorerParity } from './explorer-parity.mjs'
 import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
 
 const PORT_OLD = 5183
@@ -291,9 +297,13 @@ function readLinks() {
 
 await run(async () => {
   needSites()
-  const only = process.argv[2]
-  const links = readLinks().filter((l) => !only || l.name.includes(only) || l.hash.includes(only))
-  if (links.length === 0) throw new Error('no link to compare')
+  const args = process.argv.slice(2)
+  const part = args.indexOf('--only') >= 0 ? args.splice(args.indexOf('--only'), 2)[1] : undefined
+  const only = args[0]
+  const runDetails = part === undefined || part === 'run-details'
+  const explorer = part === undefined || part === 'explorer'
+  const links = runDetails ? readLinks().filter((l) => !only || l.name.includes(only) || l.hash.includes(only)) : []
+  if (runDetails && links.length === 0 && !explorer) throw new Error('no link to compare')
 
   // Every run a link names must be in the reference site, so a renamed fixture cannot quietly turn a link into
   // an "unknown id" check.
@@ -343,14 +353,21 @@ await run(async () => {
     }
   }
 
-  console.log(`\n${links.length} links, ${compared} facts compared (${factNames.size} kinds: ${[...factNames].sort().join(', ')})`)
-  console.log(`\nAccepted differences (do not fail the run):`)
-  for (const a of ACCEPTED) console.log(`  ${String(acceptedCount.get(a) ?? 0).padStart(3)} × ${a.fact}: ${a.reason}`)
-  if (pageErrors.length) console.log(`\nErrors thrown by a page:\n  ${pageErrors.join('\n  ')}`)
-  console.log(
-    unexpected || pageErrors.length
-      ? `\nFAIL: ${unexpected} unexpected differences on ${failedLinks} of ${links.length} links${pageErrors.length ? `, ${pageErrors.length} page errors` : ''}`
-      : `\nPASS: no unexpected difference on ${links.length} links`,
-  )
-  return unexpected || pageErrors.length ? 1 : 0
+  if (runDetails) {
+    console.log(`\n${links.length} links, ${compared} facts compared (${factNames.size} kinds: ${[...factNames].sort().join(', ')})`)
+    console.log(`\nAccepted differences (do not fail the run):`)
+    for (const a of ACCEPTED) console.log(`  ${String(acceptedCount.get(a) ?? 0).padStart(3)} × ${a.fact}: ${a.reason}`)
+    if (pageErrors.length) console.log(`\nErrors thrown by a page:\n  ${pageErrors.join('\n  ')}`)
+    console.log(
+      unexpected || pageErrors.length
+        ? `\nRun details FAIL: ${unexpected} unexpected differences on ${failedLinks} of ${links.length} links${pageErrors.length ? `, ${pageErrors.length} page errors` : ''}`
+        : `\nRun details PASS: no unexpected difference on ${links.length} links`,
+    )
+  }
+  await oldPage.close()
+  await newPage.close()
+  const explorerBad = explorer ? await explorerParity({ browser, oldBase: OLD, newBase: NEW, filter: only }) : 0
+  const bad = unexpected + pageErrors.length + explorerBad
+  console.log(bad ? `\nFAIL: ${bad} unexpected differences or page errors` : `\nPASS: no unexpected difference${runDetails ? ` on ${links.length} Run details links` : ''}${explorer ? `${runDetails ? ' and' : ''} on Explorer` : ''}`)
+  return bad ? 1 : 0
 })

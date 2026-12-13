@@ -19,6 +19,13 @@ describe('the shell parts', () => {
     expect(html).toContain('<div data-slot="card-content" class="ui-card-content">body</div>')
   })
 
+  it('Panel with several description lines: one CardDescription each, in order, under the title', () => {
+    const html = renderToStaticMarkup(<Panel title="Chart" description={['two', <b key="b">three</b>]}>body</Panel>)
+    expect(html).toContain(
+      '</h2></div><div data-slot="card-description" class="ui-card-description-part">two</div><div data-slot="card-description" class="ui-card-description-part"><b>three</b></div>',
+    )
+  })
+
   it('Panel without a description or an action draws neither', () => {
     const html = renderToStaticMarkup(<Panel title="Server">body</Panel>)
     expect(html).not.toContain('card-description')

@@ -1,0 +1,38 @@
+{
+  "kind": "baseline",
+  "task": "text",
+  "model": "extra/explorer-same-count",
+  "hardware": "RTX",
+  "hardware_product": "RTX-PRO-6000",
+  "num_devices": 4,
+  "layout": "",
+  "backend": "vllm",
+  "backend_version": "0.12.0",
+  "status": "complete",
+  "started": "2026-11-25T03:00:00+00:00",
+  "finished": "2026-11-25T05:00:00+00:00",
+  "client": "vllm-bench",
+  "environment": {
+    "host": {
+      "os": "Ubuntu 22.04.5 LTS",
+      "kernel": "5.15.0-131-generic",
+      "python": "3.12.3",
+      "cpu": "Intel Xeon Platinum 8480+",
+      "memory_gb": 2048
+    },
+    "devices": {
+      "count": 4,
+      "product": "RTX-PRO-6000",
+      "driver": "575.57.08",
+      "power_limit_w": 550
+    }
+  },
+  "server": {
+    "backend": "vllm",
+    "model": "extra/explorer-same-count",
+    "port": 8000,
+    "command": "vllm serve extra/explorer-same-count --host 0.0.0.0 --port 8000 --tensor-parallel-size 4"
+  },
+  "num_points": 7,
+  "num_invalid": 1
+}

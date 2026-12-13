@@ -147,3 +147,77 @@ describe('featured()', () => {
     expect(net.count('featured.json')).toBe(1)
   })
 })
+
+// Codex 22: Explorer reads its run files as one set. Equal ids must give the same promise, so the hooks, which read
+// a load's state by its promise, never show a fresh "loading" for files already in.
+describe('runs(ids)', () => {
+  const A = 'run-a'
+  const B = 'run-b'
+  const C = 'run-c'
+  const path = (id: string) => `data/runs/${id}.json`
+  const files = { [path(A)]: json(text), [path(B)]: json(text), [path(C)]: json(text) }
+
+  it('reads every file, keyed by id', async () => {
+    const net = fakeFetch(files)
+    const runs = await createDataSource({ fetch: net.fetch }).runs([A, B])
+    expect([...runs.keys()].sort()).toEqual([A, B])
+    expect(runs.get(A)?.points.length).toBe(text.rows.length)
+  })
+
+  it('gives the same promise for the same ids, in any order and with repeats, while it is pending and after', async () => {
+    const source = createDataSource({ fetch: fakeFetch(files).fetch })
+    const first = source.runs([A, B])
+    expect(source.runs([B, A])).toBe(first)
+    expect(source.runs([A, B, A])).toBe(first)
+    await first
+    expect(source.runs([A, B])).toBe(first)
+    expect(source.runs([A, C])).not.toBe(first)
+  })
+
+  it('fetches each file once across sets that share it', async () => {
+    const net = fakeFetch(files)
+    const source = createDataSource({ fetch: net.fetch })
+    await Promise.all([source.runs([A, B]), source.runs([B, C]), source.runs([A])])
+    await source.runs([C, A])
+    for (const id of [A, B, C]) expect(net.count(path(id))).toBe(1)
+  })
+
+  it('is an empty map, at once, for no ids', async () => {
+    const net = fakeFetch({})
+    const source = createDataSource({ fetch: net.fetch })
+    expect(source.runs([])).toBe(source.runs([]))
+    expect((await source.runs([])).size).toBe(0)
+    expect(net.calls).toEqual([])
+  })
+
+  it('fails when any file fails, with that file\'s message, and a later ask retries only that file', async () => {
+    let bOk = false
+    const net = fakeFetch({ ...files, [path(B)]: () => (bOk ? json(text)() : new Response('', { status: 503 })) })
+    const source = createDataSource({ fetch: net.fetch })
+    const failed = source.runs([A, B])
+    await expect(failed).rejects.toThrow(`${B}: HTTP 503`)
+    bOk = true
+    const again = source.runs([A, B])
+    expect(again).not.toBe(failed)
+    expect((await again).size).toBe(2)
+    expect(net.count(path(A))).toBe(1)
+    expect(net.count(path(B))).toBe(2)
+  })
+
+  it('a late answer for one set settles only that set\'s promise', async () => {
+    let release: () => void = () => undefined
+    const held = new Promise<void>((done) => (release = done))
+    const net = fakeFetch({ ...files, [path(A)]: async () => (await held, json(text)()) })
+    const source = createDataSource({ fetch: net.fetch })
+    const early = source.runs([A])
+    const later = source.runs([B])
+    const settled: string[] = []
+    void early.then(() => settled.push('A'))
+    await later.then(() => settled.push('B'))
+    expect(settled).toEqual(['B'])
+    release()
+    await early
+    expect(settled).toEqual(['B', 'A'])
+    expect(source.runs([B])).toBe(later)
+  })
+})

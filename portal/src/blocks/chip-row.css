@@ -1,0 +1,5 @@
+/* A chip row in a sideways ScrollArea (ChipRow's scrollLabel). Room above and below the chips inside the area, so the
+ * kit's focus ring (a 3 px shadow) is not cut by the area's edge. No rule aims at a kit class. */
+.chip-row-scroll {
+  padding-block: var(--ui-space-1);
+}

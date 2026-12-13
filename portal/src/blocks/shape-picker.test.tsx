@@ -95,6 +95,19 @@ describe('ShapePicker: the kit dropdown labelled Shape', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('2048/128')
   })
 
+  // Codex 21: Explorer names the control "Shape · ISL / OSL"; the name goes on the trigger's label and on the list.
+  it('a label prop names both the trigger and the list the kit opens; "Shape" without it', () => {
+    const html = renderToStaticMarkup(
+      <ShapePicker label="Shape · ISL / OSL" shapes={shapesOf(text)} value="1024/1024" onChange={() => {}} />,
+    )
+    const id = /<label [^>]*for="([^"]+)"[^>]*>Shape · ISL \/ OSL<\/label>/.exec(html)?.[1]
+    expect(id).toBeTruthy()
+    expect(html).toMatch(new RegExp(`<button [^>]*role="combobox"[^>]*id="${id}"`))
+    expect(html).toMatch(/role="listbox"[^>]*aria-label="Shape · ISL \/ OSL"|aria-label="Shape · ISL \/ OSL"[^>]*role="listbox"/)
+    expect(html).not.toMatch(/aria-label="Shape"/)
+    expect(draw(text, '1024/1024')).toMatch(/aria-label="Shape"/)
+  })
+
   it('nothing for a run with no shape', () => {
     expect(renderToStaticMarkup(<ShapePicker shapes={[]} value={undefined} onChange={() => {}} />)).toBe('')
     expect(draw(byId('aiperf-real-columns'), undefined)).toBe('')

@@ -1,0 +1,44 @@
+/* The page grid of SidePage (side-page.tsx): tokens only, and no rule aims at a kit class. */
+
+/* ui-kit-gap: a side-panel page (kit ask K7). The kit has no page grid with a sticky control column. Two columns:
+   the 20rem control column and the main column, which takes the rest and may shrink below its content's width (a
+   chart or a table scrolls inside it, not the page). */
+.side-page {
+  display: grid;
+  grid-template-columns: 20rem minmax(0, 1fr);
+  gap: var(--ui-space-8);
+  align-items: start;
+  /* The kit NavBar's height (its --ui-navbar-size, which the kit sets on the bar only, so it cannot be read here):
+     56px. The column sticks this far from the top, plus a gap. */
+  --side-page-bar: calc(var(--ui-space-8) + var(--ui-space-6));
+  --side-page-gap: var(--ui-space-4);
+}
+
+/* The column sticks under the bar while the main column scrolls, and is never taller than the window below the
+   bar: its scroll area (ControlGroups) shrinks to it and scrolls by itself. */
+.side-page-column {
+  position: sticky;
+  top: calc(var(--side-page-bar) + var(--side-page-gap));
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(100dvh - var(--side-page-bar) - 2 * var(--side-page-gap));
+}
+
+.side-page-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-6);
+  min-inline-size: 0;
+}
+
+/* Narrow: the column stacks above the main column, as tall as its groups (Power and cost closed). 60rem is 960px:
+   the narrowest width at which the main column still has about 560px beside a 20rem column. */
+@media (width < 60rem) {
+  .side-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side-page-column {
+    position: static;
+    max-block-size: none;
+  }
+}

@@ -8,6 +8,13 @@ export interface DataSource {
   featured(): Promise<Featured>
   /** data/runs/<id>.json, fetched once per id. */
   run(id: string): Promise<LoadedRun>
+  /**
+   * The run files of a set of ids, as one promise: the same promise for the same ids (in any order) while it is
+   * pending or kept, so a page that reads a load's state by its promise shows no fresh "loading" for files already
+   * in (Codex 22). It fails when any file fails; a failed set is forgotten, and asking again fetches only the files
+   * that failed.
+   */
+  runs(ids: readonly string[]): Promise<ReadonlyMap<string, LoadedRun>>
 }
 
 export interface DataSourceOptions {
@@ -39,6 +46,19 @@ export function createDataSource(options: DataSourceOptions = {}): DataSource {
   const indexes = new Map<string, Promise<SiteIndex>>()
   const runs = new Map<string, Promise<LoadedRun>>()
   const featureds = new Map<string, Promise<Featured>>()
+  const sets = new Map<string, Promise<ReadonlyMap<string, LoadedRun>>>()
+
+  function run(id: string): Promise<LoadedRun> {
+    return once(runs, id, async () => {
+      const r = await get(`${base}data/runs/${encodeURIComponent(id)}.json`)
+      if (!r.ok) throw new Error(`${id}: HTTP ${r.status}`)
+      const body: unknown = await r.json()
+      if (!isObject(body) || !Array.isArray(body['cols']) || !Array.isArray(body['rows'])) {
+        throw new Error(`${id}: not a run file`)
+      }
+      return decodeRunFile(body as unknown as RunFile)
+    })
+  }
 
   return {
     index: () =>
@@ -51,16 +71,13 @@ export function createDataSource(options: DataSourceOptions = {}): DataSource {
         return body as unknown as SiteIndex
       }),
 
-    run: (id) =>
-      once(runs, id, async () => {
-        const r = await get(`${base}data/runs/${encodeURIComponent(id)}.json`)
-        if (!r.ok) throw new Error(`${id}: HTTP ${r.status}`)
-        const body: unknown = await r.json()
-        if (!isObject(body) || !Array.isArray(body['cols']) || !Array.isArray(body['rows'])) {
-          throw new Error(`${id}: not a run file`)
-        }
-        return decodeRunFile(body as unknown as RunFile)
-      }),
+    run,
+
+    runs(ids) {
+      const unique = [...new Set(ids)].sort()
+      // Run ids hold no line break, so the joined ids name the set.
+      return once(sets, unique.join('\n'), async () => new Map(await Promise.all(unique.map(async (id) => [id, await run(id)] as const))))
+    },
 
     // { "default": [model, …], "<RNGD version>": [model, …] }. Optional: without it every list shows all models.
     featured: () =>

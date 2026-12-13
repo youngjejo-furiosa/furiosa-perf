@@ -5,6 +5,13 @@
 //
 // Servers: the old viewer's site, the new site, and the new site again with its data/ folder refused (for the failed
 // data load), each on its own fixed port.
+//
+// Explorer (slice 2, plan section 6, "Pictures the orchestrator looks at"), named explorer-*: at 1440 px the fresh
+// default view and the old Explorer with the same two runs ticked; Best per side; hand-picked unequal counts on Output
+// TPS; X as Concurrency; a latency metric; an SLO one curve does not reach; a model with no RTX PRO 6000 run; the
+// column at 2x with greyed chips and their reason; "Across releases" chosen; Power and cost closed and open; the model
+// list open with a search; Batches with a "more" metric, a failed batch and a selected row; another task chosen;
+// loading and a failed load. One at 375 px, full page.
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
@@ -121,6 +128,118 @@ await run(async () => {
   await page.waitForTimeout(300)
   await shot('focus-batch-row-1440.png', {})
 
+  // ---- Explorer ---------------------------------------------------------------------------------------------------
+  const DRAWN = () =>
+    !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') ||
+    /is not rebuilt yet/.test(document.querySelector('main')?.textContent ?? '')
+  const explorer = { ready: DRAWN }
+  /** The element's box, for a picture of part of the page. @param {string} selector */
+  const box = async (selector) => {
+    const b = await page.locator(selector).first().boundingBox()
+    if (!b) throw new Error(`no ${selector}`)
+    return { clip: { x: Math.floor(b.x), y: Math.floor(b.y), width: Math.ceil(b.width), height: Math.ceil(b.height) } }
+  }
+  const FRESH = {
+    model: 'gemma-4-31B-it-FP8-block',
+    rngd: 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--gemma-4-31B-it-FP8-block--202611030300',
+    rtx: 'RTX-PRO-6000_2_vllm_0.12.0--baseline--text--gemma-4-31B-it-FP8-block--202611100300',
+  }
+
+  await open(NEW + '#explorer', explorer)
+  await shot('explorer-fresh-default-1440.png')
+  // The old Explorer with the same two runs ticked, as parity compares it.
+  const ticked = new URLSearchParams({ model: FRESH.model, scen: '1024/1024', on: `${FRESH.rngd}~${FRESH.rtx}`, vs: FRESH.rtx })
+  await open(OLD + `#explorer?${ticked}`, { ready: () => !!document.querySelector('#app svg.chart') })
+  await shot('explorer-old-same-two-runs-1440.png')
+  await open(NEW + '#explorer?counts=best', explorer)
+  await shot('explorer-best-per-side-1440.png')
+  await open(NEW + '#explorer?model=explorer-same-count&counts=hand&rn=4&gn=2&y=out', explorer)
+  await shot('explorer-hand-unequal-output-tps-1440.png')
+  // Hand-picked counts the model lacks, both sides: the nearest drawn, the address rewritten, both swaps said in the
+  // basis line and the column (designer, 13 Dec).
+  await open(NEW + '#explorer?model=gemma-4-31B-it-FP8-block&counts=hand&rn=16&gn=4', explorer)
+  await page.waitForFunction(() => /rn=8/.test(location.hash) && /gn=2/.test(location.hash), null, { timeout: 5000 })
+  await page.waitForTimeout(300)
+  await shot('explorer-swapped-hand-counts-1440.png')
+  await open(NEW + '#explorer?x=conc', explorer)
+  await shot('explorer-x-concurrency-1440.png')
+  await open(NEW + '#explorer?y=ttft50', explorer)
+  await shot('explorer-latency-ttft-p50-1440.png')
+  // SLO 14: RTX PRO 6000 ×2 reaches down to 10.1 tok/s per user, RNGD ×4 only to 16.8.
+  await open(NEW + '#explorer?slo=14', explorer)
+  await shot('explorer-slo-one-curve-unreached-1440.png')
+  await open(NEW + '#explorer?model=no-client-command', explorer)
+  await shot('explorer-no-rtx-run-1440.png')
+
+  // The column at 2x: RNGD lacks ×1 and ×2, RTX PRO 6000 ×4 and ×8 on the default model, so both rows have greyed chips.
+  await page.setViewportSize({ width: 1440, height: 1400 })
+  const sharp = await browser.newPage({ viewport: { width: 1440, height: 1400 }, deviceScaleFactor: 2 })
+  await sharp.goto(NEW + '#explorer')
+  await sharp.waitForFunction(DRAWN, null, { timeout: 15000 })
+  await sharp.mouse.move(1438, 1398)
+  await sharp.waitForTimeout(450)
+  await sharp.locator('.side-page-column').screenshot({ path: join(OUT, 'explorer-column-greyed-chips-2x.png') })
+  made.push('explorer-column-greyed-chips-2x.png')
+  console.log('  explorer-column-greyed-chips-2x.png')
+  await sharp.close()
+
+  await open(NEW + '#explorer?view=releases', explorer)
+  await shot('explorer-across-releases-1440.png')
+
+  // Power and cost, closed (its values on the closed row) and open: the column.
+  await open(NEW + '#explorer', explorer)
+  await page.setViewportSize({ width: 1440, height: 1400 })
+  await page.waitForTimeout(200)
+  await shot('explorer-power-cost-closed-1440.png', await box('.side-page-column'))
+  await page.getByRole('button', { name: /^Power and cost/ }).click()
+  await page.waitForTimeout(450)
+  // The column scrolls by itself: scrolled to its end, so the open group shows whole.
+  await page.evaluate(() => {
+    for (const e of document.querySelectorAll('.side-page-column *')) if (e.scrollHeight > e.clientHeight + 1) e.scrollTop = e.scrollHeight
+  })
+  await page.waitForTimeout(250)
+  await shot('explorer-power-cost-open-1440.png', await box('.side-page-column'))
+
+  // The model list open, with "qwen" typed.
+  await open(NEW + '#explorer', explorer)
+  const model = page.getByRole('combobox', { name: 'Model' })
+  await model.click()
+  await model.fill('qwen')
+  await page.waitForTimeout(450)
+  await shot('explorer-model-list-search-1440.png', {})
+
+  // Batches: TTFT p99 from "More", RTX PRO 6000 ×4's failed b64, b64 selected.
+  await open(NEW + '#explorer?model=explorer-same-count&table=ttft99', explorer)
+  await page.locator('tr[data-batch="64"] th button').click()
+  await page.mouse.move(1438, 898)
+  // The click scrolled the page; a full-page picture taken then draws the sticky bar where the scroll left it.
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.waitForTimeout(450)
+  await shot('explorer-batches-more-failed-selected-1440.png')
+
+  await open(NEW + '#explorer?task=image-text', explorer)
+  await shot('explorer-other-task-1440.png')
+
+  // Loading: the pair's run files held until the picture is taken.
+  /** @type {(() => void)[]} */
+  const held = []
+  await page.route('**/data/runs/**', (route) => new Promise((go) => held.push(() => go(route.continue()))))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('about:blank')
+  await page.goto(NEW + '#explorer')
+  await page.waitForSelector('[data-facts] [aria-busy="true"]', { timeout: 15000 })
+  await page.mouse.move(1438, 898)
+  await page.waitForTimeout(450)
+  await shot('explorer-loading-1440.png')
+  for (const go of held) go()
+  await page.unroute('**/data/runs/**')
+  // A failed load: the site with its data/ folder refused.
+  await open(NO_DATA + '#explorer', { ready: () => /Could not load/.test(document.body.textContent ?? '') })
+  await shot('explorer-failed-load-1440.png')
+
+  await open(NEW + '#explorer', { ...explorer, width: 375 })
+  await shot('explorer-fresh-default-375.png')
+
   const expected = [
     'old-run-details-1440.png',
     'new-run-details-1440.png',
@@ -135,6 +254,25 @@ await run(async () => {
     'bar-run-details-no-current-1440.png',
     'placeholder-page-1440.png',
     'focus-batch-row-1440.png',
+    'explorer-fresh-default-1440.png',
+    'explorer-old-same-two-runs-1440.png',
+    'explorer-best-per-side-1440.png',
+    'explorer-hand-unequal-output-tps-1440.png',
+    'explorer-swapped-hand-counts-1440.png',
+    'explorer-x-concurrency-1440.png',
+    'explorer-latency-ttft-p50-1440.png',
+    'explorer-slo-one-curve-unreached-1440.png',
+    'explorer-no-rtx-run-1440.png',
+    'explorer-column-greyed-chips-2x.png',
+    'explorer-across-releases-1440.png',
+    'explorer-power-cost-closed-1440.png',
+    'explorer-power-cost-open-1440.png',
+    'explorer-model-list-search-1440.png',
+    'explorer-batches-more-failed-selected-1440.png',
+    'explorer-other-task-1440.png',
+    'explorer-loading-1440.png',
+    'explorer-failed-load-1440.png',
+    'explorer-fresh-default-375.png',
   ]
   const onDisk = new Set(readdirSync(OUT))
   const absent = expected.filter((name) => !onDisk.has(name))

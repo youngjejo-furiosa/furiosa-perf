@@ -1,0 +1,43 @@
+/*
+ * Copied from the kit's pattern `dist/patterns/panel-sections.css` at @furiosa-ai/ui-kit 0.1.0, the classes
+ * renamed. Changes are listed in control-groups.tsx's header: the area's height rule fits SidePage's column (a flex
+ * box with a maximum height), the area has a surface, the plain sections keep the folded row's spacing, and the
+ * summary of the closed group has its own two rules.
+ *
+ * Panel sections pattern — the things the kit has no prop for: the panel's height and its padding. The pattern's own
+ * classes, tokens only. Never a rule on a kit class (ui-*).
+ */
+/* The area is the panel: it takes the height of the box it is put in and scrolls inside it. SidePage's column is a
+ * flex column with only a maximum height, which a percentage cannot resolve against: the area shrinks to it as a flex
+ * item (min-block-size: 0), and the kit's viewport then scrolls. */
+.control-groups {
+  block-size: 100%;
+  min-block-size: 0;
+  background-color: var(--ui-color-panel);
+  border: 1px solid var(--ui-color-border-subtle);
+}
+/* The panel's padding, inside the area, so the scrollbar sits at the panel's edge. As the pattern: 16px. */
+.control-groups-body {
+  padding: var(--ui-space-4);
+}
+/* A plain section: under its fields, the room the Accordion leaves under an open row's content
+ * (--ui-accordion-content-gap's fallback), so every section ends alike. */
+.control-groups-section {
+  padding-block-end: var(--ui-space-3);
+}
+/* A plain section's title: the Accordion trigger's row padding, so a plain title row and the folded one are the
+ * same height. */
+.control-groups-heading {
+  padding-block: var(--ui-space-3);
+}
+/* The closed group's title row: the title, and its values on lines under it, quieter. */
+.control-groups-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-inline-size: 0;
+}
+.control-groups-summary {
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}

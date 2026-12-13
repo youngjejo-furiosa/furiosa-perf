@@ -8,7 +8,7 @@ import { createFakeWindow } from '../settings/fake-window'
 
 // Data that never arrives: the server render draws each page's first state.
 const pending = () => new Promise<never>(() => {})
-const source: DataSource = { index: pending, featured: pending, run: pending }
+const source: DataSource = { index: pending, featured: pending, run: pending, runs: pending }
 
 // The tests run in Node with no DOM, so they read the server-rendered markup as text.
 function render(hash: string): string {
@@ -111,14 +111,14 @@ describe('the shell', () => {
   it('shows the page title in capitals as the one level-1 heading, and the line saying it is not rebuilt', () => {
     for (const [hash, title, rebuilt] of [
       ['#summary', 'RNGD vs GPU', false],
-      ['#embed', 'Explorer', false],
+      ['#embed', 'Explorer', true],
       ['#run?id=r', 'Run details', true],
     ] as const) {
       const main = between(render(hash), '<main\\b', '</main>')[0] ?? ''
       const h1 = all(main, /<h1\b([^>]*)>([^<]*)<\/h1>/)
       expect(h1.map((m) => m[2])).toEqual([title])
       expect(h1[0]?.[1]).toContain('data-uppercase="true"')
-      // Run details is rebuilt in this slice (task 4 on): no placeholder line.
+      // Run details (slice 1) and Explorer (slice 2) are rebuilt: no placeholder line.
       expect(main.includes('<p class="page-head-description">This page is not rebuilt yet.</p>')).toBe(!rebuilt)
     }
   })

@@ -1,0 +1,8 @@
+/* The multiple in the basis lines (decision on the multiple's colour, option 4): at 1× and above in the text colour,
+ * standing out of the quieter line; below 1× as quiet as the line. Never red. */
+.chart-panel-multiple[data-basis-multiple="up"] {
+  color: var(--ui-color-foreground);
+}
+.chart-panel-multiple[data-basis-multiple="down"] {
+  color: var(--ui-color-foreground-muted);
+}

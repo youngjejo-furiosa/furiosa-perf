@@ -1,0 +1,68 @@
+/* Batches (plan task 9). Only the portal's own classes; no rule aims at a kit class. */
+
+/* Columns sit at their natural width from the left (D26): the kit's table fills its box. */
+.batches-table {
+  inline-size: auto;
+}
+
+/* Values line up by their last digit, as the old table's did. */
+.batches-num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A column head: the swatch and the run's name as a link, the backend and version under it. */
+.batches-run {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.batches-sub {
+  display: block;
+  color: var(--ui-color-foreground-subtle);
+}
+
+/* A failed batch says so, quieter than a value. */
+.batches-failed {
+  color: var(--ui-color-foreground-muted);
+}
+
+/* The lines under the table: the SLO line and the failed batches. */
+.batches-note {
+  margin: 0;
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}
+
+/* A row is chosen with a click anywhere on it, as well as with its batch button. */
+.batches-row {
+  cursor: pointer;
+}
+
+/* The copy column holds the selected row's button only, at the row's end. No width of its own: a percentage width
+ * stretched the table to its box, where it sits at its natural width (D26). It holds the hidden status texts, which
+ * are placed against it: unplaced, they sat past the table's scrolled edge and widened the page at 375 px. */
+.batches-action {
+  position: relative;
+  white-space: nowrap;
+}
+
+/* ui-kit-gap: a menu button ending a ToggleGroup, pressed while one of its metrics is shown (plan question 8). The
+ * trigger's own data-state (open/closed) keeps the kit's pressed rule off it, so this is that rule's look, from the
+ * same tokens: the pressed role's fill and the foreground label. */
+.batches-more[data-active] {
+  color: var(--ui-color-foreground);
+  background-color: var(--ui-color-pressed);
+}
+
+/* Read by assistive technology only, as the kit's own copy status (SecretInput) is. */
+.batches-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
