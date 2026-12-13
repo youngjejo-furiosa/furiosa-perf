@@ -1,0 +1,31 @@
+{
+  "model": "extra/s3-picks",
+  "hardware_product": "H200",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 64,
+    "num-prompts": 256
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s3-picks --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 64 --num-prompts 256 --save-result --result-dir /home/bench/results/baseline/H200_1_vllm_0.12.0/text/extra--s3-picks/i1024-o1024-c64",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 64,
+    "Output Throughput(tok/s)": 414.08,
+    "Total Throughput(tok/s)": 828.16,
+    "Request Throughput(req/s)": 0.4044,
+    "Median TTFT(s)": 4.6208,
+    "P99 TTFT(s)": 8.3174,
+    "Median TPOT(ms)": 154.56,
+    "P99 TPOT(ms)": 200.927,
+    "Median E2EL(s)": 162.89,
+    "P99 E2EL(s)": 244.335,
+    "mean_power": 700,
+    "active_s": 92,
+    "completed": 264,
+    "ok": true
+  }
+}

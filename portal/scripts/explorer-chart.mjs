@@ -20,8 +20,9 @@
 //            equals the arrow's number and the old page's (Codex 23), or its "not measured" sentence names the side
 //            the old page named; the run links name the runs drawn; the dates are the index's (data/index.json,
 //            formatted here independently of basis.ts); "data as of" is the index's `generated` day
-//   links    (task 8) each run name in the head opens Run details for that run on the shape shown, and its back link
-//            returns to Explorer on the same model, task and shape
+//   links    (task 8; slice 3 task 9, Codex 1) each run name in the head opens the run drawer on that run at the shape
+//            shown, and adds one history entry; the drawer's "Open full run page" opens Run details for that run on the
+//            shape shown, and its back link returns to Explorer on the same model, task and shape
 //
 //   node scripts/explorer-chart.mjs                  every check
 //   node scripts/explorer-chart.mjs --base <url>   against an app already served there, not the dev server
@@ -422,36 +423,54 @@ async function main() {
         if (shots) await page.screenshot({ path: join(shots, `hover-${hash === '#explorer' ? 'tps-user' : hash.includes('conc') ? 'conc' : 'latency'}-1440.png`) })
       }
 
-    // ---- swatch against line (D24) ------------------------------------------------------------------------------
+    // ---- swatch against line (D24), matched by run ID (Codex 16) -------------------------------------------------
+    // The kit paints no path for a series with no point and puts brand series first, then paints its list in reverse
+    // (brand on top): the IDs in paint order come from the blob, and the number of paths must equal theirs before any
+    // stroke is read. A series with no drawable curve has no stroke, and its colour is still the one the blob gives it.
     if (parts.includes('swatch'))
-      for (const hash of ['#explorer', '#explorer?model=explorer-best-layout&counts=best', '#explorer?model=no-client-command']) {
+      for (const hash of ['#explorer', '#explorer?model=explorer-best-layout&counts=best', '#explorer?model=no-client-command', '#explorer?model=explorer-closest&y=tpw', '#explorer?model=s3-releases&view=releases']) {
         await openChart(page, base + hash)
         const seen = await page.evaluate(() => {
           const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
+          /** @type {{ series: { run: string, name: string, color: string, brand: boolean, points: unknown[] }[] }} */
           const facts = JSON.parse(host.dataset.facts ?? '{}')
           const svg = /** @type {SVGSVGElement} */ (host.querySelector('svg'))
           // Resolve each swatch colour where the chart sits, as a swatch would be.
           const probe = document.createElement('span')
           host.append(probe)
-          const resolved = facts.series.map((/** @type {{ color: string }} */ s) => {
+          const resolved = facts.series.map((s) => {
             probe.style.color = s.color
             return getComputedStyle(probe).color
           })
           probe.remove()
-          // The kit paints its list (brand first) in reverse, so the brand is on top.
-          const strokes = [...svg.querySelectorAll('.ui-pareto-chart-curve')].map((p) => getComputedStyle(p).stroke).reverse()
+          const drawable = facts.series.filter((s) => s.points.length > 0)
+          const painted = [...drawable.filter((s) => s.brand), ...drawable.filter((s) => !s.brand)].reverse().map((s) => s.run)
+          const paths = [...svg.querySelectorAll('.ui-pareto-chart-curve')].map((p) => getComputedStyle(p).stroke)
+          const strokeOf = paths.length === painted.length ? Object.fromEntries(painted.map((id, k) => [id, paths[k]])) : {}
           const names = Object.fromEntries(
             [...svg.querySelectorAll('.ui-pareto-chart-name, [class*="legend-name"]')].map((t) => [t.textContent, getComputedStyle(t).fill]),
           )
-          /** @type {{ name: string, swatch: string, stroke: string | undefined, nameColour: string | undefined }[]} */
-          const series = facts.series.map((/** @type {{ name: string }} */ s, /** @type {number} */ i) => ({ name: s.name, swatch: resolved[i], stroke: strokes[i], nameColour: names[s.name] }))
-          return { series }
+          const series = facts.series.map((s, i) => ({
+            run: s.run.slice(0, 40),
+            name: s.name,
+            drawn: s.points.length > 0,
+            swatch: resolved[i],
+            stroke: strokeOf[s.run] ?? null,
+            nameColour: names[s.name] ?? null,
+          }))
+          return { paths: paths.length, drawable: drawable.length, series }
         })
-        const ok = seen.series.length > 0 && seen.series.every((s) => s.swatch === s.stroke && s.swatch === s.nameColour)
-        verdict(`swatch equals line, ${hash}`, ok, seen.series)
+        const ok =
+          seen.series.length > 0 &&
+          seen.paths === seen.drawable &&
+          seen.series.every((s) =>
+            s.drawn ? s.swatch === s.stroke && s.swatch === s.nameColour : s.stroke === null && (s.nameColour === null || s.nameColour === s.swatch),
+          )
+        verdict(`swatch equals line, by run ID, ${hash}`, ok, seen)
       }
 
-    // ---- run names in the head open Run details, and its back link returns (task 8) ---------------------------------
+    // ---- run names in the head open the drawer, its link Run details, and that page's back link returns (task 8;
+    // slice 3 task 9: a run name opens the drawer, Codex 1) ------------------------------------------------------------
     if (parts.includes('links'))
       for (const hash of ['#explorer', '#explorer?scen=2048%2F128', '#explorer?model=explorer-best-layout&counts=best']) {
         await openChart(page, base + hash)
@@ -462,10 +481,23 @@ async function main() {
         let ok = head.links.length === 2
         for (const [i, a] of head.links.entries()) {
           if (i > 0) await openChart(page, base + hash)
+          // A browser keeps at most 50 entries, and this page has made many by now: a new entry is counted on a tab
+          // of its own, opened at this address.
+          const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+          await openChart(tab, base + hash)
+          const entries = await tab.evaluate(() => history.length)
+          await tab.locator('[data-basis="2"] a').nth(i).click()
+          await tab.waitForSelector('dialog.run-drawer[open]', { timeout: 10000 })
+          const added = (await tab.evaluate(() => history.length)) - entries
+          await tab.close()
           await page.locator('[data-basis="2"] a').nth(i).click()
+          await page.waitForSelector('dialog.run-drawer[open]', { timeout: 10000 })
+          const drawer = await page.evaluate(() => ({ facts: JSON.parse(document.querySelector('dialog.run-drawer')?.getAttribute('data-drawer') ?? 'null') }))
+          const id = new URLSearchParams(a.href.split('?')[1] ?? '').get('drawer')
+          const drawerOk = drawer.facts?.run === id && drawer.facts?.shape === want.shape && added === 1
+          await page.locator('dialog.run-drawer').getByRole('link', { name: 'Open full run page' }).click()
           await page.waitForFunction(() => /RUN DETAILS/i.test(document.querySelector('h1')?.textContent ?? '') && !!document.querySelector('a[href^="#explorer"]'), null, { timeout: 10000 })
           const at = new URLSearchParams(page.url().split('#run?')[1] ?? '')
-          const id = new URLSearchParams(a.href.split('?')[1] ?? '').get('id')
           const shapeShown = await page.evaluate(() => document.querySelector('[data-slot="select-trigger"]')?.textContent ?? null)
           const back = page.locator('a[href^="#explorer"]').first()
           const backText = await back.textContent()
@@ -474,10 +506,10 @@ async function main() {
           const after = JSON.parse((await page.locator('[data-resolved]').getAttribute('data-resolved')) ?? '{}')
           const runOk = at.get('id') === id && at.get('scen') === want.shape && (shapeShown ?? '').includes(want.shape)
           const backOk = after.model === want.model && after.task === want.task && after.shape === want.shape
-          ok &&= runOk && backOk
-          seen.push({ run: a.text, opened: { id: at.get('id')?.slice(0, 40), scen: at.get('scen'), shapeShown }, back: backText, returned: { model: after.model, task: after.task, shape: after.shape } })
+          ok &&= drawerOk && runOk && backOk
+          seen.push({ run: a.text, drawer: { run: drawer.facts?.run?.slice(0, 40), shape: drawer.facts?.shape, added }, opened: { id: at.get('id')?.slice(0, 40), scen: at.get('scen'), shapeShown }, back: backText, returned: { model: after.model, task: after.task, shape: after.shape } })
         }
-        verdict(`run links in the head open Run details on the shape shown, and back returns, ${hash}`, ok, seen)
+        verdict(`run links in the head open the drawer on that run and shape; its link opens Run details on the shape shown, and back returns, ${hash}`, ok, seen)
       }
 
     const basisShots = args.indexOf('--basis-shots') >= 0 ? resolve(args[args.indexOf('--basis-shots') + 1] ?? '') : undefined

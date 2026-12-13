@@ -6,3 +6,10 @@
 .chart-panel-multiple[data-basis-multiple="down"] {
   color: var(--ui-color-foreground-muted);
 }
+
+/* The line under the chart when lines share a colour (D39): a quiet caption, as the lines under Batches. */
+.chart-panel-note {
+  margin: var(--ui-space-2) 0 0;
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}

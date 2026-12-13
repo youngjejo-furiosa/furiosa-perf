@@ -1,7 +1,7 @@
 // Batches (plan task 9, D26): the raw values of every batch the runs shown measured, one column per run, under the
 // chart. Over the table, the metric chips (D15's five) ending in a "more" menu, and while the table follows the chart's
 // Y, a line saying so. Each column head carries the run's swatch (D24, decided: answers to the kit, K1) and its name as
-// a link to how the run was measured (runHref; the run drawer replaces it in slice 3). A failed batch says "failed",
+// a link that opens the run drawer (runHref, onRunOpen; slice 3 task 9). A failed batch says "failed",
 // and the reasons are listed under the table. The SLO is text only (decision 5; designer, 12 Dec): one line under the
 // table naming the pair each run was read between. A row is selected with the button in its batch cell (or a click
 // on the row); the selected row holds "copy all metrics" (decision 7). Every word and number here comes from
@@ -34,8 +34,10 @@ import './batches-panel.css'
 
 export interface BatchesPanelProps {
   model: BatchesModel
-  // Where a run's name in a column head goes: Run details on the shape shown, until the drawer (slice 3).
+  // Where a run's name in a column head goes: this view with the drawer on that run (D45). A plain click is handed to
+  // onRunOpen, which opens the drawer in the page.
   runHref(runId: string): string
+  onRunOpen?(runId: string, event: React.MouseEvent<HTMLAnchorElement>): void
   // The selected batch (useSelectedBatch); a batch the table lacks selects nothing.
   selected: number | undefined
   onSelect(conc: number | undefined): void
@@ -130,7 +132,7 @@ function CopyAll({ conc, copyText }: { conc: number; copyText(conc: number): str
   )
 }
 
-export function BatchesPanel({ model, runHref, selected, onSelect, onMetric, copyText }: BatchesPanelProps): React.JSX.Element {
+export function BatchesPanel({ model, runHref, onRunOpen, selected, onSelect, onMetric, copyText }: BatchesPanelProps): React.JSX.Element {
   const failed = batchesFailureText(model)
   const name = `Batches · ${model.metric.label}`
   const chips = <MetricChips model={model} onMetric={onMetric} />
@@ -159,7 +161,13 @@ export function BatchesPanel({ model, runHref, selected, onSelect, onMetric, cop
                   <TableHead key={c.runId} className="batches-num" data-run={c.runId}>
                     <span className="batches-run">
                       <SeriesSwatch identity={c.identity} />
-                      <Link variant="inline" href={runHref(c.runId)}>
+                      {/* Named with the line under it, so five "RNGD ×4" links are five names (Codex #5, slice 3 task 11). */}
+                      <Link
+                        variant="inline"
+                        href={runHref(c.runId)}
+                        aria-label={`${c.title} · ${c.sub}`}
+                        onClick={onRunOpen && ((e) => onRunOpen(c.runId, e))}
+                      >
                         {c.title}
                       </Link>
                     </span>

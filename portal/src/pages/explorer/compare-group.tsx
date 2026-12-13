@@ -2,10 +2,12 @@
 // as boxed radio rows, the kit's own parts (`Item as="label" variant="outline"` holding a `RadioGroupItem` and an
 // `ItemContent`). The count controls sit outside the rows' labels, under the view chosen: under "vs RTX PRO 6000" the
 // two count shortcuts and one count row per side; under "Across releases" the RNGD row alone, as the count carries
-// over; under "Pick runs…" nothing yet (slice 3's run list). It draws a resolved CompareModel and reports clicks as
-// the kit sends them; ExplorerPage turns them into the address (compare.ts shortcutPatch and countPatch).
+// over; under "Pick runs…" the run list (run-list.tsx; slice 3 task 7), which the page hands in: a sibling of the
+// row's label, never inside it, so a click on its words never picks the view (Codex 19). It draws a resolved
+// CompareModel and reports clicks as the kit sends them; ExplorerPage turns them into the address (compare.ts
+// shortcutPatch and countPatch).
 import { FieldGroup, Item, ItemContent, ItemDescription, ItemTitle, RadioGroup, RadioGroupItem } from '@furiosa-ai/ui-kit/components'
-import { Fragment, useId } from 'react'
+import { Fragment, useId, type ReactNode } from 'react'
 import { ChipRow } from '../../blocks/chip-row'
 import type { CompareModel, CountRow, Side } from '../../domain/explorer/compare'
 import { VIEWS, type ViewId } from '../../domain/explorer/state'
@@ -31,6 +33,8 @@ export interface CompareGroupProps {
   // As the chip row sends it: "same", "best", or "" when the active shortcut is clicked again (Codex 17).
   onShortcut(clicked: string): void
   onCount(side: Side, clicked: string): void
+  // Under "Pick runs…" while it is the view: the run list (D40).
+  runList?: ReactNode
 }
 
 // One side's count row: every count of the task, those the side lacks disabled; the reason, then why the count drawn
@@ -54,10 +58,12 @@ function CountChips({ row, onCount }: { row: CountRow; onCount: CompareGroupProp
   )
 }
 
-export function CompareGroup({ view, compare, onView, onShortcut, onCount }: CompareGroupProps): React.JSX.Element {
+export function CompareGroup({ view, compare, onView, onShortcut, onCount, runList }: CompareGroupProps): React.JSX.Element {
   const id = useId()
   const counts = (v: ViewId) => {
-    if (compare === undefined || v !== view) return null
+    if (v !== view) return null
+    if (v === 'runs') return runList ?? null
+    if (compare === undefined) return null
     const [rngd, rtx] = compare.rows
     if (v === 'vs')
       return (

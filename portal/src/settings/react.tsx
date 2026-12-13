@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import type { Param } from './params'
-import type { CurrentRoute, SettingsStore } from './store'
+import type { CurrentRoute, SetOptions, SettingsStore } from './store'
 import type { HistoryMode, PageId, Patch } from './types'
 
 const StoreContext = createContext<SettingsStore | null>(null)
@@ -37,10 +37,11 @@ export function useSetting<T>(
   return [value, setValue]
 }
 
-// Several settings of the current page changed in one step (one address, one history entry at most).
-export function useSetSettings(): (patch: Patch, options?: { history?: HistoryMode }) => void {
+// Several settings of the current page changed in one step (one address, one history entry at most). A push can carry
+// a mark, for useLeave to find (SettingsStore.set).
+export function useSetSettings(): (patch: Patch, options?: SetOptions) => void {
   const store = useStore()
-  return useCallback((patch: Patch, options?: { history?: HistoryMode }) => store.set(patch, options), [store])
+  return useCallback((patch: Patch, options?: SetOptions) => store.set(patch, options), [store])
 }
 
 // Links follow the route, so a component using this redraws when the carried keys change.
@@ -48,6 +49,18 @@ export function useHrefFor(): SettingsStore['hrefFor'] {
   const store = useStore()
   useRoute()
   return store.hrefFor
+}
+
+// The current address with a patch applied (SettingsStore.hrefWith): follows the route, as useHrefFor does.
+export function useHrefWith(): SettingsStore['hrefWith'] {
+  const store = useStore()
+  useRoute()
+  return store.hrefWith
+}
+
+// Leave an entry pushed with a mark as Back does, else replace (SettingsStore.leave).
+export function useLeave(): SettingsStore['leave'] {
+  return useStore().leave
 }
 
 // Go to a page as a link to it would (SettingsStore.open): a new history entry, carried keys kept.

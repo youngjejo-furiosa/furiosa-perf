@@ -1,0 +1,31 @@
+{
+  "model": "extra/s3-odd-hardware",
+  "hardware_product": "MI300X",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 32,
+    "num-prompts": 128
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s3-odd-hardware --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 32 --num-prompts 128 --save-result --result-dir /home/bench/results/baseline/MI300X_1_vllm_0.12.0/text/extra--s3-odd-hardware/i1024-o1024-c32",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 32,
+    "Output Throughput(tok/s)": 265.28,
+    "Total Throughput(tok/s)": 530.56,
+    "Request Throughput(req/s)": 0.2591,
+    "Median TTFT(s)": 1.7426,
+    "P99 TTFT(s)": 3.1366,
+    "Median TPOT(ms)": 120.627,
+    "P99 TPOT(ms)": 156.815,
+    "Median E2EL(s)": 125.265,
+    "P99 E2EL(s)": 187.897,
+    "mean_power": 750,
+    "active_s": 76,
+    "completed": 136,
+    "ok": true
+  }
+}

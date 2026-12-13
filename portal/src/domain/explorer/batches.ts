@@ -7,10 +7,9 @@ import type { Point, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { METRICS, type MetricContext, type MetricDef } from '../metrics'
 import { num } from '../numbers'
-import { backendLabel } from '../platforms'
 import { curveOf, sloPlace, type SloPlace } from '../slo'
 import { basisText, PER_USER, type Basis } from './basis'
-import { buildSeries, type SeriesIdentity } from './series'
+import { buildSeries, nameParts, runName, type NamePart, type SeriesIdentity } from './series'
 
 // value: a measured batch, its metric formatted as the old table wrote it ('—' where the metric has no value, a null
 // cell for one); failed: the batch failed (explorer.js:417), its recorded reason if any; none: the run has no such batch.
@@ -19,8 +18,25 @@ export type BatchCell = { kind: 'value'; text: string; value: number | null } | 
 export interface BatchesColumn {
   runId: string
   title: string // "RNGD ×4", as the chart and the basis lines name the run
-  sub: string // "furiosa-llm 2026.4.0"
+  sub: string // "furiosa-llm 2026.4.0", then what else tells the run apart: "· max-num-seqs=64", "· measured 10 Nov 2026"
+  // The run's name in the sentences under the table: the title, with the fewest parts that tell it from the other
+  // columns (D47; Codex 15). "RNGD ×4" where it is unique; "RNGD ×4 · 2026.3.0" beside another RNGD ×4.
+  name: string
   identity: SeriesIdentity // the chart line's, for the swatch (D24)
+}
+
+// A column's title, the line under it, its name in sentences, and its head in "copy all metrics": the title is the run's
+// short name; the line under it and the copied head always give the backend and version, then any part the name needs
+// to tell the run apart (the changed option as the old head wrote it, explorer.js:409-410; the measured day).
+function columnNames(runs: readonly RunSummary[]): { title: string; sub: string; name: string; full: string }[] {
+  const parts = nameParts(runs)
+  return runs.map((run, i) => {
+    const needs = parts[i] as Set<NamePart>
+    // The head's second line: backend and version, and any changed server option, as the old head (explorer.js:409-410).
+    const full = runName(run, new Set<NamePart>([...needs, 'backend', 'version', 'variant']))
+    const title = runName(run, new Set())
+    return { title, sub: full.slice(title.length + ' · '.length), name: runName(run, needs), full }
+  })
 }
 
 export interface BatchesMark {
@@ -45,7 +61,8 @@ function reasonOf(p: Point): string | undefined {
   return r === undefined || r === null || r === '' || r === false ? undefined : String(r)
 }
 
-// The table for the runs shown, in the chart's order (the brand's first), the metric read as the chart reads it.
+// The table for the runs shown, in the chart's order (the order given, the lead first: D33), the metric read as the
+// chart reads it.
 export function buildBatches(
   shown: readonly { run: RunSummary; points: readonly Point[] }[],
   metric: MetricDef,
@@ -57,12 +74,11 @@ export function buildBatches(
   // table's metric (a batch with no value for it is not on it), as sloPlace reads it.
   const series = buildSeries(shown, 'tps_user', metric, ctx)
   const pointsOf = new Map(shown.map((s) => [s.run.id, s.points]))
-  const columns = series.map((s) => ({
-    runId: s.id,
-    title: s.shortName,
-    sub: `${backendLabel(s.run.backend)} ${s.run.ver}`,
-    identity: s.identity,
-  }))
+  const names = columnNames(series.map((s) => s.run))
+  const columns = series.map((s, i) => {
+    const n = names[i] as (typeof names)[number]
+    return { runId: s.id, title: n.title, sub: n.sub, name: n.name, identity: s.identity }
+  })
   const concs = [...new Set(shown.flatMap((s) => s.points.map((p) => num(p.conc))))].filter(Number.isFinite).sort((a, b) => a - b)
   const failures: { conc: number; runId: string; reason: string | undefined }[] = []
   const rows = concs.map((conc) => ({
@@ -93,11 +109,11 @@ function batchList(concs: readonly number[]): string {
   return bs.length < 2 ? (bs[0] ?? '') : `${bs.slice(0, -1).join(', ')} and ${bs[bs.length - 1]}`
 }
 
-// The line under the table (decision 5): the SLO, then each run's pair in words, in column order.
-// "SLO 20 tok/s per user: RNGD ×4 between b64 and b128 · RTX PRO 6000 ×2 between b32 and b64"
+// The line under the table (decision 5): the SLO, then each run's pair in words, in column order, each run by its
+// column's name (D47). "SLO 20 tok/s per user: RNGD ×4 between b64 and b128 · RTX PRO 6000 ×2 between b32 and b64"
 export function batchesSloText(model: BatchesModel): string {
   const words = model.marks.map((m, i) => {
-    const title = model.columns[i]?.title ?? ''
+    const title = model.columns[i]?.name ?? ''
     const p = m.place
     if (p.state === 'between') return p.exact !== undefined ? `${title} at b${p.exact}` : `${title} between b${p.lower} and b${p.upper}`
     if (p.state === 'above-all') return `${title} above it at every batch`
@@ -112,7 +128,8 @@ export function batchesSloText(model: BatchesModel): string {
   return `SLO ${model.slo} ${PER_USER}: ${words.join(' · ')}`
 }
 
-// The failed batches in words, one sentence per run and reason, the batches in order; undefined when none failed.
+// The failed batches in words, one sentence per run and reason, the batches in order, each run by its column's name
+// (D47); undefined when none failed.
 // "RTX PRO 6000 ×4 failed at b64: more than 5% of requests failed."
 export function batchesFailureText(model: BatchesModel): string | undefined {
   const groups = new Map<string, { runId: string; reason: string | undefined; concs: number[] }>()
@@ -124,7 +141,7 @@ export function batchesFailureText(model: BatchesModel): string | undefined {
   }
   if (!groups.size) return undefined
   return [...groups.values()]
-    .map((g) => `${model.columns.find((c) => c.runId === g.runId)?.title ?? g.runId} failed at ${batchList(g.concs)}: ${g.reason ?? 'no reason recorded'}.`)
+    .map((g) => `${model.columns.find((c) => c.runId === g.runId)?.name ?? g.runId} failed at ${batchList(g.concs)}: ${g.reason ?? 'no reason recorded'}.`)
     .join(' ')
 }
 
@@ -143,20 +160,21 @@ export function batchesFollowText(model: BatchesModel): string | undefined {
   return model.follows ? 'Follows the chart’s Y axis until you pick a metric.' : undefined
 }
 
-// A metric's name in a pasted table: with its unit where the name has none (latency in s or ms, power in W).
-function copyName(m: MetricDef): string {
+// A metric's name in a pasted table, and in the run drawer's numbers: with its unit where the name has none (latency in
+// s or ms, power in W).
+export function copyName(m: MetricDef): string {
   return m.group === 'Latency' || m.group === 'Power' ? `${m.label} (${m.unit})` : m.label
 }
 
 // "Copy all metrics" of one batch (decision 7): tab-separated, so a paste lands in cells. The three basis lines, a
-// header row (the batch, then one column per run, in the chart's order), then one row per built metric with each
-// run's raw value at that batch, unrounded: "failed" for a failed batch, empty where the run lacks the batch or the
-// metric has no value.
+// header row (the batch, then one column per run, in the chart's order, each by its full name), then one row per
+// built metric with each run's raw value at that batch, unrounded: "failed" for a failed batch, empty where the run
+// lacks the batch or the metric has no value.
 export function copyRowText(basis: Basis, shown: readonly { run: RunSummary; points: readonly Point[] }[], conc: number, ctx: MetricContext): string {
   const series = buildSeries(shown, 'tps_user', METRICS[0] as MetricDef, ctx)
   const pointsOf = new Map(shown.map((s) => [s.run.id, s.points]))
   const at = series.map((s) => (pointsOf.get(s.id) ?? []).find((p) => num(p.conc) === conc))
-  const header = [`Metric at b${conc}`, ...series.map((s) => `${s.shortName} · ${backendLabel(s.run.backend)} ${s.run.ver}`)]
+  const header = [`Metric at b${conc}`, ...columnNames(series.map((s) => s.run)).map((n) => n.full)]
   const rows = METRICS.filter((m) => m.built).map((m) => [
     copyName(m),
     ...series.map((s, i) => {

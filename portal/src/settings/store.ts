@@ -16,11 +16,33 @@ export interface SettingsStore {
    * Change settings of the current page. The default replaces the address, so Back leaves the page in one step. On
    * an old #embed address, a change naming the task writes #explorer instead (old-links.ts addressPageAfter).
    */
-  set(patch: Patch, options?: { history?: HistoryMode }): void
+  set(patch: Patch, options?: SetOptions): void
+  /**
+   * Leave the current entry. When the store pushed it with this mark, go back to the entry before, as Back does, so
+   * no spare step is left and Forward brings it back; otherwise apply `otherwise` with a replace. Once per entry: a
+   * repeat before that Back lands, or on the entry it reached, does nothing (Codex 17: the kit can report one close
+   * twice).
+   *
+   * `keep` is what both routes end on (slice 3 task 9: closing the drawer keeps the batch last stepped to): written
+   * with a replace on the entry the Back reached, once it lands, so the reader is told once, with it already written;
+   * or with `otherwise`, in the same replace. The entry the Back reached keeps its own history state.
+   */
+  leave(mark: string, otherwise: Patch, keep?: Patch): void
+  /** The current address with a patch applied: a link that keeps the page as it is. Writes nothing. */
+  hrefWith(patch: Patch): string
   /** An address for a link to a page, with the carried keys of the current address added. */
   hrefFor(page: PageId, settings?: Patch): string
   /** Go to a page as following a link to hrefFor(page) does: a new entry, so Back returns. Nothing if already there. */
   open(page: PageId): void
+}
+
+export interface SetOptions {
+  history?: HistoryMode
+  /**
+   * Written into the pushed entry's history state, so leave() can tell later that the store made the entry. A
+   * replace marks nothing: it keeps whatever state the entry has, mark included.
+   */
+  mark?: string
 }
 
 export type StoreWindow = Pick<Window, 'location' | 'history' | 'addEventListener' | 'removeEventListener'>
@@ -34,6 +56,11 @@ export interface StoreOptions {
 }
 
 const isServerPower = (key: string) => key.startsWith('kw_')
+// The store's part of an entry's history state.
+const markOf = (state: unknown): string | undefined =>
+  state !== null && typeof state === 'object' && typeof (state as { mark?: unknown }).mark === 'string'
+    ? (state as { mark: string }).mark
+    : undefined
 const EVENTS = ['popstate', 'hashchange'] as const
 
 function applyPatch(settings: RawSettings, patch: Patch): Record<string, string> {
@@ -56,6 +83,10 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
   let address: Address = { page: '', settings: {} }
   let route: CurrentRoute
   let seen = ''
+  // A Back that leave() asked for: the address it left from, and, once it has landed, the address it reached. While
+  // either is current, leave() does nothing more. A replace written before the Back lands moves `from` with it; once it
+  // has landed, any write by the store, or any other move, forgets it.
+  let leaving: { from: string; to?: string; keep?: Patch } | undefined
 
   const where = () => win.location.search + win.location.hash
   const show = () => {
@@ -75,7 +106,8 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
       }
     }
     address = { page: addressPageOf(raw.page), settings }
-    if (added) win.history.replaceState(null, '', codec.write(address))
+    // Every replace keeps the entry's history state, its mark included.
+    if (added) win.history.replaceState(win.history.state, '', codec.write(address))
     seen = where()
     show()
   }
@@ -87,6 +119,19 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
   const sync = () => {
     if (where() === seen) return false
     read(address.settings)
+    if (leaving?.to === undefined && leaving !== undefined) {
+      // The Back leave() asked for has landed: write what it keeps on the entry reached, before anyone is told.
+      if (leaving.keep !== undefined) {
+        const url = codec.write(next(leaving.keep))
+        if (url !== codec.write(address)) {
+          address = next(leaving.keep)
+          win.history.replaceState(win.history.state, '', url)
+          seen = where()
+          show()
+        }
+      }
+      leaving = { from: leaving.from, to: seen }
+    } else leaving = undefined
     return true
   }
   const onAddressChange = () => {
@@ -98,6 +143,25 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
   function hrefFor(page: PageId, settings: Patch = {}): string {
     const kept = Object.fromEntries(Object.entries(address.settings).filter(([key]) => carried(key)))
     return codec.write({ page, settings: applyPatch(kept, settings) })
+  }
+
+  const next = (patch: Patch): Address => ({
+    page: addressPageAfter(address.page, patch),
+    settings: applyPatch(address.settings, patch),
+  })
+
+  function set(patch: Patch, { history = 'replace', mark }: SetOptions = {}): void {
+    const before = codec.write(address)
+    const after = next(patch)
+    const url = codec.write(after)
+    if (url === before) return
+    address = after
+    if (history === 'push') win.history.pushState(mark === undefined ? null : { mark }, '', url)
+    else win.history.replaceState(win.history.state, '', url)
+    seen = where()
+    leaving = leaving !== undefined && leaving.to === undefined && history !== 'push' ? { ...leaving, from: seen } : undefined
+    show()
+    notify()
   }
 
   return {
@@ -116,18 +180,20 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
       }
     },
 
-    set(patch, { history = 'replace' } = {}) {
-      const before = codec.write(address)
-      const next: Address = { page: addressPageAfter(address.page, patch), settings: applyPatch(address.settings, patch) }
-      const url = codec.write(next)
-      if (url === before) return
-      address = next
-      if (history === 'push') win.history.pushState(null, '', url)
-      else win.history.replaceState(null, '', url)
-      seen = where()
-      show()
-      notify()
+    set,
+
+    leave(mark, otherwise, keep) {
+      if (leaving !== undefined && where() === (leaving.to ?? leaving.from)) return
+      leaving = undefined
+      if (markOf(win.history.state) === mark) {
+        leaving = { from: where(), ...(keep === undefined ? {} : { keep }) }
+        win.history.back()
+        return
+      }
+      set({ ...otherwise, ...keep }, { history: 'replace' })
     },
+
+    hrefWith: (patch) => codec.write(next(patch)),
 
     hrefFor,
 
@@ -135,6 +201,7 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
       const url = hrefFor(page)
       if (url === codec.write(address)) return
       win.history.pushState(null, '', url)
+      leaving = undefined
       read(address.settings)
       notify()
     },

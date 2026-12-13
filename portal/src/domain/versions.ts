@@ -26,12 +26,17 @@ export function newestVersions(runs: readonly RunSummary[]): Readonly<Record<str
   return Object.fromEntries(newest)
 }
 
+// What makes two runs the same measurement made at two times: everything but the date (latestRuns' key, below).
+export function measurementKey(r: RunSummary): string {
+  return [r.hw, r.n, r.layout, r.backend, r.ver, r.kind, r.task, r.model, r.variant].join('|')
+}
+
 // The newest run of each identical measurement: same platform, layout, kind, task, model and server options
 // (common.js:73-80). Dated runs by their date as text; a tie, or two undated runs, keeps the first.
 export function latestRuns(runs: readonly RunSummary[]): RunSummary[] {
   const best = new Map<string, RunSummary>()
   for (const r of runs) {
-    const k = [r.hw, r.n, r.layout, r.backend, r.ver, r.kind, r.task, r.model, r.variant].join('|')
+    const k = measurementKey(r)
     const cur = best.get(k)
     if (!cur || (r.date || '') > (cur.date || '')) best.set(k, r)
   }

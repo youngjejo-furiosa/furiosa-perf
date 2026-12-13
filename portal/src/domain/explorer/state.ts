@@ -2,7 +2,7 @@
 // SLO, by the old Explorer's rules (explorer.js:238-260, common.js:15-20, 73-108). Pure: the page reads the store and
 // the data hooks and passes them in.
 import type { Featured, RunSummary, SiteIndex } from '../../data/types'
-import { enumParam, positiveIntParam, textParam } from '../../settings/params'
+import { enumParam, positiveIntParam, textParam, type Param } from '../../settings/params'
 import type { RawSettings } from '../../settings/types'
 import {
   AXES,
@@ -42,12 +42,29 @@ export interface ExplorerAsked {
   table?: MetricId
   on?: string
   scale?: string
+  // Slice 3 (D34). `vs`: the run the multiple is read against, the old "× RNGD vs" pick. `newest`: "off" when the run
+  // list shows older versions too; absent means on. `drawer`: the run the drawer shows. `b`: the selected batch.
+  vs?: string
+  newest?: 'off'
+  drawer?: string
+  b?: number
+}
+
+// The selected batch, `b`, the key Run details uses. Run details compares it with String(concurrency) exactly
+// (run.js:61), so only a batch written as its own number is read: "08" or "8.0" selects nothing on either page.
+export const batchParam: Param<number> = {
+  read(raw) {
+    const value = positiveIntParam.read(raw)
+    return value !== undefined && String(value) === raw ? value : undefined
+  },
+  write: (value) => String(value),
 }
 
 const view = enumParam(VIEWS)
 const counts = enumParam(SHORTCUTS)
 const axis = enumParam(Object.keys(AXES) as AxisId[])
 const metric = enumParam(METRICS.map((m) => m.id))
+const newest = enumParam(['off'] as const)
 
 // The SLO as the old router reads it: any number above zero, Infinity included (common.js:303, explorer.js:260).
 function sloParam(raw: string | undefined): number | undefined {
@@ -71,6 +88,10 @@ export function readExplorer(settings: RawSettings): ExplorerAsked {
     table: metric.read(at('table')),
     on: textParam.read(at('on')),
     scale: textParam.read(at('scale')),
+    vs: textParam.read(at('vs')),
+    newest: newest.read(at('newest')),
+    drawer: textParam.read(at('drawer')),
+    b: batchParam.read(at('b')),
   }
   return Object.fromEntries(Object.entries(asked).filter(([, v]) => v !== undefined)) as ExplorerAsked
 }
@@ -147,7 +168,15 @@ export function resolveScenario(index: SiteIndex, featured: Featured, asked: Exp
   let shapes: string[] = []
   let shape: string | undefined
   if (task !== undefined && GENERATION.has(task)) {
-    const names = [...new Set(gen.filter((r) => r.task === task).map((r) => r.model))].sort(byName)
+    // A link to exact runs (Codex 2): Pick runs… asked for by name, with its ticks. The runs it pins are looked up in
+    // the whole index (D43), and they decide the model and shape before the live view's defaults do: a model whose
+    // runs have all left the pool stays the model when a pinned run is of it, and a shape only a pinned run measured
+    // (since measured again without it) stays offered. Old links (no view) and the named views keep the live rules.
+    const ids = asked.view === 'runs' && asked.on ? new Set(asked.on.split('~')) : new Set<string>()
+    const pinned = index.runs.filter((r) => ids.has(r.id) && r.kind === 'baseline' && r.task === task)
+    const live = gen.filter((r) => r.task === task).map((r) => r.model)
+    const kept = pinned.some((r) => r.model === asked.model) ? [asked.model as string] : []
+    const names = [...new Set([...live, ...kept])].sort(byName)
     // The first featured model measured, else the first by name (explorer.js:248).
     const choice = featuredFor(featured, null)
     model = names.includes(asked.model ?? '') ? asked.model : (choice.find((m) => names.includes(m)) ?? names[0])
@@ -158,7 +187,7 @@ export function resolveScenario(index: SiteIndex, featured: Featured, asked: Exp
     variants = latestRuns(
       index.runs.filter((r) => r.kind === 'baseline' && r.variant && r.task === task && r.model === model),
     )
-    shapes = shapeOptions([...runs, ...variants])
+    shapes = shapeOptions([...runs, ...variants, ...pinned.filter((r) => r.model === model)])
     shape = pickShape(asked.scen, shapes)
   } else if (task !== undefined) {
     // Embedding and Rerank (embed.js:53-54): the models by name, the first by default, no featured list. Their

@@ -2,13 +2,14 @@
 // and its curve; what the chart is told about the SLO; and the colour the kit gives each line, copied for the
 // hand-made swatch until the kit draws its own key (K1). Pure: the chart panel only hands these to the kit.
 import type { ParetoChartCallout, ParetoChartSeries } from '@furiosa-ai/ui-kit/components'
-import { pointsAt } from '../../data/shapes'
-import type { LoadedRun, Point, RunSummary } from '../../data/types'
+import type { Point, RunSummary } from '../../data/types'
 import type { AxisId, MetricContext, MetricDef } from '../metrics'
-import { family } from '../platforms'
+import { backendLabel, family } from '../platforms'
 import { FAMILY_NAME } from '../server-power'
-import { curveOf, multipleAtSlo, type CurvePoint, type Multiple } from '../slo'
+import { curveOf, type CurvePoint, type Multiple } from '../slo'
 import { cmpVer } from '../versions'
+import { sideOf } from './compare'
+import type { ViewId } from './state'
 
 // brand: Furiosa's line (red). slot: a pinned hue for any other hardware. shade 2: an older release of one system.
 export interface SeriesIdentity {
@@ -20,8 +21,8 @@ export interface SeriesIdentity {
 export interface ExplorerSeries {
   run: RunSummary
   id: string
-  name: string // "RNGD ×4 · 2026.4.0", written on the line
-  shortName: string // "RNGD ×4", in the read-out
+  name: string // "RNGD ×4 · 2026.4.0", written on the line; "2026.4.0" when lines are named by version (D38)
+  shortName: string // "RNGD ×4", in the read-out; told apart from the other lines as Batches' columns are (D47)
   identity: SeriesIdentity
   curve: CurvePoint[]
 }
@@ -34,10 +35,13 @@ export function slotOf(hw: string): number {
   return SLOTS[family(hw)] ?? OTHER_SLOT
 }
 
-// "RNGD", "RTX PRO 6000"; hardware of no known family as written, its dashes as spaces (explorer.js:35).
+// Hardware named as written (D48): RNGD as "RNGD", RTX PRO 6000 as "RTX PRO 6000", any other hardware as the data has
+// it, its dashes as spaces ("H100 80GB HBM3", "RTX 4090", "MI300X"). Until slice 3 any RTX card read "RTX PRO 6000".
+// Server power keeps its family names (FAMILY_NAME), as Power and cost does.
 export function hardwareLabel(hw: string): string {
-  const f = family(hw)
-  return f === 'other' ? hw.replace(/-/g, ' ') : FAMILY_NAME[f]
+  if (family(hw) === 'rngd') return FAMILY_NAME.rngd
+  if (sideOf(hw) === 'rtx') return FAMILY_NAME.rtx
+  return hw.replace(/-/g, ' ')
 }
 
 // "RNGD ×4", "RNGD ×4 tp2-dp2": a run's hardware, device count and layout, as the old legend named it (explorer.js:430);
@@ -46,30 +50,167 @@ export function runShortName(run: RunSummary): string {
   return `${hardwareLabel(run.hw)} ×${run.n}${run.layout ? ` ${run.layout}` : ''}`
 }
 
-// The runs shown, as the chart's series: the brand's first (the kit measures from the first brand), then the others
-// in the order given. Points are the measured ones with a finite x and y (explorer.js:346-355). In each family the
-// newest release is drawn full and older ones in the second shade (K2; slice 3 shows several releases).
+// 'mm-processor-kwargs={"image": {"max_soft_tokens": 1024}}' -> 'max_soft_tokens=1024': a changed server option, as
+// the old list wrote it (explorer.js:34).
+export function variantShort(v: string): string {
+  return String(v)
+    .replace(/^mm-processor-kwargs=/, '')
+    .replace(/[{}"]/g, '')
+    .replace(/^\w+: /, '')
+    .replace(/: /g, '=')
+    .replace(/, /g, ' ')
+}
+
+// What may be added to a run's short name to tell it from another drawn run (D47; Codex 15): its version, then its
+// backend, its changed server option, the day it was measured, and the time of day.
+export type NamePart = 'version' | 'backend' | 'variant' | 'date' | 'time'
+const NAME_PARTS: readonly NamePart[] = ['version', 'backend', 'variant', 'date', 'time']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+// The UTC moment of an index stamp ('2026-11-03T03:00:00+00:00'; no offset is UTC, as basis.ts measuredDay reads it).
+function measuredAt(stamp: string | null | undefined): Date | undefined {
+  if (!stamp || !/^\d{4}-\d{2}-\d{2}/.test(stamp)) return undefined
+  const s = /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? `${stamp}T00:00:00Z` : /T[^Z+-]*$/.test(stamp) ? `${stamp}Z` : stamp
+  const t = Date.parse(s)
+  return Number.isNaN(t) ? undefined : new Date(t)
+}
+const dayText = (d: Date) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+const timeText = (d: Date) => `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`
+
+function partValue(run: RunSummary, part: NamePart): string {
+  const at = measuredAt(run.date)
+  switch (part) {
+    case 'version':
+      return run.ver
+    case 'backend':
+      return run.backend
+    case 'variant':
+      return run.variant || ''
+    case 'date':
+      return at ? dayText(at) : ''
+    case 'time':
+      return at ? timeText(at) : ''
+  }
+}
+
+// A run's name with the parts given, always in one order: "RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 · max-num-seqs=64 ·
+// measured 24 Nov 2026 03:00 UTC". `base` 'version' starts from the version alone (D38), so the version is not added.
+export function runName(run: RunSummary, parts: ReadonlySet<NamePart>, base: 'run' | 'version' = 'run'): string {
+  const out = [base === 'version' ? run.ver : runShortName(run)]
+  const platform = [parts.has('backend') ? backendLabel(run.backend) : '', base === 'run' && parts.has('version') ? run.ver : '']
+    .filter((x) => x !== '')
+    .join(' ')
+  if (platform) out.push(platform)
+  if (parts.has('variant') && run.variant) out.push(variantShort(run.variant))
+  if (parts.has('date') || parts.has('time')) {
+    const at = measuredAt(run.date)
+    out.push(at ? `measured ${dayText(at)}${parts.has('time') ? ` ${timeText(at)}` : ''}` : 'no date recorded')
+  }
+  return out.join(' · ')
+}
+
+// The parts each run's name needs (Codex 15): starting from `always`, each part in NAME_PARTS order is added to the runs
+// whose names are still alike, and only where it differs among them, so a name gains the fewest parts that tell it
+// apart. Runs no part tells apart (one ID measured twice in a minute: Codex 12) keep alike names.
+export function nameParts(runs: readonly RunSummary[], always: readonly NamePart[] = [], base: 'run' | 'version' = 'run'): Set<NamePart>[] {
+  const parts = runs.map(() => new Set<NamePart>(always))
+  for (const part of NAME_PARTS) {
+    if (base === 'version' && part === 'version') continue
+    const alike = new Map<string, number[]>()
+    runs.forEach((r, i) => {
+      const name = runName(r, parts[i] as Set<NamePart>, base)
+      alike.set(name, [...(alike.get(name) ?? []), i])
+    })
+    for (const group of alike.values()) {
+      if (group.length < 2) continue
+      const values = new Set(group.map((i) => partValue(runs[i] as RunSummary, part)))
+      if (values.size > 1) for (const i of group) parts[i]?.add(part)
+    }
+  }
+  return parts
+}
+
+// Each run's name, told apart from the others (D47): the short name, with what it needs added.
+export function distinctNames(runs: readonly RunSummary[], always: readonly NamePart[] = []): string[] {
+  const parts = nameParts(runs, always)
+  return runs.map((r, i) => runName(r, parts[i] as Set<NamePart>))
+}
+
+// The hardware colours a chart has (D39): RNGD's red, or a family's pinned hue. Runs in one take its two shades.
+function colourOf(run: RunSummary): string {
+  return family(run.hw) === 'rngd' ? 'brand' : `slot ${slotOf(run.hw)}`
+}
+
+// The shades (D39; Codex 10, portal-orch's call): within each hardware colour, one run takes the full colour and every
+// other run the second shade. The full colour goes to a run of its hardware's newest version there (the newest release
+// in full red, as the designer's answer on K2 has it), the first such run in chart order. Versions are compared within
+// one hardware only: an RTX 4090's vLLM version says nothing about an RTX PRO 6000's. So the colour never follows the
+// run a multiple is read from, and two runs of one version never share a colour. With three or more in one colour,
+// the second shade is shared: colourNote says so.
+function shadesOf(runs: readonly RunSummary[]): (1 | 2)[] {
+  const newest = new Map<string, string>()
+  for (const r of runs) {
+    const cur = newest.get(r.hw)
+    if (cur === undefined || cmpVer(r.ver, cur) > 0) newest.set(r.hw, r.ver)
+  }
+  const full = new Map<string, number>()
+  runs.forEach((r, i) => {
+    const c = colourOf(r)
+    if (!full.has(c) && cmpVer(r.ver, newest.get(r.hw) as string) === 0) full.set(c, i)
+  })
+  return runs.map((r, i) => (full.get(colourOf(r)) === i ? 1 : 2))
+}
+
+export interface SeriesOptions {
+  // 'run': "RNGD ×4 · 2026.4.0" on the line (the default). 'version': "2026.4.0" on the line and in the read-out, where
+  // the header already names the hardware and count (Across releases, D38).
+  names?: 'run' | 'version'
+}
+
+// The runs shown, as the chart's series, in the order given: the resolver's chart order, the lead first (D33; the kit
+// measures from its first brand series). Points are the measured ones with a finite x and y (explorer.js:346-355).
+// Shades by D39; names told apart by D47.
 export function buildSeries(
   shown: readonly { run: RunSummary; points: readonly Point[] }[],
   x: AxisId,
   y: MetricDef,
   ctx: MetricContext,
+  options: SeriesOptions = {},
 ): ExplorerSeries[] {
-  const newest = new Map<string, string>()
-  for (const { run } of shown) {
-    const f = family(run.hw) === 'other' ? run.hw : family(run.hw)
-    const cur = newest.get(f)
-    if (cur === undefined || cmpVer(run.ver, cur) > 0) newest.set(f, run.ver)
-  }
-  const isBrand = (run: RunSummary) => family(run.hw) === 'rngd'
-  const shade = (run: RunSummary): 1 | 2 => (newest.get(family(run.hw) === 'other' ? run.hw : family(run.hw)) === run.ver ? 1 : 2)
-  const brands = shown.filter((s) => isBrand(s.run)).sort((a, b) => shade(a.run) - shade(b.run))
-  const others = shown.filter((s) => !isBrand(s.run))
-  return [...brands, ...others].map(({ run, points }) => {
-    const shortName = runShortName(run)
-    const identity: SeriesIdentity = isBrand(run) ? { brand: true, shade: shade(run) } : { brand: false, slot: slotOf(run.hw), shade: shade(run) }
-    return { run, id: run.id, name: `${shortName} · ${run.ver}`, shortName, identity, curve: curveOf(points, run, x, y, ctx) }
+  const runs = shown.map((s) => s.run)
+  const shades = shadesOf(runs)
+  const byVersion = options.names === 'version'
+  // A line's name always has the version, and a changed server option, as the old legend wrote it (explorer.js:273):
+  // a run measured with an option changed is another measurement, not only a name to tell apart (task 7, parity).
+  const lineParts = nameParts(runs, byVersion ? [] : ['version', 'variant'], byVersion ? 'version' : 'run')
+  const short = byVersion ? undefined : distinctNames(runs)
+  return shown.map(({ run, points }, i) => {
+    const shade = shades[i] ?? 1
+    const brand = family(run.hw) === 'rngd'
+    const identity: SeriesIdentity = brand ? { brand: true, shade } : { brand: false, slot: slotOf(run.hw), shade }
+    const name = runName(run, lineParts[i] as Set<NamePart>, byVersion ? 'version' : 'run')
+    return { run, id: run.id, name, shortName: short?.[i] ?? name, identity, curve: curveOf(points, run, x, y, ctx) }
   })
+}
+
+// 'a', 'a and b', 'a, b and c'.
+function andList(xs: readonly string[]): string {
+  return xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+}
+
+// The line under the chart when two or more lines end up in one colour (D39): the kit has two shades for each hardware
+// at 0.1.0 (K2). Each colour shared is named by the lines' own names, in chart order; undefined when none is.
+export function colourNote(series: readonly ExplorerSeries[]): string | undefined {
+  const same = new Map<string, string[]>()
+  for (const s of series) {
+    const key = swatchColor(s.identity)
+    same.set(key, [...(same.get(key) ?? []), s.name])
+  }
+  const shared = [...same.values()].filter((names) => names.length > 1).map(andList)
+  if (!shared.length) return undefined
+  const [first, ...rest] = shared
+  const others = rest.length ? `, ${rest.map((x) => `as are ${x}`).join(', ')}` : ''
+  return `${first} are drawn in the same colour${others}; the chart has two shades for each hardware. The read-out and Batches name each.`
 }
 
 // What the kit's ParetoChart takes: each point as [x, y, batch].
@@ -105,68 +246,81 @@ export interface ChartCallout {
 // arrow and the read-out's multiples each follow the old page where it had them:
 // - guide: X is TPS / User, the metric has a multiple, and an RNGD and another curve are shown (explorer.js:356-362,
 //   :376). Latency, Total TPS and Power drew none (the rack chart, which also used it, is slice 4's).
-// - arrow and its number: only with a multiple, against the other run, the number being the portal's own figure, so
-//   the arrow and the header cannot disagree (explorer.js:397-404). With a side not measured, the guide alone.
+// - arrow and its number: only with a multiple, against the run read against (`against`, from the resolver: Codex 14),
+//   the number being the portal's own figure, so the arrow and the header cannot disagree (explorer.js:397-404). With a
+//   side not measured, the guide alone. No run read against, or one not drawn: no guide either.
 // - read-out multiples: on TPS / User for a metric that has a multiple; hidden on Concurrency (answer 4) and on the
 //   metrics the old page gave no multiple for (decision 3).
-export function chartCallout(series: readonly ExplorerSeries[], x: AxisId, y: MetricDef, slo: number, multiple: Multiple): ChartCallout {
+// - guideOnly (Across releases): the guide where the multiple would be read, nothing else.
+// - hideRatioAlone (Pick runs…): with no run read against (no reference), the read-out shows no multiples either, as
+//   there is no multiple (D42, question 6); the kit would give one for every other line against the first RNGD line.
+export function chartCallout(
+  series: readonly ExplorerSeries[],
+  x: AxisId,
+  y: MetricDef,
+  slo: number,
+  multiple: Multiple,
+  options: { against?: string; guideOnly?: boolean; hideRatioAlone?: boolean } = {},
+): ChartCallout {
   const better = y.higherIsBetter ? 'higher' : 'lower'
   const multiples = x === 'tps_user' && y.hasMultiple && y.built
+  // Across releases (D38, Codex 13): the SLO as a guide only, wherever the other views would read a multiple there; no
+  // run read against, no arrow, no number, and no multiples in the read-out: the header carries the change figures.
+  // The kit draws the guide only where a curve reaches the SLO.
+  if (options.guideOnly) return { callout: multiples && series.length ? { at: slo } : undefined, hideRatio: true, better }
   const brand = series.find((s) => s.identity.brand)
-  const other = series.find((s) => !s.identity.brand)
-  if (!multiples || !brand || !other) return { callout: undefined, hideRatio: !multiples, better }
+  const other = options.against === undefined ? undefined : series.find((s) => s.id === options.against && s !== brand)
+  if (!multiples || !brand || !other) return { callout: undefined, hideRatio: !multiples || (options.hideRatioAlone === true && !other), better }
   const callout: ParetoChartCallout =
     multiple.state === 'value' ? { at: slo, against: other.id, ratio: { [slo]: multiple.value } } : { at: slo }
   return { callout, hideRatio: false, better }
 }
 
 export interface ChartFacts {
-  // color: swatchColor of the series' identity, for the browser check of swatch against line.
-  series: { run: string; name: string; color: string; points: [batch: number, x: number, y: number][] }[]
+  // The view, and the runs the resolver says a figure is read from and against (D51).
+  view: ViewId
+  lead: string | undefined
+  against: string | undefined
+  // color: swatchColor of the series' identity, for the browser check of swatch against line; brand: the kit puts
+  // brand series first, so the check can tell which painted curve is whose (Codex 16).
+  series: { run: string; name: string; color: string; brand: boolean; points: [batch: number, x: number, y: number][] }[]
   multiple: number | null
   callout: ParetoChartCallout | undefined
   hideRatio: boolean
+  // Across releases: the header's two change figures, unrounded (D51); null where there is none.
+  changes?: ChangeFacts
 }
 
-// The chart's input as one blob (D30): the run of each series, its name and swatch colour, and its points as
-// [batch, x, y], unrounded; the unrounded multiple; what the chart was told about the SLO. Read by the comparison
-// with the old page and the swatch check.
-export function chartFacts(series: readonly ExplorerSeries[], multiple: Multiple, c: ChartCallout): ChartFacts {
+export interface ChangeFacts {
+  fromPrevious: number | null
+  sinceFirst: number | null
+}
+
+// The chart's input as one blob (D30, D51): the view, its lead and the run read against; the run of each series, its
+// name, brand and swatch colour, and its points as [batch, x, y], unrounded; the unrounded multiple; what the chart was
+// told about the SLO; in Across releases the two change figures. Read by the comparison with the old page and the
+// swatch check.
+export function chartFacts(
+  series: readonly ExplorerSeries[],
+  multiple: Multiple,
+  c: ChartCallout,
+  shown: { view: ViewId; lead: string | undefined; against: string | undefined },
+  changes?: ChangeFacts,
+): ChartFacts {
   return {
-    series: series.map((s) => ({ run: s.id, name: s.name, color: swatchColor(s.identity), points: s.curve.map((p) => [p.conc, p.x, p.y]) })),
+    ...(changes === undefined ? {} : { changes }),
+    view: shown.view,
+    lead: shown.lead,
+    against: shown.against,
+    series: series.map((s) => ({
+      run: s.id,
+      name: s.name,
+      color: swatchColor(s.identity),
+      brand: s.identity.brand,
+      points: s.curve.map((p) => [p.conc, p.x, p.y]),
+    })),
     multiple: multiple.state === 'value' ? multiple.value : null,
     callout: c.callout,
     hideRatio: c.hideRatio,
   }
-}
-
-// The runs of the pair Compare resolved whose files are loaded, each with its points at the shape: what the chart and
-// Batches draw.
-export function pairShown(
-  pair: { rngd: RunSummary | undefined; rtx: RunSummary | undefined },
-  loaded: ReadonlyMap<string, LoadedRun>,
-  shape: string,
-): { run: RunSummary; points: Point[] }[] {
-  return [pair.rngd, pair.rtx].flatMap((run) => {
-    const file = run && loaded.get(run.id)
-    return run && file ? [{ run, points: pointsAt(file.points, shape) }] : []
-  })
-}
-
-// The chart of the pair Compare resolved: its series (a run whose file is not loaded is left out) and the multiple at
-// the SLO, read by task 2's rule when both runs are drawn.
-export function pairChart(
-  pair: { rngd: RunSummary | undefined; rtx: RunSummary | undefined },
-  loaded: ReadonlyMap<string, LoadedRun>,
-  shape: string,
-  x: AxisId,
-  y: MetricDef,
-  slo: number,
-  ctx: MetricContext,
-): { series: ExplorerSeries[]; multiple: Multiple } {
-  const shown = pairShown(pair, loaded, shape)
-  const [r, g] = shown
-  const multiple: Multiple =
-    r && g && pair.rngd && pair.rtx ? multipleAtSlo(r.points, g.points, [r.run, g.run], y, slo, ctx) : { state: 'none' }
-  return { series: buildSeries(shown, x, y, ctx), multiple }
 }

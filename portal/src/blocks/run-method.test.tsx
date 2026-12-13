@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { decodeRunFile, type RunFile, type RunSummary } from '../data'
+import { decodeRunFile, type LoadedRun, type RunFile, type RunSummary } from '../data'
 import sample from '../data/samples/index.sample.json'
 import aiperfFile from '../data/samples/run-aiperf.json'
 import legacyFile from '../data/samples/run-legacy.json'
 import rerankFile from '../data/samples/run-rerank.sample.json'
 import textFile from '../data/samples/run-text.sample.json'
+import { D_LINKS, dloaded, drawerLink, drun } from '../domain/explorer-drawer.testing'
 import { buildRunMethod } from '../domain/run-method'
 import { RunMethod } from './run-method'
 
@@ -145,4 +146,131 @@ describe('RunMethod: Environment', () => {
     expect(html).toContain('>No environment was recorded.<')
     expect(html).not.toContain('ui-metadata-list"><div')
   })
+})
+
+// The drawer surface (slice 3, plan task 8; D46): headed sections at level 3, no cards, no shape picker, no batch
+// table; the server command and flags as on the page; the command of the batch shown, never another batch's (Codex 7);
+// the environment as on the page, inside a closed Collapsible. Read on the drawer sample's runs (task 1's links).
+const drawDrawer = (run: RunSummary, loaded: LoadedRun, shape: string, batch: string | undefined) =>
+  renderToStaticMarkup(<RunMethod model={buildRunMethod(run, loaded, { shape, batch })} surface="drawer" batch={batch} />)
+const drawPage = (run: RunSummary, loaded: LoadedRun, shape: string, batch: string | undefined) =>
+  renderToStaticMarkup(
+    <RunMethod model={buildRunMethod(run, loaded, { shape, batch })} surface="page" onBatchChange={() => {}} onShapeChange={() => {}} />,
+  )
+const dl = (part: string) => {
+  const l = drawerLink(part)
+  return { l, run: drun(l.id), loaded: dloaded(l.id) }
+}
+// The <pre> of each command block, by its label, as text.
+const blocks = (html: string) =>
+  Object.fromEntries(
+    [...html.matchAll(/aria-label="([^"]+)" role="group" class="[^"]*command-block[^"]*"[^>]*>[\s\S]*?<pre class="command-block-text">([\s\S]*?)<\/pre>/g)].map((m) => [
+      m[1]!,
+      unescape(m[2]!),
+    ]),
+  )
+const flagsOf = (html: string) => [...html.matchAll(/<code[^>]*>([\s\S]*?)<\/code>/g)].map((m) => unescape(m[1]!))
+// Each environment label and value, as text: the <dl> after the Environment heading.
+const envOf = (html: string) => {
+  const at = html.indexOf('>Environment<')
+  const part = html.slice(at)
+  return [...part.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt><dd[^>]*>([\s\S]*?)<\/dd>/g)].map((m) => ({ key: strip(m[1]!), value: strip(m[2]!) }))
+}
+const headings = (html: string, level: number) =>
+  [...html.matchAll(new RegExp(`<h${level}\\b[^>]*>([\\s\\S]*?)</h${level}>`, 'g'))].map((m) => strip(m[1]!))
+
+describe('RunMethod surface="drawer": its sections', () => {
+  const { l, run, loaded } = dl('RNGD run at b32')
+  const html = drawDrawer(run, loaded, l.scen, '32')
+
+  it('Server, Benchmark and Environment, in that order, each a level-3 heading; no level-2 heading', () => {
+    expect(headings(html, 3)).toEqual(['Server', 'Benchmark', 'Environment'])
+    expect(headings(html, 2)).toEqual([])
+  })
+
+  it('no cards, no shape picker, no batch table', () => {
+    expect(html).not.toContain('ui-card')
+    expect(html).not.toContain('role="combobox"')
+    expect(html).not.toContain('<table')
+  })
+
+  it('the client under the Benchmark heading', () => {
+    expect(html).toMatch(/>Benchmark<\/h3><p class="run-method-client">vllm-bench<\/p>/)
+  })
+})
+
+describe('RunMethod surface="drawer": Server, as on the page', () => {
+  it('the server command with Copy, and its feature flags', () => {
+    const { l, run, loaded } = dl('RNGD run at b32')
+    const html = drawDrawer(run, loaded, l.scen, '32')
+    expect(blocks(html)['Server command']).toBe(l.server)
+    expect(flagsOf(html)).toEqual(l.flags)
+    expect(html).toMatch(/aria-label="Server command"[\s\S]*?<button[^>]*>Copy<\/button>/)
+  })
+
+  it('none recorded: as on the page', () => {
+    const { l, run, loaded } = dl('no server command recorded')
+    expect(drawDrawer(run, loaded, l.scen, '1')).toContain(`>${l.serverMissing}<`)
+  })
+})
+
+describe('RunMethod surface="drawer": Benchmark, the batch shown (Codex 7)', () => {
+  it('a batch with a command: its own command, with Copy and the caption', () => {
+    const { l, run, loaded } = dl('RNGD run at b32')
+    const html = drawDrawer(run, loaded, l.scen, '32')
+    expect(blocks(html)['Client command']?.replace(/ \\\n {4}/g, ' ')).toBe(l.exact?.command)
+    expect(html).toContain('<span class="command-block-caption">Full command of b32 · 1024/1024</span>')
+  })
+
+  it('b64 with numbers and no command: "No command was recorded for b64.", no command block, slice 1’s count note; the page shows b1’s', () => {
+    const { l, run, loaded } = dl('b64 has numbers but no recorded command')
+    const drawer = drawDrawer(run, loaded, l.scen, '64')
+    expect(drawer).toContain('>No command was recorded for b64.<')
+    expect(blocks(drawer)['Client command']).toBeUndefined()
+    expect(drawer).toContain('>1 of 7 batches have no recorded command.<')
+    expect(drawer).toMatch(/data-variant="warning"[^>]*>[\s\S]*?1 of 7 batches have no recorded command\./)
+    const page = drawPage(run, loaded, l.scen, '64')
+    expect(blocks(page)['Client command']?.replace(/ \\\n {4}/g, ' ')).toBe(l.pickedCommand)
+  })
+
+  it('a run with no command at any batch: the line, and the note without the table', () => {
+    const { l, run, loaded } = dl('a run with no recorded command at any batch')
+    const html = drawDrawer(run, loaded, l.scen, '16')
+    expect(html).toContain('>No command was recorded for b16.<')
+    expect(html).toContain('>This run did not record its client command for any batch.<')
+    expect(html).not.toContain('the table shows')
+  })
+})
+
+describe('RunMethod surface="drawer": Environment, folded', () => {
+  it('inside a closed kit Collapsible whose trigger is the level-3 heading', () => {
+    const { l, run, loaded } = dl('RNGD run at b32')
+    const html = drawDrawer(run, loaded, l.scen, '32')
+    expect(html).toMatch(/<div data-slot="collapsible" class="ui-collapsible[^"]*" data-state="closed">/)
+    expect(html).toMatch(/<h3[^>]*><button[^>]*aria-expanded="false"[^>]*class="ui-collapsible-trigger[^"]*"[^>]*>Environment/)
+    expect(html).toMatch(/data-slot="collapsible-content"[^>]*data-state="closed"[^>]*inert=""/)
+  })
+
+  it('none recorded: as on the page', () => {
+    const { l, run, loaded } = dl('no environment recorded')
+    expect(drawDrawer(run, loaded, l.scen, '1')).toContain(`>${l.environmentMissing}<`)
+  })
+})
+
+describe('RunMethod: both surfaces hold the same server command, flags and environment values (task 8 gate)', () => {
+  for (const l of D_LINKS) {
+    it(l.name, () => {
+      const run = drun(l.id)
+      const loaded = dloaded(l.id)
+      const batch = l.asked === null ? undefined : String(l.asked)
+      const page = drawPage(run, loaded, l.scen, batch)
+      const drawer = drawDrawer(run, loaded, l.scen, batch)
+      expect(blocks(drawer)['Server command']).toBe(blocks(page)['Server command'])
+      expect(blocks(drawer)['Server command'] ?? null).toBe(l.server)
+      expect(flagsOf(drawer)).toEqual(flagsOf(page))
+      expect(flagsOf(drawer)).toEqual(l.flags)
+      expect(envOf(drawer)).toEqual(envOf(page))
+      expect(envOf(drawer)).toEqual(l.environment)
+    })
+  }
 })

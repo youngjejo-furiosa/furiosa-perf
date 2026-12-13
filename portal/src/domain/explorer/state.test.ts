@@ -67,6 +67,27 @@ describe('readExplorer', () => {
   })
 })
 
+// Slice 3 (D34): `vs` and `on` keep the old meaning; `newest`, `drawer` and `b` are new.
+describe('readExplorer: the slice 3 keys', () => {
+  it('reads vs, newest, drawer and b', () => {
+    expect(readExplorer({ vs: 'run-a', newest: 'off', drawer: 'run-b', b: '64', on: '' })).toEqual({
+      vs: 'run-a', newest: 'off', drawer: 'run-b', b: 64, on: '',
+    })
+  })
+
+  it('reads newest only as "off": absent means on', () => {
+    expect(readExplorer({ newest: 'on' })).toEqual({})
+    expect(readExplorer({ newest: '' })).toEqual({})
+    expect(readExplorer({ newest: 'OFF' })).toEqual({})
+  })
+
+  it('reads b as Run details compares it: the batch written as its number, nothing else (run.js:61)', () => {
+    for (const b of ['08', '0', '-4', '2.5', '1e1', ' 8', 'abc', '']) expect(readExplorer({ b })).toEqual({})
+    expect(readExplorer({ b: '1' }).b).toBe(1)
+    expect(readExplorer({ b: '512' }).b).toBe(512)
+  })
+})
+
 describe('resolveScenario on an empty address', () => {
   it('gives the old defaults: Text, the first featured model, 1024/1024, TPS / User, TPS per kW, SLO 20', () => {
     const s = resolve('#explorer')
@@ -303,5 +324,54 @@ describe('old keys', () => {
       ...parseAddress(start).settings,
       model: 'legacy', view: 'vs', counts: 'hand', rn: '4', gn: '2',
     })
+  })
+})
+
+// Codex 2 (slice 3, task 6): a link to exact runs (view=runs with its ticks) resolves its task, model and shape against
+// the runs it pins, found anywhere in the index, before the live view's defaults: a pinned run measured again since,
+// at fewer shapes, or a model whose runs left the pool, must not move the link to another shape or model.
+describe('links to exact runs keep their model and shape (Codex 2)', () => {
+  const plain = (id: string, model: string, shapes: string[], extra: Partial<RunSummary> = {}): RunSummary => ({
+    id, kind: 'baseline', task: 'text', model, model_id: model, hw: 'RNGD', n: 4, layout: '', backend: 'furiosa-llm', ver: '2026.4.0',
+    date: '2026-11-10T03:00:00+00:00', flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes, ...extra,
+  })
+  // A run at 512/512 and 1024/1024, measured again on a later date at 1024/1024 only; a second model for the default.
+  const older = plain('older', 'm', ['512/512', '1024/1024'])
+  const newer = plain('newer', 'm', ['1024/1024'], { date: '2026-11-24T03:00:00+00:00' })
+  const other = plain('other', 'z-other', ['1024/1024'])
+  const index: SiteIndex = { generated: '', runs: [older, newer, other] }
+  const exact = { task: 'text', model: 'm', scen: '512/512', view: 'runs', on: 'older' }
+
+  it('a shape only a pinned run measured, since measured again without it, stays the shape', () => {
+    expect(resolveScenario(index, {}, { model: 'm' }).shapes).toEqual(['1024/1024'])
+    const s = resolveScenario(index, {}, readExplorer(exact))
+    expect([s.model, s.shape, s.view]).toEqual(['m', '512/512', 'runs'])
+    expect(s.shapes).toEqual(['512/512', '1024/1024'])
+  })
+  it('only an explicit Pick runs… link does so: the live views and an old link keep the live shapes', () => {
+    expect(resolveScenario(index, {}, readExplorer({ ...exact, view: 'vs' })).shape).toBe('1024/1024')
+    expect(resolveScenario(index, {}, readExplorer({ model: 'm', scen: '512/512', on: 'older' })).shape).toBe('1024/1024')
+  })
+  it('an ID that names no run, another model or another task adds no shape', () => {
+    for (const on of ['nothing', 'other', 'x~nothing']) {
+      expect(resolveScenario(index, {}, readExplorer({ ...exact, on })).shape).toBe('1024/1024')
+    }
+    const chat = plain('chat', 'm', ['512/512'], { task: 'chat', kind: 'scenario' })
+    expect(resolveScenario({ ...index, runs: [...index.runs, chat] }, {}, readExplorer({ ...exact, on: 'chat' })).shape).toBe('1024/1024')
+  })
+  it('a model whose runs have all left the pool, one of them pinned, stays the model and is offered', () => {
+    // Only a run with a server option changed is left of model m: the old page would not offer m.
+    const variant = plain('variant', 'm', ['512/512'], { variant: 'max-num-seqs=64' })
+    const left: SiteIndex = { generated: '', runs: [variant, other] }
+    expect(resolveScenario(left, {}, { model: 'm' }).model).toBe('z-other')
+    const s = resolveScenario(left, {}, readExplorer({ ...exact, on: 'variant' }))
+    expect([s.model, s.shape]).toEqual(['m', '512/512'])
+    expect(s.models.map((m) => m.value)).toContain('m')
+    expect(s.variants.map((r) => r.id)).toEqual(['variant'])
+  })
+  it('a model whose runs are gone from the site falls back as any unknown model does; its IDs are then not on the site', () => {
+    const gone: SiteIndex = { generated: '', runs: [other] }
+    const s = resolveScenario(gone, {}, readExplorer(exact))
+    expect([s.model, s.shape, s.view]).toEqual(['z-other', '1024/1024', 'runs'])
   })
 })

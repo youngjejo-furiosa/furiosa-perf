@@ -3,8 +3,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { basisText, buildBasis, type Basis } from '../../domain/explorer/basis'
+import { changeText } from '../../domain/explorer/releases'
 import { buildSeries, chartCallout, chartFacts, swatchColor, toParetoSeries } from '../../domain/explorer/series'
 import { INDEX, link, points, run, type OldLink } from '../../domain/explorer-samples.testing'
+import { CTX as R_CTX, R_INDEX, releasesLink, rpoints, rrun } from '../../domain/explorer-releases.testing'
 import { findMetric, type AxisId, type MetricDef } from '../../domain/metrics'
 import { serverPower } from '../../domain/server-power'
 import { multipleAtSlo, type Multiple } from '../../domain/slo'
@@ -37,7 +39,7 @@ const multipleOf = (l: OldLink, y = metric(l.y), slo = l.slo): Multiple => {
   return multipleAtSlo(points(r, l.shape), points(g, l.shape), [run(r), run(g)], y, slo, CTX)
 }
 const PAIR = link('the default pair')
-const draw = (o: { l?: OldLink; y?: string; x?: AxisId; slo?: number; multiple?: Multiple; loading?: boolean; basis?: Basis } = {}) => {
+const draw = (o: { l?: OldLink; y?: string; x?: AxisId; slo?: number; multiple?: Multiple; loading?: boolean; basis?: Basis; note?: string } = {}) => {
   const l = o.l ?? PAIR
   const y = metric(o.y ?? l.y)
   const x = o.x ?? (l.x as AxisId)
@@ -46,11 +48,12 @@ const draw = (o: { l?: OldLink; y?: string; x?: AxisId; slo?: number; multiple?:
   const multiple = o.multiple ?? (l.shown.length === 2 ? multipleOf(l, y, slo) : { state: 'none' as const })
   const basis =
     o.basis ??
-    buildBasis({ model: l.model, task: 'text', shape: l.shape, y, slo, runs: l.shown.map(run), absent: [], multiple, generated: INDEX.generated, ctx: CTX })
+    buildBasis({ model: l.model, task: 'text', shape: l.shape, y, slo, runs: l.shown.map(run), compare: { view: 'vs', absent: [], multiple }, generated: INDEX.generated, ctx: CTX })
+  const shown = { view: 'vs' as const, lead: l.shown[0], against: l.shown[1] }
   const html = renderToStaticMarkup(
-    <ChartPanel basis={basis} runHref={HREF} series={series} x={x} y={y} slo={slo} multiple={multiple} loading={o.loading ?? false} />,
+    <ChartPanel basis={basis} runHref={HREF} series={series} shown={shown} x={x} y={y} slo={slo} multiple={multiple} loading={o.loading ?? false} note={o.note} />,
   )
-  return { html, series, multiple, basis, props: kit.props.at(-1) as ParetoChartProps }
+  return { html, series, multiple, basis, shown, props: kit.props.at(-1) as ParetoChartProps }
 }
 const HREF = (id: string) => `#run?id=${encodeURIComponent(id)}&scen=1024%2F1024`
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -127,14 +130,30 @@ describe('ChartPanel', () => {
     expect(names).toEqual(series.map((s) => [s.name, swatchColor(s.identity)]))
   })
   it('writes what it gave the chart as one blob, tied to the props (D30)', () => {
-    const { html, props, series, multiple } = draw()
+    const { html, props, series, multiple, shown } = draw()
     const facts = factsOf(html)
-    expect(facts).toEqual(JSON.parse(JSON.stringify(chartFacts(series, multiple, chartCallout(series, 'tps_user', metric('tps_kw'), 20, multiple)))))
+    expect(facts).toEqual(
+      JSON.parse(JSON.stringify(chartFacts(series, multiple, chartCallout(series, 'tps_user', metric('tps_kw'), 20, multiple, { against: shown.against }), shown))),
+    )
+    expect([facts.view, facts.lead, facts.against]).toEqual(['vs', ...PAIR.shown])
     expect(facts.series.map((s: { run: string; points: number[][] }) => [s.run, s.points.map(([b, x, y]) => [x, y, b])])).toEqual(
       props.series.map((s) => [s.id, s.points]),
     )
     expect(facts.callout).toEqual(props.callout)
     expect(facts.hideRatio).toBe(props.hideRatio)
+  })
+  it('the arrow is against the run read against that it is handed (D33)', () => {
+    const { props } = draw()
+    expect(props.callout?.against).toBe(PAIR.shown[1])
+  })
+  it('the line under the chart when lines share a colour (D39): drawn only when there is one', () => {
+    const note = 'A and B are drawn in the same colour; the chart has two shades for each hardware. The read-out and Batches name each.'
+    const html = draw({ note }).html
+    const under = /<p [^>]*data-chart-note=""[^>]*>([^<]*)<\/p>/.exec(html)
+    expect(under?.[1]).toBe(note)
+    // Under the chart: after the kit's figure.
+    expect(html.indexOf('data-chart-note')).toBeGreaterThan(html.indexOf('ui-pareto-chart-curve'))
+    expect(draw().html).not.toContain('data-chart-note')
   })
   it('the kit’s placeholder while the files arrive', () => {
     const { html, props } = draw({ loading: true })
@@ -168,5 +187,61 @@ describe('ChartPanel', () => {
   it('the multiple in the text colour at 1× and above as written, quieter below (decision, option 4)', () => {
     const tone = (value: number) => /data-basis-multiple="([^"]*)"/.exec(head(draw({ multiple: { state: 'value', value } }).html).twoHtml)?.[1]
     expect([2.04, 1, 0.96, 0.94, 0.5].map(tone)).toEqual(['up', 'up', 'up', 'down', 'down'])
+  })
+  it('a release change at two decimals takes its colour from the figure as written, too (slice 3 task 11, Codex #7)', () => {
+    // "0.97×" is a fall as written, though it rounds to 1.0 at one decimal; "1.00×" is not.
+    const tone = (value: number) => {
+      const basis: Basis = { lines: [[{ kind: 'text', text: 'm' }], [{ kind: 'multiple', text: changeText(value), value }], [{ kind: 'text', text: 'd' }]] }
+      return /data-basis-multiple="([^"]*)"/.exec(head(draw({ basis }).html).twoHtml)?.[1]
+    }
+    expect([1.0089, 0.996, 0.97, 0.951].map(tone)).toEqual(['up', 'up', 'down', 'down'])
+  })
+})
+
+describe('ChartPanel: Across releases (D38, Codex 13)', () => {
+  // The five releases at ×4, as the page hands them: every line RNGD, named by version, the newest first.
+  const releases = (o: { part?: string; x?: AxisId; y?: string } = {}) => {
+    const l = releasesLink(o.part ?? 'five releases')
+    const x = o.x ?? 'tps_user'
+    const y = metric(o.y ?? 'tps_kw')
+    const runs = l.expected.runs.map(rrun)
+    const series = buildSeries(runs.map((r) => ({ run: r, points: rpoints(r.id, '1024/1024') })), x, y, R_CTX, { names: 'version' })
+    const basis = buildBasis({
+      model: runs[0]?.model, task: 'text', shape: '1024/1024', y, slo: 20, runs,
+      compare: { view: 'releases', count: l.expected.count, changes: undefined, missing: [], absent: [] }, generated: R_INDEX.generated, ctx: R_CTX,
+    })
+    const shown = { view: 'releases' as const, lead: runs[0]?.id, against: undefined }
+    const changes = { fromPrevious: 1.0089, sinceFirst: null }
+    const html = renderToStaticMarkup(
+      <ChartPanel basis={basis} runHref={HREF} series={series} shown={shown} x={x} y={y} slo={20} multiple={{ state: 'none' }} loading={false} changes={changes} />,
+    )
+    return { html, series, props: kit.props.at(-1) as ParetoChartProps }
+  }
+  it('every line RNGD, named by version, newest first; the SLO as a guide: drawn, with no arrow and no number; no multiples in the read-out', () => {
+    const { html, props } = releases()
+    expect(props.series.map((s) => [s.name, s.brand])).toEqual(['2026.4.0', '2026.3.0', '2026.3.0b3', '2026.3.0b1', '2026.2.0'].map((v) => [v, true]))
+    expect(props.series.map((s) => s.id)).toEqual(releasesLink('five releases').expected.runs)
+    expect(props.callout).toEqual({ at: 20 })
+    expect(props.hideRatio).toBe(true)
+    expect([count(html, 'ui-pareto-chart-guide'), count(html, 'ui-pareto-chart-arrow'), multipliers(html)]).toEqual([1, 0, []])
+  })
+  it('the guide where at least one curve reaches the SLO: two releases, the newest not measured at it, one release', () => {
+    for (const part of ['two releases, both measured', 'one OK batch', 'the count row picks ×8']) {
+      const { html } = releases({ part })
+      expect([count(html, 'ui-pareto-chart-guide'), count(html, 'ui-pareto-chart-arrow'), multipliers(html)], part).toEqual([1, 0, []])
+    }
+  })
+  it('X as Concurrency, or a latency metric: no guide, no arrow, no number', () => {
+    for (const o of [{ x: 'conc' as const }, { y: 'ttft50' }]) {
+      const { html, props } = releases(o)
+      expect(props.callout, JSON.stringify(o)).toBeUndefined()
+      expect([count(html, 'ui-pareto-chart-guide'), count(html, 'ui-pareto-chart-arrow'), multipliers(html)], JSON.stringify(o)).toEqual([0, 0, []])
+    }
+  })
+  it('the blob carries the view, the lead, no run read against, and the two change figures unrounded (D51)', () => {
+    const f = factsOf(releases().html)
+    expect([f.view, f.lead, f.against]).toEqual(['releases', releasesLink('five releases').expected.runs[0], undefined])
+    expect(f.changes).toEqual({ fromPrevious: 1.0089, sinceFirst: null })
+    expect(f.callout).toEqual({ at: 20 })
   })
 })

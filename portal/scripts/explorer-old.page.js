@@ -66,6 +66,14 @@ window.__explorerOld = {
       f.multiple = yAtX(rCurve.vals, slo) / yAtX(vsCurve.vals, slo);
       f.multipleRuns = [runOf(rCurve.vals[0].p), f.vs];
     }
+    // Slice 3 (plan task 1): the run a multiple is read from and the run it is read against, as the old page picks
+    // them (explorer.js:356-358): the first RNGD run drawn, in list order, whether or not it has a curve; and `vs` when
+    // it names a drawn GPU run. And each drawn run's value at the SLO by the old page's own yAtX on what it plotted
+    // (explorer.js:109-113), on the X axis of this address (for X as Concurrency see atSlo, Codex 6).
+    f.lead = f.shown.find((id) => family(hwOf(id)) === 'rngd') || null;
+    f.vsAsked = STATE.vs === undefined ? null : STATE.vs;
+    f.against = f.shown.some((id) => id === STATE.vs && family(hwOf(id)) !== 'rngd') ? STATE.vs : null;
+    f.atSlo = this.atSlo();
     // Summary's reader at the SLO for each run shown (common.js tpsPerKwAtSlo), for Best per side and Codex 6.
     const sloUsed = STATE.slo > 0 ? STATE.slo : 20;
     f.tpsPerKwAtSlo = Object.fromEntries(f.shown.map((id) => {
@@ -93,6 +101,158 @@ window.__explorerOld = {
     if (tableWas === undefined) delete STATE.table; else STATE.table = tableWas;
     await render();
     return f;
+  },
+
+  /**
+   * Each drawn run's value at the SLO, by the old page's own yAtX (explorer.js:109-113) on the points it plotted for the
+   * address it is on (slice 3, plan task 1). A drawn run with no curve (no finite point on this Y, Codex 16) reads
+   * null with `curve: false`. The value is read on the page's X axis: on X as Concurrency it is the curve at
+   * concurrency = SLO, which is not what a header reads (Codex 6); the caller then opens the address again with
+   * x=tps_user for that reading.
+   */
+  atSlo() {
+    if (!HOVER) return null;
+    const slo = STATE.slo > 0 ? STATE.slo : 20;
+    const runOf = (p) => Object.keys(DATA.points).find((id) => DATA.points[id].indexOf(p) >= 0) || null;
+    const curves = HOVER.curves.filter((c) => !/ · text only$/.test(c.label));
+    const x = X_KEYS.indexOf(STATE.x) >= 0 ? STATE.x : 'tps_user';
+    const y = Y_KEYS.indexOf(STATE.y) >= 0 ? STATE.y : 'tps_kw';
+    return {
+      slo: slo, x: x, y: y,
+      values: SHOWN.map((id) => {
+        const c = curves.find((k) => runOf(k.vals[0].p) === id);
+        return c ? { run: id, curve: true, points: c.vals.length, value: yAtX(c.vals, slo) } : { run: id, curve: false, points: 0, value: null };
+      }),
+    };
+  },
+
+  /**
+   * The old Releases page (#releases, releases.js) for one model at one RNGD count: the row as shown (each release's
+   * cell and its step, the total and its "first → last"), and the same figures unrounded, worked out by the page's
+   * own loop (releases.js:41-75, copied with its helpers, for TPS per kW at the SLO) with the run that fills each cell.
+   * The page must be on #releases with dev=<count> and show=all. Codex 5: a cell holds the last eligible run of that
+   * model, count and release (a layout run included), and a release whose value is 0 is left out before "previous".
+   */
+  async releases(asked) {
+    await render();
+    const app = document.getElementById('app');
+    const value = (k) => { const el = app.querySelector('[data-k="' + k + '"]'); return el ? el.value : null; };
+    const settings = { task: value('task'), dev: value('dev'), scen: value('scen'), metric: value('metric'), slo: value('slo'), show: value('show'), kw_rngd: value('kw_rngd') };
+    // The shown row: the grid's cells in order, one row per model and count.
+    const heat = app.querySelector('.heat');
+    let shown = null;
+    if (heat) {
+      const cells = [...heat.children].map((d) => ({ cls: d.className, main: (d.children[0] || d).textContent, sub: d.children[1] ? d.children[1].textContent : '' }));
+      const hdr = cells.filter((c) => /\bhdr\b/.test(c.cls)), cols = hdr.length, versions = hdr.slice(2, cols - 1).map((c) => c.main.replace(' ▼', ''));
+      for (let i = cols; i + cols <= cells.length; i += cols) {
+        const row = cells.slice(i, i + cols);
+        if (row[0].main !== asked.model || row[1].main !== '×' + asked.n) continue;
+        shown = { versions: versions, cells: row.slice(2, cols - 1).map((c, j) => ({ version: versions[j], text: c.main, step: c.sub })), total: row[cols - 1].main, span: row[cols - 1].sub };
+      }
+    }
+    // The same row, unrounded, by the page's own loop.
+    const gen = await generationRuns();
+    const tasks = Object.keys(GEN_TASKS).filter((t) => gen.some((r) => r.task === t && family(r.hw) === 'rngd'));
+    const task = tasks.indexOf(STATE.task) >= 0 ? STATE.task : tasks[0];
+    const all = gen.filter((r) => family(r.hw) === 'rngd' && r.task === task);
+    const devs = [...new Set(all.map((r) => r.n))].sort((a, b) => a - b);
+    const dev = STATE.dev && devs.indexOf(+STATE.dev) >= 0 ? STATE.dev : 'all';
+    const sel = all.filter((r) => dev === 'all' || r.n === +dev);
+    const scen = pickShape(STATE.scen, shapeOptions(sel));
+    const M = METRICS[STATE.metric] ? METRICS[STATE.metric] : METRICS.tpkw;
+    const slo = STATE.slo > 0 ? STATE.slo : 20, rackKw = +STATE.rack > 0 ? +STATE.rack : RACK_KW;
+    await loadPoints(sel);
+    const vers = [], vals = {}, runOf = {}, dropped = [];
+    sel.forEach((r) => {
+      const pts = pointsAt(r, scen), m = pts.length ? M.f(pts, r, slo, rackKw) : null;
+      const mine = r.model === asked.model && r.n === +asked.n;
+      if (!m || !(m.v > 0)) { if (mine) dropped.push({ run: r.id, version: r.ver, value: m }); return; }
+      if (vers.indexOf(r.ver) < 0) vers.push(r.ver);
+      if (!mine) return;
+      vals[r.ver] = m;
+      runOf[r.ver] = r.id;
+    });
+    vers.sort(cmpVer);
+    const steps = {};
+    let prev = null, first = null;
+    vers.forEach((v) => {
+      if (!vals[v]) return;
+      if (prev) steps[v] = { value: M.higher ? vals[v].v / vals[prev].v : vals[prev].v / vals[v].v, previous: prev };
+      if (!first) first = v;
+      prev = v;
+    });
+    const total = first && prev && first !== prev ? (M.higher ? vals[prev].v / vals[first].v : vals[first].v / vals[prev].v) : null;
+    return {
+      settings: settings, scen: scen, slo: slo, shown: shown,
+      raw: {
+        versions: vers.filter((v) => vals[v]),
+        cells: vers.filter((v) => vals[v]).map((v) => ({ version: v, run: runOf[v], value: vals[v].v, bound: !!vals[v].ge, step: steps[v] ? steps[v].value : null, previous: steps[v] ? steps[v].previous : null })),
+        dropped: dropped, first: first, last: prev, total: total,
+        // As the page writes them (releases.js:104-108; common.js multText), to check the copy against the row shown.
+        texts: { cells: vers.filter((v) => vals[v]).map((v) => (vals[v].ge ? '≥' : '') + fmt(vals[v].v)), steps: vers.filter((v) => vals[v]).map((v) => (steps[v] ? multText(steps[v].value, M.higher) : '')), total: total === null ? null : multText(total, M.higher) },
+      },
+    };
+  },
+
+  /**
+   * What the old Run details page (#run, run.js) shows for its address (slice 3, plan task 1, for the drawer links):
+   * the run line, the server command and its feature flags, the batch whose full command is shown (the asked one if it
+   * has a command, else the first that has one: run.js:56-61, 71) and that command, the batches at the shape, the
+   * environment as listed, and the command stored for the exact shape and asked batch (none when that batch recorded
+   * none, Codex 7: the drawer compares with this, not with the command the page falls back to).
+   */
+  async run() {
+    await render();
+    const app = document.getElementById('app');
+    const index = await loadIndex();
+    const run = index.find((r) => r.id === STATE.id);
+    if (!run) return { found: false, status: (app.querySelector('.status') || {}).textContent || null };
+    const d = DATA.details[run.id] || {}, commands = d.commands || {};
+    const shapes = run.shapes || [], scen = shapes.indexOf(STATE.scen) >= 0 ? STATE.scen : shapes.indexOf('1024/1024') >= 0 ? '1024/1024' : shapes[0];
+    const panels = [...app.querySelectorAll('.run-page > section.panel')];
+    const server = panels[0], client = panels[1], env = panels[2];
+    const head = client.querySelector('.cmd-head .muted');
+    const picked = head ? +/Full command of b(\d+)/.exec(head.textContent)[1] : null;
+    const exactKey = scen + '/' + STATE.b;
+    return {
+      found: true, id: run.id, scen: scen, asked: STATE.b === undefined ? null : +STATE.b,
+      title: app.querySelector('.run-page h1').textContent,
+      line: app.querySelector('.run-page .sub').textContent.replace(/^●\s*/, ''),
+      server: (server.querySelector('pre.cmd') || {}).textContent || null,
+      serverCopy: (server.querySelector('[data-copy]') || { dataset: {} }).dataset.copy || null,
+      serverMissing: (server.querySelector('.empty') || {}).textContent || null,
+      flags: [...server.querySelectorAll('.chips code')].map((c) => c.textContent),
+      batches: pointsAt(run, scen).map((p) => ({ conc: p.conc, ok: p.ok, command: !!commands[scen + '/' + p.conc] })),
+      picked: picked,
+      pickedCommand: picked === null ? null : (client.querySelector('.cmd-head [data-copy]') || { dataset: {} }).dataset.copy || null,
+      notes: [...client.querySelectorAll('.note')].map((n) => n.textContent),
+      exact: STATE.b === undefined ? null : { key: exactKey, command: commands[exactKey] ? portable(commands[exactKey]) : null },
+      environment: [...env.querySelectorAll('dl.kv > dt')].map((dt) => ({ key: dt.textContent, value: dt.nextElementSibling.textContent })),
+      environmentMissing: (env.querySelector('.empty') || {}).textContent || null,
+    };
+  },
+
+  /**
+   * The runs "Across releases" must draw for a new-page address (D36; slice 3 plan, task 1), from the index and the
+   * designer's answers, not from what either page picks (as `expected` for the pair, Codex 2): the count is the RNGD
+   * count `expected` gives for the address's shortcut (the count row offers the newest release's counts, answer 3);
+   * the runs are this model's RNGD runs of the pool (baseline, no changed server options, the newest of each identical
+   * measurement) at the shape and count, one per release, newest first, the plain run where a release has a plain and
+   * a layout run (slice 2's answer 6), the first layout where it has only layout runs. `missing`: the task's RNGD
+   * releases with no such run, newest first.
+   */
+  async expectedReleases(asked) {
+    const pair = await this.expected(asked);
+    if (pair.task !== 'text') return { task: pair.task, note: 'not built in slice 3' };
+    const gen = await generationRuns();
+    const rngdId = pair.rngd, run = rngdId ? gen.find((r) => r.id === rngdId) : null;
+    const n = run ? run.n : null;
+    const here = gen.filter((r) => r.task === 'text' && r.model === pair.model && family(r.hw) === 'rngd' && r.n === n && (r.shapes || []).indexOf(pair.shape) >= 0);
+    const plainFirst = (a, b) => (a.layout ? 1 : 0) - (b.layout ? 1 : 0) || a.layout.localeCompare(b.layout) || a.id.localeCompare(b.id);
+    const vers = [...new Set(here.map((r) => r.ver))].sort((a, b) => cmpVer(b, a));
+    const runs = vers.map((v) => here.filter((r) => r.ver === v).sort(plainFirst)[0]);
+    const taskVers = [...new Set(gen.filter((r) => r.task === 'text' && family(r.hw) === 'rngd').map((r) => r.ver))].sort((a, b) => cmpVer(b, a));
+    return { task: 'text', model: pair.model, shape: pair.shape, shortcut: pair.shortcut, slo: pair.slo, count: n, runs: runs.map((r) => r.id), versions: vers, missing: taskVers.filter((v) => vers.indexOf(v) < 0) };
   },
 
   /**

@@ -33,7 +33,8 @@
 //               "More" menu, the column heads' run links and every batch row in document order, each with a visible
 //               ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
 //               and picks from the keyboard
-//   explorer-narrow  at 375 px, six Explorer states (a row selected on two) are no wider than the window
+//   explorer-narrow  at 375 px, eight Explorer states (a row selected on four; Pick runs… with its list and a stale
+//               ID's warning) are no wider than the window
 //   The checks of tasks 5 to 9, each its own script run against this site (--base), so `npm run checks` holds them all:
 //   explorer-layout   scripts/explorer-layout.mjs: the default view with no click and "Across releases" with one;
 //               Task, Model, Shape, SLO, counts, shortcuts and server power through a reload and Back; the column's
@@ -43,6 +44,13 @@
 //               the chips and "More", the follow rule, selection, "copy all metrics", the column-head links, 375 px
 //   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,links: guide, arrow and number one by one,
 //               the read-out between two batches, swatch equals line, the header's run links
+//   explorer-views    scripts/explorer-views.mjs (slice 3): Across releases on every link drawn, its releases in order in
+//               the chart's input and in Batches, the guide only where a curve reaches the SLO, no arrow or number,
+//               the old reader's figures, the colour line, line 2 word for word, Best per side's winner as the newest
+//   explorer-drawer   scripts/explorer-drawer.mjs (slice 3 task 9): the run drawer: the slice's own journey in the three
+//               views; closing by button, Esc and a click outside, opened in the visit and from a pasted link, after
+//               a reload; Back and Forward; one Esc with the switcher open; below the bar; not dimmed; focus kept in it
+//               and returned; Copy inside it; Cmd-click to a new tab; a run not on the chart; the switcher's swatches
 //   explorer-resolved scripts/explorer-resolved.mjs --only visit,runs,embed: the index and each run file fetched once
 //               over a whole visit, late and failed run files (Codex 22), #embed to Text (Codex 15)
 //
@@ -50,8 +58,8 @@
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
 //   npm run checks -- explorer-layout --only views   one Explorer script, with its own arguments
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { linkLines } from './explorer-old.mjs'
 import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
 
 const PORT = 5187
@@ -503,7 +511,7 @@ await run(async () => {
   }
 
   if (wanted('explorer-one-multiple')) {
-    const lines = readFileSync(join(PORTAL, 'tests', 'links', 'explorer.txt'), 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('//'))
+    const lines = linkLines().filter((l) => l.slice === 2).map((l) => l.line) // slice 2's links only (Codex 1 of slice 3)
     const hashes = [...new Set(lines.map((l) => (l.split(' | ')[2] ?? '').trim()))]
     /** @type {string[]} */
     const bad = []
@@ -620,7 +628,10 @@ await run(async () => {
       ['#explorer?model=no-client-command', undefined],
       ['#explorer?x=conc&y=out', undefined],
       ['#explorer?view=releases', undefined],
+      ['#explorer?model=s3-releases&view=releases', 8],
       ['#explorer?task=image-text', undefined],
+      // Pick runs… (slice 3 task 7): the list under its row, six runs ticked, a stale ID's warning above the chart.
+      ['#explorer?model=s3-picks&view=runs&newest=off&on=RNGD_2_furiosa-llm_2026.3.0--baseline--text--s3-picks--202609150300~RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300~RNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--s3-picks--max-num-seqs-64--202611240300~H100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300~H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300~RTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300~RNGD_4_furiosa-llm_2026.1.0--baseline--text--s3-picks--202601010300&vs=H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300', 8],
     ])) {
       const page = await explorer(hash, 375)
       if (select !== undefined) {
@@ -649,6 +660,8 @@ await run(async () => {
     ['explorer-batches', 'explorer-batches.mjs', []],
     ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links']],
     ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
+    ['explorer-views', 'explorer-views.mjs', []],
+    ['explorer-drawer', 'explorer-drawer.mjs', []],
   ]
   for (const [name, file, defaults] of scripts) {
     if (!wanted(name)) continue

@@ -16,13 +16,15 @@
 //            follow line shows; after a pick, changing Y leaves the table and the line is gone
 //   select   (part 2) the batch button selects its row from the keyboard (Tab, Enter) with a visible ring; a click on a
 //            value cell selects that row; pressing the selected one's button again clears it; one row at most is
-//            selected, and the address does not change
+//            selected. Slice 3, task 2: the selection is `b` in the address, written with a replace, so it survives a
+//            reload and the history never grows (it said "the address does not change" in slice 2)
 //   copy     (part 2) "copy all metrics" on the selected row: the text handed to the clipboard and read back from it
-//            equals pairCopyText (run here through the dev server); independently, its first three lines are the
+//            equals shownCopyText (run here through the dev server); independently, its first three lines are the
 //            chart's head as shown, and each raw value, formatted, is the cell the table shows for that metric; the
 //            label reads "Copied", then "Copy all metrics" again
-//   links    (part 2) each run name in the column heads opens Run details for that run on the shape shown, and Back
-//            returns to Explorer with the same model and shape
+//   links    (part 2; slice 3 task 9, Codex 1) each run name in the column heads opens the run drawer on that run at the
+//            shape shown; the drawer's "Open full run page" opens Run details for that run on the shape shown; Back
+//            returns to the drawer as it was, and Back again closes it, on the same model and shape
 //
 //   node scripts/explorer-batches.mjs                every check
 //   node scripts/explorer-batches.mjs --base <url>   against an app already served there, not the dev server
@@ -35,6 +37,16 @@ import { explorerApp, launch, run } from './harness.mjs'
 
 
 // The cases of the pictures: [file, address, what the line under the table must say where written out by hand].
+// The swatch check's pages: slice 2's three, and one where a run has no drawable curve (Codex 16): RNGD records no
+// power column, so on Output TPS / W it has no line, and its swatch must still be its series' colour. And Across
+// releases with five releases, four of them in one shade (slice 3, task 5).
+export const SWATCH_HASHES = [
+  '#explorer',
+  '#explorer?model=explorer-best-layout&counts=best',
+  '#explorer?model=no-client-command',
+  '#explorer?model=explorer-closest&y=tpw',
+  '#explorer?model=s3-releases&view=releases',
+]
 const CASES = /** @type {const} */ ([
   ['default-pair-slo-20', '#explorer', undefined],
   ['x-order-slo-81-4', '#explorer?counts=hand&rn=8&gn=2&slo=81.4', 'SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8 · RTX PRO 6000 ×2 between b1 and b2'],
@@ -96,7 +108,7 @@ async function main() {
     const base = app.base
     // The rules the page uses, loaded here to work out what each case must show.
     const { decodeRunFile } = await dev.ssrLoadModule('/src/data/point.ts')
-    const { pairShown } = await dev.ssrLoadModule('/src/domain/explorer/series.ts')
+    const { shownPoints } = await dev.ssrLoadModule('/src/domain/explorer/shown.ts')
     const { buildBatches, batchesSloText } = await dev.ssrLoadModule('/src/domain/explorer/batches.ts')
     const { findMetric } = await dev.ssrLoadModule('/src/domain/metrics.ts')
     const { serverPower } = await dev.ssrLoadModule('/src/domain/server-power.ts')
@@ -106,30 +118,57 @@ async function main() {
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
 
-    // swatch: each head's swatch against its run's line.
-    for (const hash of ['#explorer', '#explorer?model=explorer-best-layout&counts=best', '#explorer?model=no-client-command']) {
+    // swatch: each head's swatch against its run's line, matched by run ID, not by path index (Codex 16). The kit
+    // paints no path for a series with no point, and puts brand series first, then paints its list in reverse (brand on
+    // top): the IDs in paint order are worked out from the chart's blob, and the number of paths must equal theirs
+    // before any stroke is read. A run with no drawable curve has no stroke; its swatch must still be the colour the
+    // blob gives its series (swatchColor), as every other swatch must.
+    for (const hash of SWATCH_HASHES) {
       await openBatches(page, base + hash)
       const seen = await page.evaluate(() => {
         const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
+        /** @type {{ series: { run: string, color: string, brand: boolean, points: unknown[] }[] }} */
         const facts = JSON.parse(host.dataset.facts ?? '{}')
-        // The kit paints its list (brand first) in reverse, so the brand is on top.
-        const strokes = [...host.querySelectorAll('svg .ui-pareto-chart-curve')].map((p) => getComputedStyle(p).stroke).reverse()
-        const strokeOf = Object.fromEntries(facts.series.map((/** @type {{ run: string }} */ s, /** @type {number} */ i) => [s.run, strokes[i]]))
+        const drawable = facts.series.filter((s) => s.points.length > 0)
+        const painted = [...drawable.filter((s) => s.brand), ...drawable.filter((s) => !s.brand)].reverse().map((s) => s.run)
+        const paths = [...host.querySelectorAll('svg .ui-pareto-chart-curve')].map((p) => getComputedStyle(p).stroke)
+        const strokeOf = paths.length === painted.length ? Object.fromEntries(painted.map((id, k) => [id, paths[k]])) : {}
+        const probe = document.createElement('span')
+        host.append(probe)
+        const colourOf = Object.fromEntries(
+          facts.series.map((s) => {
+            probe.style.color = s.color
+            return [s.run, getComputedStyle(probe).color]
+          }),
+        )
+        probe.remove()
         const heads = [...document.querySelectorAll('table[aria-label^="Batches"] thead th[data-run]')]
-        return heads.map((th) => {
-          const run = /** @type {HTMLElement} */ (th).dataset.run ?? ''
-          const sw = th.querySelector('.series-swatch')
-          const box = sw?.getBoundingClientRect()
-          return {
-            run: run.slice(0, 40),
-            swatch: sw ? getComputedStyle(sw).backgroundColor : null,
-            size: box ? `${box.width}x${box.height}` : null,
-            stroke: strokeOf[run] ?? null,
-          }
-        })
+        return {
+          expected: facts.series.map((s) => s.run),
+          heads: heads.map((th) => /** @type {HTMLElement} */ (th).dataset.run ?? ''),
+          paths: paths.length,
+          drawable: drawable.length,
+          columns: heads.map((th) => {
+            const run = /** @type {HTMLElement} */ (th).dataset.run ?? ''
+            const sw = th.querySelector('.series-swatch')
+            const box = sw?.getBoundingClientRect()
+            return {
+              run: run.slice(0, 40),
+              drawn: drawable.some((s) => s.run === run),
+              swatch: sw ? getComputedStyle(sw).backgroundColor : null,
+              want: colourOf[run] ?? null,
+              size: box ? `${box.width}x${box.height}` : null,
+              stroke: strokeOf[run] ?? null,
+            }
+          }),
+        }
       })
-      const ok = seen.length > 0 && seen.every((s) => s.swatch !== null && s.swatch === s.stroke && s.size !== '0x0')
-      verdict(`Batches swatch equals line, ${hash}`, ok, seen)
+      const ok =
+        seen.columns.length > 0 &&
+        JSON.stringify(seen.heads) === JSON.stringify(seen.expected) &&
+        seen.paths === seen.drawable &&
+        seen.columns.every((s) => s.swatch !== null && s.swatch === s.want && s.size !== '0x0' && (s.drawn ? s.stroke === s.swatch : s.stroke === null))
+      verdict(`Batches swatch equals line, by run ID, ${hash}`, ok, seen)
     }
 
     // slo: the rule and the line, against batches.ts on the same runs.
@@ -145,9 +184,10 @@ async function main() {
       }
       const index = await (await fetch(`${base}data/index.json`)).json()
       const runOf = (/** @type {string} */ id) => index.runs.find((/** @type {{ id: string }} */ r) => r.id === id)
-      const pair = { rngd: runOf(seen.runs[0] ?? ''), rtx: runOf(seen.runs[1] ?? '') }
+      // The runs the table shows, in its order, as the resolver hands them (shown.ts).
+      const drawn = { runs: seen.runs.map(runOf).filter(Boolean) }
       const loaded = new Map(shown.map((s) => [s.id, s.loaded]))
-      const model = buildBatches(pairShown(pair, loaded, resolved.shape), findMetric(resolved.table), resolved.tableFollows, resolved.slo, {
+      const model = buildBatches(shownPoints(drawn, loaded, resolved.shape), findMetric(resolved.table), resolved.tableFollows, resolved.slo, {
         serverPower: serverPower({}),
         scale: 'measured',
       })
@@ -279,7 +319,8 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
 
   // select
   await openBatches(page, base + '#explorer')
-  const hash0 = (await state(page)).hash
+  const start = await state(page)
+  const hash0 = start.hash
   const b32 = page.locator('tr[data-batch="32"] th button')
   await b32.focus()
   await page.keyboard.press('Shift+Tab')
@@ -290,18 +331,28 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
   if (shots) await card(page).screenshot({ path: join(shots, 'selected-keyboard-b32-1440.png') })
   await page.locator('tr[data-batch="64"] td').first().click()
   const byClick = await state(page)
+  // A reload keeps the selected row: it is in the address.
+  await page.reload()
+  await page.waitForSelector('table[aria-label^="Batches"] tbody tr[aria-selected="true"]', { timeout: 5000 }).catch(() => {})
+  const reloaded = await state(page)
   await page.locator('tr[data-batch="64"] th button').click()
   const cleared = await state(page)
   const pressed = await page.locator('tbody th button[aria-pressed="true"]').count()
   const r = /** @type {{ focused: boolean, visible: boolean, shadow: string }} */ (ring)
-  verdict('a row is selected from the keyboard (ring shown), by a click on a cell, and cleared by its button; the address stays', r.focused && r.visible && r.shadow !== 'none' && !/transparent|rgba\(0, 0, 0, 0\)/.test(r.shadow.split(' 0px')[0] ?? '') &&
-    JSON.stringify(byKey.selected) === '[32]' && JSON.stringify(byClick.selected) === '[64]' && cleared.selected.length === 0 && pressed === 0 && cleared.hash === hash0 && byKey.hash === hash0,
-    { ring, byKey: byKey.selected, byClick: byClick.selected, cleared: cleared.selected, hash: [hash0, byKey.hash, cleared.hash] })
+  const len0 = start.history
+  verdict('a row is selected from the keyboard (ring shown), by a click on a cell, and cleared by its button; the address carries it as b with a replace, a reload keeps it, and no Back step is added',
+    r.focused && r.visible && r.shadow !== 'none' && !/transparent|rgba\(0, 0, 0, 0\)/.test(r.shadow.split(' 0px')[0] ?? '') &&
+    JSON.stringify(byKey.selected) === '[32]' && JSON.stringify(byClick.selected) === '[64]' && JSON.stringify(reloaded.selected) === '[64]' &&
+    cleared.selected.length === 0 && pressed === 0 &&
+    byKey.hash === `${hash0}?b=32` && byClick.hash === `${hash0}?b=64` && reloaded.hash === `${hash0}?b=64` && cleared.hash === hash0 &&
+    [byKey.history, byClick.history, reloaded.history, cleared.history].every((n) => n === len0),
+    { ring, byKey: byKey.selected, byClick: byClick.selected, reloaded: reloaded.selected, cleared: cleared.selected, hash: [hash0, byKey.hash, byClick.hash, reloaded.hash, cleared.hash], history: [start.history, byKey.history, byClick.history, reloaded.history, cleared.history] })
 
   // copy
   const { readExplorer, resolveScenario } = await dev.ssrLoadModule('/src/domain/explorer/state.ts')
   const { compareOf } = await dev.ssrLoadModule('/src/domain/explorer/compare.ts')
-  const { pairCopyText } = await dev.ssrLoadModule('/src/pages/explorer/explorer-page.tsx')
+  const { shownCopyText } = await dev.ssrLoadModule('/src/pages/explorer/explorer-page.tsx')
+  const { resolveShown } = await dev.ssrLoadModule('/src/domain/explorer/shown.ts')
   const { decodeRunFile } = await dev.ssrLoadModule('/src/data/point.ts')
   const { serverPower } = await dev.ssrLoadModule('/src/domain/server-power.ts')
   const { formatNumber } = await dev.ssrLoadModule('/src/domain/format.ts')
@@ -322,9 +373,10 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     const s = resolveScenario(index, featured, readExplorer(settings))
     const ctx = { serverPower: serverPower(settings), scale: 'measured' }
     const compare = compareOf(index, s, readExplorer(settings), undefined, ctx)
+    const shown = resolveShown(index, s, readExplorer(settings), compare)
     const loaded = new Map()
-    for (const run of [compare.rngd, compare.rtx]) if (run) loaded.set(run.id, decodeRunFile(await (await fetch(`${base}data/runs/${encodeURIComponent(run.id)}.json`)).json()))
-    const want = pairCopyText(s, compare, loaded, index.generated, ctx)(conc)
+    for (const run of shown.runs) loaded.set(run.id, decodeRunFile(await (await fetch(`${base}data/runs/${encodeURIComponent(run.id)}.json`)).json()))
+    const want = shownCopyText(s, shown, compare, loaded, index.generated, ctx)(conc)
     // Independently of copyRowText: the head as shown, and each value against the table's own cell for that metric.
     const head = await page.evaluate(() => [document.querySelector('[data-facts]')?.closest('[data-slot="card"]')?.querySelector('h2')?.textContent ?? '',
       ...[2, 3].map((n) => document.querySelector(`[data-basis="${n}"]`)?.textContent ?? '')])
@@ -344,7 +396,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     }
     await page.waitForTimeout(1400)
     const label = await page.locator(`tr[data-batch="${conc}"]`).getByRole('button', { name: /Copy all metrics|Copied/ }).textContent()
-    verdict(`copy all metrics, ${hash} b${conc}: read back equals pairCopyText; head as shown; every value is the table’s cell; "Copied" then back`,
+    verdict(`copy all metrics, ${hash} b${conc}: read back equals shownCopyText; head as shown; every value is the table’s cell; "Copied" then back`,
       got.read === want && got.handed === want && JSON.stringify(lines.slice(0, 3)) === JSON.stringify(head) && cellsOk.every((c) => c.ok) && label === 'Copy all metrics',
       { lines: lines.length, head: lines.slice(0, 4), bad: cellsOk.filter((c) => !c.ok), label })
     if (shots && conc === 64) {
@@ -366,16 +418,26 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     for (let i = 0; i < runs.length; i++) {
       await openBatches(page, base + hash)
       await page.locator('table[aria-label^="Batches"] thead th[data-run] a').nth(i).click()
+      await page.waitForSelector('dialog.run-drawer[open]', { timeout: 10000 })
+      const drawerFacts = () => page.evaluate(() => JSON.parse(document.querySelector('dialog.run-drawer[open]')?.getAttribute('data-drawer') ?? 'null'))
+      const drawer = await drawerFacts()
+      await page.locator('dialog.run-drawer').getByRole('link', { name: 'Open full run page' }).click()
       await page.waitForFunction(() => location.hash.startsWith('#run'))
       const at = new URLSearchParams(page.url().split('#run?')[1] ?? '')
       await page.goBack()
+      await page.waitForSelector('dialog.run-drawer[open][data-drawer]', { timeout: 10000 })
+      const returned = await drawerFacts()
+      await page.goBack()
+      await page.waitForFunction(() => !document.querySelector('dialog.run-drawer[open]') && !location.hash.includes('drawer='))
       await page.waitForSelector('[data-resolved]')
       const back = JSON.parse((await page.locator('[data-resolved]').getAttribute('data-resolved')) ?? '{}')
-      const one = at.get('id') === runs[i] && at.get('scen') === resolved.shape && back.model === resolved.model && back.shape === resolved.shape
+      const one =
+        drawer?.run === runs[i] && drawer?.shape === resolved.shape && JSON.stringify(returned) === JSON.stringify(drawer) &&
+        at.get('id') === runs[i] && at.get('scen') === resolved.shape && back.model === resolved.model && back.shape === resolved.shape
       ok &&= one
-      seen.push({ id: at.get('id')?.slice(0, 30), scen: at.get('scen'), back: [back.model, back.shape] })
+      seen.push({ drawer: drawer?.run?.slice(0, 30), id: at.get('id')?.slice(0, 30), scen: at.get('scen'), returned: returned?.run === drawer?.run, back: [back.model, back.shape] })
     }
-    verdict(`column-head run links open Run details on the shape shown, Back returns, ${hash}`, ok, seen)
+    verdict(`column-head run links open the drawer on that run; its link opens Run details on the shape shown; Back returns to the drawer, Back again closes it, ${hash}`, ok, seen)
   }
 
   if (shots) {

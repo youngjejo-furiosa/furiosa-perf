@@ -1,0 +1,30 @@
+{
+  "model": "extra/s3-commands",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 8,
+    "num-prompts": 32
+  },
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 8,
+    "Output Throughput(tok/s)": 183.84,
+    "Total Throughput(tok/s)": 367.68,
+    "Request Throughput(req/s)": 0.1795,
+    "Median TTFT(s)": 0.0787,
+    "P99 TTFT(s)": 0.1416,
+    "Median TPOT(ms)": 43.516,
+    "P99 TPOT(ms)": 56.571,
+    "Median E2EL(s)": 44.639,
+    "P99 E2EL(s)": 66.959,
+    "mean_power": 758.3,
+    "active_s": 64,
+    "completed": 40,
+    "ok": true
+  }
+}

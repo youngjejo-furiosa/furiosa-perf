@@ -55,3 +55,10 @@
   word-break: break-all;
   overflow-x: auto;
 }
+
+/* The drawer surface: the client under the Benchmark heading, quieter by colour, at the line size under a title. */
+.run-method-client {
+  margin: 0;
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}

@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import { keptRuns, type KeptRuns } from './kept-runs'
 import { findRun, runState, type RunLoadable } from './run-state'
 import { useRoute } from '../settings'
 import type { DataSource } from './source'
@@ -92,4 +93,16 @@ export function useRuns(ids: readonly string[]): Loadable<ReadonlyMap<string, Lo
   const key = [...new Set(ids)].sort().join('\n')
   const promise = useMemo(() => (void route, source.runs(key === '' ? [] : key.split('\n'))), [source, key, route])
   return useSettled(promise) ?? LOADING
+}
+
+// useRuns, but while a new set loads, the files of the set shown before that it keeps stay shown (keptRuns), when
+// `keep` says so: in Pick runs…, a tick keeps the curves already drawn on screen while the new file loads (slice 3
+// task 7). The last set that came in is remembered once it is on screen.
+export function useRunsKeeping(ids: readonly string[], keep: boolean): KeptRuns {
+  const now = useRuns(ids)
+  const last = useRef<ReadonlyMap<string, LoadedRun> | undefined>(undefined)
+  useEffect(() => {
+    if (now.state === 'ready') last.current = now.value
+  }, [now])
+  return keep ? keptRuns(now, last.current, ids) : { runs: now, refreshing: false }
 }

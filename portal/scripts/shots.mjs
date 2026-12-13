@@ -12,8 +12,18 @@
 // column at 2x with greyed chips and their reason; "Across releases" chosen; Power and cost closed and open; the model
 // list open with a search; Batches with a "more" metric, a failed batch and a selected row; another task chosen;
 // loading and a failed load. One at 375 px, full page.
+//
+// Slice 3 (plan section 6, task 10): Across releases with three and five releases and the old Explorer with the same
+// runs ticked; one release; a release not measured at the SLO; Pick runs… straight after the click from the default
+// view; six runs across four hardware (with the line that names lines sharing a colour); nothing ticked; the warning
+// for a missing run; the list at 2x with "Newest only" on and off; the drawer over the default pair with a batch
+// selected, with the switcher open over five releases, on a failed batch, on a run with no recorded command; one of
+// the drawer at 375 px. The views' and the drawer's pictures are taken by their check scripts' own picture options
+// (explorer-views.mjs --shots and --shots-picks, explorer-drawer.mjs --shots), run here against the new site.
+import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { readLinks } from './explorer-old.mjs'
 import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
 
 const PORT_OLD = 5183
@@ -240,6 +250,46 @@ await run(async () => {
   await open(NEW + '#explorer', { ...explorer, width: 375 })
   await shot('explorer-fresh-default-375.png')
 
+  // ---- Slice 3 ------------------------------------------------------------------------------------------------------
+  // The old Explorer with the releases ticked that Across releases draws (the old addresses of tests/links/explorer.txt).
+  const s3links = readLinks(undefined, { slice: 3 })
+  const oldOf = (/** @type {string} */ start) => {
+    const l = s3links.find((x) => x.name.startsWith(start))
+    if (!l) throw new Error(`no slice 3 link "${start}…"`)
+    return l.old
+  }
+  const OLD_DRAWN = () => !!document.querySelector('#app svg.chart')
+  await open(OLD + oldOf('five releases at ×4'), { ready: OLD_DRAWN })
+  await shot('s3-old-five-releases-ticked-1440.png')
+  await open(OLD + oldOf("the fixtures' three releases"), { ready: OLD_DRAWN })
+  await shot('s3-old-three-releases-ticked-1440.png')
+  // Pick runs… straight after the click from the default view: the chart as it was, the two runs ticked.
+  await open(NEW + '#explorer', explorer)
+  await page.getByRole('radio', { name: /^Pick runs/ }).click()
+  await page.waitForSelector('.run-list')
+  await page.waitForFunction(DRAWN, null, { timeout: 15000 })
+  // The click scrolls the page; a full-page picture would draw the sticky bar where the window was (slice 2's note).
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.mouse.move(1438, 898)
+  await page.waitForTimeout(450)
+  await shot('s3-picks-after-click-from-default-1440.png')
+  // The views' and the drawer's pictures, by their own scripts.
+  for (const [script, ...flags] of /** @type {string[][]} */ ([
+    ['explorer-views.mjs', '--shots', OUT, '--shots-picks', OUT],
+    ['explorer-drawer.mjs', '--shots', OUT],
+  ])) {
+    // Not spawnSync: this process serves the new site, and a blocked event loop would answer no request.
+    const r = await new Promise((done) => {
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', /** @type {string} */ (script)), '--base', NEW, '--only', 'none', ...flags], { cwd: PORTAL })
+      let out = ''
+      child.stdout.on('data', (/** @type {Buffer} */ b) => (out += b))
+      child.stderr.on('data', (/** @type {Buffer} */ b) => (out += b))
+      child.on('close', (code) => done({ code, out }))
+    })
+    if (/** @type {any} */ (r).code !== 0) throw new Error(`${script} pictures failed:\n${/** @type {any} */ (r).out}`)
+    for (const f of readdirSync(OUT)) if (!made.includes(f)) made.push(f)
+  }
+
   const expected = [
     'old-run-details-1440.png',
     'new-run-details-1440.png',
@@ -273,6 +323,28 @@ await run(async () => {
     'explorer-loading-1440.png',
     'explorer-failed-load-1440.png',
     'explorer-fresh-default-375.png',
+    // Slice 3.
+    's3-old-five-releases-ticked-1440.png',
+    's3-old-three-releases-ticked-1440.png',
+    's3-picks-after-click-from-default-1440.png',
+    'releases-five-1440.png',
+    'releases-colour-line-panel-1440.png',
+    'releases-two-1440.png',
+    'releases-one-1440.png',
+    'releases-not-reached-1440.png',
+    'releases-default-three-1440.png',
+    'releases-five-375.png',
+    'picks-six-four-hardware-1440.png',
+    'picks-newest-on-1440-2x.png',
+    'picks-newest-off-1440-2x.png',
+    'picks-stale-1440.png',
+    'picks-none-1440.png',
+    'picks-list-375.png',
+    'drawer-default-b32-1440.png',
+    'drawer-releases-five-switcher-1440.png',
+    'drawer-failed-batch-1440.png',
+    'drawer-no-command-1440.png',
+    'drawer-default-b32-375.png',
   ]
   const onDisk = new Set(readdirSync(OUT))
   const absent = expected.filter((name) => !onDisk.has(name))

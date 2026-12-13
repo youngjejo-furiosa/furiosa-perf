@@ -1,6 +1,6 @@
 export { hashCodec, type AddressCodec } from './codec'
 export { DEFAULT_PAGE, OLD_LINKS, addressPageAfter, addressPageOf, readOldLink, type PageTranslator } from './old-links'
 export { enumParam, positiveIntParam, positiveNumberParam, textParam, type Param } from './params'
-export { SettingsProvider, useHrefFor, useOpenPage, useRoute, useSetSettings, useSetting } from './react'
-export { createSettingsStore, type CurrentRoute, type SettingsStore, type StoreOptions, type StoreWindow } from './store'
+export { SettingsProvider, useHrefFor, useHrefWith, useLeave, useOpenPage, useRoute, useSetSettings, useSetting } from './react'
+export { createSettingsStore, type CurrentRoute, type SetOptions, type SettingsStore, type StoreOptions, type StoreWindow } from './store'
 export type { Address, HistoryMode, PageId, Patch, RawSettings, Route } from './types'

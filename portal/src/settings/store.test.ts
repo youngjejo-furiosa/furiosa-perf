@@ -297,3 +297,363 @@ describe('leaving the #embed alias', () => {
     expect(summary.window.location.hash).toBe('#summary?task=text')
   })
 })
+
+// Slice 3, task 2 (plan §4, D35, D45): an entry the store pushes can carry a mark in its history state, so the store
+// can tell later that it made the entry; `leave` then goes back to the entry before it, as Back does, and otherwise
+// replaces. The fake window keeps a state per entry, and its history.back() is queued as a browser's is: the step
+// happens on flush(), not during the call.
+describe('marks in the history state', () => {
+  it('writes the mark into the pushed entry\'s state only; the entry before keeps its own', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    expect(window.entries).toEqual(['#explorer?model=m', '#explorer?model=m&drawer=r1'])
+    expect(window.states).toEqual([null, { mark: 'drawer' }])
+    expect(window.history.state).toEqual({ mark: 'drawer' })
+  })
+
+  it('a push with no mark writes no state', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ model: 'n' }, { history: 'push' })
+    expect(window.states).toEqual([null, null])
+  })
+
+  it('a replace on a marked entry keeps the mark', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ drawer: 'r2' })
+    store.set({ b: 64 }, { history: 'replace' })
+    expect(window.entries).toEqual(['#explorer?model=m', '#explorer?model=m&drawer=r2&b=64'])
+    expect(window.states).toEqual([null, { mark: 'drawer' }])
+  })
+
+  it('a mark given with a replace marks nothing: the entry keeps the state it had', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'replace', mark: 'drawer' })
+    expect(window.states).toEqual([null])
+  })
+
+  it('the replace that adds carried kw_ keys keeps the entry\'s state', () => {
+    const window = createFakeWindow('#data')
+    window.history.pushState({ mark: 'drawer' }, '', '#explorer?x=1')
+    window.history.pushState(null, '', '#run?id=r&kw_rngd=15')
+    const store = createSettingsStore({ window })
+    store.subscribe(() => {})
+    // Back to a marked entry that lacks the carried key: the key is added with a replace, and the mark stays.
+    window.back()
+    expect(window.location.hash).toBe('#explorer?x=1&kw_rngd=15')
+    expect(window.history.state).toEqual({ mark: 'drawer' })
+  })
+})
+
+describe('leave', () => {
+  it('on an entry pushed with the mark: goes back to the entry before, and removes nothing else (Forward still has it)', () => {
+    const { store, window, changed } = setup('#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    changed.mockClear()
+    store.leave('drawer', { drawer: null })
+    // Queued, as in a browser: nothing has moved yet.
+    expect(window.index).toBe(1)
+    window.flush()
+    expect(window.index).toBe(0)
+    expect(window.entries).toEqual(['#explorer?model=m&b=32', '#explorer?model=m&b=32&drawer=r1'])
+    expect(store.getRoute().settings).toEqual({ model: 'm', b: '32' })
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('on an entry with another mark, or none: applies `otherwise` with a replace', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'other' })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.entries).toEqual(['#explorer?model=m', '#explorer?model=m'])
+    expect(window.index).toBe(1)
+    expect(window.states).toEqual([null, { mark: 'other' }])
+
+    const pasted = setup('#summary')
+    pasted.window.navigate('#explorer?model=m&drawer=r1')
+    pasted.store.leave('drawer', { drawer: null })
+    pasted.window.flush()
+    expect(pasted.window.entries).toEqual(['#summary', '#explorer?model=m'])
+    expect(pasted.window.index).toBe(1)
+  })
+
+  // Codex #4: the two routes of closing, each from a sentinel page, checked by the exact address after close, where
+  // the next Back lands and what Forward restores.
+  it('a marked entry, from a sentinel page: open, switch run, step the batch, close', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ drawer: 'r2' })
+    store.set({ b: 64 })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    // After close: the entry before the drawer opened, with the batch selected before it opened.
+    expect(window.location.hash).toBe('#explorer?model=m&b=32')
+    expect(window.entries).toHaveLength(3)
+    // Forward restores the drawer as it was left: the run switched to and the batch stepped to.
+    window.forward()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64&drawer=r2')
+    expect(store.getRoute().settings).toEqual({ model: 'm', b: '64', drawer: 'r2' })
+    window.back()
+    // The next Back from the closed state lands on the sentinel.
+    window.back()
+    expect(window.location.hash).toBe('#summary?sentinel=1')
+    expect(store.getRoute().page).toBe('summary')
+  })
+
+  it('an unmarked entry (a pasted drawer link), from a sentinel page: switch run, step the batch, close', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m&b=32&drawer=r1')
+    store.set({ drawer: 'r2' })
+    store.set({ b: 64 })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    // After close: the same entry without the drawer, keeping the batch stepped to; no entry added or removed.
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+    expect(window.entries).toEqual(['#summary?sentinel=1', '#explorer?model=m&b=64'])
+    // Forward restores nothing: there is no entry after it.
+    window.forward()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+    // The next Back lands on the sentinel.
+    window.back()
+    expect(window.location.hash).toBe('#summary?sentinel=1')
+  })
+
+  it('after a reload, a marked entry still goes back and an unmarked one still replaces', () => {
+    const marked = setup('#summary?sentinel=1')
+    marked.window.navigate('#explorer?model=m&b=32')
+    marked.store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    marked.store.set({ b: 64 })
+    marked.unsubscribe()
+    // The reload: a new store over the same session history, which keeps each entry's state.
+    const reloaded = createSettingsStore({ window: marked.window })
+    reloaded.subscribe(() => {})
+    expect(reloaded.getRoute().settings).toEqual({ model: 'm', b: '64', drawer: 'r1' })
+    reloaded.leave('drawer', { drawer: null })
+    marked.window.flush()
+    expect(marked.window.location.hash).toBe('#explorer?model=m&b=32')
+    marked.window.forward()
+    expect(marked.window.location.hash).toBe('#explorer?model=m&b=64&drawer=r1')
+    marked.window.back()
+    marked.window.back()
+    expect(marked.window.location.hash).toBe('#summary?sentinel=1')
+
+    const pasted = setup('#summary?sentinel=1')
+    pasted.window.navigate('#explorer?model=m&drawer=r1&b=32')
+    pasted.unsubscribe()
+    const again = createSettingsStore({ window: pasted.window })
+    again.subscribe(() => {})
+    again.set({ b: 64 })
+    again.leave('drawer', { drawer: null })
+    pasted.window.flush()
+    expect(pasted.window.entries).toEqual(['#summary?sentinel=1', '#explorer?model=m&b=64'])
+    pasted.window.back()
+    expect(pasted.window.location.hash).toBe('#summary?sentinel=1')
+  })
+
+  // Codex #17: the kit can report one close more than once (the close button, then the dialog's own close event).
+  it('is idempotent per entry: a repeat before the Back lands goes back once only', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.leave('drawer', { drawer: null })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m')
+    expect(window.index).toBe(1)
+  })
+
+  it('is idempotent per entry: a replace written while the Back is on its way does not let a repeat go back again', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.leave('drawer', { drawer: null })
+    // Something on the page replaces the address (a note's rewrite, a batch) before the Back lands.
+    store.set({ b: 8 })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m')
+    expect(window.index).toBe(1)
+  })
+
+  it('is idempotent per entry: a repeat after the Back lands does nothing to the entry Back reached', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m&drawer=r0')
+    // The entry before is itself a drawer entry (made by a pasted link), so `otherwise` would change it.
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m&drawer=r0')
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m&drawer=r0')
+    expect(window.entries).toEqual(['#summary?sentinel=1', '#explorer?model=m&drawer=r0', '#explorer?model=m&drawer=r1'])
+    expect(window.index).toBe(1)
+  })
+
+  it('acts again once the entry Back reached has changed, or a new drawer entry is pushed', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    store.set({ drawer: 'r2' }, { history: 'push', mark: 'drawer' })
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m')
+    expect(window.index).toBe(0)
+
+    const other = setup('#explorer?model=m&drawer=r0')
+    other.store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    other.store.leave('drawer', { drawer: null })
+    other.window.flush()
+    other.store.set({ b: 8 })
+    other.store.leave('drawer', { drawer: null })
+    expect(other.window.location.hash).toBe('#explorer?model=m&b=8')
+  })
+
+  // Slice 3 task 9 (portal-orch's call on Codex #4): both routes of closing end on the batch the reader last stepped to.
+  // `keep` is written with a replace once the Back lands, or with `otherwise` on an unmarked entry.
+  it('keep: a marked entry, from a sentinel page: after close the batch stepped to, Back to the sentinel, Forward restores the drawer', () => {
+    const { store, window, changed } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ drawer: 'r2' })
+    store.set({ b: 64 })
+    changed.mockClear()
+    store.leave('drawer', { drawer: null }, { b: 64 })
+    // Queued: nothing has moved yet, and the keep waits for the Back.
+    expect(window.location.hash).toBe('#explorer?model=m&b=64&drawer=r2')
+    window.flush()
+    // After close: the entry before the drawer, now with the batch stepped to; told once, with that batch.
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+    expect(store.getRoute().settings).toEqual({ model: 'm', b: '64' })
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(window.entries).toEqual(['#summary?sentinel=1', '#explorer?model=m&b=64', '#explorer?model=m&b=64&drawer=r2'])
+    expect(window.index).toBe(1)
+    // Forward restores the drawer as it was left: the run switched to and the batch stepped to; the mark kept.
+    window.forward()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64&drawer=r2')
+    expect(window.history.state).toEqual({ mark: 'drawer' })
+    window.back()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+    // The next Back from the closed state lands on the sentinel.
+    window.back()
+    expect(window.location.hash).toBe('#summary?sentinel=1')
+  })
+
+  it('keep: an unmarked entry (a pasted drawer link) applies keep with `otherwise`, in one replace', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m&b=32&drawer=r1')
+    store.set({ drawer: 'r2' })
+    store.set({ b: 64 })
+    store.leave('drawer', { drawer: null }, { b: 64 })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+    expect(window.entries).toEqual(['#summary?sentinel=1', '#explorer?model=m&b=64'])
+    window.back()
+    expect(window.location.hash).toBe('#summary?sentinel=1')
+  })
+
+  it('keep: null removes the key on the entry Back reached (no batch was selected in the drawer)', () => {
+    const { store, window } = setup('#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ b: null })
+    store.leave('drawer', { drawer: null }, { b: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m')
+    expect(window.index).toBe(0)
+  })
+
+  it('keep: the entry Back reached keeps its own state, and a repeat close after the Back lands changes nothing', () => {
+    const { store, window } = setup('#explorer?model=m&b=32')
+    window.history.replaceState({ mark: 'other' }, '', '#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ b: 64 })
+    store.leave('drawer', { drawer: null }, { b: 64 })
+    window.flush()
+    expect(window.states[0]).toEqual({ mark: 'other' })
+    // The kit's second notice, after the Back has landed, with another keep: nothing moves, nothing is written.
+    store.leave('drawer', { drawer: null }, { b: 8 })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+    expect(window.entries).toEqual(['#explorer?model=m&b=64', '#explorer?model=m&b=64&drawer=r1'])
+  })
+
+  it('keep: a repeat before the Back lands goes back once and keeps once', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ b: 64 })
+    store.leave('drawer', { drawer: null }, { b: 64 })
+    store.leave('drawer', { drawer: null }, { b: 64 })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+    expect(window.index).toBe(1)
+  })
+
+  it('keep: a replace written while the Back is on its way does not lose the keep', () => {
+    const { store, window } = setup('#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ b: 64 })
+    store.leave('drawer', { drawer: null }, { b: 64 })
+    store.set({ slo: 30 })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m&b=64')
+  })
+
+  it('keep: after a reload, a marked entry still goes back and keeps the batch', () => {
+    const marked = setup('#summary?sentinel=1')
+    marked.window.navigate('#explorer?model=m&b=32')
+    marked.store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    marked.store.set({ b: 64 })
+    marked.unsubscribe()
+    const reloaded = createSettingsStore({ window: marked.window })
+    reloaded.subscribe(() => {})
+    reloaded.leave('drawer', { drawer: null }, { b: 64 })
+    marked.window.flush()
+    expect(marked.window.location.hash).toBe('#explorer?model=m&b=64')
+    marked.window.forward()
+    expect(marked.window.location.hash).toBe('#explorer?model=m&b=64&drawer=r1')
+  })
+
+  it('keep: a Back the reader takes after the close lands goes to the sentinel and rewrites nothing more', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m&b=32')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    store.set({ b: 64 })
+    store.leave('drawer', { drawer: null }, { b: 64 })
+    window.flush()
+    window.back()
+    expect(window.location.hash).toBe('#summary?sentinel=1')
+    expect(window.entries).toEqual(['#summary?sentinel=1', '#explorer?model=m&b=64', '#explorer?model=m&b=64&drawer=r1'])
+  })
+
+  it('a close reported after the reader pressed Back does not move again', () => {
+    const { store, window } = setup('#summary?sentinel=1')
+    window.navigate('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    window.back()
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m')
+    expect(window.index).toBe(1)
+    expect(window.entries).toHaveLength(3)
+  })
+})
+
+describe('hrefWith', () => {
+  it('is the current address with the patch applied, every other key kept, and writes nothing', () => {
+    const { store, window, changed } = setup('#explorer?model=m&kw_rngd=15&zzz=1&on=a%7Eb&b=32')
+    expect(store.hrefWith({ drawer: 'r1' })).toBe('#explorer?model=m&kw_rngd=15&zzz=1&on=a%7Eb&b=32&drawer=r1')
+    expect(store.hrefWith({ b: null, drawer: 'a+b' })).toBe('#explorer?model=m&kw_rngd=15&zzz=1&on=a%7Eb&drawer=a%2Bb')
+    expect(store.hrefWith({})).toBe(window.location.hash)
+    expect(window.entries).toHaveLength(1)
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('names the page set would write: #embed leaves the alias when the patch names the task', () => {
+    const { store } = setup('#embed?model=m')
+    expect(store.hrefWith({ drawer: 'r' })).toBe('#embed?model=m&drawer=r')
+    expect(store.hrefWith({ task: 'text' })).toBe('#explorer?model=m&task=text')
+  })
+})

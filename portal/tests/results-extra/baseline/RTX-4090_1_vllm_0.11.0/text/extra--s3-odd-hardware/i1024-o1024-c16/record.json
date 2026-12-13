@@ -1,0 +1,31 @@
+{
+  "model": "extra/s3-odd-hardware",
+  "hardware_product": "RTX-4090",
+  "backend_version": "0.11.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 16,
+    "num-prompts": 64
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s3-odd-hardware --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 16 --num-prompts 64 --save-result --result-dir /home/bench/results/baseline/RTX-4090_1_vllm_0.11.0/text/extra--s3-odd-hardware/i1024-o1024-c16",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 16,
+    "Output Throughput(tok/s)": 134.88,
+    "Total Throughput(tok/s)": 269.76,
+    "Request Throughput(req/s)": 0.1317,
+    "Median TTFT(s)": 1.6328,
+    "P99 TTFT(s)": 2.939,
+    "Median TPOT(ms)": 118.624,
+    "P99 TPOT(ms)": 154.211,
+    "Median E2EL(s)": 123.104,
+    "P99 E2EL(s)": 184.656,
+    "mean_power": 450,
+    "active_s": 68,
+    "completed": 72,
+    "ok": true
+  }
+}

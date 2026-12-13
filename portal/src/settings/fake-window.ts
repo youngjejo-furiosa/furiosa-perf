@@ -1,7 +1,9 @@
 // For tests only: a window with a session history of same-document hash entries, enough for the settings store.
 // It follows the browser on the points the store relies on: pushState and replaceState fire no event; a navigation to
 // another hash (a link, an address typed by hand) adds an entry and fires popstate, then hashchange; Back and Forward
-// fire popstate, and hashchange when the hash differs.
+// fire popstate, and hashchange when the hash differs. Each entry keeps the state it was pushed or replaced with, as
+// history.state reads it, across a reload (a new store over the same window). history.back() is queued, as a
+// browser's is: the step, and its events, happen on flush(), not during the call.
 
 import type { StoreWindow } from './store'
 
@@ -11,10 +13,15 @@ export interface FakeWindow extends StoreWindow {
   /** The entries of the session history, as "#hash" or "?search#hash" text, and the current one. */
   readonly entries: readonly string[]
   readonly index: number
+  /** Each entry's history state, in the same order as `entries`. */
+  readonly states: readonly unknown[]
   /** Follow a link or an address typed by hand. */
   navigate(url: string): void
+  /** The reader's Back and Forward: done at once. */
   back(): void
   forward(): void
+  /** Run the steps history.back() queued. */
+  flush(): void
   listenerCount(): number
 }
 
@@ -28,7 +35,11 @@ function resolve(current: string, url: string): string {
 
 export function createFakeWindow(start = ''): FakeWindow {
   const entries = [resolve('', start || '#')]
+  const states: unknown[] = [null]
   let index = 0
+  const queued: (() => void)[] = []
+  // A state goes through the browser's structured clone; JSON is enough for what the store writes.
+  const clone = (state: unknown) => (state === undefined || state === null ? null : JSON.parse(JSON.stringify(state)))
   const listeners = new Map<string, Set<Listener>>()
 
   const current = () => entries[index] ?? ''
@@ -54,6 +65,9 @@ export function createFakeWindow(start = ''): FakeWindow {
     get index() {
       return index
     },
+    get states() {
+      return states.slice()
+    },
     location: {
       get hash() {
         return hashOf(current())
@@ -68,13 +82,20 @@ export function createFakeWindow(start = ''): FakeWindow {
       get length() {
         return entries.length
       },
-      state: null,
-      pushState(_state: unknown, _unused: string, url: string) {
+      get state() {
+        return states[index] ?? null
+      },
+      pushState(state: unknown, _unused: string, url: string) {
         entries.splice(index + 1, entries.length, resolve(current(), url))
+        states.splice(index + 1, states.length, clone(state))
         index = entries.length - 1
       },
-      replaceState(_state: unknown, _unused: string, url: string) {
+      replaceState(state: unknown, _unused: string, url: string) {
         entries[index] = resolve(current(), url)
+        states[index] = clone(state)
+      },
+      back() {
+        queued.push(() => go(index - 1))
       },
     },
     addEventListener(type: string, listener: Listener) {
@@ -90,6 +111,7 @@ export function createFakeWindow(start = ''): FakeWindow {
       if (next === current()) return
       const before = hashOf(current())
       entries.splice(index + 1, entries.length, next)
+      states.splice(index + 1, states.length, null)
       index = entries.length - 1
       fire('popstate')
       if (hashOf(next) !== before) fire('hashchange')
@@ -99,6 +121,9 @@ export function createFakeWindow(start = ''): FakeWindow {
     },
     forward() {
       go(index + 1)
+    },
+    flush() {
+      while (queued.length) queued.shift()?.()
     },
     listenerCount() {
       let n = 0

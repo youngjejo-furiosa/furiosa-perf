@@ -21,7 +21,10 @@
 //             controls, with no fold control; its open state is kept when the reader leaves the page and comes back
 // Task 6 (Compare, Chart, Power and cost):
 //   views     from a fresh #explorer one click on "Across releases" selects it, writes `view` with a history entry,
-//             survives a reload, and Back returns to "vs RTX PRO 6000"
+//             draws every release of the default model at its count (the chart's lines and the Batches columns, each
+//             in the order the old address ticks them, newest first: slice 3 task 5), survives a reload, and Back
+//             returns to "vs RTX PRO 6000"; a count picked in the RNGD row changes the releases drawn, and Back
+//             undoes it
 //   shortcuts a shortcut sets both count rows (Best per side to resolveCompare's counts), adds a history entry, and
 //             Back undoes it; clicking the active shortcut changes nothing and it stays on (decision 8, Codex 17)
 //   hand      a count picked by hand writes counts=hand with both counts, leaves neither shortcut pressed, survives a
@@ -42,6 +45,7 @@
 //   node scripts/explorer-layout.mjs --only sticky  only the checks named, comma-separated
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { linkLines, readLinks } from './explorer-old.mjs'
 import { explorerApp, launch, PORTAL, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -669,6 +673,21 @@ await run(async () => {
     const mainText = async (page) => (await page.locator('.side-page-main').innerText()).trim()
 
     // ---- views --------------------------------------------------------------------------------------------------
+    // The runs Across releases must draw, from slice 3's links (tests/links/explorer.txt): the old address ticks every
+    // release's run at the count, newest first (task 1). Read from the link list, not from the app's rules.
+    const ticked = (/** @type {string} */ part) => {
+      const found = readLinks(undefined, { slice: 3 }).filter((l) => l.name.includes(part))
+      if (found.length !== 1) throw new Error(`${found.length} slice 3 links named like "${part}"`)
+      return (new URLSearchParams(found[0]?.old.split('?')[1] ?? '').get('on') ?? '').split('~')
+    }
+    /** The runs drawn once the files are in: the chart's lines (its blob) and the Batches columns, each in order. @param {Page} page */
+    const drawnRuns = async (page) => {
+      await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') && !!document.querySelector('table[aria-label^="Batches"]'), null, { timeout: 15000 })
+      return page.evaluate(() => ({
+        chart: /** @type {{ series: { run: string }[] }} */ (JSON.parse(/** @type {HTMLElement} */ (document.querySelector('[data-facts]')).dataset.facts ?? '{}')).series.map((x) => x.run),
+        batches: [...document.querySelectorAll('table[aria-label^="Batches"] thead th[data-run]')].map((th) => /** @type {HTMLElement} */ (th).dataset.run ?? ''),
+      }))
+    }
     if (parts.includes('views')) try {
       const page = await open('#explorer')
       const first = await at(page)
@@ -677,24 +696,49 @@ await run(async () => {
       // One click on the row's title: the row is the radio's label.
       await page.locator('.compare-group-views label').filter({ hasText: 'Across releases' }).click()
       await waitHash(page, 'view=releases')
-      await page.waitForTimeout(300)
+      const drawn = await drawnRuns(page)
       const clicked = await at(page)
       const shown = await compareShown(page)
-      const line = await mainText(page)
+      const main = await mainText(page)
       await shot(page, 'view-releases-1440')
+      const want = ticked('three releases (gemma')
       const reloaded = (await reload(page)).view
       const back = await back_(page)
-      verdict('one click on "Across releases" selects it, writes view with a history entry, survives a reload; Back returns',
-        before === 'vs' && shown.view === 'releases' && clicked.length === first.length + 1 && line === 'Across releases is not rebuilt yet.' &&
+      verdict('one click on "Across releases" selects it, writes view with a history entry, draws every release of the default model at its count, in order in the chart and in Batches; survives a reload; Back returns',
+        before === 'vs' && shown.view === 'releases' && clicked.length === first.length + 1 && !/is not rebuilt yet/.test(main) &&
+          JSON.stringify(drawn.chart) === JSON.stringify(want) && JSON.stringify(drawn.batches) === JSON.stringify(want) &&
           shown.rows.map((r) => r.label).join() === 'RNGD' && reloaded === 'releases' && back.view === 'vs' && back.hash === '#explorer' && back.checked === 'vs',
-        { before, after: shown.view, hash: clicked.hash, historyAdded: clicked.length - first.length, main: line, rows: shown.rows.map((r) => r.label), reloaded, back })
+        { before, after: shown.view, hash: clicked.hash, historyAdded: clicked.length - first.length, drawn, want, rows: shown.rows.map((r) => r.label), reloaded, back })
+      // The count row: ×8 on s3-releases draws its one release; Back returns to the five at ×4.
+      const five = await open('#explorer?model=s3-releases&view=releases')
+      const at4 = await drawnRuns(five)
+      const before8 = await at(five)
+      await five.locator('.compare-group-counts').getByRole('radio', { name: '×8', exact: true }).click()
+      await waitHash(five, 'rn=8')
+      await five.waitForTimeout(300)
+      const at8 = await drawnRuns(five)
+      const after8 = await at(five)
+      await five.goBack()
+      await five.waitForTimeout(300)
+      const backTo4 = await drawnRuns(five)
+      const [want4, want8] = [ticked('five releases at ×4'), ticked('the count row picks ×8')]
+      verdict('the RNGD count row changes the releases drawn (×4: five, ×8: one), with a history entry Back undoes',
+        JSON.stringify(at4) === JSON.stringify({ chart: want4, batches: want4 }) && JSON.stringify(at8) === JSON.stringify({ chart: want8, batches: want8 }) &&
+          after8.length === before8.length + 1 && JSON.stringify(backTo4) === JSON.stringify(at4),
+        { at4: at4.chart.length, at8, hash: after8.hash, added: after8.length - before8.length, backTo4: backTo4.chart.length })
+      await five.close()
       await page.locator('.compare-group-views label').filter({ hasText: 'Pick runs…' }).click()
       await waitHash(page, 'view=runs')
       await page.waitForTimeout(300)
       const runs = await compareShown(page)
+      const picked = await drawnRuns(page)
       await shot(page, 'view-runs-1440')
-      verdict('"Pick runs…" selected: no count rows under it yet; the main column says it is not rebuilt',
-        runs.view === 'runs' && runs.rows.length === 0 && (await mainText(page)) === 'Pick runs… is not rebuilt yet.', { view: runs.view, rows: runs.rows.length })
+      // Slice 3 task 7 draws Pick runs… (Codex 1): the run list under its row, no count rows, a chart, not "not rebuilt".
+      const list = await page.evaluate(() => !!document.querySelector('.compare-group-views .run-list'))
+      verdict('"Pick runs…" selected: the run list under it and no count rows; the chart and Batches drawn, not "not rebuilt"',
+        runs.view === 'runs' && runs.rows.length === 0 && list && !/is not rebuilt yet/.test(await mainText(page)) && picked.chart.length > 0 &&
+          JSON.stringify(picked.chart) === JSON.stringify(picked.batches),
+        { view: runs.view, rows: runs.rows.length, list, picked })
       await page.close()
     } catch (e) {
       verdict('views', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
@@ -888,7 +932,7 @@ await run(async () => {
     if (parts.includes('rack')) try {
       // The old page's rack figure for each rack link (task 1's facts), and the same links on the new page.
       const old = JSON.parse(readFileSync(join(PORTAL, 'src', 'data', 'samples', 'explorer-old.sample.json'), 'utf8'))
-      const lines = readFileSync(join(PORTAL, 'tests', 'links', 'explorer.txt'), 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('//'))
+      const lines = linkLines().filter((l) => l.slice === 2).map((l) => l.line) // slice 2's links only (Codex 1 of slice 3)
       const newOf = new Map(lines.map((l) => l.split(' | ')).map(([name, , hash]) => [name?.trim(), hash?.trim()]))
       /** @type {{ name: string, hash: string, want: number }[]} */
       const cases = old.links.filter((/** @type {any} */ l) => l.rackShown !== null).map((/** @type {any} */ l) => ({ name: l.name, hash: newOf.get(l.name) ?? '', want: Number(l.rackShown) }))
@@ -1048,7 +1092,7 @@ await run(async () => {
     }
 
     if (parts.includes('counts')) try {
-      const lines = readFileSync(join(PORTAL, 'tests', 'links', 'explorer.txt'), 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('//'))
+      const lines = linkLines().filter((l) => l.slice === 2).map((l) => l.line) // slice 2's links only (Codex 1 of slice 3)
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
       page.on('pageerror', (e) => errors.push(e.message))
       /** @type {string[]} */

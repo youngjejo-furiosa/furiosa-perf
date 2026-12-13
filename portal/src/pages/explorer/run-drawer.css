@@ -1,0 +1,55 @@
+/* The run drawer (run-drawer.tsx): tokens only, and no rule aims at a kit class. */
+
+/* ui-kit-gap: a sheet beside a usable page, below the NavBar (kit ask K17). On the sheet's own element (SheetContent
+   takes this class beside the kit's):
+   - No dimming (decision of 10 Dec): the kit's ::backdrop reads --ui-color-scrim from the sheet it belongs to, so the
+     curve and Batches stay as readable beside the drawer as without it. The sheet stays modal: the page under it can
+     be read, not used, until K17.
+   - Below the bar (the designer's K17 answer): the sheet's top edge sits on the kit NavBar's bottom edge, and it is as
+     tall as the window below it. The kit anchors a side sheet with its margins and sets it 100dvh tall; this class's
+     rules win over the kit's zero-specificity ones. The bar's height is the kit's --ui-navbar-size, which the kit sets
+     on the bar alone, so it is written here from the same tokens (56px, as side-page.css does). The bar stays drawn
+     above the page as before; a click on it closes the drawer, as any click outside the sheet does. */
+.run-drawer {
+  --ui-color-scrim: transparent;
+  --run-drawer-bar: calc(var(--ui-space-8) + var(--ui-space-6));
+  margin-block-start: var(--run-drawer-bar);
+  block-size: calc(100dvh - var(--run-drawer-bar));
+}
+
+/* The two head lines under the title, one under the other. */
+.run-drawer-lines {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The run switcher takes the drawer's width. */
+.run-drawer-switcher {
+  inline-size: 100%;
+}
+
+/* The batch between the stepper's buttons: the batch labels' type (Batches' row buttons), wide enough that "b1024"
+   does not move the next button. */
+.run-drawer-batch {
+  justify-content: center;
+  min-inline-size: calc(var(--ui-space-16) + var(--ui-space-4));
+  font-variant-numeric: tabular-nums;
+}
+
+/* A line about the batch shown, quieter by colour. */
+.run-drawer-note {
+  margin: 0;
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}
+
+/* A failed batch: in the words of its Batches cells and the line under that table. */
+.run-drawer-failed {
+  margin: 0;
+  font: var(--ui-text-body-sm);
+}
+
+/* The numbers read as numbers. */
+.run-drawer-numbers {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Featured, SiteIndex } from '../../data/types'
+import type { Featured, RunSummary, SiteIndex } from '../../data/types'
 import scenarioSample from '../../data/samples/explorer-scenario.sample.json'
 import { hashCodec } from '../../settings/codec'
 import { readOldLink } from '../../settings/old-links'
@@ -113,12 +113,61 @@ describe('buildBatches: the columns', () => {
     const series = buildSeries(shownOf(l), 'tps_user', metric(l.y), ctxOf(l))
     expect(b.columns.map((c) => [c.runId, c.identity])).toEqual(series.map((s) => [s.id, s.identity]))
   })
-  it('the brand’s run first even when given second, and a layout run named with its layout (answer 6)', () => {
+  it('in the order given, which is the chart’s (D33), and a layout run named with its layout (answer 6)', () => {
     const l = link('Best per side scores layout runs too')
-    const shown = shownOf(l).reverse()
+    expect(model(l).columns.map((c) => c.title)).toEqual(['RNGD ×4 tp2-dp2', 'RTX PRO 6000 ×1'])
+    const b = buildBatches(shownOf(l).reverse(), metric('tps_kw'), true, 20, ctxOf(l))
+    expect(b.columns.map((c) => c.title)).toEqual(['RTX PRO 6000 ×1', 'RNGD ×4 tp2-dp2'])
+    expect(b.columns.map((c) => c.identity.brand)).toEqual([false, true])
+  })
+  it('each column’s name, for the sentences under the table: the title where it is unique (D47)', () => {
+    expect(model(link('the default pair')).columns.map((c) => c.name)).toEqual(['RNGD ×4', 'RTX PRO 6000 ×2'])
+  })
+})
+
+describe('buildBatches: names that tell columns apart (D47, Codex 15)', () => {
+  // The default pair's two files under other run summaries: runs that would read alike.
+  const l = link('the default pair')
+  const [r, g] = l.shown as [string, string]
+  const as = (id: string, o: Partial<RunSummary>) => ({ run: { ...run(id), ...o }, points: points(id, l.shape) })
+  const NOV24 = '2026-11-24T03:00:00+00:00'
+  const NOV10 = '2026-11-10T03:00:00+00:00'
+  it('two versions of one hardware, count and layout: both columns named with their version; the sentences use it', () => {
+    const shown = [as(r, { id: 'a', ver: '2026.4.0' }), as(r, { id: 'b', ver: '2026.3.0' }), as(g, {})]
     const b = buildBatches(shown, metric('tps_kw'), true, 20, ctxOf(l))
-    expect(b.columns.map((c) => c.title)).toEqual(['RNGD ×4 tp2-dp2', 'RTX PRO 6000 ×1'])
-    expect(b.columns[0]?.identity.brand).toBe(true)
+    expect(b.columns.map((c) => c.name)).toEqual(['RNGD ×4 · 2026.4.0', 'RNGD ×4 · 2026.3.0', 'RTX PRO 6000 ×2'])
+    expect(batchesSloText(b)).toBe(
+      'SLO 20 tok/s per user: RNGD ×4 · 2026.4.0 between b128 and b256 · RNGD ×4 · 2026.3.0 between b128 and b256 · RTX PRO 6000 ×2 between b64 and b128',
+    )
+  })
+  it('two measurements of one run: the measured day, in the name and under the head', () => {
+    const shown = [as(r, { id: 'new', date: NOV24 }), as(r, { id: 'old', date: NOV10 })]
+    const b = buildBatches(shown, metric('tps_kw'), true, 20, ctxOf(l))
+    expect(b.columns.map((c) => [c.title, c.sub, c.name])).toEqual([
+      ['RNGD ×4', 'furiosa-llm 2026.4.0 · measured 24 Nov 2026', 'RNGD ×4 · measured 24 Nov 2026'],
+      ['RNGD ×4', 'furiosa-llm 2026.4.0 · measured 10 Nov 2026', 'RNGD ×4 · measured 10 Nov 2026'],
+    ])
+  })
+  it('a plain and a changed-option run: the option, under the head as the old head wrote it (explorer.js:409-410)', () => {
+    const shown = [as(r, { id: 'plain' }), as(r, { id: 'opt', variant: 'max-num-seqs=64' })]
+    const b = buildBatches(shown, metric('tps_kw'), true, 20, ctxOf(l))
+    expect(b.columns.map((c) => [c.sub, c.name])).toEqual([
+      ['furiosa-llm 2026.4.0', 'RNGD ×4'],
+      ['furiosa-llm 2026.4.0 · max-num-seqs=64', 'RNGD ×4 · max-num-seqs=64'],
+    ])
+  })
+  it('the failure line names the run by its column’s name', () => {
+    const f = link('RTX ×4 has a failed batch with a reason')
+    const [fr, fg] = f.shown as [string, string]
+    const twin = (id: string, o: Partial<RunSummary>) => ({ run: { ...run(id), ...o }, points: points(id, f.shape) })
+    const b = buildBatches([twin(fr, {}), twin(fg, { id: 'x', ver: '0.12.0' }), twin(fg, { id: 'y', ver: '0.11.0' })], metric('tps_kw'), true, 20, ctxOf(f))
+    expect(batchesFailureText(b)).toMatch(/^RTX PRO 6000 ×4 · 0\.12\.0 failed at b64: .*\. RTX PRO 6000 ×4 · 0\.11\.0 failed at b64: /)
+  })
+  it('"copy all metrics" heads each column with its full name: version and backend always, then what tells it apart', () => {
+    const shown = [as(r, { id: 'new', date: NOV24 }), as(r, { id: 'old', date: NOV10 })]
+    const basis = { lines: [[], [], []] } as unknown as Parameters<typeof copyRowText>[0]
+    const head = copyRowText(basis, shown, 32, ctxOf(l)).split('\n')[3]
+    expect(head?.split('\t')).toEqual(['Metric at b32', 'RNGD ×4 · furiosa-llm 2026.4.0 · measured 24 Nov 2026', 'RNGD ×4 · furiosa-llm 2026.4.0 · measured 10 Nov 2026'])
   })
 })
 
@@ -241,8 +290,9 @@ describe('copyRowText: every metric of one batch, tab-separated, with its basis 
   const ctx = ctxOf(l)
   const [r, g] = l.shown as [string, string]
   const basis = buildBasis({
-    model: l.model, task: 'text', shape: l.shape, y: metric('tps_kw'), slo: 20, runs: [run(r), run(g)], absent: [],
-    multiple: multipleAtSlo(points(r, l.shape), points(g, l.shape), [run(r), run(g)], metric('tps_kw'), 20, ctx), generated: '2026-12-11T08:54:07+00:00', ctx,
+    model: l.model, task: 'text', shape: l.shape, y: metric('tps_kw'), slo: 20, runs: [run(r), run(g)],
+    compare: { view: 'vs', absent: [], multiple: multipleAtSlo(points(r, l.shape), points(g, l.shape), [run(r), run(g)], metric('tps_kw'), 20, ctx) },
+    generated: '2026-12-11T08:54:07+00:00', ctx,
   })
   const table = (text: string) => text.split('\n').map((line) => line.split('\t'))
 

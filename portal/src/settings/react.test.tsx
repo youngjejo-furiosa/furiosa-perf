@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createFakeWindow } from './fake-window'
 import { positiveNumberParam, textParam } from './params'
-import { SettingsProvider, useHrefFor, useRoute, useSetSettings, useSetting } from './react'
+import { SettingsProvider, useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, useSetting } from './react'
 import { createSettingsStore } from './store'
 
 function Probe() {
@@ -52,5 +52,45 @@ describe('useSetSettings', () => {
     expect(window.entries).toEqual(['#explorer?model=m&on=a%7Eb', '#explorer?model=m&on=a%7Eb&counts=hand&rn=4&gn=2'])
     setSettings?.({ counts: 'same', rn: null, gn: undefined })
     expect(window.entries).toEqual(['#explorer?model=m&on=a%7Eb', '#explorer?model=m&on=a%7Eb&counts=same'])
+  })
+})
+
+describe('useHrefWith and useLeave (slice 3, task 2)', () => {
+  it('useHrefWith: the current address with a patch applied, every key kept', () => {
+    const store = createSettingsStore({ window: createFakeWindow('#explorer?model=m&b=32&kw_rngd=15') })
+    function Link() {
+      const hrefWith = useHrefWith()
+      return <a href={hrefWith({ drawer: 'r 1' })}>r</a>
+    }
+    const html = renderToString(
+      <SettingsProvider store={store}>
+        <Link />
+      </SettingsProvider>,
+    )
+    expect(html).toBe('<a href="#explorer?model=m&amp;b=32&amp;kw_rngd=15&amp;drawer=r+1">r</a>')
+  })
+
+  it('a push with a mark through useSetSettings, then useLeave: back to the entry before', () => {
+    const window = createFakeWindow('#explorer?model=m')
+    const store = createSettingsStore({ window })
+    store.subscribe(() => {})
+    let setSettings: ReturnType<typeof useSetSettings> | undefined
+    let leave: ReturnType<typeof useLeave> | undefined
+    function Grab() {
+      setSettings = useSetSettings()
+      leave = useLeave()
+      return null
+    }
+    renderToString(
+      <SettingsProvider store={store}>
+        <Grab />
+      </SettingsProvider>,
+    )
+    setSettings?.({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    expect(window.states).toEqual([null, { mark: 'drawer' }])
+    leave?.('drawer', { drawer: null })
+    window.flush()
+    expect(window.location.hash).toBe('#explorer?model=m')
+    expect(window.index).toBe(0)
   })
 })

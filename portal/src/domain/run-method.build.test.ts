@@ -5,7 +5,7 @@ import aiperfFile from '../data/samples/run-aiperf.json'
 import legacyFile from '../data/samples/run-legacy.json'
 import rerankFile from '../data/samples/run-rerank.sample.json'
 import textFile from '../data/samples/run-text.sample.json'
-import { benchmarkNotes, buildRunMethod, pickedCaption } from './run-method'
+import { batchCommand, batchMethod, benchmarkNotes, buildRunMethod, pickedCaption } from './run-method'
 
 // Every rule of Run details' Server, Benchmark and Environment panels, against run.js:39-79.
 
@@ -216,6 +216,65 @@ describe('pickedCaption (run.js:71)', () => {
   })
   it('none without a picked batch', () => {
     expect(pickedCaption(buildRunMethod(aiperf, aiperfRun, {}))).toBeNull()
+  })
+})
+
+describe('batchCommand: one batch’s own command, never another’s (the drawer; Codex 7)', () => {
+  const run = made([point(1), point(4), point(8)], { commands: { '1024/1024/1': cmd(1), '1024/1024/8': cmd(8) } })
+  const model = buildRunMethod(oneShape, run, { batch: '4' })
+
+  it('a batch with a command: that command, as the batch table holds it', () => {
+    expect(batchCommand(model, '8')).toEqual({ conc: '8', command: cmd(8) })
+  })
+  it('a batch with none: null, where the full page picks b1 (run.js:61)', () => {
+    expect(model.picked?.conc).toBe('1')
+    expect(batchCommand(model, '4')).toBeNull()
+  })
+  it('a batch the shape lacks: null', () => {
+    expect(batchCommand(model, '32')).toBeNull()
+  })
+})
+
+describe('batchMethod: the drawer’s Benchmark section for the batch shown', () => {
+  const some = made([point(1), point(4), point(8)], { commands: { '1024/1024/1': cmd(1), '1024/1024/8': cmd(8) } })
+
+  it('a batch with a command: the command and its caption, no line for a missing one; slice 1’s count note', () => {
+    expect(batchMethod(buildRunMethod(oneShape, some, { batch: '8' }), '8')).toEqual({
+      command: { conc: '8', command: cmd(8) },
+      caption: 'Full command of b8 · 1024/1024',
+      missing: null,
+      notes: ['1 of 3 batches have no recorded command.'],
+    })
+  })
+
+  it('a batch with none: "No command was recorded for b4.", no caption, and the count note', () => {
+    expect(batchMethod(buildRunMethod(oneShape, some, { batch: '4' }), '4')).toEqual({
+      command: null,
+      caption: null,
+      missing: 'No command was recorded for b4.',
+      notes: ['1 of 3 batches have no recorded command.'],
+    })
+  })
+
+  it('a run with no command at all: the line, and slice 1’s first note without its words on the table the drawer has not', () => {
+    expect(batchMethod(buildRunMethod(oneShape, made([point(1), point(4)], {}), {}), '1')).toEqual({
+      command: null,
+      caption: null,
+      missing: 'No command was recorded for b1.',
+      notes: ['This run did not record its client command for any batch.'],
+    })
+  })
+
+  it('every command there: no note', () => {
+    expect(batchMethod(buildRunMethod(text, textRun, { shape: '1024/1024', batch: '16' }), '16').notes).toEqual([])
+  })
+
+  it('no batch shown: nothing but the notes', () => {
+    expect(batchMethod(buildRunMethod(oneShape, made([], {}), {}), undefined)).toEqual({ command: null, caption: null, missing: null, notes: [] })
+  })
+
+  it('the shape is written as the address has it', () => {
+    expect(batchMethod(buildRunMethod(rerank, rerankRun, { shape: '256/0#50', batch: '64' }), '64').caption).toBe('Full command of b64 · 256/0#50')
   })
 })
 

@@ -131,10 +131,25 @@ describe('CompareGroup', () => {
     expect(r[0]!.chips.find((c) => c.pressed)?.text).toBe('×4')
   })
 
-  it('under "Pick runs…": nothing yet; and no count rows where there is nothing to compare', () => {
+  it('under "Pick runs…": no count rows; and no count rows where there is nothing to compare', () => {
     expect(rows(draw('runs', compareFor({ view: 'runs' })))).toEqual([])
     expect(rows(draw('vs', undefined))).toEqual([])
     expect(radios(draw('vs', undefined)).length).toBe(3)
+  })
+
+  it('the run list under "Pick runs…" when it is chosen: after its row’s label, never inside it, and inside no label (Codex 19)', () => {
+    const list = <div data-run-list="">LIST</div>
+    const html = renderToStaticMarkup(<CompareGroup view="runs" compare={compareFor({ view: 'runs' })} {...NOOP} runList={list} />)
+    const at = html.indexOf('data-run-list')
+    const runsLabel = html.lastIndexOf('<label', at)
+    expect(at).toBeGreaterThan(0)
+    // The last label before the list is the "Pick runs…" row's, and it closes before the list starts.
+    expect(html.slice(runsLabel, at)).toContain('value="runs"')
+    expect(html.slice(runsLabel, at)).toContain('</label>')
+    expect(html.slice(at).includes('</label>')).toBe(false)
+    // Under another view, no list; and with nothing to compare, the list still shows under its row.
+    expect(renderToStaticMarkup(<CompareGroup view="vs" compare={compareFor({})} {...NOOP} runList={list} />)).not.toContain('data-run-list')
+    expect(renderToStaticMarkup(<CompareGroup view="runs" compare={undefined} {...NOOP} runList={list} />)).toContain('data-run-list')
   })
 
   it('reports a view, a shortcut click as sent (Codex 17: "" for the active one) and a count click with its side', () => {

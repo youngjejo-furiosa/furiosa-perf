@@ -164,3 +164,36 @@ export function benchmarkNotes(model: RunMethodModel): string[] {
     notes.push(`${model.missingCommands} of ${model.batches.length} batches have no recorded command.`)
   return notes
 }
+
+// One batch's own command, stored under its exact shape and batch key, as the batch table holds it; null when that
+// batch recorded none or the shape has no such batch. Never another batch's: the full page falls back to the first
+// batch with a command (`picked`, run.js:61); the drawer, which shows a batch's numbers beside its command, does not
+// (Codex 7). `conc` is the concurrency as text (BatchRow.conc).
+export function batchCommand(model: RunMethodModel, conc: string): { conc: string; command: string } | null {
+  const row = model.batches.find((b) => b.conc === conc)
+  return row?.command ? { conc: row.conc, command: row.command } : null
+}
+
+// The run drawer's Benchmark section for the batch shown (D46): that batch's command with its caption, or the line
+// that it recorded none; then slice 1's two notes, the first without its words on the batch table, which the drawer
+// does not have. `conc` undefined: no batch is shown.
+export interface BatchMethod {
+  command: { conc: string; command: string } | null
+  caption: string | null // "Full command of b32 · 1024/1024"
+  missing: string | null // "No command was recorded for b64."
+  notes: string[]
+}
+
+export function batchMethod(model: RunMethodModel, conc: string | undefined): BatchMethod {
+  const command = conc === undefined ? null : batchCommand(model, conc)
+  const notes: string[] = []
+  if (!model.hasCommands && model.batches.length) notes.push('This run did not record its client command for any batch.')
+  if (model.missingCommands > 0 && model.hasCommands)
+    notes.push(`${model.missingCommands} of ${model.batches.length} batches have no recorded command.`)
+  return {
+    command,
+    caption: command ? `Full command of b${command.conc} · ${model.shape}` : null,
+    missing: conc !== undefined && !command ? `No command was recorded for b${conc}.` : null,
+    notes,
+  }
+}

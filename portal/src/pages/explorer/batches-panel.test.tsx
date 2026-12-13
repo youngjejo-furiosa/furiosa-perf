@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { batchesSloText, buildBatches } from '../../domain/explorer/batches'
 import { swatchColor } from '../../domain/explorer/series'
 import { link, points, run, type OldLink } from '../../domain/explorer-samples.testing'
+import { CTX as R_CTX, releasesLink, rpoints, rrun } from '../../domain/explorer-releases.testing'
 import { findMetric, type MetricDef } from '../../domain/metrics'
 import { serverPower } from '../../domain/server-power'
 import { BatchesPanel } from './batches-panel'
@@ -41,6 +42,21 @@ describe('BatchesPanel', () => {
     })
     // Two swatches, one per run: none is missing (Codex 23).
     expect(html.match(/class="series-swatch"/g)?.length).toBe(2)
+  })
+
+  it('each head\'s link has a name of its own: the run, then the line under it (slice 3 task 11, Codex #5)', () => {
+    // Five releases are five "RNGD ×4" links; a screen reader listing links must tell them apart. The name starts with
+    // the visible words, so a reader who says "RNGD ×4" still reaches it (label in name).
+    const runs = releasesLink('five releases').expected.runs.map(rrun)
+    const model = buildBatches(runs.map((r) => ({ run: r, points: rpoints(r.id, '1024/1024') })), findMetric('tps_kw') as MetricDef, true, 20, R_CTX)
+    const html = renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} />)
+    const names = [...html.matchAll(/<th\b[^>]*data-run="[^"]+"[^>]*>.*?<a\b([^>]*)>([^<]*)<\/a>/g)].map((m) => {
+      const label = /aria-label="([^"]*)"/.exec(m[1] as string)?.[1]
+      return unescape(label ?? (m[2] as string))
+    })
+    expect(names).toEqual(model.columns.map((c) => `${c.title} · ${c.sub}`))
+    expect(new Set(names).size).toBe(5)
+    names.forEach((n, i) => expect(n.startsWith(model.columns[i]!.title)).toBe(true))
   })
 
   it('the cells: values as the model has them, "—" where a run lacks the batch, "failed" where it failed', () => {
