@@ -5,28 +5,13 @@
 // shows. Closed, the group shows one line of its values (server-power.ts powerLine: the hardware on the chart, then rack
 // power; layout B2, L6), which the page hands to ControlGroups as the folded group's summary.
 import { Field, FieldDescription, FieldLabel } from '@furiosa-ai/ui-kit/components'
-import { Fragment, useId } from 'react'
+import { useId } from 'react'
 import { EVERY_DIGIT, ServerPowerFields } from '../../blocks/server-power-fields'
 import { TypedNumberField } from '../../blocks/typed-number-field'
 import type { PowerFamily, PowerFigures } from '../../domain/server-power'
-import './power-line.css'
 
-// The closed line as drawn (server-power.ts powerLine, its numbers joined to their units): each item a span that does
-// not wrap, the " · " between them plain text, so the line breaks only between items (B2 task 6's call). Its words are
-// the line's own, for a screen reader and the readers that compare them.
-export function PowerLine({ line }: { line: string }): React.JSX.Element {
-  const items = line.split(' · ')
-  return (
-    <>
-      {items.map((item, i) => (
-        <Fragment key={i}>
-          {i > 0 && ' · '}
-          <span className="power-line-item">{item}</span>
-        </Fragment>
-      ))}
-    </>
-  )
-}
+// The closed line as drawn: the shared part, lifted to blocks/power-line.tsx (slice 5 task 7), kept exported here.
+export { PowerLine } from '../../blocks/power-line'
 
 export interface PowerCostGroupProps {
   power: PowerFigures

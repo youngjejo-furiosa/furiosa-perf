@@ -25,6 +25,13 @@
 // the rack chart, the formula panel, Image + text, the Export menu and the toasts at 1440 and 375 px, and the rest of
 // plan section 6's list at 1440, the old Explorer beside Image + text among them), and the eight addresses of the
 // slice's own gate exported as SVG and PNG by explorer-export.mjs --only gate, into s4-final/gate/.
+//
+// Slice 5 (plan task 9), into .local/shots/s5-final/: scripts/summary-shots.mjs (every state of RNGD vs GPU at 1440 and
+// 375 px, the old page at 1440 for the same address, the ranked-bars prototype's pictures, and INDEX.md, which also lists
+// the 2× crops and measurement sheets `npm run measure` wrote under .local/review/s5-final/, copied in beside them).
+//
+//   npm run shots                  every slice's pictures
+//   npm run shots -- --only s5     slice 5's alone
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -38,6 +45,10 @@ const OUT = join(PORTAL, '.local', 'shots', 'final')
 // Slice 4 (task 12): every state of this slice at 1440 and 375 px for the design review, and the eight exported files
 // of the slice's own gate, in a folder of their own (its index file and the Figma reference are kept there).
 const OUT_S4 = join(PORTAL, '.local', 'shots', 's4-final')
+const OUT_S5 = join(PORTAL, '.local', 'shots', 's5-final')
+// The ranked-bars prototype's pictures (the designer's choice, 10 Dec) live outside the repo: PROTOTYPE_SHOTS names their
+// folder (prototypes/ranked-bars/shots in the orchestration folder). Without it they are left out, and the index says so.
+const PROTOTYPE = process.env.PROTOTYPE_SHOTS ?? ''
 
 const TEXT_RUN = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
 const NO_CLIENT = 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--no-client-command--202611200300'
@@ -56,6 +67,27 @@ await run(async () => {
   const OLD = await serve(SITE_OLD, PORT_OLD)
   const NEW = await serve(SITE_NEW, PORT_NEW)
   const NO_DATA = await serve(SITE_NEW, PORT_NO_DATA, { refuse: /^\/data\// })
+
+  // Slice 5 (task 9).
+  const s5 = async () => {
+    rmSync(OUT_S5, { recursive: true, force: true })
+    mkdirSync(OUT_S5, { recursive: true })
+    const r = await new Promise((done) => {
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', 'summary-shots.mjs'), '--base', NEW, '--old', OLD, '--out', OUT_S5, ...(PROTOTYPE ? ['--prototype', PROTOTYPE] : []), '--crops', join(PORTAL, '.local', 'review', 's5-final')], { cwd: PORTAL })
+      let out = ''
+      child.stdout.on('data', (/** @type {Buffer} */ b) => (out += b))
+      child.stderr.on('data', (/** @type {Buffer} */ b) => (out += b))
+      child.on('close', (code) => done({ code, out }))
+    })
+    console.log(/** @type {any} */ (r).out)
+    if (/** @type {any} */ (r).code !== 0) throw new Error('summary-shots.mjs pictures failed')
+    return 0
+  }
+  const onlyAt = process.argv.indexOf('--only')
+  if (onlyAt >= 0) {
+    if (process.argv[onlyAt + 1] !== 's5') throw new Error('--only takes s5')
+    return s5()
+  }
   rmSync(OUT, { recursive: true, force: true })
   mkdirSync(OUT, { recursive: true })
 
@@ -384,6 +416,7 @@ await run(async () => {
     'drawer-no-command-1440.png',
     'drawer-default-b32-375.png',
   ]
+  await s5()
   const onDisk = new Set(readdirSync(OUT))
   const absent = expected.filter((name) => !onDisk.has(name))
   console.log(absent.length ? `\nFAIL: not made: ${absent.join(', ')}` : `\n${made.length} pictures in ${OUT}`)

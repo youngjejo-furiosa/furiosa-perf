@@ -12,11 +12,14 @@
 // against the old Explorer and the old RNGD vs GPU page on the same two servers (scripts/explorer-parity.mjs, which
 // lists what is compared and the accepted differences).
 //
-//   npm run parity                         Run details, then Explorer
-//   npm run parity -- rerank               only links whose name or address contains "rerank" (both lists)
+// Then RNGD vs GPU (slice 5): every link of tests/links/summary.txt against the old page (scripts/summary-parity.mjs,
+// which lists what is compared and the one list of accepted differences). Part of the full run from slice 5 task 9.
+//
+//   npm run parity                         Run details, Explorer, then RNGD vs GPU
+//   npm run parity -- rerank               only links whose name or address contains "rerank" (every list)
 //   npm run parity -- --only explorer      only Explorer (or --only run-details); a filter may follow
-//   npm run parity -- --only summary       only RNGD vs GPU (scripts/summary-parity.mjs, slice 5); it fails while it
-//                                          compares no fact, and joins the full run in slice 5 task 9. Any other
+//   npm run parity -- --only summary       only RNGD vs GPU; it fails when it compares no fact, when the link list is
+//                                          not its fixed count, or (with no filter) when a link is skipped. Any other
 //                                          --only value fails the run (slice 5 task 1, Codex #12)
 //   npm run parity -- --only explorer --part slice3,drawer   only those Explorer parts (slice2, slice3, drawer, slice4)
 //   PARITY_SHOW=1 npm run parity           also print every Run details fact read
@@ -24,7 +27,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { explorerParity } from './explorer-parity.mjs'
-import { SUMMARY_IN_FULL_RUN, summaryParity } from './summary-parity.mjs'
+import { summaryParity } from './summary-parity.mjs'
 import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
 
 const PORT_OLD = 5183
@@ -316,7 +319,7 @@ await run(async () => {
   const only = args[0]
   const runDetails = part === undefined || part === 'run-details'
   const explorer = part === undefined || part === 'explorer'
-  const summary = part === 'summary' || (part === undefined && SUMMARY_IN_FULL_RUN)
+  const summary = part === undefined || part === 'summary'
   const links = runDetails ? readLinks().filter((l) => !only || l.name.includes(only) || l.hash.includes(only)) : []
   if (runDetails && links.length === 0 && !explorer) throw new Error('no link to compare')
 
@@ -383,7 +386,11 @@ await run(async () => {
   await newPage.close()
   const explorerBad = explorer ? await explorerParity({ browser, oldBase: OLD, newBase: NEW, filter: only, parts: explorerParts }) : 0
   const summaryBad = summary ? await summaryParity({ browser, oldBase: OLD, newBase: NEW, filter: only }) : 0
-  const bad = unexpected + pageErrors.length + explorerBad + summaryBad
+  // Slice 5 task 9: a full run (no --only) runs every suite; one left out fails it, whatever the condition above says.
+  const ran = [runDetails && 'run-details', explorer && 'explorer', summary && 'summary'].filter(Boolean)
+  const left = part === undefined ? SUITES.filter((x) => !ran.includes(x)) : []
+  if (left.length) console.log(`\nDIFFERENT  a full run runs every suite\n     old: ${SUITES.join(', ')}\n     new: ${ran.join(', ')}`)
+  const bad = unexpected + pageErrors.length + explorerBad + summaryBad + left.length
   const passed = [runDetails ? `${links.length} Run details links` : '', explorer ? 'Explorer' : '', summary ? 'RNGD vs GPU' : ''].filter(Boolean).join(', ')
   console.log(bad ? `\nFAIL: ${bad} unexpected differences or page errors` : `\nPASS: no unexpected difference on ${passed}`)
   return bad ? 1 : 0

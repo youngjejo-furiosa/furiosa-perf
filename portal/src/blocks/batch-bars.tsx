@@ -1,0 +1,95 @@
+// RNGD vs GPU's per-batch chart (D96; slice 5 task 8): the picked model at every batch, both sides.
+//   - A level-3 heading with the model, and its comparison line under it (Codex #21: the old heading's whole line).
+//   - The kit BarChart: RNGD the brand series (red), the GPU the second (the first grey), one group per batch in
+//     numeric order; a batch one side did not measure is a null point, left empty. Each group's label carries its
+//     multiple ("b64 · 2.47× faster", question 10) until K13. The chart's own legend is the body's key (question 11).
+//     Values are written in the old page's format (formatNumber, common.js:258; Codex #7), not the kit's default.
+//   - The per-batch line ("Per batch: b1 · 2.47× faster; b4; …"), under the chart only when the chart does not draw
+//     every label in full: the kit thins the labels at a narrow width, cuts a long one short, and in a chart of one
+//     batch names its bars by series, so the batch and its multiple would be seen nowhere (Codex #5, #6; portal-orch:
+//     desktop first, the multiples move to a sentence there).
+//   - "No measured batches." in place of the chart when no batch has a reading.
+import { BarChart, Heading } from '@furiosa-ai/ui-kit/components'
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
+import { formatNumber } from '../domain/format'
+import type { BatchBars, BatchGroup } from '../domain/summary/batches'
+import { labelsInFull } from '../domain/summary/page'
+import './batch-bars.css'
+
+export interface BatchBarsChartProps {
+  bars: BatchBars
+  // The per-batch line (batchLine), drawn when the chart does not show every label in full.
+  line: string
+}
+
+export function BatchBarsChart({ bars, line }: BatchBarsChartProps): React.JSX.Element {
+  const id = useId()
+  const host = useRef<HTMLDivElement>(null)
+  const labels = bars.groups.map((g) => g.label)
+  const key = labels.join('\n')
+  // Until the chart is seen, its labels are taken to be drawn in full (the desktop case).
+  const [inFull, setInFull] = useState(true)
+  useLayoutEffect(() => {
+    const box = host.current
+    if (!box) return
+    const want = key === '' ? [] : key.split('\n')
+    // ui-kit-gap: the kit's BarChart does not say which category names it drew in full, thinned or cut (K13, the
+    // per-group note); the page reads its label lines, each with its x (a band's lines share it).
+    const read = () =>
+      setInFull(
+        labelsInFull(
+          [...box.querySelectorAll('svg text[class~="ui-bar-chart-label"]')].map((t) => ({ x: t.getAttribute('x') ?? '', text: t.textContent ?? '' })),
+          want,
+        ),
+      )
+    read()
+    const watch = new MutationObserver(read)
+    watch.observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['x'] })
+    return () => watch.disconnect()
+  }, [key])
+  return (
+    <section className="batch-bars" aria-labelledby={id} data-batch-bars="">
+      <div className="batch-bars-head">
+        <Heading level={3} size="subhead" id={id}>
+          {bars.heading.model}
+        </Heading>
+        <p className="batch-bars-comparison">{bars.heading.comparison}</p>
+      </div>
+      {bars.empty !== undefined ? (
+        <p className="batch-bars-empty" data-batch-empty="">
+          {bars.empty}
+        </p>
+      ) : (
+        <>
+          <div ref={host}>
+            {/* ui-kit-gap: a note per group (K13): each batch's multiple is written into its category label ("b64 ·
+                2.47× faster", question 10), until the kit can put a figure over a group. */}
+            <BarChart
+              series={bars.series}
+              category={{ title: bars.categoryTitle, order: labels }}
+              value={{ title: bars.valueTitle }}
+              formatValue={formatNumber}
+            />
+          </div>
+          {!inFull && line !== '' && <BatchLine groups={bars.groups} />}
+        </>
+      )}
+    </section>
+  )
+}
+
+// The per-batch line as drawn: batchLine's text, each batch's label kept whole, so it wraps only between batches.
+export function BatchLine({ groups }: { groups: readonly BatchGroup[] }): React.JSX.Element {
+  return (
+    <p className="batch-bars-batches" data-batch-line="">
+      Per batch:{' '}
+      {groups.map((g, i) => (
+        <Fragment key={g.conc}>
+          {i > 0 && '; '}
+          <span className="batch-bars-item">{g.label}</span>
+        </Fragment>
+      ))}
+      .
+    </p>
+  )
+}

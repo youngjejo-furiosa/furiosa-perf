@@ -1,0 +1,109 @@
+/* RankedBars (ranked-bars.tsx): tokens only, and no rule aims at a kit class (ui-*): each rule is on a class of this
+ * file, put on a kit part with className. The look is the designer's chosen prototype (prototypes/ranked-bars, option
+ * A at the kit's default size, roomier rows, the multiple dimmed below 1×; decisions 10 Dec). */
+
+/* ui-kit-gap: a table whose first column lines up with its card's content edge (kit ask K52), as Explorer's Batches
+ * table does: the Model column drops its start padding, so "Model", each name and the row rules start on the panel
+ * title's edge. */
+.ranked-bars-model {
+  padding-inline-start: 0;
+}
+
+/* A row's notes (D97): after the name, mono, in the subtle colour, each kept whole. */
+.ranked-bars-note {
+  font: var(--ui-text-meta);
+  color: var(--ui-color-foreground-subtle);
+  white-space: nowrap;
+}
+
+/* The multiple (D95; designer, 10 Dec, option 4): mono, the text colour from 1×, the muted colour below; never red. */
+.ranked-bars-multiple {
+  font: var(--ui-text-meta);
+  color: var(--ui-color-foreground);
+  white-space: nowrap;
+}
+.ranked-bars-multiple-dimmed {
+  color: var(--ui-color-foreground-muted);
+}
+
+/* ui-kit-gap: paired bars in a table cell, scaled to the row's multiple (kit ask K14). The bars and their values take
+ * about the share of the row the prototype's one cell had (55 %): the bars 45 %, the values their own width. */
+.ranked-bars-bars-cell {
+  inline-size: 45%;
+}
+/* ui-kit-gap: more room above and below a row's bars, inside the portal's own cell (kit ask K19): the kit's Table has
+ * no custom property for a row's or a cell's block padding, only `size`. With the cell's own 4 px and the two lines of
+ * values, a row is about 56 px (designer, 10 Dec). */
+.ranked-bars-track,
+.ranked-bars-values {
+  padding-block: var(--ui-space-2);
+}
+/* The track keeps 128 px where the table is wider than a narrow window and scrolls: a crushed track would draw no
+ * bar a reader could compare. */
+.ranked-bars-track {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-inline-size: var(--ui-space-32);
+}
+/* ui-kit-gap: the bars and the key's swatches, drawn with the kit's chart colours (K14): RNGD the brand series, the
+ * GPU the first grey, as the kit's BarChart draws its two series. */
+.ranked-bars-bar {
+  block-size: var(--ui-space-2);
+}
+.ranked-bars-bar-rngd,
+.ranked-bars-swatch-rngd {
+  background-color: var(--ui-color-chart-brand);
+}
+.ranked-bars-bar-gpu,
+.ranked-bars-swatch-gpu {
+  background-color: var(--ui-color-chart-grey-1);
+}
+
+/* The two values, in a column of their own at the bars' right: RNGD's over the GPU's, each on one line, lined up by
+ * their end, the GPU's muted as its bar is grey. */
+.ranked-bars-values-cell {
+  font: var(--ui-text-meta);
+  text-align: end;
+  white-space: nowrap;
+}
+.ranked-bars-value {
+  display: block;
+}
+.ranked-bars-value-gpu {
+  color: var(--ui-color-foreground-muted);
+}
+
+/* ui-kit-gap: a key for bars drawn outside a kit chart (K14): a swatch before each name. */
+.ranked-bars-key {
+  display: inline-flex;
+  flex-wrap: wrap;
+  column-gap: var(--ui-space-4);
+}
+.ranked-bars-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+}
+.ranked-bars-swatch {
+  inline-size: var(--ui-space-3);
+  block-size: var(--ui-space-3);
+}
+
+/* The cells that hold words read only by assistive technology place them against themselves: unplaced, they would sit
+ * where the page's own box puts them and could widen it at 375 px (as Batches' did). */
+.ranked-bars-multiple-cell,
+.ranked-bars-values-cell {
+  position: relative;
+}
+/* Read by assistive technology only, as the kit's own status texts are. */
+.ranked-bars-said {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

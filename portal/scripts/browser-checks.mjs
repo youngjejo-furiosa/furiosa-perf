@@ -82,6 +82,12 @@
 //               the exact-runs link with D77's keys opened fresh, and the slice's own gate on eight addresses, read off
 //               the downloaded SVG and PNG
 //
+// RNGD vs GPU (slice 5 task 6), on the same assembled site:
+//   summary-checks    scripts/summary-checks.mjs: every select's list against the page's blob; each control through a
+//               reload with no Back step; arriving writes nothing (sentinel=1, kw_rngd=4); SLO, Rack power and server
+//               power only for their metrics; a typed server power opens the fold on reload; dev=best kept across
+//               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units
+//
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
 //   npm run checks -- explorer-layout --only views   one Explorer script, with its own arguments
@@ -103,8 +109,10 @@ await run(async () => {
   const base = await serve(SITE_NEW, PORT)
   const browser = await launch()
   let failed = 0
+  let ran = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
+    ran++
     if (!ok) failed++
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
   }
@@ -888,6 +896,7 @@ await run(async () => {
     ['explorer-options', 'explorer-options.mjs', []],
     ['explorer-image', 'explorer-image.mjs', []],
     ['explorer-export', 'explorer-export.mjs', []],
+    ['summary-checks', 'summary-checks.mjs', []],
   ]
   for (const [name, file, defaults] of scripts) {
     if (!wanted(name)) continue
@@ -918,6 +927,8 @@ await run(async () => {
     verdict(`${name} (scripts/${file}${own.length ? ` ${own.join(' ')}` : ''})`, code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, ${lines.skip} SKIP, exit ${code}`)
   }
 
+  // Task 10, Codex code review 12: a run that ran no check passes nothing (an `only` that names no check or script).
+  if (ran === 0) verdict(`at least one check ran${only ? ` for "${only}"` : ''}`, false, 'none ran')
   console.log(`\n${checksSummary(failed, skipped)}`)
   return failed ? 1 : 0
 })

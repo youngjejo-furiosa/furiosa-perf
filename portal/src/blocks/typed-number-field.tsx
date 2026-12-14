@@ -16,7 +16,7 @@ export interface TypedNumberFieldProps extends Omit<NumberFieldProps, 'onValueCh
 // The keystroke is heard through the kit's own `onChange` (the input's, on each keystroke or paste; a step by the
 // buttons sets the value without one), so no wrapper comes between the field and its row: a horizontal Field sizes its
 // control as its own child.
-export function TypedNumberField({ at, onValueChange, onChange, ...props }: TypedNumberFieldProps): React.JSX.Element {
+export function TypedNumberField({ at, onValueChange, onChange, onBlur, ...props }: TypedNumberFieldProps): React.JSX.Element {
   const typedAt = useRef<string | undefined>(undefined)
   return (
     <NumberField
@@ -24,6 +24,13 @@ export function TypedNumberField({ at, onValueChange, onChange, ...props }: Type
       onChange={(event) => {
         typedAt.current = at
         onChange?.(event)
+      }}
+      // The kit commits what was typed when the field is left, then calls this. A figure retyped as it already was
+      // commits without `onValueChange`, so the typed address would stay and drop a later step by the buttons on
+      // another address (slice 5 task 10, Codex code review 1). Once left, nothing typed is pending.
+      onBlur={(event) => {
+        typedAt.current = undefined
+        onBlur?.(event)
       }}
       onValueChange={(value) => {
         const typed = typedAt.current

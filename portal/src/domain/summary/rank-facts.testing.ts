@@ -204,7 +204,18 @@ export const REASONS = {
   series: "D100 (3), D96: the chart's series are named with their platform and version, the chart's legend being the body's key",
   legend: 'D100 (3), (4), D96: the legend is the two series; the "× = A vs B" item goes and "lower is better" moves to the caption',
   label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 · 2.30×")',
+  method:
+    '"How this is calculated" says how a per-batch metric is ranked: the old "Ranked at batch 1" was wrong, the ranking uses the geometric mean over the batches where both sides have a value above zero (wording of task 10, Codex code review 4; slice 5 task 5\'s open item; portal-orch, 14 Dec)',
 } as const
+
+// The old how-line of a per-batch metric with its "Ranked at …" sentence said as the ranking does it (pairRatio: the
+// geometric mean of the per-batch multiples over the batches where both sides have a value above zero, the single value only where there is none).
+export function correctedHow(how: string): string {
+  return how.replace(
+    / Ranked at (batch 1|the peak); pick a model to see every batch\./,
+    (_, read: string) => ` Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at ${read} where there is no such batch; pick a model to see every batch.`,
+  )
+}
 
 // The old hover hints (summary.js:123-124) said once in the method note, as words.ts writes them: the notes' texts
 // without their leading "· ", each in quotes, then the hint.
@@ -299,27 +310,9 @@ export function compareRankFacts(
   }
 
   // The panel's words (summary.js:131-138, common.js:419-438).
-  if (old.words || now.words) {
-    const o = old.words
-    const n = now.words
-    fact('the title', o?.title, n?.title)
-    let caption = o?.caption
-    const reasons: string[] = []
-    const c = old.context
-    if (caption !== undefined && c.serverPower && c.gpuHardware && !Object.hasOwn(SERVER_KW, family(c.gpuHardware)) && c.gpuPower !== null && c.servers) {
-      caption = caption.replace(c.servers, c.servers.replace(/\.$/, `, ${hardwareLabel(c.gpuHardware)} ${c.gpuPower} kW.`))
-      reasons.push(REASONS.kwOther)
-    }
-    if (caption !== undefined && !c.higher) {
-      caption += ' Lower is better.'
-      reasons.push(REASONS.lower)
-    }
-    fact('the caption', o && rn(o.caption), n?.caption, reasons.length ? { to: caption && rn(caption), reason: reasons.join('; ') } : undefined)
-    fact('"How this is calculated": the old how-line', o?.method[0], n?.method[0])
-    const hints = oldHintLines(c.point ? [] : old.rows)
-    fact('"How this is calculated": the hover hints said once', [], n?.method.slice(1), hints.length ? { to: hints.map(rn), reason: REASONS.hints } : undefined)
-    fact('the key: RNGD and the GPU compared', o?.key.map(rn), n?.key)
-  }
+  const w = comparePanelWords(old, now.words, hardware, true)
+  counted += w.counted
+  found.push(...w.found)
 
   // The tiles, the picked model and its per-batch chart (summary.js:106-112, common.js:336-368).
   if (old.perBatch || now.perBatch) {
@@ -340,5 +333,47 @@ export function compareRankFacts(
     fact('the axis titles, in capitals', o?.axis, n?.axis)
     fact('"No measured batches."', o?.empty, n?.empty)
   }
+  return { counted, found }
+}
+
+// The panel's words, old against new (summary.js:131-138, common.js:419-438): the title, the caption, the method's
+// how-line (corrected, REASONS.method) and its hint sentences, and, with `key`, the two-colour key. Shared by the
+// domain's comparison (task 5) and the page's (task 6), which reads the words as drawn.
+export function comparePanelWords(
+  old: RankFacts,
+  now: { title: string; caption: string; method: readonly string[]; key?: readonly string[] } | null | undefined,
+  hardware: readonly string[],
+  key: boolean,
+): { counted: number; found: RankDifference[] } {
+  const found: RankDifference[] = []
+  let counted = 0
+  const rn = (t: string) => renamedOld(t, hardware)
+  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }) => {
+    counted++
+    if (alike(was, is)) return
+    if (changed && alike(changed.to, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
+    else found.push({ fact: name, old: changed ? changed.to : was, new: is })
+  }
+  if (!old.words && !now) return { counted, found }
+  const o = old.words
+  const n = now ?? undefined
+  fact('the title', o?.title, n?.title)
+  let caption = o?.caption
+  const reasons: string[] = []
+  const c = old.context
+  if (caption !== undefined && c.serverPower && c.gpuHardware && !Object.hasOwn(SERVER_KW, family(c.gpuHardware)) && c.gpuPower !== null && c.servers) {
+    caption = caption.replace(c.servers, c.servers.replace(/\.$/, `, ${hardwareLabel(c.gpuHardware)} ${c.gpuPower} kW.`))
+    reasons.push(REASONS.kwOther)
+  }
+  if (caption !== undefined && !c.higher) {
+    caption += ' Lower is better.'
+    reasons.push(REASONS.lower)
+  }
+  fact('the caption', o && rn(o.caption), n?.caption, reasons.length ? { to: caption && rn(caption), reason: reasons.join('; ') } : undefined)
+  const how = o?.method[0]
+  fact('"How this is calculated": the old how-line', how, n?.method[0], how !== undefined && correctedHow(how) !== how ? { to: correctedHow(how), reason: REASONS.method } : undefined)
+  const hints = oldHintLines(c.point ? [] : old.rows)
+  fact('"How this is calculated": the hover hints said once', [], n?.method.slice(1), hints.length ? { to: hints.map(rn), reason: REASONS.hints } : undefined)
+  if (key) fact('the key: RNGD and the GPU compared', o?.key.map(rn), n?.key)
   return { counted, found }
 }

@@ -101,6 +101,15 @@ describe('ControlGroups (layout B2)', () => {
     expect(html).toMatch(/aria-expanded="false"/)
     expect(html).toContain('>RNGD 3 kW · rack 15 kW<')
   })
+
+  // Slice 5 task 7: RNGD vs GPU's server power is this fold; its fields are named by the trigger, so the page gives the
+  // trigger an id. Explorer gives none, and its markup is the same as before.
+  it('a folded group may name its trigger\'s id, for what the trigger names; without one the trigger has no id of ours', () => {
+    const named = renderToStaticMarkup(<ControlGroups label="Controls" groups={groups} folded={{ ...folded, triggerId: 'power-trigger' }} />)
+    expect(named).toMatch(/<button [^>]*id="power-trigger"[^>]*aria-expanded="false"|<button [^>]*aria-expanded="false"[^>]*id="power-trigger"/)
+    const plain = renderToStaticMarkup(<ControlGroups label="Controls" groups={groups} folded={folded} />)
+    expect(plain).not.toContain('power-trigger')
+  })
 })
 
 describe('ControlStack', () => {

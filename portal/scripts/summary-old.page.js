@@ -319,7 +319,9 @@ window.__summaryOld = {
       check('the chart\'s series (captured at batchChart)', series.map((s) => ({ name: s.name, run: s.run.id })), cap.chart && cap.chart.series);
       const concs = [...new Set(series.flatMap((s) => pointsAt(s.run, scen).map((p) => p.conc)))].sort((a, b) => a - b);
       const groups = concs.map((c) => ({ conc: c, rngd: firstPerBatch(x0.r.run, c), gpu: firstPerBatch(x0.g.run, c) })).filter((g) => g.rngd !== null || g.gpu !== null)
-        .map((g) => { const k = g.rngd > 0 && g.gpu > 0 ? (M.higher ? g.rngd / g.gpu : g.gpu / g.rngd) : null; return Object.assign(g, { ratio: k, multiple: k === null ? null : multText(k, M.higher) }); });
+        .map((g) => { const k = g.rngd > 0 && g.gpu > 0 ? (M.higher ? g.rngd / g.gpu : g.gpu / g.rngd) : null; return Object.assign(g, { ratio: k, multiple: k === null ? null : multText(k, M.higher), text: [g.rngd === null ? null : fmt(g.rngd), g.gpu === null ? null : fmt(g.gpu)] }); });
+      // Task 10 (Codex code review 9): `text` is each value in the old page's own fmt, so parity holds the new chart's
+      // values to the old format, not to the portal's formatNumber.
       const picked = panel.querySelector('.picked');
       const tilesShown = [...panel.querySelectorAll('.tiles label.tile')].map((t) => ({ name: t.querySelector('.name').textContent, sub: t.querySelector('.sub').textContent, on: t.classList.contains('on'), checked: t.querySelector('input').checked, value: t.querySelector('input').value }));
       const svg = picked && picked.querySelector('svg.chart');

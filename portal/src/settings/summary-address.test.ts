@@ -126,8 +126,9 @@ describe('the links of tests/links/summary.txt, both columns, as written', () =>
       const [name, oldAddress, newAddress] = l.split(' | ')
       return { name: name as string, old: oldAddress as string, new: newAddress as string }
     })
-  it('there are 124 links', () => {
-    expect(LINKS).toHaveLength(124)
+  // 126 from slice 5 task 9: the two one-batch links.
+  it('there are 126 links', () => {
+    expect(LINKS).toHaveLength(126)
   })
   it('each address reads to the same settings on both sides, and to the same SLO, rack power, server powers and Show', () => {
     let n = 0
@@ -142,6 +143,6 @@ describe('the links of tests/links/summary.txt, both columns, as written', () =>
         expect(r.new, `${l.name}: ${address}`).toEqual(r.old)
         n++
       }
-    expect(n).toBe(248)
+    expect(n).toBe(252)
   })
 })

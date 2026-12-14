@@ -28,9 +28,10 @@
  *     `Collapsible` sits between the card and its parts; the trigger's width, type and caret place.
  *   - `summary`: while closed, one quiet line under the title (the card's description), outside the button, which
  *     describes the trigger (`aria-describedby`), so the button's name stays the title. Not drawn while open.
- *   - `folded` is optional (slice 5 task 2, D99): a page with no group that folds (RNGD vs GPU) gives only plain groups,
- *     and no Collapsible is drawn. `open` and `onOpenChange` are then optional too; a folded group given without them
- *     starts closed.
+ *   - `folded` is optional (slice 5 task 2, D99): a page with no group that folds gives only plain groups, and no
+ *     Collapsible is drawn. `open` and `onOpenChange` are then optional too; a folded group given without them starts
+ *     closed. RNGD vs GPU folds its server power here (slice 5 task 7: Explorer's fold, one shared part), for the metrics
+ *     that divide by it; its fields are named by the trigger, whose id it gives (`triggerId`).
  *   - The cards give up a classic scroll bar's room from their own side padding (L7; control-groups.css).
  *   - The sample sections and the "Reset / Apply" button pair are gone: no group of the portal ends in actions yet.
  */
@@ -59,6 +60,9 @@ export interface ControlGroup {
 export interface FoldedGroup extends ControlGroup {
   // One line of values, shown under the title while the group is closed.
   summary: ReactNode
+  // The trigger's id, for a group whose fields the trigger names (RNGD vs GPU's server power, slice 5 task 7). None:
+  // the trigger has no id of the portal's (Explorer's Power and cost).
+  triggerId?: string
 }
 
 export interface ControlGroupsProps {
@@ -123,7 +127,7 @@ function Fold({ group, open, onOpenChange }: { group: FoldedGroup; open: boolean
         <CardHeader>
           <CardTitle>
             <Heading className="control-groups-heading" level={2} size="subhead">
-              <CollapsibleTrigger className="control-groups-trigger" aria-describedby={open ? undefined : summaryId}>
+              <CollapsibleTrigger className="control-groups-trigger" id={group.triggerId} aria-describedby={open ? undefined : summaryId}>
                 {group.title}
               </CollapsibleTrigger>
             </Heading>

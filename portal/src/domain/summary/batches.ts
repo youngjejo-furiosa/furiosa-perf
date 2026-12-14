@@ -38,6 +38,8 @@ export interface BatchBars {
   groups: readonly BatchGroup[]
   /** RNGD as the brand series, the GPU second, each named with its count, platform and version (D96). */
   series: BarChartSeries[]
+  /** The two runs drawn, RNGD's and the GPU's (the facts blob, D105). */
+  runs: { rngd: string; gpu: string }
   valueTitle: string
   categoryTitle: string
   /** "No measured batches." when no batch has a reading on either side. */
@@ -78,6 +80,7 @@ export function batchBars(s: SummaryScenario, row: RankedRow, loaded: ReadonlyMa
       { id: 'rngd', name: seriesName(row.rngd.run, row.rngd.n), brand: true, points: groups.map((g) => [g.label, g.rngd] as const) },
       { id: 'gpu', name: seriesName(row.gpu.run, row.gpu.n), points: groups.map((g) => [g.label, g.gpu] as const) },
     ],
+    runs: { rngd: row.rngd.run.id, gpu: row.gpu.run.id },
     valueTitle: read.label,
     categoryTitle: 'Batch (concurrency)',
     empty: groups.length ? undefined : 'No measured batches.',

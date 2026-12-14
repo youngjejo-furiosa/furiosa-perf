@@ -20,7 +20,9 @@
 //   chartcard the whole chart card, bar to caption
 //   batchcard the whole Batches card
 //   caption  what sits under the chart in its card: the colour and text-only notes, and the caption
-//            ([data-chart-caption]) once layout B2 builds it
+//            ([data-chart-caption]) once layout B2 builds it; on RNGD vs GPU, the caption under the result
+//            ([data-summary-caption], slice 5 task 6), whose panel's bar ("View controls") the bar, head and chartcard
+//            regions find as they find the chart bar
 //
 // Options:
 //   --height <px>          window height (default 1000 at 1280 px and wider, 900 below)
@@ -72,7 +74,8 @@ function install() {
   /** @param {Element | null | undefined} el */
   const box = (el) => el?.getBoundingClientRect()
   const cards = () => [...document.querySelectorAll('[data-slot="card"]')]
-  const bar = () => document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
+  // Explorer's chart bar, or RNGD vs GPU's result panel's bar (slice 5 task 6): the same part, the same regions.
+  const bar = () => document.querySelector('[role="toolbar"][aria-label="Chart controls"], [role="toolbar"][aria-label="View controls"]')
   /**
    * @param {string} name
    * @returns {{ root: Element, top: number, bottom: number, scroller?: Element, content?: Element } | null}
@@ -119,7 +122,7 @@ function install() {
     if (name === 'caption') {
       // From the first note or caption under the chart to the last, in the chart's card.
       const card = chart ?? cards().find((c) => c.querySelector('[data-facts]'))
-      const under = card ? [...card.querySelectorAll('[data-chart-note], [data-chart-caption]')].filter((el) => !el.closest('[data-export-stage]')) : []
+      const under = card ? [...card.querySelectorAll('[data-chart-note], [data-chart-caption], [data-summary-caption]')].filter((el) => !el.closest('[data-export-stage]')) : []
       const first = under[0]
       const last = under.at(-1)
       if (!card || !first || !last) return null

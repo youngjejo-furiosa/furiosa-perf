@@ -1,0 +1,121 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { RankedBarRow } from '../domain/summary/page'
+import { RankedBars } from './ranked-bars'
+
+// RNGD vs GPU's ranked bars (D95; K14, K19; Codex #22): a kit Table, one row per model, the model a row header with its
+// notes, the multiple in its own column (muted below 1×), a cell of two bars hidden from assistive technology, and the
+// two values in a column at the bars' right (so every row's track is one length and the GPU bars line up), each said
+// with its side, count and bound. The key heads the bars and the values together.
+
+const ROWS: RankedBarRow[] = [
+  {
+    model: 'Llama-3.1-8B-Instruct',
+    notes: [],
+    multiple: { shown: '≥2.98×', said: 'at least 2.98×' },
+    dimmed: false,
+    values: [
+      { shown: '≥1,912 ×4', said: 'RNGD ×4: at least 1,912' },
+      { shown: '642 ×4', said: 'RTX PRO 6000 ×4: 642' },
+    ],
+    bars: { rngd: 85, gpu: 28.5 },
+  },
+  {
+    model: 'Qwen3.6-27B-FP8',
+    notes: ['· GPU ×4 not measured'],
+    multiple: { shown: '0.85×', said: '0.85×' },
+    dimmed: true,
+    values: [
+      { shown: '690 ×4', said: 'RNGD ×4: 690' },
+      { shown: '812 ×2', said: 'RTX PRO 6000 ×2: 812' },
+    ],
+    bars: { rngd: 24.2, gpu: 28.5 },
+  },
+  {
+    model: 'gpt-oss-120b',
+    notes: [],
+    multiple: { shown: '—', said: 'no multiple' },
+    dimmed: false,
+    values: [
+      { shown: '0 ×4', said: 'RNGD ×4: 0' },
+      { shown: '512 ×4', said: 'RTX PRO 6000 ×4: 512' },
+    ],
+    bars: { rngd: 0, gpu: 0 },
+  },
+]
+const draw = () =>
+  renderToStaticMarkup(<RankedBars rows={ROWS} label="Throughput per kW" scrollLabel="Ranked models" keyLabels={['RNGD · furiosa-llm 2026.4.0', 'RTX PRO 6000 · newest version per model']} />)
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+const bodyRows = (html: string) => [...(/<tbody\b[\s\S]*<\/tbody>/.exec(html)?.[0] ?? '').matchAll(/<tr\b[\s\S]*?<\/tr>/g)].map((m) => m[0])
+// What is drawn for the eye: the markup with the screen-reader-only words left out.
+const seen = (html: string) => html.replace(/<span class="ranked-bars-said">[^<]*<\/span>/g, '')
+// What assistive technology reads: the markup with everything aria-hidden left out.
+const read = (html: string) => html.replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, '')
+
+describe('RankedBars', () => {
+  const html = draw()
+  it('a kit Table named by the label, its scroll box by scrollLabel, at the default size', () => {
+    expect(html).toMatch(/<table [^>]*aria-label="Throughput per kW"/)
+    expect(html).toMatch(/data-size="default"/)
+    expect(html).toContain('ui-table')
+  })
+  it('three column heads: Model, Multiple, and the two-colour key (RNGD, then the GPU)', () => {
+    const heads = [...html.matchAll(/<th [^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1] ?? ''))
+    expect(heads).toEqual(['Model', 'Multiple', 'RNGD · furiosa-llm 2026.4.0 RTX PRO 6000 · newest version per model'])
+    expect(html).toMatch(/<th [^>]*colSpan="2"[^>]*>|<th [^>]*colspan="2"[^>]*>/)
+    // The swatches are colour alone: hidden from assistive technology.
+    expect(html).toMatch(/<span [^>]*aria-hidden="true"[^>]*class="ranked-bars-swatch ranked-bars-swatch-rngd"|<span [^>]*class="ranked-bars-swatch ranked-bars-swatch-rngd"[^>]*aria-hidden="true"/)
+  })
+  it('one row per model, in order; the model is the row header, its notes after it', () => {
+    const rows = bodyRows(html)
+    expect(rows).toHaveLength(3)
+    expect(rows.map((r) => text(/<th [^>]*scope="row"[^>]*>([\s\S]*?)<\/th>/.exec(r)?.[1] ?? ''))).toEqual([
+      'Llama-3.1-8B-Instruct',
+      'Qwen3.6-27B-FP8 · GPU ×4 not measured',
+      'gpt-oss-120b',
+    ])
+    expect(rows[1]).toMatch(/<span class="ranked-bars-note">· GPU ×4 not measured<\/span>/)
+  })
+  it('each row header can take focus from the page (not a tab stop), so "more" can send it to the first row it showed (portal-orch, task 8)', () => {
+    const heads = [...html.matchAll(/<th ([^>]*scope="row"[^>]*)>/g)].map((m) => m[1] ?? '')
+    expect(heads).toHaveLength(ROWS.length)
+    expect(heads.every((h) => /tabindex="-1"/.test(h))).toBe(true)
+    expect(heads.map((h) => /data-shown-row="([^"]*)"/.exec(h)?.[1])).toEqual(ROWS.map((r) => r.model))
+  })
+  it('the multiple in its own cell, as shown and said; muted below 1× only', () => {
+    const cells = bodyRows(html).map((r) => /<td [^>]*class="[^"]*ranked-bars-multiple-cell[^"]*"[^>]*>([\s\S]*?)<\/td>/.exec(r)?.[1] ?? '')
+    expect(cells.map((c) => text(seen(c)))).toEqual(['≥2.98×', '0.85×', '—'])
+    expect(cells.map((c) => text(read(c)))).toEqual(['at least 2.98×', '0.85×', 'no multiple'])
+    expect(cells.map((c) => /ranked-bars-multiple-dimmed/.test(c))).toEqual([false, true, false])
+  })
+  it('the bars: two per row, as long as given, hidden from assistive technology; a row with no multiple has both at zero', () => {
+    const widths = bodyRows(html).map((r) => [...r.matchAll(/class="ranked-bars-bar ranked-bars-bar-(rngd|gpu)" style="inline-size:([\d.]+)%"/g)].map((m) => [m[1], Number(m[2])]))
+    expect(widths).toEqual([
+      [['rngd', 85], ['gpu', 28.5]],
+      [['rngd', 24.2], ['gpu', 28.5]],
+      [['rngd', 0], ['gpu', 0]],
+    ])
+    for (const r of bodyRows(html)) expect(r).toMatch(/<div aria-hidden="true" class="ranked-bars-track">/)
+  })
+  it('the two values at the bars\' right, as shown; each said with its side, count and bound', () => {
+    const cells = bodyRows(html).map((r) => /<td [^>]*class="[^"]*ranked-bars-values-cell[^"]*"[^>]*>([\s\S]*?)<\/td>/.exec(r)?.[1] ?? '')
+    // Nothing else in the cell: what is seen is hidden from assistive technology, and what is said is not seen.
+    expect(cells.map((c) => text(seen(read(c))))).toEqual(['', '', ''])
+    expect(cells.map((c) => [...c.matchAll(/<span aria-hidden="true" class="ranked-bars-value[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]))).toEqual([
+      ['≥1,912 ×4', '642 ×4'],
+      ['690 ×4', '812 ×2'],
+      ['0 ×4', '512 ×4'],
+    ])
+    expect(cells.map((c) => text(read(c)))).toEqual([
+      'RNGD ×4: at least 1,912 RTX PRO 6000 ×4: 642',
+      'RNGD ×4: 690 RTX PRO 6000 ×2: 812',
+      'RNGD ×4: 0 RTX PRO 6000 ×4: 512',
+    ])
+  })
+  it('the kit gaps are marked in the source (K14 bars and key, K19 row padding)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync(new URL('./ranked-bars.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/ui-kit-gap:[^*]*K14/)
+    expect(css).toMatch(/ui-kit-gap:[^*]*K19/)
+  })
+})

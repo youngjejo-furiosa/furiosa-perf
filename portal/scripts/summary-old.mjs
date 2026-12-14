@@ -32,7 +32,7 @@ export const SUMMARY_LINKS = join(PORTAL, 'tests', 'links', 'summary.txt')
 export const FEATURED_DIR = join(PORTAL, 'tests', 'links', 'summary-featured')
 const PAGE_CODE = join(PORTAL, 'scripts', 'summary-old.page.js')
 // The number of links in tests/links/summary.txt: a link dropped or added by accident fails every reader of the list.
-export const SUMMARY_LINK_COUNT = 124
+export const SUMMARY_LINK_COUNT = 126
 
 /** @typedef {{ name: string, old: string, new: string, featured: string | null }} SummaryLink */
 /** @typedef {Record<string, any>} Facts */
@@ -90,7 +90,7 @@ export async function readSummaryOld(/** @type {import('playwright-core').Page} 
 
 // ---- the plan's gate for this reader: each case shown by some link --------------------------------------------------
 /** @type {{ name: string, holds: (f: Facts) => boolean }[]} */
-const CASES = [
+export const CASES = [
   { name: 'a multiple marked "≥"', holds: (f) => (f.rows ?? []).some((/** @type {any} */ r) => r.bound === '≥') },
   { name: 'a multiple marked "≤"', holds: (f) => (f.rows ?? []).some((/** @type {any} */ r) => r.bound === '≤') },
   { name: 'both sides bounds, the multiple unmarked', holds: (f) => (f.rows ?? []).some((/** @type {any} */ r) => r.rngd.ge && r.gpu.ge && r.ratio !== null && r.bound === '') },
@@ -113,10 +113,12 @@ const CASES = [
   { name: 'an explicit empty featured list', holds: (f) => f.settings?.task === 'text' && f.settings.featured.length === 0 },
   { name: 'an older-version note', holds: (f) => (f.rows ?? []).some((/** @type {any} */ r) => r.notes.some((/** @type {any} */ n) => /^· vLLM/.test(n.text))) },
   { name: 'a nearest-count note', holds: (f) => (f.rows ?? []).some((/** @type {any} */ r) => r.notes.some((/** @type {any} */ n) => /not measured$/.test(n.text))) },
+  // Slice 5 task 9 (task 8 found none): the picked model's chart has one batch.
+  { name: 'a per-batch chart of one batch', holds: (f) => f.perBatch?.groups?.length === 1 },
 ]
 
 /** Facts no single check covers: batches measured twice where the chart and the ranking read different records. @param {Facts} f */
-function facts5(f) {
+export function facts5(f) {
   let twice = 0
   for (const p of f.pairs ?? []) {
     if (!f.perBatch || f.perBatch.pick !== p.model) continue

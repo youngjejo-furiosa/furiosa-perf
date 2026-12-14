@@ -196,6 +196,13 @@ const MODELS = {
     { platform: RTX(1), task: 'rerank', shapes: [{ isl: 512, batch: 10, concs: [1, 4, 16], rate: 80, latency: 0.11 }] },
     { platform: RTX(2), task: 'rerank', shapes: [{ isl: 512, batch: 10, concs: [1, 4, 16], rate: 150, latency: 0.08 }] },
   ],
+  // Slice 5 task 9: a per-batch chart of one batch, compared with the old page (task 8 found no reference link with
+  // one). Both sides measured only b1, at 128/0#1, which only bge-m3 also measured and no link read before, so the other
+  // links keep their models; and Embedding, which Explorer does not draw (D13), leaves Explorer's fact record as it is.
+  's5-one-batch': [
+    { platform: RNGD(4), task: 'embedding', shapes: [{ isl: 128, batch: 1, concs: [1], rate: 24000, latency: 0.002 }] },
+    { platform: RTX(1), task: 'embedding', shapes: [{ isl: 128, batch: 1, concs: [1], rate: 20000, latency: 0.0021 }] },
+  ],
 }
 
 const r4 = (/** @type {number} */ v) => Math.round(v * 1e4) / 1e4

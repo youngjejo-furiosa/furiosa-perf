@@ -69,7 +69,13 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
         (m.uses.slo ? ' ≥ = lower bound.' : '') +
         // D96: "lower is better" in the caption, where the old page had it in the per-batch chart's legend (Codex #21).
         (m.higher ? '' : ' Lower is better.')
-  const rankedAt = m.perBatch ? ` Ranked at ${m.perBatch.read}; pick a model to see every batch.` : ''
+  // How a per-batch metric is ranked, as rank.ts does it (pairRatio): the geometric mean of the per-batch multiples over
+  // the batches where both sides have a value above zero, and the single value at batch 1 or the peak only where there
+  // is no such batch (task 10, Codex code review 4: a batch both sides measured can still have no usable pair). The old
+  // page said "Ranked at batch 1", which was wrong (slice 5 task 5's open item; portal-orch's call, done in task 6).
+  const rankedAt = m.perBatch
+    ? ` Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at ${m.perBatch.read} where there is no such batch; pick a model to see every batch.`
+    : ''
   const bound = m.uses.slo ? ` ≥: still above ${s.slo} tok/s per user at the largest batch measured.` : ''
   // The notes are drawn on the ranked bars only; a tile says the same in its line.
   const hints = ranking && !m.perBatch ? hintLines(ranking.rows) : []

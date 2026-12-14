@@ -70,9 +70,19 @@ describe('"How this is calculated" (summary.js:135-137; D97, D100 (7))', () => {
       '“GPU ×8 not measured” after a name: the GPU was not measured at RNGD\'s device count.',
     ])
   })
-  it('a per-batch metric: where it is ranked; no note sentences, the tiles say it in their line', () => {
-    expect(words(RTX, { metric: 'tpot' }).method).toEqual(['Median TPOT in ms, lower is better. Ranked at batch 1; pick a model to see every batch.'])
-    expect(words(RTX, { metric: 'tps' }).method).toEqual(["Output tokens/s as measured on the run's devices. Ranked at the peak; pick a model to see every batch."])
+  // Task 6 (task 5's open item, portal-orch's call of 14 Dec): the old sentence "Ranked at batch 1" was wrong. A model
+  // is ranked by the geometric mean of its per-batch multiples over the batches where both sides have a value above zero
+  // (pairRatio), and only where there is no such batch by its single value at batch 1 or the peak. Task 10 (Codex code
+  // review 4): "where they share none" was wrong where both sides measured a batch but one read no value above zero
+  // (s5-no-pairs on TPS / W). The sentence says what is done (an accepted
+  // difference from the old page, REASONS.method).
+  it('a per-batch metric: how it is ranked; no note sentences, the tiles say it in their line', () => {
+    expect(words(RTX, { metric: 'tpot' }).method).toEqual([
+      'Median TPOT in ms, lower is better. Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at batch 1 where there is no such batch; pick a model to see every batch.',
+    ])
+    expect(words(RTX, { metric: 'tps' }).method).toEqual([
+      "Output tokens/s as measured on the run's devices. Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at the peak where there is no such batch; pick a model to see every batch.",
+    ])
   })
   it('the hover hints, once each, only for notes on the rows shown; the count note first', () => {
     const at = (ver: string) => ({ ver })

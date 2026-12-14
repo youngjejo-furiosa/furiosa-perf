@@ -1,0 +1,12 @@
+/* ModelTiles (model-tiles.tsx): tokens only, and no rule aims at a kit class (ui-*). */
+
+/* A tile fills its cell, so a row of tiles lines up, its text from the top. */
+.model-tiles-tile {
+  block-size: 100%;
+  align-items: start;
+  text-align: start;
+}
+/* The comparison line: mono, as the ranked bars' notes, so counts and versions line up from tile to tile. */
+.model-tiles-line {
+  font: var(--ui-text-meta);
+}

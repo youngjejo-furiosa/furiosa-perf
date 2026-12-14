@@ -124,6 +124,11 @@ shape 128/128 show=all | #summary?scen=128%2F128&show=all | #summary?scen=128%2F
 shape 2048/128 show=all | #summary?scen=2048%2F128&show=all | #summary?scen=2048%2F128&show=all
 shape 2048/1024 on tps | #summary?scen=2048%2F1024&metric=tps&show=all | #summary?scen=2048%2F1024&metric=tps&show=all
 embedding shape 512/0#16 | #summary?task=embedding&scen=512%2F0%2316 | #summary?task=embedding&scen=512%2F0%2316
+// Slice 5 task 9: a per-batch chart of one batch (s5-one-batch, measured only at b1 on both sides, at 128/0#1, which
+// only bge-m3 also measured and no other link reads). Task 8 found no link with one; the kit names the two bars by
+// series and draws no legend there (K54).
+one batch: Embedding at 128/0#1, pick s5-one-batch | #summary?task=embedding&scen=128%2F0%231&pick=s5-one-batch | #summary?task=embedding&scen=128%2F0%231&pick=s5-one-batch
+one batch: Embedding e2el at 128/0#1, pick s5-one-batch | #summary?task=embedding&scen=128%2F0%231&metric=e2el&pick=s5-one-batch | #summary?task=embedding&scen=128%2F0%231&metric=e2el&pick=s5-one-batch
 rerank shape 1024/0#50, written raw | #summary?task=rerank&scen=1024/0#50 | #summary?task=rerank&scen=1024/0#50
 image-text shape 1024x1024 | #summary?task=image-text&scen=768%2F1024%401024x1024 | #summary?task=image-text&scen=768%2F1024%401024x1024
 

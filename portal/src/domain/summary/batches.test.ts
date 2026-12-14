@@ -99,6 +99,8 @@ describe('the per-batch groups (common.js:336-368)', () => {
       { id: 'gpu', name: 'RTX PRO 6000 ×2 · vLLM 0.12.0', points: [['b1 · 2.00×', 100]] },
     ])
     expect([x?.valueTitle, x?.categoryTitle]).toEqual(['Output TPS', 'Batch (concurrency)'])
+    // The two runs drawn, for the blob (D105; slice 5 task 8).
+    expect(x?.runs).toEqual({ rngd: 'RNGD-8-m', gpu: 'RTX-PRO-6000-2-m' })
     expect(x?.empty).toBeUndefined()
   })
   it('nothing to draw: "No measured batches."', () => {

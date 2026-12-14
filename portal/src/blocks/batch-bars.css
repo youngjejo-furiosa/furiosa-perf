@@ -1,0 +1,33 @@
+/* BatchBarsChart (batch-bars.tsx): tokens only, and no rule aims at a kit class (ui-*). */
+.batch-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  min-inline-size: 0;
+}
+/* The heading and its comparison line, as Explorer's chart head: the line quieter, close under the heading. */
+.batch-bars-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.batch-bars-comparison {
+  margin: 0;
+  font: var(--ui-text-meta);
+  color: var(--ui-color-foreground-muted);
+}
+.batch-bars-empty {
+  margin: 0;
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground);
+}
+/* The per-batch line, under the chart when it cannot show every label: as a caption. */
+.batch-bars-batches {
+  margin: 0;
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}
+/* A batch in the line, kept whole: "b8 · 1.22×" never breaks at its dot. */
+.batch-bars-item {
+  white-space: nowrap;
+}

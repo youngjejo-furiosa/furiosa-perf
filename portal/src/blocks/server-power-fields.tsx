@@ -20,15 +20,18 @@ export interface ServerPowerFieldsProps {
   at?: string | undefined
   // null: the field was emptied.
   onChange(family: PowerFamily, kw: number | null, typedAt?: string): void
+  // The id of what names the fields in place of their own legend: RNGD vs GPU's fold, whose trigger already reads
+  // "Server power · kW" (slice 5 task 6). Without it, the legend is drawn (Explorer).
+  labelledBy?: string
 }
 
-export function ServerPowerFields({ figures, at, onChange }: ServerPowerFieldsProps): React.JSX.Element {
+export function ServerPowerFields({ figures, at, onChange, labelledBy }: ServerPowerFieldsProps): React.JSX.Element {
   const id = useId()
   const placeholders = figures.filter((f) => f.placeholder).map((f) => f.name)
   const lineId = `${id}-line`
   return (
-    <FieldSet>
-      <FieldLegend variant="label">Server power · kW</FieldLegend>
+    <FieldSet aria-labelledby={labelledBy}>
+      {labelledBy === undefined && <FieldLegend variant="label">Server power · kW</FieldLegend>}
       <FieldGroup className="server-power-fields">
         {figures.map((f) => (
           <Field key={f.family} orientation="horizontal">
@@ -48,7 +51,7 @@ export function ServerPowerFields({ figures, at, onChange }: ServerPowerFieldsPr
       </FieldGroup>
       {placeholders.length > 0 && (
         <FieldDescription id={lineId}>
-          Per 8-card server. {placeholders.join(' and ')} are placeholder figures.
+          Per 8-card server. {placeholders.join(' and ')} {placeholders.length === 1 ? 'is a placeholder figure' : 'are placeholder figures'}.
         </FieldDescription>
       )}
     </FieldSet>
