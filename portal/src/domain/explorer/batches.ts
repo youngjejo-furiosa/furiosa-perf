@@ -167,7 +167,7 @@ export function batchesChips(
 const MEASURED: NameContext = { scale: 'measured' }
 
 // The line under the chips while the table follows the chart's Y (explorer.js:411-414); none once a metric is picked.
-export function batchesFollowText(model: BatchesModel): string | undefined {
+export function batchesFollowText(model: Pick<BatchesModel, 'follows'>): string | undefined {
   return model.follows ? 'Follows the chart’s Y axis until you pick a metric.' : undefined
 }
 

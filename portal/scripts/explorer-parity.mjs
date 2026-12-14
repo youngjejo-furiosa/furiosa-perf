@@ -9,12 +9,12 @@
 //      the Batches metric the table shows; the view (D18: "Pick runs…" exactly where the old page applied the ticks);
 //      the runs drawn, and each one's hardware, count, backend and version as both pages write them;
 //      every plotted (run, batch, x, y), within TOLERANCE;
-//      the multiple: the unrounded figure within TOLERANCE, the header's and the arrow's text against the old arrow's,
+//      the multiple: the unrounded figure within TOLERANCE, basis line 2's and the arrow's text against the old arrow's,
 //      and the ratio the portal hands the chart (callout.ratio) equal to its own figure (Codex 3: the visible number
 //      cannot tell the portal's ratio from the kit's own);
 //      the "not measured" side; the server power fields and the server power sentence; rack power (Codex 11: equal to
 //      the old field where it shows, and 15 kW, an override above zero, else 15 on every link);
-//      each run link's target (header and Batches column heads);
+//      each run link's target (the caption under the chart, B2 task 7, and the Batches column heads);
 //      for each of the nine metrics, every Batches row and cell (an old greyed cell must be "failed", and the line
 //      under the table must give the old cell's reason);
 //      the measured dates and "data as of", against data/index.json.
@@ -79,12 +79,21 @@
 //    in line 3; the line under the chart against the old sentences, reworded. Each link must have facts compared, and
 //    all 16 must be there.
 //
+// B2 task 2 (plan L13): the three basis lines, line 2's figures and its multiple are read from the basis blob on the
+// chart's host (`data-basis-lines`, harness.mjs readBasis), so every value digested is what it was. B2 task 7 (L10, L11):
+// the head is the Y metric over line 1 and the caption under the chart holds what was compared and line 3, so the run
+// names (their words, the words after them, their links) are read from the caption, and six facts whose names stated a
+// place on the screen are renamed (scripts/record-rename.mjs, the task's report). What the page draws is checked against
+// the blob on every page read: the title against the chart's Y axis, line 1 against the address, the caption's words,
+// figures and links against line 2, line 3 word for word (harness.mjs basisDiffers). A fact only where it is not
+// (BASIS_CHECKED counts the pages), so a passing record holds no line for it.
+//
 // Accepted differences are listed one by one in ACCEPTED, each holding only for the exact case named; differences
 // that are by design and not compared are listed in NOT_COMPARED. Anything else fails the run.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PORTAL, SITE_OLD, sourceModules } from './harness.mjs'
+import { PORTAL, readBasis, SITE_OLD, sourceModules } from './harness.mjs'
 import { expectedPair, expectedReleases, formatOld, oldPage, parseAddress, readAtSloTpsUser, readDrawerLinks, readLinks, readOld, readOld4, readReleases, readRunOld, readSummaryBest, releasesComparable } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -156,6 +165,10 @@ function writeRecord() {
   }
   return { saved: false, base: true, lines: RECORD.lines.length, diff }
 }
+// B2 tasks 2 and 7: how many pages, and pages beside a saved file, had their head and caption checked against the basis
+// blob; a full run that checked none fails (the check adds a fact only when they are not the blob's, so the record cannot
+// show it ran).
+const BASIS_CHECKED = { heads: 0, files: 0 }
 const close = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= TOLERANCE * Math.max(1, Math.abs(b))
 
 // The fresh default on this reference site, as decisions 1 and 6 give it: the first featured model, 1024/1024, RNGD at
@@ -194,14 +207,14 @@ const A = {
   drawerLink: {
     id: 'run names open the run drawer',
     reason:
-      "A run's name in the header and in a Batches head opens the run drawer (D45; slice 3 task 9): its link is the page's own address with drawer=<run>, and the drawer's \"Open full run page\" goes to Run details on that run and the shape shown. The old legend linked straight to Run details. Compared: the drawer's run is the old link's run, and the old link's shape is the shape the page shows (explorer-drawer.mjs follows the drawer to Run details in the browser).",
-    link: 'every link: each run name in the header and each Batches head',
+      "A run's name in the caption under the chart (the header's until B2 task 7) and in a Batches head opens the run drawer (D45; slice 3 task 9): its link is the page's own address with drawer=<run>, and the drawer's \"Open full run page\" goes to Run details on that run and the shape shown. The old legend linked straight to Run details. Compared: the drawer's run is the old link's run, and the old link's shape is the shape the page shows (explorer-drawer.mjs follows the drawer to Run details in the browser).",
+    link: 'every link: each run name in the caption and each Batches head',
   },
   header: {
     compared: false,
     id: "the header's wording",
     reason:
-      'The old page had a caption and a "× RNGD vs" select; the new page has the three basis lines (D25). Only their figures are compared: the multiple, the side not measured, the run names, the dates and the server power.',
+      'The old page had a caption and a "× RNGD vs" select; the new page has the three basis lines (D25), drawn since B2 task 7 as the Y metric\'s title over line 1 and a caption under the chart. Only their figures are compared: the multiple, the side not measured, the run names, the dates and the server power.',
     link: 'every link',
   },
   layoutWinner: {
@@ -218,7 +231,7 @@ const A = {
   },
   concHeader: {
     id: 'the multiple on X as Concurrency',
-    reason: 'The header keeps the multiple read on TPS / User when X is Concurrency (decision 3); the old page and the arrow give none there.',
+    reason: 'Basis line 2 and the caption keep the multiple read on TPS / User when X is Concurrency (decision 3; B2 L11: the caption writes the figure wherever the chart shows none); the old page and the arrow give none there.',
     link: 'X as concurrency: no multiple',
   },
   // ---- slice 3 (task 10): every difference tasks 1-9 recorded for this list, each with its reason and link -------
@@ -237,13 +250,13 @@ const A = {
   releasesNames: {
     id: 'Across releases names releases, not runs, in line 2',
     reason:
-      'Line 2 reads "RNGD ×4 across 5 furiosa-llm releases, 2026.2.0 to 2026.4.0 → 1.01× from 2026.3.0, …" (D37, D38, slice 3 task 4); the old caption named nothing. Compared instead: each version named is a link that opens the drawer on the drawn run of that version; the Batches heads are compared in full.',
+      'Line 2 reads "RNGD ×4 across 5 furiosa-llm releases, 2026.2.0 to 2026.4.0 → 1.01× from 2026.3.0, …" (D37, D38, slice 3 task 4), and the caption under the chart names the same releases (B2 L11); the old caption named nothing. Compared instead: each version named in the caption is a link that opens the drawer on the drawn run of that version; the Batches heads are compared in full.',
     link: 'five releases at ×4, two of them pre-releases (b1, b3); 2026.3.0b3 does not reach SLO 20; 2026.3.0 and 2026.4.0 nearly coincide',
   },
   releaseChange: {
     id: 'release change figures where the old Explorer had no figure',
     reason:
-      'The old Explorer never divides one RNGD run by another (plan section 3). Each figure is compared, unrounded and as written at two decimals (question 2), with the old page\'s own reader (yAtX) on the old page\'s own plotted points, read with x=tps_user (Codex 6), and, where the runs, predecessor and ends are the same and both readers give a value (Codex 5), with the old Releases page\'s step and total.',
+      'The old Explorer never divides one RNGD run by another (plan section 3). Basis line 2 and the caption under the chart (B2 L11) write them. Each figure is compared, unrounded and as written at two decimals (question 2), with the old page\'s own reader (yAtX) on the old page\'s own plotted points, read with x=tps_user (Codex 6), and, where the runs, predecessor and ends are the same and both readers give a value (Codex 5), with the old Releases page\'s step and total.',
     link: 'five releases at ×4, …; X as Concurrency: the change figures still read at 20 tok/s per user (Codex 6)',
   },
   remeasured: {
@@ -278,7 +291,7 @@ const A = {
   },
   guideRange: {
     id: 'no SLO guide outside the measured range',
-    reason: 'The kit draws no SLO guide where no curve has a value (SLO 1, SLO 500); the old chart stretched its axis to the SLO. The header says it (task 7, plan question 7).',
+    reason: 'The kit draws no SLO guide where no curve has a value (SLO 1, SLO 500); the old chart stretched its axis to the SLO. Line 2 says it, and the caption under the chart (task 7, plan question 7; B2 L11).',
     link: 'SLO below every measured speed per user; SLO above every measured speed per user',
   },
   // ---- slice 4 (task 5): the rack chart, and the server power line 3 names -----------------------------------------
@@ -303,7 +316,7 @@ const A = {
   rackPair: {
     id: 'the rack multiple read against the header\'s run',
     reason:
-      'The rack multiple compares the header\'s two runs, the run the multiple is read from and the run it is read against (D61, question 10); the old page compared its first RNGD bar with the best GPU bar. Compared: the figure equals the old bars\' users, lead over the run read against.',
+      'The rack multiple compares line 2\'s two runs, the run the multiple is read from and the run it is read against (D61, question 10); the old page compared its first RNGD bar with the best GPU bar. Compared: the figure equals the old bars\' users, lead over the run read against.',
     link: 'rackview=show with three hardware ticked; MI300X with kw_other=4',
   },
   rackAtLeast: {
@@ -335,7 +348,7 @@ Object.assign(A, {
   logNonPositive: {
     id: 'a custom series with no value above zero on a log axis',
     reason:
-      'With yscale=log and every value at or below zero, the old chart fell back to linear ticks from 0 to 1 with the linear title, and every point fell below its bottom, so nothing showed (explorer.js:363-368); the kit keeps a log axis (0.5 to 2), adds ", LOG SCALE" to the title, leaves every point off and writes how many under the plot (D57; Codex 11). Both charts are empty. The plotted values handed to the chart, the Batches cells and the header are compared as on any link.',
+      'With yscale=log and every value at or below zero, the old chart fell back to linear ticks from 0 to 1 with the linear title, and every point fell below its bottom, so nothing showed (explorer.js:363-368); the kit keeps a log axis (0.5 to 2), adds ", LOG SCALE" to the title, leaves every point off and writes how many under the plot (D57; Codex 11). Both charts are empty. The plotted values handed to the chart, the Batches cells and the basis lines are compared as on any link.',
     link: 'a formula that gives zero or less everywhere, with yscale=log (Codex 11)',
   },
 })
@@ -590,9 +603,9 @@ async function readNewBasics(page) {
     const host = /** @type {HTMLElement | null} */ (document.querySelector('[data-facts]'))
     const svg = host?.querySelector('svg')
     const card = host?.closest('[data-slot="card"]')
-    const line = (/** @type {number} */ n) => /** @type {HTMLElement | null | undefined} */ (card?.querySelector(`[data-basis="${n}"]`))
-    // A run named in line 2: the link's text, and the text after it up to " vs " or the line's end (" · furiosa-llm 2026.4.0").
-    const two = line(2)
+    // A run named in the caption's first line (B2 task 7, L11; line 2's runs, in its order): the link's text, and the
+    // text after it up to " vs " or the line's end (" · furiosa-llm 2026.4.0").
+    const two = card?.querySelector('[data-chart-caption] [data-caption="compared"]')
     const named = [...(two?.querySelectorAll('a') ?? [])].map((a) => {
       let after = ''
       for (let n = a.nextSibling; n && n.nodeName !== 'A'; n = n.nextSibling) after += n.textContent ?? ''
@@ -616,16 +629,8 @@ async function readNewBasics(page) {
             })),
           }
         : null,
-      head: card
-        ? {
-            title: card.querySelector('[data-slot="card-title"] h2')?.textContent ?? null,
-            two: two?.textContent ?? '',
-            three: line(3)?.textContent ?? '',
-            multiple: two?.querySelector('[data-basis-multiple]')?.textContent ?? null,
-            figures: [...(two?.querySelectorAll('[data-basis-multiple]') ?? [])].map((m) => m.textContent ?? ''),
-            named,
-          }
-        : null,
+      // The caption's run links (lines 1-3, the figures and the multiple are the blob's: readBasis below).
+      head: card ? { named } : null,
       // Slice 3: the chart's visible line names (on the lines, or the legend the kit falls back to), the warning for
       // ticked runs that cannot be drawn, and the Pick runs… list (every row, folded or not).
       drawnChart: !!host?.querySelector('[data-slot="pareto-chart"] svg'),
@@ -636,11 +641,14 @@ async function readNewBasics(page) {
       rack: (() => {
         const col = /** @type {HTMLElement | null} */ (document.querySelector('[data-rack]'))
         if (!col) return null
+        // The narrow no-break space each number and its unit are joined by on the page, read as a space (B2 task 6):
+        // the words are compared here, the space by browser-checks' explorer-units.
+        const words = (/** @type {string} */ t) => t.replace(/\u202F/g, ' ')
         return {
           facts: JSON.parse(col.dataset.rack ?? 'null'),
-          heading: col.querySelector('h3')?.textContent ?? null,
-          lines: [...col.querySelectorAll('[data-rack-line]')].map((l) => l.textContent ?? ''),
-          empty: col.querySelector('[data-rack-empty]')?.textContent ?? null,
+          heading: words(col.querySelector('h3')?.textContent ?? '') || null,
+          lines: [...col.querySelectorAll('[data-rack-line]')].map((l) => words(l.textContent ?? '')),
+          empty: words(col.querySelector('[data-rack-empty]')?.textContent ?? '') || null,
           labels: [...col.querySelectorAll('.ui-bar-chart-label')].map((t) => t.textContent ?? ''),
           values: [...col.querySelectorAll('.ui-bar-chart-value')].map((t) => t.textContent ?? ''),
         }
@@ -681,15 +689,35 @@ async function readNewBasics(page) {
       })),
     }
   })
-  // Power and cost: opened, its fields read (the summary on the closed row is checked against them).
-  /** @type {{ summary: string, fields: Record<string, string>, rack: string | null }} */
-  let power = { summary: '', fields: {}, rack: null }
+  // The basis lines (B2 task 2, plan L13): read from the blob on the chart's host, each line's parts joined, so every
+  // value digested is the string or list it was. What the head and the caption draw must be the blob's (B2 task 7,
+  // `basisDiffers`, compared in compareExplorer: a fact only when it is not, so the record stays as it was).
+  const basis = await readBasis(page)
+  const head = basics.head && basis ? { title: basis.lines[0], two: basis.lines[1], three: basis.lines[2], multiple: basis.multiple, figures: basis.figures, named: basics.head.named } : null
+  const basisDiffers = basics.head && basis ? basis.differs : []
+  // Power and cost: its closed line read, then opened and its fields read (the line is checked against them). The
+  // closed line (B2 task 4, L6): the element the trigger's aria-describedby names, under the heading. The hardware
+  // drawn, for the line's expected words: the chart blob's series (the text-only line is its run's own hardware), and
+  // the kw_other the address gives, for hardware of no known family (Codex #14 on the B2 plan).
+  /** @type {{ summary: string, fields: Record<string, string>, rack: string | null, drawn: string[], other: string | null }} */
+  let power = { summary: '', fields: {}, rack: null, drawn: [], other: null }
   const fold = page.getByRole('button', { name: /^Power and cost/ })
   if ((await fold.count()) === 1) {
-    const summary = (await fold.textContent()) ?? ''
+    const closed = await fold.evaluate((b) => {
+      const by = (b.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)).find((e) => e)
+      const host = /** @type {HTMLElement | null} */ (document.querySelector('[data-facts]'))
+      const series = JSON.parse(host?.dataset.facts ?? '{"series":[]}').series ?? []
+      const other = Number(new URLSearchParams(location.hash.replace(/^[^?]*\??/, '')).get('kw_other'))
+      return {
+        // Read with the narrow no-break space between a number and its unit as a space (B2 task 6).
+        summary: (by?.textContent ?? '').replace(/\u202F/g, ' '),
+        drawn: series.filter((/** @type {{ textOnly?: unknown }} */ x) => !x.textOnly).map((/** @type {{ run: string }} */ x) => x.run.split('_')[0] ?? ''),
+        other: other > 0 ? String(other) : null,
+      }
+    })
     if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
     await page.waitForFunction(() => [...document.querySelectorAll('label')].some((l) => l.textContent === 'Rack power · kW'), null, { timeout: 5000 })
-    power = await page.evaluate((summaryText) => {
+    const read = await page.evaluate(() => {
       /** @type {Record<string, string>} */
       const fields = {}
       let rack = null
@@ -699,10 +727,27 @@ async function readNewBasics(page) {
         if (label.textContent === 'Rack power · kW') rack = input.value
         else if (['RNGD', 'RTX PRO 6000', 'H100', 'H200'].includes(label.textContent ?? '')) fields[label.textContent ?? ''] = input.value
       }
-      return { summary: summaryText, fields, rack }
-    }, summary)
+      return { fields, rack }
+    })
+    power = { ...closed, ...read }
   }
-  return { ...basics, power }
+  return { ...basics, head, basisDiffers, power }
+}
+
+/**
+ * The closed Power and cost line the page should show (B2 task 4), worked out from the fields as shown and the hardware
+ * drawn, by the rule of the settled design: each power family drawn, in the fields' order, at its field's figure; then
+ * each hardware of no known family, by its name with its dashes as spaces, when the address gives kw_other; then rack
+ * power; with nothing drawn, rack power alone ("Rack 15 kW"). The family rule is common.js:122-128's.
+ * @param {{ fields: Record<string, string>, rack: string | null, drawn: string[], other: string | null }} p
+ */
+export function closedPowerLine(p) {
+  const familyOf = (/** @type {string} */ hw) => (hw.includes('RNGD') ? 'RNGD' : hw.includes('H200') ? 'H200' : hw.includes('H100') ? 'H100' : hw.includes('RTX') ? 'RTX PRO 6000' : null)
+  /** @type {Set<string | null>} */
+  const families = new Set(p.drawn.map(familyOf))
+  const servers = Object.entries(p.fields).filter(([name]) => families.has(name)).map(([name, kw]) => `${name} ${kw} kW`)
+  if (p.other !== null) for (const name of new Set(p.drawn.filter((hw) => familyOf(hw) === null).map((hw) => hw.replace(/-/g, ' ')))) servers.push(`${name} ${p.other} kW`)
+  return servers.length ? [...servers, `rack ${p.rack} kW`].join(' · ') : `Rack ${p.rack} kW`
 }
 
 /** The Batches table as shown: columns (run, name, sub, link), rows (batch, cells), and the line of failed batches. @param {Page} page */
@@ -865,7 +910,11 @@ function compareExplorer(old, now, ctx) {
   const wantRack = String(askedRack > 0 ? askedRack : 15)
   fact('rack power (the old rule: 15 kW, or a rack above zero)', wantRack, now.power.rack, now.power.rack === wantRack)
   if (old.rackShown !== null && old.rackShown !== undefined) fact('rack power (old field)', old.rackShown, now.power.rack, Number(old.rackShown) === Number(now.power.rack))
-  fact('Power and cost: closed row equals its fields', now.power.summary, now.power.fields, Object.entries(now.power.fields).every(([n, v]) => now.power.summary.includes(`${n} ${v} kW`)) && now.power.summary.includes(`Rack power: ${now.power.rack} kW`))
+  // The closed line (B2 task 4, L6, question 6): the server power of the hardware drawn, as its field shows it, then
+  // rack power, worked out here from the fields and the chart (closedPowerLine) and compared word for word. The fields'
+  // own figures are the new value digested, as before the rename; the old value is the line as shown.
+  const closedWant = closedPowerLine(now.power)
+  fact("Power and cost: the closed line is the drawn hardware's fields, then rack power", now.power.summary, now.power.fields, now.power.summary === closedWant)
   // Server power: every field the old page shows has the same figure in the new one.
   for (const [key, value] of Object.entries(/** @type {Record<string, string>} */ (old.serverPower ?? {}))) {
     const family = FAMILY_OF_KEY[key] ?? key
@@ -878,6 +927,12 @@ function compareExplorer(old, now, ctx) {
     notes.push(`no chart on the new page: ${(/([^.]*is not rebuilt yet\.)/.exec(now.main) ?? [])[1] ?? 'nothing drawn'}`)
     return { found, counted, notes }
   }
+  // B2 task 2: the lines are read from the blob. The visible check beside it (the plan's Codex review, #4-#9; task 7):
+  // the head and the caption as drawn are the blob's, as harness.mjs basisDiffers says: the title is the chart's Y axis,
+  // line 1 the address's, the caption line 2's words with its figure exactly where the chart shows none, its run links
+  // line 2's in order, line 3 word for word. Counted only when it is not, so a passing record is unchanged.
+  if (now.head) BASIS_CHECKED.heads++
+  if (now.basisDiffers.length) fact('the head and the caption as drawn are the basis lines\' blob (B2 task 7)', 'the blob', now.basisDiffers, false)
   /** @type {{ series: { run: string, name: string, points: [number, number, number][] }[], multiple: number | null, lead?: string, against?: string, callout?: { at: number, against?: string, ratio?: Record<string, number> } }} */
   const f = now.chart.facts
   // The text-only lines (D69, slice 4 task 9) are not runs drawn: compareImage compares them.
@@ -890,8 +945,8 @@ function compareExplorer(old, now, ctx) {
   const s3 = ctx.s3
   const extraRemeasured = !!s3 && old.shown.every((/** @type {string} */ id) => newRuns.includes(id)) && newRuns.filter((id) => !old.shown.includes(id)).every((id) => s3.remeasured(id))
   fact('runs drawn', old.shown, newRuns, runsSame, !runsSame && oldDefault && newRuns.every((id) => old.shown.includes(id)) ? A.oldDefault : !runsSame && extraRemeasured ? A.remeasured : undefined)
-  // Each run's hardware, count, layout, backend and version: the old legend's words against the new header's and the
-  // Batches column head's.
+  // Each run's hardware, count, layout, backend and version: the old legend's words against the new caption's (B2 task
+  // 7; the header's until then) and the Batches column head's.
   const oldLink = (/** @type {string} */ id) => old.runLinks.find((/** @type {{ href: string }} */ l) => target(l.href).rest.id === id)
   for (const [i, id] of newRuns.entries()) {
     const o = oldLink(id)
@@ -905,7 +960,7 @@ function compareExplorer(old, now, ctx) {
     const handAsked = askedAll.counts === 'hand' ? askedAll[id.startsWith('RNGD') ? 'rn' : 'gn'] : undefined
     const noteWanted = handAsked !== undefined && Number(handAsked) !== runN(id) ? String(Number(handAsked)) : 'none'
     const noteShown = SWAP.exec(named?.text ?? '')?.[1] ?? 'none'
-    fact(`run ${i + 1}: a swapped hand-picked count said in the header (13 Dec)`, noteWanted, noteShown, noteWanted === noteShown)
+    fact(`run ${i + 1}: a swapped hand-picked count said in the caption (13 Dec)`, noteWanted, noteShown, noteWanted === noteShown)
     const headWords = named ? identity(`${named.text.replace(SWAP, '')} ${named.after}`) : null
     // Image + text (slice 4 task 9): the old legend ended a run's name with its image tokens ("· 280 image tok"); the
     // new page names them in line 3 (D67). Compared without them, once the figure is the blob's (A.imageTokenNames).
@@ -916,14 +971,14 @@ function compareExplorer(old, now, ctx) {
     const apart = (/** @type {string | null} */ words) => !!s3 && words === `${identity(o.text)} measured ${s3.dayOf(id)}`
     // Across releases names releases in line 2, not runs: compared in compareSlice3.
     const tokAccepted = (/** @type {string | null} */ words) => (oldTok && tokSame && identity(oldText) === words ? A.imageTokenNames : undefined)
-    if (ctx.view !== 'releases') fact(`run ${i + 1}: hardware, count, backend, version (header)`, identity(o.text), headWords, identity(o.text) === headWords, apart(headWords) ? A.namesApart : tokAccepted(headWords))
+    if (ctx.view !== 'releases') fact(`run ${i + 1}: hardware, count, backend, version (caption)`, identity(o.text), headWords, identity(o.text) === headWords, apart(headWords) ? A.namesApart : tokAccepted(headWords))
     const col = now.batches[r.table]?.columns?.find((/** @type {{ run: string }} */ c) => c.run === id)
     const colWords = col ? identity(`${col.name} ${col.sub}`) : null
     fact(`run ${i + 1}: hardware, count, backend, version (Batches head)`, identity(o.text), colWords, identity(o.text) === colWords, apart(colWords) ? A.namesApart : tokAccepted(colWords))
     // Where each run's link leads: the old legend's target, plus (accepted) the address's kw_ keys.
     const kwAsked = Object.fromEntries(Object.entries(parseAddress(ctx.newHash).settings).filter(([k]) => k.startsWith('kw_')))
-    for (const [where, href] of /** @type {const} */ ([['header', named?.href ?? ''], ['Batches head', col?.href ?? '']])) {
-      if (where === 'header' && ctx.view === 'releases') continue
+    for (const [where, href] of /** @type {const} */ ([['caption', named?.href ?? ''], ['Batches head', col?.href ?? '']])) {
+      if (where === 'caption' && ctx.view === 'releases') continue
       const a = target(o.href), b = target(href)
       if (b.page === '#explorer' && b.rest.drawer !== undefined) {
         // Slice 3 task 9: the run's name opens the drawer on this page.
@@ -973,7 +1028,8 @@ function compareExplorer(old, now, ctx) {
   }
 
   // The multiple. Old: the arrow's text and its unrounded figure (yAtX on the plotted values). New: the blob's
-  // unrounded figure, the header's text, the arrow's text, and the ratio handed to the chart (Codex 3).
+  // unrounded figure, basis line 2's text (every export's; the screen's caption writes it only where the chart shows
+  // none, B2 task 7), the arrow's text, and the ratio handed to the chart (Codex 3).
   const text = f.multiple === null ? null : `${f.multiple.toFixed(1)}×`
   const headText = now.head.multiple
   const arrowText = now.chart.numbers.length ? now.chart.numbers.join(' ') : null
@@ -983,11 +1039,11 @@ function compareExplorer(old, now, ctx) {
     : s3?.rngdReference && old.multipleText === null ? A.rngdReference
     : s3 && s3.remeasured(f.lead ?? '') && !old.shown.includes(f.lead) && old.multipleText === null ? A.remeasured
     : undefined
-  if (ctx.view !== 'releases') fact('multiple, header', old.multipleText, headText, headText === old.multipleText, multipleAccepted(headText) ?? (r.x === 'conc' && headText === text && old.multipleText === null ? A.concHeader : undefined))
+  if (ctx.view !== 'releases') fact('multiple, basis line 2', old.multipleText, headText, headText === old.multipleText, multipleAccepted(headText) ?? (r.x === 'conc' && headText === text && old.multipleText === null ? A.concHeader : undefined))
   fact('multiple, arrow', old.multipleText, arrowText, arrowText === old.multipleText, multipleAccepted(arrowText))
   if (typeof old.multiple === 'number' && f.multiple !== null) fact('multiple, unrounded', old.multiple, f.multiple, close(f.multiple, old.multiple))
-  // One multiple: wherever both show, the arrow's number is the header's.
-  if (arrowText !== null && headText !== null) fact('the arrow\'s number is the header\'s', headText, arrowText, headText === arrowText)
+  // One multiple: wherever both show, the arrow's number is basis line 2's.
+  if (arrowText !== null && headText !== null) fact('the arrow\'s number is basis line 2\'s', headText, arrowText, headText === arrowText)
   // The ratio handed to the chart is the portal's figure (Codex 3): present whenever the chart writes a number, and
   // whenever there is a multiple on TPS / User for a metric that has one.
   const ratio = f.callout?.ratio?.[String(f.callout.at)]
@@ -1383,7 +1439,11 @@ function compareYScale(old4, now) {
   // value above zero (explorer.js:366): a log axis is one with grid lines and no tick at or below zero (task 7).
   const oldLog = (old4.axes?.logGrid ?? 0) > 0 && (old4.axes?.yTicks ?? []).every((/** @type {string} */ t) => Number(t.replace(/,/g, '')) > 0)
   const newLog = placed.log < 1 && placed.linear > 10
-  fact('a log y axis, as drawn (old log grid, new ticks placed by their logarithm)', oldLog, { ...placed, ticks: ticks.map((t) => t.value) }, oldLog === newLog)
+  // The new value digested is what the fact asserts, not the drawing's size: whether the ticks lie on a log line and off
+  // a linear one, and their values. The misfits themselves are px, and move whenever the chart's drawn height does (B2
+  // task 3: the 352 px column makes the plot 958 × 383 in place of 990 × 394, and the linear misfit 143.5 px in place
+  // of 148.6, with the same ticks and the same verdict).
+  fact('a log y axis, as drawn (old log grid, new ticks placed by their logarithm)', oldLog, { log: placed.log < 1, linear: placed.linear > 10, ticks: ticks.map((t) => t.value) }, oldLog === newLog)
   const oldTitle = old4.axes?.titles?.[1] ?? null
   const newTitle = now.chart?.axisTitles?.[1] ?? null
   const want = oldTitle === null ? null : oldLog ? `${oldTitle}, LOG SCALE` : oldTitle
@@ -1660,10 +1720,10 @@ async function readOptionsAndFile(page, base, hash) {
   if (menuShown) await page.keyboard.press('Escape')
   // As before the move, the chart's late layout is let finish before the menu is opened.
   await page.waitForTimeout(500)
-  const screen = await page.evaluate(() => {
-    const card = document.querySelector('[data-facts]')?.closest('[data-slot="card"]')
-    return [card?.querySelector('h2')?.textContent ?? '', card?.querySelector('[data-basis="2"]')?.textContent ?? '', card?.querySelector('[data-basis="3"]')?.textContent ?? '']
-  })
+  // The page's three basis lines, from the blob (B2 task 2), and what the head draws that is not the blob's.
+  const basis = await readBasis(page)
+  const screen = basis ? [...basis.lines] : ['', '', '']
+  const screenDiffers = basis ? basis.differs : []
   const button = page.getByRole('button', { name: 'Export', exact: true })
   /** @type {{ name: string, words: string, lines: string[] } | null} */
   let file = null
@@ -1685,7 +1745,7 @@ async function readOptionsAndFile(page, base, hash) {
       const [d] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), svgItem.click({ timeout: 5000 }).catch(() => null)])
       if (!d) {
         const toasts = await page.evaluate(() => [...document.querySelectorAll('[data-slot="toast"]')].map((t) => t.textContent ?? '').join(' | '))
-        return { rows, screen, file: null, why: `no download (${toasts || 'no toast'})`, csv: await readCsv(page) }
+        return { rows, screen, screenDiffers, file: null, why: `no download (${toasts || 'no toast'})`, csv: await readCsv(page) }
       }
       const svg = readFileSync(/** @type {string} */ (await d.path()), 'utf8')
       const read = await page.evaluate((s) => {
@@ -1699,7 +1759,7 @@ async function readOptionsAndFile(page, base, hash) {
       file = { name: d.suggestedFilename(), words: read.error ? '' : read.words, lines: read.lines }
     }
   }
-  return { rows, screen, file, why, csv: await readCsv(page) }
+  return { rows, screen, screenDiffers, file, why, csv: await readCsv(page) }
 }
 
 /**
@@ -1811,11 +1871,14 @@ function compareExport(old4, seen, now) {
     const m = csv.metric ?? ''
     fact('CSV: its metric is the table\'s', shown, m, !!shown && (m === shown || m.replace(/ \([^)]*\)/, '') === shown))
   } else fact('CSV saved where Batches shows a table', !!bm, !!csv, !bm || !!csv)
+  // B2 task 2: `screen` is the blob's; the head as drawn must be the blob's too (a fact only when it is not).
+  if (seen.screen.some((/** @type {string} */ l) => l !== '')) BASIS_CHECKED.files++
+  if (seen.screenDiffers.length) fact('the head and the caption as drawn are the basis lines\' blob, at the file (B2 task 7)', 'the blob', seen.screenDiffers, false)
   if (!seen.file || !old) return { found, counted }
   const f = seen.file
   fact('file name (D76)', `${old.file}.svg`, f.name, f.name === `${old.file}.svg`)
   if (rack) fact('one picture of both charts with the rack chart on', [e.main?.file, e.rack?.file, e.both?.file], f.name, true, A.oneRackFile)
-  fact('the three lines in the file are the screen\'s', seen.screen, f.lines, sameList(seen.screen, f.lines))
+  fact('the three lines in the file are the page\'s basis lines', seen.screen, f.lines, sameList(seen.screen, f.lines))
   const words = f.words
   const lower = words.toLowerCase()
   // The old file's own words (title, subtitle, legend) are not the new file's: the basis lines carry them (D25, D72).
@@ -2436,6 +2499,12 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
       unexpected++
       failedLinks++
     } else console.log(`  equal line for line to the saved record (${RECORD_BASE})`)
+  }
+  console.log(`Explorer: the head and the caption as drawn checked against the basis blob (B2 task 7) on ${BASIS_CHECKED.heads} pages and ${BASIS_CHECKED.files} file reads`)
+  if (full && (BASIS_CHECKED.heads === 0 || BASIS_CHECKED.files === 0)) {
+    console.log('DIFFERENT  the head and the caption as drawn are checked against the basis blob on some page and some file read (B2 task 7)')
+    unexpected++
+    failedLinks++
   }
   // Task 12: the whole comparison does not shrink (a filtered or partial run is not held to it).
   if (!filter && ['slice2', 'slice3', 'drawer', 'slice4'].every((p) => parts.includes(p)) && compared < EXPLORER_FACTS_MIN) {

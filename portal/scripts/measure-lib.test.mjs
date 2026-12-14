@@ -5,14 +5,19 @@ import { describe, expect, it } from 'vitest'
 import {
   checkSpace,
   customProps,
+  dividerOf,
   edgeClusters,
   gapsBetween,
   groupTypeStyles,
   kitScale,
   kitTokenCss,
   matchType,
+  MEASURE_DEFAULT,
+  measureArgs,
   offScale,
   regionSection,
+  shadowStrokes,
+  sheetHead,
   spaceScale,
   textRoles,
 } from './measure-lib.mjs'
@@ -243,5 +248,106 @@ describe('the kit token files', () => {
   it('are read from the installed package', () => {
     expect(kitTokenCss()).toBe(kitTokenCss())
     expect(readFileSync(new URL('./measure-lib.mjs', import.meta.url), 'utf8')).not.toMatch(/--ui-space-4:\s*1rem/)
+  })
+})
+
+// Explorer layout B2, task 1: the prototype's --classic and its two whole-card regions, ported, plus `caption`.
+describe('the arguments of npm run measure', () => {
+  const base = ['--job', 'b2/default', '--page', '#explorer']
+  it('takes --classic as a flag, off unless given', () => {
+    expect(measureArgs(base).classic).toBe(false)
+    expect(measureArgs([...base, '--classic']).classic).toBe(true)
+    expect(measureArgs([...base, '--classic', '--width', '1440,375']).widths).toEqual([1440, 375])
+  })
+  it('knows the chartcard, batchcard and caption regions, and measures the old five by default', () => {
+    expect(measureArgs([...base, '--regions', 'chartcard,batchcard,caption']).regions).toEqual(['chartcard', 'batchcard', 'caption'])
+    expect(measureArgs(base).regions).toEqual(MEASURE_DEFAULT)
+    expect(MEASURE_DEFAULT).toEqual(['column', 'bar', 'head', 'batches', 'power'])
+  })
+  it('refuses an unknown region, a missing value and a bad job name', () => {
+    expect(() => measureArgs([...base, '--regions', 'plot'])).toThrow(/unknown region plot/)
+    expect(() => measureArgs([...base, '--width'])).toThrow(/needs a value/)
+    expect(() => measureArgs(['--job', '../x', '--page', '#explorer'])).toThrow(/--job/)
+    expect(() => measureArgs(['--job', 'x'])).toThrow(/--page/)
+  })
+  // B2 task 4: headless Chrome hides scroll bars, but a box with `scrollbar-gutter: stable` (the kit's ScrollArea, the
+  // control column) still keeps 11 px for one; mobile emulation keeps none, as overlay scroll bars.
+  it('takes --overlay as a flag, off unless given, and not with --classic', () => {
+    expect(measureArgs(base).overlay).toBe(false)
+    expect(measureArgs([...base, '--overlay']).overlay).toBe(true)
+    expect(() => measureArgs([...base, '--overlay', '--classic'])).toThrow(/--overlay or --classic/)
+  })
+  it('keeps the other options as before', () => {
+    const a = measureArgs([...base, '--height', '900', '--base', 'http://127.0.0.1:5187/', '--plant-gap', '.x', '--strict', '--ready', 'main'])
+    expect(a).toMatchObject({ job: 'b2/default', pageHash: '#explorer', height: 900, base: 'http://127.0.0.1:5187/', plant: '.x', strict: true, ready: 'main', classic: false })
+    expect(measureArgs(base).ready).toBeUndefined()
+  })
+})
+
+describe('the sheet head', () => {
+  const scale = kitScale(CSS)
+  const run = { job: 'j', page: '#explorer', widths: [1440], when: 'now' }
+  it('says which scroll bars the page was measured under', () => {
+    expect(sheetHead({ ...run, classic: true }, scale)).toMatch(/Scroll bars: classic/)
+    expect(sheetHead(run, scale)).toMatch(/Scroll bars: hidden/)
+    expect(sheetHead({ ...run, overlay: true }, scale)).toMatch(/Scroll bars: overlay \(`--overlay`\)/)
+  })
+  it('says how much room the control column kept for its scroll bar, at each width, as measured', () => {
+    expect(sheetHead({ ...run, widths: [1440, 375], gutters: { 1440: 11, 375: 0 } }, scale)).toContain(
+      'The control column\'s scroll area kept 11 px for its scroll bar at 1440 px, 0 px at 375 px (measured).',
+    )
+    expect(sheetHead(run, scale)).not.toContain('scroll area kept')
+  })
+})
+
+// The layout probe's dividing lines (Codex review of the B2 plan, #22): a separator, a border on one to three sides, a
+// thin filled strip, and a one-sided hard shadow all divide; a control's outline, a focus ring and a soft shadow do not.
+describe('shadowStrokes', () => {
+  it('reads a one-sided hard shadow as a stroke on that side', () => {
+    expect(shadowStrokes('rgb(38, 38, 38) 0px -1px 0px 0px inset')).toEqual([{ side: 'bottom', width: 1, color: 'rgb(38, 38, 38)', inset: true }])
+    expect(shadowStrokes('rgb(38, 38, 38) 0px 1px 0px 0px inset')).toEqual([{ side: 'top', width: 1, color: 'rgb(38, 38, 38)', inset: true }])
+    expect(shadowStrokes('rgb(38, 38, 38) 0px 1px 0px 0px')).toEqual([{ side: 'bottom', width: 1, color: 'rgb(38, 38, 38)', inset: false }])
+    expect(shadowStrokes('rgba(1, 2, 3, 0.5) -2px 0px 0px 0px inset')).toEqual([{ side: 'right', width: 2, color: 'rgba(1, 2, 3, 0.5)', inset: true }])
+  })
+  it('finds the stroke among several shadows, commas inside a colour kept', () => {
+    expect(shadowStrokes('rgba(0, 0, 0, 0.4) 0px 4px 12px 0px, rgb(64, 64, 64) 0px -1px 0px 0px inset').map((s) => s.side)).toEqual(['bottom'])
+  })
+  it('ignores none, a ring all round, a blurred shadow, a transparent one and a wide offset', () => {
+    expect(shadowStrokes('none')).toEqual([])
+    expect(shadowStrokes('rgb(255, 255, 255) 0px 0px 0px 2px')).toEqual([])
+    expect(shadowStrokes('rgba(0, 0, 0, 0.4) 0px 1px 3px 0px')).toEqual([])
+    expect(shadowStrokes('rgba(0, 0, 0, 0) 0px -1px 0px 0px inset')).toEqual([])
+    expect(shadowStrokes('rgb(0, 0, 0) 0px 8px 0px 0px')).toEqual([])
+    expect(shadowStrokes('rgb(0, 0, 0) 1px 1px 0px 0px')).toEqual([])
+  })
+})
+
+describe('dividerOf', () => {
+  const none = { side: 'top', width: 0, style: 'none', color: 'rgb(0, 0, 0)' }
+  const sides = (/** @type {string[]} */ on, color = 'rgb(64, 64, 64)') =>
+    ['top', 'right', 'bottom', 'left'].map((side) => (on.includes(side) ? { side, width: 1, style: 'solid', color } : { ...none, side }))
+  const plain = { width: 300, height: 40, borders: sides([]), background: 'rgba(0, 0, 0, 0)', boxShadow: 'none' }
+  it('finds nothing on a plain box or a box outlined all round', () => {
+    expect(dividerOf(plain)).toEqual([])
+    expect(dividerOf({ ...plain, borders: sides(['top', 'right', 'bottom', 'left']) })).toEqual([])
+  })
+  it('finds a border on one to three sides, unless it is transparent', () => {
+    expect(dividerOf({ ...plain, borders: sides(['bottom']) })).toEqual([{ kind: 'rule', sides: 'bottom', width: 1, length: 300 }])
+    expect(dividerOf({ ...plain, borders: sides(['left']) })).toEqual([{ kind: 'rule', sides: 'left', width: 1, length: 40 }])
+    expect(dividerOf({ ...plain, borders: sides(['bottom'], 'rgba(0, 0, 0, 0)') })).toEqual([])
+    expect(dividerOf({ ...plain, borders: sides(['bottom'], 'transparent') })).toEqual([])
+  })
+  it('finds a separator with a fill, and a thin filled strip that is no separator', () => {
+    expect(dividerOf({ ...plain, separator: true, height: 1, background: 'rgb(38, 38, 38)' })).toEqual([{ kind: 'separator', sides: 'across', width: 1, length: 300 }])
+    expect(dividerOf({ ...plain, height: 1, background: 'rgb(38, 38, 38)' })).toEqual([{ kind: 'strip', sides: 'across', width: 1, length: 300 }])
+    expect(dividerOf({ ...plain, width: 2, height: 80, background: 'rgb(38, 38, 38)' })).toEqual([{ kind: 'strip', sides: 'down', width: 2, length: 80 }])
+  })
+  it('does not count a short mark, a thick block or an unfilled strip', () => {
+    expect(dividerOf({ ...plain, width: 12, height: 1, background: 'rgb(38, 38, 38)' })).toEqual([])
+    expect(dividerOf({ ...plain, height: 3, background: 'rgb(38, 38, 38)' })).toEqual([])
+    expect(dividerOf({ ...plain, height: 1 })).toEqual([])
+  })
+  it('finds a hard one-sided shadow', () => {
+    expect(dividerOf({ ...plain, boxShadow: 'rgb(38, 38, 38) 0px -1px 0px 0px inset' })).toEqual([{ kind: 'shadow', sides: 'bottom', width: 1, length: 300 }])
   })
 })

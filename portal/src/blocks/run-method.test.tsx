@@ -39,6 +39,13 @@ describe('RunMethod: the three panels', () => {
     const html = draw(text, textFile)
     expect([...html.matchAll(/<h2 [^>]*>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual(['Server', 'Benchmark', 'Environment'])
   })
+  it('each a plain card with a 16 px title, as every Panel (B2 L4, question 5): not raised, since the command blocks are surface-muted themselves', () => {
+    const html = draw(text, textFile)
+    const cards = [...html.matchAll(/data-slot="card" class="ui-card"[^>]*>/g)].map((m) => m[0])
+    expect(cards).toHaveLength(3)
+    for (const c of cards) expect(c).toContain('data-variant="plain"')
+    expect([...html.matchAll(/<h2 class="([^"]*)">/g)].map((m) => m[1])).toEqual(Array(3).fill('ui-heading ui-text-subhead'))
+  })
 })
 
 describe('RunMethod: Benchmark', () => {

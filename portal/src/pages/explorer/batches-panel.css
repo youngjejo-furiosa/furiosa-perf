@@ -1,8 +1,16 @@
 /* Batches (plan task 9). Only the portal's own classes; no rule aims at a kit class. */
 
-/* Columns sit at their natural width from the left (D26): the kit's table fills its box. */
-.batches-table {
-  inline-size: auto;
+/* Layout B2, L15 ("Batches as in B"): the table is the kit's own, as wide as its card (no width rule here); the Batch
+ * column is the narrow one, 64 px, so the run columns share the rest. */
+.batches-batch {
+  inline-size: var(--ui-space-16);
+}
+/* ui-kit-gap: a table whose first column lines up with its card's content edge (kit ask K52). The kit pads every
+ * cell 8 px (sm), so "Batch" started 8 px right of the card's title. The prototype pulled the table 8 px left, which
+ * put the row rules 8 px left of the title instead (its review, finding 7). Here the first column drops its start
+ * padding, so "Batch" and the rules both start on the title's edge; the b1… buttons keep their own padding. */
+.batches-batch {
+  padding-inline-start: 0;
 }
 
 /* Values line up by their last digit, as the old table's did. */
@@ -40,7 +48,7 @@
 }
 
 /* The copy column holds the selected row's button only, at the row's end. No width of its own: a percentage width
- * stretched the table to its box, where it sits at its natural width (D26). It holds the hidden status texts, which
+ * would take a share of the table's width from the run columns. It holds the hidden status texts, which
  * are placed against it: unplaced, they sat past the table's scrolled edge and widened the page at 375 px. */
 .batches-action {
   position: relative;

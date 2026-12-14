@@ -1,11 +1,13 @@
 /* The page grid of SidePage (side-page.tsx): tokens only, and no rule aims at a kit class. */
 
 /* ui-kit-gap: a side-panel page (kit ask K7). The kit has no page grid with a sticky control column. Two columns:
-   the 20rem control column and the main column, which takes the rest and may shrink below its content's width (a
-   chart or a table scrolls inside it, not the page). */
+   the control column and the main column, which takes the rest and may shrink below its content's width (a chart or
+   a table scrolls inside it, not the page). The column is 352 px (192 + 128 + 32, layout B2, L7): its cards' 24 px
+   padding leaves 302 px of content, which holds the Task row's 295 px, whose four chips do not wrap (K8). At 1440 the
+   main column is then 1,008 px. */
 .side-page {
   display: grid;
-  grid-template-columns: 20rem minmax(0, 1fr);
+  grid-template-columns: calc(var(--ui-space-48) + var(--ui-space-32) + var(--ui-space-8)) minmax(0, 1fr);
   gap: var(--ui-space-8);
   align-items: start;
   /* The kit NavBar's height (its --ui-navbar-size, which the kit sets on the bar only, so it cannot be read here):
@@ -32,7 +34,8 @@
 }
 
 /* Narrow: the column stacks above the main column, as tall as its groups (Power and cost closed). 60rem is 960px:
-   the narrowest width at which the main column still has about 560px beside a 20rem column. */
+   the narrowest width at which the main column still has about 530px beside the 352 px column (kept at 60rem by
+   layout B2's question 8; the pictures between 960 and 1,100 px judge it). */
 @media (width < 60rem) {
   .side-page {
     grid-template-columns: minmax(0, 1fr);

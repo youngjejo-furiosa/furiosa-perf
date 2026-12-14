@@ -1,0 +1,5 @@
+/* The closed Power and cost line (B2 task 6's call, built in task 7): each "hardware N kW" item is kept on one line, so
+ * the line wraps only between items, at the " · " that parts them. */
+.power-line-item {
+  white-space: nowrap;
+}

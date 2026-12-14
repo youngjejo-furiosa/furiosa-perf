@@ -1,54 +1,61 @@
 /*
- * Copied from the kit's pattern `dist/patterns/panel-sections.css` at @furiosa-ai/ui-kit 0.1.0, the classes
- * renamed. Changes are listed in control-groups.tsx's header: the area's height rule fits SidePage's column (a flex
- * box with a maximum height), the area has a surface, the plain sections keep the folded row's spacing, and the
- * summary of the closed group has its own two rules.
- *
- * Panel sections pattern — the things the kit has no prop for: the panel's height and its padding. The pattern's own
- * classes, tokens only. Never a rule on a kit class (ui-*).
+ * The control column in layout B2 (control-groups.tsx's header says what is still the kit's panel-sections pattern and
+ * what is not). Tokens only. Never a rule on a kit class (ui-*): each rule is on a class of this file, put on a kit part
+ * with className.
  */
-/* The area is the panel: it takes the height of the box it is put in and scrolls inside it. SidePage's column is a
- * flex column with only a maximum height, which a percentage cannot resolve against: the area shrinks to it as a flex
- * item (min-block-size: 0), and the kit's viewport then scrolls. */
+/* The area: it takes the height of the box it is put in and scrolls inside it. SidePage's column is a flex column with
+ * only a maximum height, which a percentage cannot resolve against: the area shrinks to it as a flex item
+ * (min-block-size: 0), and the kit's viewport then scrolls. No fill, border or padding of its own (L5): the cards are
+ * the surface. The area is a container, so its cards can tell how much room the scroll bar keeps (below). */
 .control-groups {
   block-size: 100%;
   min-block-size: 0;
-  background-color: var(--ui-color-panel);
-  border: 1px solid var(--ui-color-border-subtle);
-  /* The area is a container, so its body can tell how much room the scroll bar keeps (below). */
   container-type: inline-size;
 }
-/* The panel's padding, inside the area, so the scrollbar sits at the panel's edge. As the pattern: 16px.
- *
- * Its sides give up the scroll bar's room (slice 5 task 2). The kit keeps that room whether or not the area overflows
- * (scrollbar-gutter: stable). Overlay scroll bars (macOS with a trackpad) take none, and the sides stay 16px. Classic
- * ones (Windows; macOS with a mouse) take it inside the area, 11px in Chrome: the body has that much less width, and the
- * Task row, which does not wrap and runs about 9px into the side padding (K8), was cut by the scroll bar's edge and
- * scrolled the column sideways. So each side gives up half the room: the content keeps the width it has under overlay
- * scroll bars, and the row fits. The room is the area's width (100cqi) less the body's containing width (100%: the
- * area's inside, less the scroll bar). Checked by explorer-layout.mjs's taskrow under both kinds of scroll bar. */
+/* The cards, 32 px apart (--ui-space-8), a clear step over the fields' 24 (L5). */
 .control-groups-body {
-  padding: var(--ui-space-4);
-  padding-inline: max(0px, var(--ui-space-4) - (100cqi - 100%) / 2);
-}
-/* A plain section: under its fields, the room the Accordion leaves under an open row's content
- * (--ui-accordion-content-gap's fallback), so every section ends alike. */
-.control-groups-section {
-  padding-block-end: var(--ui-space-3);
-}
-/* A plain section's title: the Accordion trigger's row padding, so a plain title row and the folded one are the
- * same height. */
-.control-groups-heading {
-  padding-block: var(--ui-space-3);
-}
-/* The closed group's title row: the title, and its values on lines under it, quieter. */
-.control-groups-title {
   display: flex;
   flex-direction: column;
-  gap: var(--ui-space-1);
-  min-inline-size: 0;
+  gap: var(--ui-space-8);
 }
-.control-groups-summary {
-  font: var(--ui-text-body-sm);
-  color: var(--ui-color-foreground-muted);
+/* ui-kit-gap: a scroll area that keeps a classic scroll bar's room inside its box (kit ask K46). Each card's side
+ * padding gives up the scroll bar's room (L7; slice 5 task 2 did this on the column's body). The kit
+ * keeps that room whether or not the area overflows (scrollbar-gutter: stable). Overlay scroll bars (macOS with a
+ * trackpad) take none, and the sides stay the card's 24 px. Classic ones (Windows; macOS with a mouse) take it inside
+ * the area, 11 px in Chrome: the cards have that much less width, and the Task row, which does not wrap and runs into
+ * the side padding (K8), would be cut by the card's padding edge. So each side gives up half the room: the content
+ * keeps the width it has under overlay scroll bars, and the row fits. The room is the area's width (100cqi) less the
+ * cards' containing width (100%: the area's inside, less the scroll bar). Checked by explorer-layout.mjs's taskrow
+ * under both kinds of scroll bar. The default Card pads a card with parts 24 px (--ui-space-6); this rule wins over
+ * the kit's zero-specificity one for the sides only. */
+.control-groups-card {
+  padding-inline: max(0px, var(--ui-space-6) - (100cqi - 100%) / 2);
+}
+/* A group's fields 24 px apart (--ui-space-6), one step up the kit's scale from the FieldGroup's 16 (L5; designer,
+ * 14 Dec: "more space in between items"). ControlStack takes the same class. Label to control stays the kit's 8. */
+.control-groups-fields {
+  gap: var(--ui-space-6);
+}
+.control-groups-heading {
+  margin: 0;
+}
+/* ui-kit-gap: a card that folds to its head (kit ask K50). The default Card pads a card, and spaces its parts
+ * 16 px, only when its head and content are its own children; here the Collapsible sits between, so the folded card
+ * carries the card's 24 px above and below itself (the sides are the rule above), and the opened content sits the
+ * card's own 16 px under the head (--ui-collapsible-gap, the kit's knob for that space). */
+.control-groups-fold {
+  padding-block: var(--ui-space-6);
+  --ui-collapsible-gap: var(--ui-space-4);
+}
+/* ui-kit-gap: a Collapsible trigger set as a card's title row (kit ask K51). The kit's trigger is an inline,
+ * quieter body-text row with its caret beside the words; as a title it takes the heading's type and the normal colour,
+ * and spans the row, its caret at the row's end. A button does not stretch to its line: the row's width, plus the
+ * kit's negative side margins that give its focus ring room. */
+.control-groups-trigger {
+  display: flex;
+  justify-content: space-between;
+  box-sizing: border-box;
+  inline-size: calc(100% + 2 * var(--ui-space-2));
+  font: inherit;
+  color: var(--ui-color-foreground);
 }

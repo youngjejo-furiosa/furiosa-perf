@@ -1,6 +1,6 @@
 // The power of an 8-card server and of a rack, which the efficiency metrics divide by.
 import type { Patch, RawSettings } from '../settings/types'
-import { family, type Family } from './platforms'
+import { family, hardwareLabel, type Family } from './platforms'
 
 export type PowerFamily = 'rngd' | 'rtx' | 'h100' | 'h200'
 
@@ -59,9 +59,29 @@ export function powerFigures(settings: RawSettings): PowerFigures {
   }
 }
 
-// The closed group's two lines. Numbers as the old page wrote them: JavaScript's own, so 3 is "3" (common.js:159).
-export function powerSummary(f: PowerFigures): readonly [string, string] {
-  return [`Server power: ${f.server.map((x) => `${x.name} ${x.kw} kW`).join(' · ')}`, `Rack power: ${f.rack} kW`]
+// The closed Power and cost's one line (layout B2, L6; question 6): the server power of each hardware on the chart, then
+// rack power, "RNGD 3 kW · RTX PRO 6000 6.5 kW · rack 15 kW". `hardware` is the runs drawn (as basis line 3 takes them,
+// so the two name the same servers), `power` the figures the page computes with. One entry per power family, by the
+// name its field has (an RTX 4090 takes the RTX PRO 6000's server, D48), in the fields' order; then each hardware of
+// no known family that has a power (kw_other) by its own name, in the chart's order, as line 3 names it (Codex 16 of
+// slice 4; Codex #14 on the B2 plan); one with no power is left out, as line 3 leaves it. With nothing on the chart
+// (no run ticked, or the runs still resolving), rack power alone. Numbers as the old page wrote them (common.js:159).
+export function powerLine(hardware: readonly string[], power: ServerPower, rackKw: number): string {
+  const known = new Map<PowerFamily, number>()
+  const other = new Map<string, number>()
+  for (const hw of hardware) {
+    const f = family(hw)
+    const kw = power(hw)
+    if (kw === undefined) continue
+    if (f === 'other') {
+      if (!other.has(hardwareLabel(hw))) other.set(hardwareLabel(hw), kw)
+    } else if (!known.has(f)) known.set(f, kw)
+  }
+  const servers = [
+    ...POWER_FAMILIES.flatMap((f) => (known.has(f) ? [`${FAMILY_NAME[f]} ${known.get(f)} kW`] : [])),
+    ...[...other].map(([name, kw]) => `${name} ${kw} kW`),
+  ]
+  return servers.length ? [...servers, `rack ${rackKw} kW`].join(' · ') : `Rack ${rackKw} kW`
 }
 
 // What a server power field writes (common.js:466): a value above zero, else the key goes and the default shows. The

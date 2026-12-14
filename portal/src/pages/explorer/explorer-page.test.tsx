@@ -47,6 +47,26 @@ const extras = (state: Loadable<ExplorerScenario>, settings: Record<string, stri
 const draw = (state: Loadable<ExplorerScenario>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = NO_RUNS, settings: Record<string, string> = {}) =>
   renderToStaticMarkup(<ExplorerView state={state} runs={runs} {...extras(state, settings)} {...NOOP} />)
 const ids = (xs: readonly { id: string }[]) => xs.map((x) => x.id)
+// The words a line draws, with the narrow no-break space each number and its unit are joined by read as a space (B2
+// task 6): these tests are about the words; 'a number and its unit are joined on the page' is about the space.
+const words = (t: string) => t.replace(/\u202F/g, ' ')
+// B2 task 7 (L10-L13): the basis lines as every export writes them, from the blob on the chart's host (line 2 with its
+// multiple); and what the screen draws of them: line 1 under the chart's title ('1'), and under the chart the caption's
+// two lines, what was compared ('compared') and line 3 ('3'). Read as words, or as markup (`drawnHtml`).
+const unHtml = (x: string) => x.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const basisLine = (html: string, n: number) => {
+  const raw = /data-basis-lines="([^"]*)"/.exec(html)?.[1]
+  if (raw === undefined) return ''
+  const lines = JSON.parse(unHtml(raw)) as { text: string }[][]
+  return (lines[n - 1] ?? []).map((p) => p.text).join('')
+}
+const drawnHtml = (html: string, which: '1' | 'compared' | '3') =>
+  (which === '1'
+    ? /<span data-basis="1">(.*?)<\/span><\/div>/.exec(html)
+    : which === 'compared'
+      ? /<span data-caption="compared">(.*?)<\/span><\/p>/.exec(html)
+      : /<span data-basis="3">(.*?)<\/span><\/p>/.exec(html))?.[1] ?? ''
+const drawn = (html: string, which: '1' | 'compared' | '3') => words(unHtml(drawnHtml(html, which).replace(/<[^>]+>/g, '')))
 const headings = (html: string) => html.match(/<h1\b/g)?.length ?? 0
 const resolved = (html: string) => {
   const m = /data-resolved="([^"]*)"/.exec(html)
@@ -101,24 +121,55 @@ describe('ExplorerView', () => {
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     for (const label of ['vs RTX PRO 6000', 'Across releases', 'Pick runs…', '>Device counts<', '>RNGD<', '>RTX PRO 6000<',
       '>Server power · kW<', '>Rack power · kW<']) expect(column, label).toContain(label)
-    for (const label of ['>Y axis · metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', 'collapsible', '>Export<'])
+    for (const label of ['>Y axis · metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', '>Export<'])
       expect(column, label).not.toContain(label)
   })
 
-  it('the chart bar: first in the chart card, above its title, a rule under it; Y axis · metric, X axis, Y scale, Rack chart, More, then Export at its end', () => {
+  it('the chart bar: first in the chart card, in its own box above its title, no rule under it; Y axis · metric, X axis, Y scale, Rack chart, More, then Export at its end (B2 L10)', () => {
     const html = draw(scenario({}))
     const main = html.slice(html.indexOf('side-page-main'))
     const from = main.indexOf('data-slot="card"')
     // The chart's card alone, up to the next card (Batches).
     const card = main.slice(from, main.indexOf('data-slot="card"', from + 1))
-    expect(card).toMatch(/^data-slot="card" class="ui-card" [^>]*><div [^>]*role="toolbar"/)
-    const bar = card.slice(0, card.indexOf('data-slot="separator"'))
+    // The bar's box is the card's first child and holds only the toolbar; the head follows it straight away.
+    expect(card).toMatch(/^data-slot="card" class="ui-card" [^>]*><div class="panel-bar"><div [^>]*role="toolbar"/)
+    const head = card.indexOf('<div data-slot="card-header"')
+    expect(head).toBeGreaterThan(0)
+    expect(card.slice(0, head)).toMatch(/<\/div><\/div>$/)
+    const bar = card.slice(0, head)
     expect(bar).toMatch(/aria-label="Chart controls"/)
-    expect(card.indexOf('data-slot="separator"')).toBeLessThan(card.indexOf('<h2'))
+    expect(bar.match(/role="toolbar"/g)).toHaveLength(1)
+    // No rule in the bar, between the bar and the head, or in the head (the menus' own separators, inside their
+    // closed lists, are not rules on the card).
+    expect(card.slice(0, card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="separator"|role="separator"(?![^>]*dropdown-menu-separator)|<hr\b/)
+    expect(head).toBeLessThan(card.indexOf('<h2'))
     const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)</g)].map((m) => m[1] ?? m[2])
     expect(along).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'Export'])
     // Export is no longer at the right of the title's head.
     expect(card).not.toContain('card-action')
+  })
+
+  it('every card in the main column is raised, the kit’s default Card, with a 16 px title, in every state (B2 L2, L4)', () => {
+    const LOADED: Loadable<ReadonlyMap<string, LoadedRun>> = {
+      state: 'ready',
+      value: new Map(Object.entries(runsSample as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)])),
+    }
+    const states: [string, string][] = [
+      ['drawn', draw(scenario({}), LOADED)],
+      ['run files loading', draw(scenario({}), { state: 'loading' })],
+      ['a run file failed', draw(scenario({}), { state: 'failed', message: 'x: HTTP 503' })],
+      ['custom Y, with the formula panel', draw(scenario({ y: 'custom' }), LOADED, { y: 'custom' })],
+    ]
+    for (const [name, html] of states) {
+      const main = html.slice(html.indexOf('side-page-main'))
+      const cards = [...main.matchAll(/data-slot="card" class="ui-card"[^>]*>/g)].map((m) => m[0])
+      // The chart and Batches, and the formula panel while Y is custom.
+      expect(cards.length, name).toBe(name.startsWith('custom') ? 3 : 2)
+      for (const c of cards) expect(c, name).toContain('data-variant="default"')
+      const titles = [...main.matchAll(/<h2 class="([^"]*)"/g)].map((m) => m[1])
+      expect(titles.length, name).toBe(cards.length)
+      for (const t of titles) expect(t, name).toBe('ui-heading ui-text-subhead')
+    }
   })
 
   it('the text-only run: in Compare after the views on Image + text, its value shown; on Text not drawn at all', () => {
@@ -133,34 +184,71 @@ describe('ExplorerView', () => {
     expect(draw(scenario({}))).not.toContain('Text-only run')
   })
 
-  it('closed, Power and cost shows its values under its title; open, it does not', () => {
+  // B2 task 4 (L6, question 6; Codex #14, #18 and #24 on the B2 plan): the closed line is the hardware on the chart,
+  // then rack power, under the heading and describing the trigger.
+  const fold = (html: string) => {
+    const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
+    const card = column.slice(column.indexOf('control-groups-fold'))
+    const button = /<button [^>]*>/.exec(card)?.[0] ?? ''
+    const id = /aria-describedby="([^"]+)"/.exec(button)?.[1]
+    return {
+      heading: (/<h2\b[^>]*>(.*?)<\/h2>/.exec(card)?.[1] ?? '').replace(/<[^>]+>/g, ''),
+      button,
+      // Its words (each item is a span of its own, B2 task 7).
+      line: id ? words(unHtml((new RegExp(`id="${id}"[^>]*>(.*?)</div>`).exec(card)?.[1] ?? '').replace(/<[^>]+>/g, ''))) || null : null,
+      lineHtml: id ? (new RegExp(`id="${id}"[^>]*>(.*?)</div>`).exec(card)?.[1] ?? '') : '',
+      state: /data-slot="collapsible-content"[^>]*data-state="(open|closed)"/.exec(card)?.[1],
+    }
+  }
+  it('closed, Power and cost’s one line names the hardware on the chart, then rack power; open, it is gone', () => {
     const settings = { kw_rngd: '4' }
-    const closed = draw(scenario(settings), NO_RUNS, settings)
-    const trigger = (html: string) => /<h2 class="ui-accordion-heading">(?:(?!<\/h2>).)*Power and cost(?:(?!<\/h2>).)*<\/h2>/.exec(html)?.[0] ?? ''
-    expect(trigger(closed)).toContain('Server power: RNGD 4 kW · RTX PRO 6000 6.5 kW · H100 10.2 kW · H200 10.2 kW')
-    expect(trigger(closed)).toContain('Rack power: 15 kW')
-    const open = renderToStaticMarkup(
+    const closed = fold(draw(scenario(settings), NO_RUNS, settings))
+    expect(closed.heading).toBe('Power and cost')
+    expect(closed.line).toBe('RNGD 4 kW · RTX PRO 6000 6.5 kW · rack 15 kW')
+    const open = fold(renderToStaticMarkup(
       <ExplorerView state={scenario(settings)} runs={NO_RUNS} {...extras(scenario(settings), settings)} powerOpen {...NOOP} />,
-    )
-    expect(trigger(open)).not.toContain('Server power:')
+    ))
+    expect(open.line).toBeNull()
+    expect(open.button).not.toContain('aria-describedby')
   })
 
-  // Designer, 12 Dec: only Power and cost folds. The other three are always open, with no fold control.
+  // Task 6's call, made in task 7: each "hardware N kW" item is kept together, so the line wraps only between items.
+  it('each item of the closed line is kept together (one span that does not wrap); the " · " between items is plain text', () => {
+    const settings = { kw_rngd: '4' }
+    const closed = fold(draw(scenario(settings), NO_RUNS, settings))
+    const items = [...closed.lineHtml.matchAll(/<span class="power-line-item">([^<]*)<\/span>/g)].map((m) => words(m[1] ?? ''))
+    expect(items).toEqual(['RNGD 4 kW', 'RTX PRO 6000 6.5 kW', 'rack 15 kW'])
+    expect(words(closed.lineHtml.replace(/<span class="power-line-item">[^<]*<\/span>/g, '|'))).toBe('| · | · |')
+    const none = { view: 'runs', on: '' }
+    expect(fold(draw(scenario(none), NO_RUNS, none)).lineHtml).toBe('<span class="power-line-item">Rack 15\u202FkW</span>')
+  })
+  it('the closed line follows the runs drawn: the rack power asked, and rack power alone with no run ticked', () => {
+    const rack = { rack: '20' }
+    expect(fold(draw(scenario(rack), NO_RUNS, rack)).line).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW · rack 20 kW')
+    // The last run unticked: on= with view=runs, "No run ticked" (run-list.ts tickPatch).
+    const none = { view: 'runs', on: '' }
+    const html = draw(scenario(none), NO_RUNS, none)
+    expect(resolved(html).drawn).toEqual([])
+    expect(fold(html).line).toBe('Rack 15 kW')
+  })
+
+  // Designer, 12 Dec: only Power and cost folds. The other groups are always open, with no fold control.
   it('only Power and cost folds: closed by default, open when the page says; the other groups have no fold control', () => {
     const column = (html: string) => html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    const states = (html: string) => [...html.matchAll(/class="ui-accordion-item"[^>]*data-state="(open|closed)"/g)].map((m) => m[1])
     const closed = column(draw(scenario({})))
-    expect(states(closed)).toEqual(['closed'])
+    expect(closed.match(/data-slot="collapsible"/g)).toHaveLength(1)
+    expect(fold(closed).state).toBe('closed')
     expect([...closed.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].filter((m) => /<button/.test(m[1] ?? '')).map((m) => (m[1] ?? '').replace(/<[^>]+>/g, '')))
-      .toEqual([expect.stringMatching(/^Power and cost/)])
+      .toEqual(['Power and cost'])
     const open = column(renderToStaticMarkup(<ExplorerView state={scenario({})} runs={NO_RUNS} {...extras(scenario({}))} powerOpen {...NOOP} />))
-    expect(states(open)).toEqual(['open'])
+    expect(fold(open).state).toBe('open')
   })
 
-  it('the main column: the chart under its basis line 1 (what is shown), then Batches', () => {
+  it('the main column: the chart under its Y metric, with basis line 1 (what is shown) under the title (B2 L10), then Batches', () => {
     const main = draw(scenario({})).split('side-page-main')[1] ?? ''
     const titles = [...main.matchAll(/<h2 [^>]*>([^<]+)<\/h2>/g)].map((m) => m[1])
-    expect(titles).toEqual(['gemma-4-31B-it-FP8-block · Text · 1024/1024', 'Batches'])
+    expect(titles).toEqual(['Tokens per second (TPS) per kW', 'Batches'])
+    expect(drawn(main, '1')).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
   })
 
   it('offers the tasks with runs as one row of chips, the shown one pressed, beside the not-rebuilt line', () => {
@@ -280,9 +368,9 @@ describe('the chart of the pair (plan task 7)', () => {
     expect(f.callout).toMatchObject({ at: 20, against: pair.rtx!.id })
   })
   const line = (html: string, n: number) =>
-    (new RegExp(`<span data-basis="${n}"[^>]*>(.*?)</span></div>`).exec(html)?.[1] ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
-  const hrefs = (html: string) =>
-    [...(new RegExp('<span data-basis="2"[^>]*>(.*?)</span></div>').exec(html)?.[1] ?? '').matchAll(/href="([^"]*)"/g)].map((m) => (m[1] ?? '').replace(/&amp;/g, '&'))
+    basisLine(html, n)
+  // The run names' links, in the caption under the chart (B2 L11).
+  const hrefs = (html: string) => [...drawnHtml(html, 'compared').matchAll(/href="([^"]*)"/g)].map((m) => (m[1] ?? '').replace(/&amp;/g, '&'))
   it('the basis lines of the pair: the runs as links through runHref, the multiple, the dates and the data’s date (D25)', () => {
     const s = scenario({})
     const pair = extras(s).compare!
@@ -292,6 +380,11 @@ describe('the chart of the pair (plan task 7)', () => {
     expect(line(html, 2)).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user')
     expect(line(html, 3)).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
     expect(hrefs(html)).toEqual([`#run?id=${pair.rngd!.id}&scen=1024/1024`, `#run?id=${pair.rtx!.id}&scen=1024/1024`])
+    // On the screen (B2 L10, L11): the head is the Y metric over line 1; the caption gives the runs, the chart the 2.0×.
+    expect(/<h2\b[^>]*>([^<]*)<\/h2>/.exec(html.slice(html.indexOf('side-page-main')))?.[1]).toBe('Tokens per second (TPS) per kW')
+    expect(drawn(html, '1')).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
+    expect(drawn(html, 'compared')).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(drawn(html, '3')).toBe(line(html, 3))
   })
   it('a model with no RTX PRO 6000 run says so; Best per side names no missing side while it waits for its files', () => {
     const none = scenario({ model: 'no-client-command' })
@@ -300,7 +393,7 @@ describe('the chart of the pair (plan task 7)', () => {
     const settings = { model: 'explorer-best-layout', counts: 'best' }
     const best = scenario(settings)
     const waiting = renderToStaticMarkup(<ExplorerView state={best} runs={NO_RUNS} {...extras(best, settings)} {...NOOP} />)
-    expect(waiting).not.toContain('data-basis="2"')
+    expect(drawn(waiting, 'compared')).toBe('')
     expect(waiting).not.toMatch(/No RNGD|No RTX/)
     // Once scored: the winning runs, the layout run named with its layout (answer 6), with their multiple.
     const scored = compareOf(INDEX, (best as { value: ExplorerScenario }).value, readExplorer(settings), LOADED.state === 'ready' ? LOADED.value : undefined, CTX)
@@ -309,11 +402,39 @@ describe('the chart of the pair (plan task 7)', () => {
       'RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×1 · vLLM 0.12.0 → 2.4× the tokens per second per kW at 20 tok/s per user',
     )
   })
-  it('the header’s multiple is the arrow’s, on the page (Codex 23)', () => {
+  it('line 2’s multiple is the arrow’s, on the page (Codex 23); the caption leaves it to the chart, and keeps it on Concurrency (B2 L11)', () => {
     const s = scenario({})
     const html = draw(s, LOADED)
-    expect(/data-basis-multiple[^>]*>([^<]*)</.exec(html)?.[1]).toBe('2.0×')
+    expect(/"kind":"multiple","text":"([^"]*)"/.exec(unHtml(/data-basis-lines="([^"]*)"/.exec(html)?.[1] ?? ''))?.[1]).toBe('2.0×')
     expect([...html.matchAll(/class="ui-pareto-chart-multiplier"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['2.0×'])
+    expect(html).not.toContain('data-basis-multiple')
+    const conc = draw(scenario({ x: 'conc' }), LOADED, { x: 'conc' })
+    expect(conc).not.toContain('ui-pareto-chart-multiplier')
+    expect(/data-basis-multiple[^>]*>([^<]*)</.exec(drawnHtml(conc, 'compared'))?.[1]).toBe('2.0×')
+    expect(drawn(conc, 'compared')).toBe(basisLine(conc, 2))
+  })
+  // B2 L11 and the plan's Codex review #6, on the page: the page works out whether the chart shows the number from the
+  // callout it hands the chart, and the kit's own drawing must agree on every address here, the short-arrow SLOs too.
+  it('the caption writes line 2’s figure exactly where the page’s chart shows no number (SLO 76, 81.4, Concurrency, rack, Across releases)', () => {
+    const cases: Record<string, string>[] = [
+      {}, { slo: '76' }, { counts: 'hand', rn: '8', gn: '2', slo: '81.4' }, { x: 'conc' }, { x: 'conc', y: 'out' }, { y: 'ttft50' }, { rackview: 'show' },
+      { y: 'out', scale: '8card' }, { slo: '500' }, { view: 'releases' }, { view: 'releases', x: 'conc' }, { model: 'no-client-command' },
+    ]
+    let numbers = 0
+    let kept = 0
+    for (const settings of cases) {
+      const html = draw(scenario(settings), LOADED, settings)
+      const name = JSON.stringify(settings)
+      const onChart = [...html.matchAll(/class="ui-pareto-chart-multiplier"[^>]*>([^<]*)</g)].map((m) => m[1])
+      const lineFigures = [...unHtml(/data-basis-lines="([^"]*)"/.exec(html)?.[1] ?? '').matchAll(/"kind":"multiple","text":"([^"]*)"/g)].map((m) => m[1])
+      const inCaption = [...drawnHtml(html, 'compared').matchAll(/data-basis-multiple="[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1])
+      expect(inCaption, name).toEqual(onChart.length ? [] : lineFigures)
+      if (onChart.length) {
+        expect(onChart, name).toEqual(lineFigures)
+        numbers++
+      } else if (lineFigures.length) kept++
+    }
+    expect([numbers, kept]).toEqual([5, 4])
   })
   it('the kit’s placeholder while the run files arrive, and while Best per side waits for its files', () => {
     expect(draw(scenario({}), { state: 'loading' })).toContain('aria-busy="true"')
@@ -341,10 +462,43 @@ describe('Batches of the pair (plan task 9)', () => {
       `#run?id=${pair.rtx!.id}&scen=1024/1024`,
     ])
     expect(html).toMatch(/<table [^>]*aria-label="Batches · TPOT p99"/)
-    expect(html).toMatch(/data-batches-slo[^>]*>.*SLO 20 tok\/s per user: RNGD ×4 between b\d+ and b\d+ · RTX PRO 6000 ×2 between b\d+ and b\d+</)
+    expect(html).toMatch(/data-batches-slo[^>]*>.*SLO 20\u202Ftok\/s per user: RNGD ×4 between b\d+ and b\d+ · RTX PRO 6000 ×2 between b\d+ and b\d+</)
   })
   it('no table while the run files arrive', () => {
     expect(batches(draw(scenario({}), { state: 'loading' }))).not.toContain('<table')
+  })
+  // Layout B2, L15, and Codex #20: the cards shown before Batches has a model (the files on their way, or one failed)
+  // keep the drawn card's bar, read from the scenario: the table's metric pressed, the follow line as it will be.
+  it('while the run files arrive and when one failed, the Batches card keeps its bar: the table\'s metric pressed, Export CSV disabled (none on a failure) (Codex #20)', () => {
+    const card = (html: string) => {
+      const main = html.slice(html.indexOf('side-page-main'))
+      const starts = [...main.matchAll(/data-slot="card" class="ui-card"/g)].map((m) => m.index)
+      const at = starts.find((i, k) => main.slice(i, starts[k + 1]).includes('>Batches</h2>')) ?? -1
+      const next = starts.find((i) => i > at)
+      return at < 0 ? '' : main.slice(at, next)
+    }
+    const bar = (c: string) => c.slice(0, c.indexOf('data-slot="card-header"'))
+    const pressed = (c: string) => [...bar(c).matchAll(/data-slot="toggle-group-item"[^>]*aria-checked="true"[^>]*>([^<]*)</g)].map((m) => m[1])
+    const more = (c: string) => (/<button [^>]*batches-more[^>]*>(.*?)<\/button>/.exec(bar(c))?.[1] ?? '').replace(/<[^>]+>/g, '')
+    const csv = (c: string) => /<button[^>]*>Export CSV<\/button>/.exec(bar(c))?.[0]
+    for (const [name, settings, pick, follows] of [
+      ['following Y', {}, ['TPS per kW'], true],
+      ['a chip picked', { table: 'out' }, ['Output TPS'], false],
+      ['a "more" metric picked', { table: 'ttft99' }, [], false],
+    ] as const) {
+      for (const [state, runs] of [['loading', { state: 'loading' }], ['failed', { state: 'failed', message: 'x: HTTP 503' }]] as const) {
+        const c = card(draw(scenario(settings), runs, settings))
+        const what = `${name}, ${state}`
+        expect(c, what).toMatch(/^data-slot="card" class="ui-card" [^>]*data-variant="default"[^>]*><div class="panel-bar"><div [^>]*role="toolbar"/)
+        expect(bar(c), what).toMatch(/aria-label="Batches controls"/)
+        expect(pressed(c), what).toEqual(pick)
+        expect(more(c), what).toBe(pick.length ? 'More' : 'TTFT p99')
+        expect(c.includes('Follows the chart’s Y axis until you pick a metric.'), what).toBe(follows)
+        expect(c, what).not.toContain('<table')
+        if (state === 'loading') expect(csv(c), what).toMatch(/disabled=""/)
+        else expect(c, what).not.toContain('Export CSV')
+      }
+    }
   })
   it('the table follows Y while no metric is picked, and stays on a picked one when Y changes (D26)', () => {
     const table = (settings: Record<string, string>) =>
@@ -384,7 +538,7 @@ describe('Batches of the pair (plan task 9)', () => {
     const written = { ...asked, rn: '8' }
     const column = (html: string) => html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     const line = (html: string, n: number) =>
-      (new RegExp(`<span data-basis="${n}"[^>]*>(.*?)</span></div>`).exec(html)?.[1] ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
+      basisLine(html, n)
     const want = /^RNGD ×8 \(×16 not measured\) · furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×2 · vLLM 0\.12\.0/
     // Before the rewrite: the address still asks for ×16.
     const before = renderToStaticMarkup(<ExplorerView state={scenario(asked)} runs={LOADED} {...extras(scenario(asked), asked)} {...NOOP} />)
@@ -421,7 +575,7 @@ describe('per 8-card server on the page (D56)', () => {
   }
   const page = (settings: Record<string, string>) =>
     renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={LOADED} {...extras(scenario(settings), settings)} {...NOOP} />)
-  const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
+  const text = (html: string) => words(html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&'))
   it('the metrics read at the scenario’s scale: per 8-card server only on a total the address scales', () => {
     const at = (settings: Record<string, string>) => metricContext(settings, (scenario(settings) as { value: ExplorerScenario }).value).scale
     expect(at({ y: 'out', scale: '8card' })).toBe('8card')
@@ -435,10 +589,12 @@ describe('per 8-card server on the page (D56)', () => {
     const html = page({ y: 'out', scale: '8card' })
     expect(resolved(html)).toMatchObject({ y: 'out', scale: '8card', options: { yscale: 'linear', scale: '8card', rackview: 'hide', overlay: 'total' } })
     expect([...html.matchAll(/class="ui-pareto-chart-multiplier"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['0.9×'])
-    const two = text(/<span data-basis="2"[^>]*>(.*?)<\/span><\/div>/.exec(html)?.[1] ?? '')
-    expect(two).toBe(
+    expect(basisLine(html, 2)).toBe(
       'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 0.9× the output tokens per second per 8-card server at 20 tok/s per user. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).',
     )
+    // On the screen: the title says per 8-card server; the caption keeps the scaling sentence, the chart the 0.9×.
+    expect(/<h2\b[^>]*>([^<]*)<\/h2>/.exec(html.slice(html.indexOf('side-page-main')))?.[1]).toBe('Output TPS · per 8-card server')
+    expect(drawn(html, 'compared')).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).')
     // The Y axis title, as the kit writes it (upper case).
     expect(html).toContain('OUTPUT TPS · PER 8-CARD SERVER')
   })
@@ -605,8 +761,7 @@ describe('the rack chart on the page (D59, D70)', () => {
   }
   const page = (settings: Record<string, string>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = LOADED) =>
     renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={runs} {...extras(scenario(settings), settings)} {...NOOP} />)
-  const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
-  const line3 = (html: string) => text(/<span data-basis="3"[^>]*>(.*?)<\/span><\/div>/.exec(html)?.[1] ?? '')
+  const line3 = (html: string) => drawn(html, '3')
   const rackBlob = (html: string) => {
     const m = /data-rack="([^"]*)"/.exec(html)
     return m ? JSON.parse((m[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&')) : null
@@ -635,7 +790,7 @@ describe('the rack chart on the page (D59, D70)', () => {
   it('while the files arrive: the heading and the rack line, no bar, and no "nothing to draw"', () => {
     const html = page({ rackview: 'show' }, { state: 'loading' })
     expect(rackBlob(html)).toMatchObject({ bars: [], rackKw: 15 })
-    expect(html).toMatch(/<h3\b[^>]*>Users per rack at 20 tok\/s per user<\/h3>/)
+    expect(html).toMatch(/<h3\b[^>]*>Users per rack at 20\u202Ftok\/s per user<\/h3>/)
     expect(html).not.toMatch(/data-rack-empty/)
   })
   it('Power and cost: the rack power field is editable (D62)', () => {
@@ -774,7 +929,7 @@ describe('Across releases on the page (slice 3, task 5)', () => {
     return m ? JSON.parse((m[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&')) : null
   }
   const line = (html: string, n: number) =>
-    (new RegExp(`<span data-basis="${n}"[^>]*>(.*?)</span></div>`).exec(html)?.[1] ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&')
+    basisLine(html, n)
   const columns = (html: string) => [...html.slice(html.indexOf('>Batches</h2>')).matchAll(/<th\b[^>]*data-run="([^"]+)"/g)].map((m) => m[1])
   const count = (html: string, cls: string) => html.match(new RegExp(`class="${cls}"`, 'g'))?.length ?? 0
   const note = (html: string) => /<p [^>]*data-chart-note="colour"[^>]*>([^<]*)<\/p>/.exec(html)?.[1]?.replace(/&amp;/g, '&')
@@ -896,8 +1051,8 @@ describe('Pick runs… on the page (slice 3, task 7)', () => {
     const m = /data-facts="([^"]*)"/.exec(html)
     return m ? JSON.parse((m[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&')) : null
   }
-  const unescape = (x: string) => x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;/g, "'")
-  const line = (html: string, n: number) => unescape((new RegExp(`<span data-basis="${n}"[^>]*>(.*?)</span></div>`).exec(html)?.[1] ?? '').replace(/<[^>]+>/g, ''))
+  const unescape = (x: string) => words(x.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;/g, "'"))
+  const line = (html: string, n: number) => basisLine(html, n)
   const columns = (html: string) => [...html.slice(html.indexOf('>Batches</h2>')).matchAll(/<th\b[^>]*data-run="([^"]+)"/g)].map((m) => m[1])
   const RUNS = P_LINKS.filter((l) => resolveScenario(R_INDEX, R_FEATURED, readExplorer(settingsOf(l.new))).view === 'runs')
 
@@ -1246,7 +1401,7 @@ describe('Image + text on the page (task 9)', () => {
   const unescape = (x: string) => x.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   const blob = (html: string) => JSON.parse(unescape(/data-facts="([^"]*)"/.exec(html)?.[1] ?? '{}'))
   const notes = (html: string) => [...html.matchAll(/<p [^>]*data-chart-note="([^"]*)"[^>]*>([^<]*)<\/p>/g)].map((m) => [m[1], unescape(m[2] ?? '')])
-  const line3 = (html: string) => unescape((/<span data-basis="3"[^>]*>(.*?)<\/span><\/div>/.exec(html)?.[1] ?? '').replace(/<[^>]+>/g, ''))
+  const line3 = (html: string) => drawn(html, '3')
   const imageView = (part: string | (typeof IMAGE_LINKS)[number]) => {
     const l = typeof part === 'string' ? imageLink(part) : part
     const settings = l.settings
@@ -1301,5 +1456,88 @@ describe('Image + text on the page (task 9)', () => {
     const copied = shownCopyText(s, loads.shown, loads.compare, imageLoaded(), I_INDEX.generated, ctx)(32).split('\n')
     expect(copied[2]).toMatch(/image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
     expect(copied.join('\n')).not.toMatch(/text only/)
+  })
+})
+
+// B2 task 6, from task 5's picture: the closed Power and cost line broke between "10.2" and "kW". The kit's guide
+// (FieldValue) puts a narrow no-break space between a number and its unit, so on the page every figure the portal
+// writes with a unit (kW, W, s, ms, tok/s, TPS) is one word. The basis lines' data (the blob, every export) keeps its
+// plain spaces (L12).
+describe('a number and its unit are joined on the page (B2 task 6)', () => {
+  const LOADED: Loadable<ReadonlyMap<string, LoadedRun>> = {
+    state: 'ready',
+    value: new Map(Object.entries(runsSample as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)])),
+  }
+  const page = (settings: Record<string, string>, open = false) =>
+    renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={LOADED} {...extras(scenario(settings), settings)} powerOpen={open} {...NOOP} />)
+  // The text a reader sees: tags out, the blob attributes with them. A tag is a line break here, not a space, so two
+  // elements side by side ("1024/1024" over the chart's "TPS PER USER") never read as a number and its unit.
+  const shown = (html: string) => html.replace(/<[^>]+>/g, '\n').replace(/&amp;/g, '&')
+  const UNIT = /(\d[\d.,]*)( |&nbsp;|\u00A0)+(kW|W|ms|s|tok\/s|TPS\/kW|TPS\/W|TPS)(?![\p{L}\p{N}])/gu
+  const gaps = (html: string) => [...shown(html).matchAll(UNIT)].map((m) => m[0])
+  const joined = (html: string) => (shown(html).match(/\d\u202F(kW|W|ms|s|tok\/s|TPS)/gu) ?? []).length
+  it('the closed line, the caption’s two lines, and Batches’ SLO line', () => {
+    const html = page({ kw_rngd: '10.2' })
+    expect(gaps(html)).toEqual([])
+    // The closed line, its items each a span of their own (B2 task 7), read whole.
+    expect(shown(html.replace(/<\/?span[^>]*>/g, ''))).toContain('RNGD 10.2\u202FkW · RTX PRO 6000 6.5\u202FkW · rack 15\u202FkW')
+    // The caption keeps line 2's figure and its words where the chart shows no number (B2 L11): X as Concurrency.
+    const conc = page({ kw_rngd: '10.2', x: 'conc' })
+    expect(gaps(conc)).toEqual([])
+    expect(drawnHtml(conc, 'compared')).toContain('at 20\u202Ftok/s per user')
+    expect(shown(html)).toContain('server power: RNGD 10.2\u202FkW, RTX PRO 6000 6.5\u202FkW')
+    expect(shown(html)).toMatch(/SLO 20\u202Ftok\/s per user: RNGD ×4/)
+  })
+  it('the rack chart’s heading and lines, and line 3’s rack power', () => {
+    const html = page({ rackview: 'show', rack: '20' })
+    expect(gaps(html)).toEqual([])
+    expect(shown(html)).toContain('Users per rack at 20\u202Ftok/s per user')
+    expect(shown(html)).toContain('20\u202FkW rack, filled with whole 8-card servers')
+    expect(shown(html)).toContain('rack power: 20\u202FkW')
+  })
+  it('Power and cost open, and Output TPS on X as Concurrency', () => {
+    for (const [settings, open] of [[{ kw_rngd: '4' }, true], [{ x: 'conc', y: 'out' }, false]] as const) {
+      const html = page(settings, open)
+      expect(gaps(html), JSON.stringify(settings)).toEqual([])
+      expect(joined(html), JSON.stringify(settings)).toBeGreaterThan(0)
+    }
+  })
+  it('the blob keeps plain spaces: it is what every export repeats (L12)', () => {
+    const blob = /data-basis-lines="([^"]*)"/.exec(page({}))?.[1] ?? ''
+    expect(blob).toContain('20 tok/s per user')
+    expect(blob).not.toContain('\u202F')
+  })
+})
+
+// B2 task 6 (L14): every link on the page that names a run is one RunLink, the kit's default link with the quiet
+// underline; none is the inline variant's red line.
+describe('run links (B2 task 6)', () => {
+  const LOADED: Loadable<ReadonlyMap<string, LoadedRun>> = {
+    state: 'ready',
+    value: new Map(Object.entries(runsSample as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)])),
+  }
+  const html = renderToStaticMarkup(
+    <ExplorerView state={scenario({})} runs={LOADED} {...extras(scenario({}))} runHref={(id) => `#explorer?drawer=${id}`} {...NOOP} />,
+  )
+  const anchors = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]).filter((a) => a.includes('drawer='))
+  it('the caption’s run names and the Batches heads: two each, all RunLinks', () => {
+    const line2 = drawnHtml(html, 'compared')
+    const heads = html.slice(html.indexOf('>Batches</h2>'))
+    expect([...line2.matchAll(/<a\b/g)]).toHaveLength(2)
+    expect([...heads.matchAll(/<th\b[^>]*data-run="[^"]+"[^>]*>.*?<a\b[^>]*data-run-link=""/g)]).toHaveLength(2)
+    expect(anchors).toHaveLength(4)
+    for (const a of anchors) {
+      expect(a).toContain('data-run-link=""')
+      expect(a).toContain('data-variant="default"')
+      expect(a).toContain('class="ui-link run-link"')
+    }
+  })
+  it('a Batches head keeps its name with the line under it (Codex #5, slice 3 task 11)', () => {
+    const heads = html.slice(html.indexOf('>Batches</h2>'))
+    const labels = [...heads.matchAll(/<a\b[^>]*aria-label="([^"]+)"/g)].map((m) => m[1])
+    expect(labels).toEqual(['RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'])
+  })
+  it('no link on the page uses the inline variant', () => {
+    expect(html).not.toContain('data-variant="inline"')
   })
 })

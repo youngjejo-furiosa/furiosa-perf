@@ -26,6 +26,23 @@
 //            shape shown; the drawer's "Open full run page" opens Run details for that run on the shape shown; Back
 //            returns to the drawer as it was, and Back again closes it, on the same model and shape
 //
+//
+//   bar      (part 3; layout B2 task 8, L15, Codex #20 and #21 on the B2 plan) Batches as in B, with two runs, six runs
+//            and a failed batch at 1440: the chips, "More" and "Export CSV" on one toolbar ("Batches controls"), first
+//            in the card, none of them in the head or the content; the head is the title and, while the table follows
+//            Y, the follow line; the table as wide as the card's content box; "Batch", the head row's rule and every
+//            body row's rule start on the title's left edge; the chips, "More" and "Export CSV" share a bottom edge
+//            (all to 0.5 px). A custom Y: "More" names the custom metric, pressed; a chip still writes `table` with a
+//            replace. At 375: the chips scroll sideways inside their own box, the page is no wider than the window;
+//            from the keyboard the arrows bring each chip into view with its whole ring (not cut on any side by the
+//            box that scrolls, the first chip at scroll 0 included: B2 task 9), Enter picks one (a replace), Tab
+//            reaches "More", then "Export CSV", each in view. At 1440 the same ring, on all four sides, for each chip.
+//   standin  (part 3, Codex #20) the cards before Batches has a model, each on its own path: the first load (every run
+//            file held), a refresh (Pick runs… with a third run ticked while its file is held) and a failed file (503).
+//            Loading and refreshing: the bar, the table's metric pressed, "Export CSV" disabled, no table; a chip
+//            picked then writes `table` (a replace) and the table opens on it; the bar does not move when the table
+//            arrives. Failed: the bar with its chips, no "Export CSV" (the chart's failed card has no Export either).
+//
 //   node scripts/explorer-batches.mjs                every check
 //   node scripts/explorer-batches.mjs --base <url>   against an app already served there, not the dev server
 //                                    (`npm run checks` passes the assembled site's address; task 10)
@@ -33,7 +50,7 @@
 //                                                    panel at 2x, and the page), and part 2's states at 1440 and 375
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, launch, readBasis, run } from './harness.mjs'
 
 
 // The cases of the pictures: [file, address, what the line under the table must say where written out by hand].
@@ -87,7 +104,8 @@ async function readBatches(page) {
     return {
       runs,
       ruled,
-      slo: document.querySelector('[data-batches-slo]')?.textContent ?? '',
+      // Its words; the narrow no-break space between a number and its unit read as a space (B2 task 6).
+      slo: (document.querySelector('[data-batches-slo]')?.textContent ?? '').replace(/\u202F/g, ' '),
       failed: document.querySelector('[data-batches-failed]')?.textContent ?? null,
     }
   })
@@ -213,6 +231,7 @@ async function main() {
       }
     }
     await partTwo({ browser, base, dev, verdict, shots })
+    await partThree({ browser, base, verdict, shots })
     verdict('no page error', errors.length === 0, errors)
   } finally {
     await dev.close()
@@ -384,9 +403,11 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     const loaded = new Map()
     for (const run of shown.runs) loaded.set(run.id, decodeRunFile(await (await fetch(`${base}data/runs/${encodeURIComponent(run.id)}.json`)).json()))
     const want = shownCopyText(s, shown, compare, loaded, index.generated, ctx)(conc)
-    // Independently of copyRowText: the head as shown, and each value against the table's own cell for that metric.
-    const head = await page.evaluate(() => [document.querySelector('[data-facts]')?.closest('[data-slot="card"]')?.querySelector('h2')?.textContent ?? '',
-      ...[2, 3].map((n) => document.querySelector(`[data-basis="${n}"]`)?.textContent ?? '')])
+    // Independently of copyRowText: the three basis lines (the blob on the chart's host, B2 task 2; the head as drawn
+    // must be the blob's), and each value against the table's own cell for that metric.
+    const basis = await readBasis(page)
+    const head = basis ? [...basis.lines] : ['', '', '']
+    const headDiffers = basis?.differs ?? ['no chart']
     const lines = got.read.split('\n')
     const cellsOk = []
     for (const m of METRICS.filter((/** @type {{ built: boolean }} */ x) => x.built)) {
@@ -404,8 +425,8 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     await page.waitForTimeout(1400)
     const label = await page.locator(`tr[data-batch="${conc}"]`).getByRole('button', { name: /Copy all metrics|Copied/ }).textContent()
     verdict(`copy all metrics, ${hash} b${conc}: read back equals shownCopyText; head as shown; every value is the table’s cell; "Copied" then back`,
-      got.read === want && got.handed === want && JSON.stringify(lines.slice(0, 3)) === JSON.stringify(head) && cellsOk.every((c) => c.ok) && label === 'Copy all metrics',
-      { lines: lines.length, head: lines.slice(0, 4), bad: cellsOk.filter((c) => !c.ok), label })
+      got.read === want && got.handed === want && JSON.stringify(lines.slice(0, 3)) === JSON.stringify(head) && headDiffers.length === 0 && cellsOk.every((c) => c.ok) && label === 'Copy all metrics',
+      { lines: lines.length, head: lines.slice(0, 4), headDiffers, bad: cellsOk.filter((c) => !c.ok), label })
     if (shots && conc === 64) {
       await page.goto(base + hash)
       await openBatches(page, base + hash)
@@ -466,6 +487,394 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     await narrow.close()
   }
   verdict('no page error (part 2)', errors.length === 0, errors)
+  await context.close()
+}
+
+// ---- part 3: Batches as in B (layout B2 task 8) ------------------------------------------------------------------
+
+const P_PICKS = 'model=s3-picks&scen=1024%2F1024'
+const P_RNGD = 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300'
+const P_H100 = 'H100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
+const P_RTX = 'RTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300'
+const picksOf = (/** @type {string[]} */ ids) => `#explorer?${P_PICKS}&view=runs&on=${ids.map(encodeURIComponent).join('~')}&vs=${encodeURIComponent(P_RTX)}`
+// Pick runs… with six runs (B2 task 7's picks-six).
+export const SIX_RUNS = picksOf([
+  'RNGD_2_furiosa-llm_2026.3.0--baseline--text--s3-picks--202609150300',
+  P_RNGD,
+  'RNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300',
+  P_H100,
+  'H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300',
+  P_RTX,
+])
+export const FAILED_BATCH = '#explorer?model=explorer-same-count'
+const CUSTOM = '#explorer?y=custom&fname=Tokens+per+dollar&fy=out+*+a&p.a.RNGD.4=2&p.a.RTX-PRO-6000.2=1'
+
+/**
+ * The Batches card as laid out: its bar, head and table, measured. Text edges are the text's own (a Range), not the
+ * box's, so a cell's padding shows.
+ * @param {Page} page
+ */
+export async function batchesLayout(page) {
+  return page.evaluate(() => {
+    const h2 = [...document.querySelectorAll('[data-slot="card"] h2')].find((h) => h.textContent === 'Batches')
+    const card = /** @type {HTMLElement | null} */ (h2?.closest('[data-slot="card"]') ?? null)
+    if (!h2 || !card) return null
+    const textBox = (/** @type {Node | null | undefined} */ n) => {
+      const t = n && [...n.childNodes].find((c) => c.nodeType === 3 && (c.textContent ?? '').trim() !== '')
+      if (!t) return null
+      const r = document.createRange()
+      r.selectNodeContents(t)
+      return r.getBoundingClientRect()
+    }
+    const cs = getComputedStyle(card)
+    const cr = card.getBoundingClientRect()
+    const content = {
+      left: cr.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft),
+      right: cr.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight),
+    }
+    const first = card.firstElementChild
+    const toolbars = [...card.querySelectorAll('[role="toolbar"]')]
+    const bar = toolbars.find((t) => t.getAttribute('aria-label') === 'Batches controls') ?? null
+    const head = card.querySelector('[data-slot="card-header"]')
+    const body = card.querySelector('[data-slot="card-content"]')
+    const group = bar?.querySelector('[role="radiogroup"]') ?? null
+    const more = /** @type {HTMLElement | null} */ (bar?.querySelector('.batches-more') ?? null)
+    const csv = /** @type {HTMLButtonElement | null} */ ([...card.querySelectorAll('button')].find((b) => b.textContent === 'Export CSV') ?? null)
+    const table = card.querySelector('table')
+    const batch = table?.querySelector('thead th')
+    const rows = table ? [...table.querySelectorAll('tr')] : []
+    const pressed = group?.querySelector('[role="radio"][aria-checked="true"]')
+    const r = (/** @type {Element | null | undefined} */ e) => (e ? e.getBoundingClientRect() : null)
+    return {
+      // The bar: one toolbar, the card's first child's, holding the chips, "More" and "Export CSV".
+      toolbars: toolbars.length,
+      barFirst: !!(bar && first && first.contains(bar) && first.classList.contains('panel-bar')),
+      inBar: { chips: !!group, more: !!more, csv: !!(csv && bar?.contains(csv)), metric: bar?.querySelector('label')?.textContent ?? null },
+      // Nothing of the bar in the head or the content.
+      strays: [...(head ? [head] : []), ...(body ? [body] : [])].flatMap((e) => [...e.querySelectorAll('[role="radiogroup"], .batches-more, button')].filter((b) => b.matches('[role="radiogroup"], .batches-more') || b.textContent === 'Export CSV').map((b) => b.textContent?.slice(0, 20))),
+      headWords: [...(head?.querySelectorAll('h2, [data-slot="card-description"]') ?? [])].map((e) => e.textContent),
+      pressed: pressed?.textContent ?? null,
+      pressedDisabled: pressed ? pressed.hasAttribute('disabled') || pressed.getAttribute('aria-disabled') === 'true' || pressed.hasAttribute('data-disabled') : null,
+      moreText: more?.textContent ?? null,
+      moreActive: more?.hasAttribute('data-active') ?? null,
+      csvDisabled: csv?.disabled ?? null,
+      content,
+      table: table ? { left: r(table)?.left, right: r(table)?.right, width: r(table)?.width } : null,
+      title: textBox(h2)?.left ?? null,
+      batch: textBox(batch)?.left ?? null,
+      // Each row's rule: its box's left edge, where its bottom border starts (border-collapse: the cells share it).
+      rules: rows.map((tr) => tr.getBoundingClientRect().left),
+      bottoms: { chips: r(group)?.bottom ?? null, more: r(more)?.bottom ?? null, csv: r(csv)?.bottom ?? null },
+      barTop: r(bar)?.top ?? null,
+      cardTop: cr.top,
+      hasTable: !!table,
+      runs: table ? table.querySelectorAll('thead th[data-run]').length : 0,
+    }
+  })
+}
+
+/**
+ * The focused element in a sideways chip box: its name, the box's scroll, whether it is whole in view and whether its
+ * ring shows whole inside the box that clips it (B2 tasks 8 and 9). @param {Page} p
+ */
+const focusedChip = (p) =>
+  p.evaluate(() => {
+    const e = /** @type {HTMLElement} */ (document.activeElement)
+    const v = e.closest('[data-slot="scroll-area-viewport"]') ?? document.documentElement
+    const b = e.getBoundingClientRect()
+    const box = v === document.documentElement ? { left: 0, right: innerWidth } : v.getBoundingClientRect()
+    const cs = getComputedStyle(e)
+    // The ring (the kit's 3 px shadow) must fit inside the box that clips it, on all four sides of the chip: the
+    // scrolling viewport clips, not the area around it (B2 task 8), and at scroll 0 the first chip's left ring
+    // met the viewport's left edge and was cut there (B2 task 9).
+    const spread = Number(/([\d.]+)px\s*$/.exec(cs.boxShadow)?.[1] ?? 0)
+    const clip = v === document.documentElement ? { top: 0, bottom: innerHeight, left: 0, right: innerWidth } : v.getBoundingClientRect()
+    const ringRoom = b.top - spread >= clip.top - 0.5 && b.bottom + spread <= clip.bottom + 0.5 && b.left - spread >= clip.left - 0.5 && b.right + spread <= clip.right + 0.5
+    return { name: (e.textContent ?? '').trim(), scrollLeft: v === document.documentElement ? null : v.scrollLeft, inView: b.left >= box.left - 0.5 && b.right <= box.right + 0.5 && b.right <= innerWidth + 0.5, ring: e.matches(':focus-visible') && cs.boxShadow !== 'none' && ringRoom }
+  })
+
+/**
+ * Part 3: Batches as in B, the bar and the stand-ins (B2 task 8).
+ * @param {{ browser: import('playwright-core').Browser, base: string, verdict: (n: string, ok: boolean, saw: unknown) => void, shots: string | undefined }} o
+ */
+async function partThree({ browser, base, verdict, shots }) {
+  const near = (/** @type {number | null | undefined} */ a, /** @type {number | null | undefined} */ b) => a != null && b != null && Math.abs(a - b) <= 0.5
+  const FOLLOW = 'Follows the chart’s Y axis until you pick a metric.'
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  const errors = /** @type {string[]} */ ([])
+  page.on('pageerror', (e) => errors.push(e.message))
+
+  // bar, at 1440: two runs, six runs, a failed batch.
+  for (const [name, hash, runs] of /** @type {const} */ ([['two runs', '#explorer', 2], ['six runs', SIX_RUNS, 6], ['a failed batch', FAILED_BATCH, 2]])) {
+    await openBatches(page, base + hash)
+    await card(page).scrollIntoViewIfNeeded()
+    const m = await batchesLayout(page)
+    if (!m) {
+      verdict(`bar ${name}: the Batches card`, false, 'no card')
+      continue
+    }
+    const placed = m.toolbars === 1 && m.barFirst && m.inBar.chips && m.inBar.more && m.inBar.csv && m.inBar.metric === 'Metric' && m.strays.length === 0
+    const headOk = JSON.stringify(m.headWords) === JSON.stringify(['Batches', FOLLOW])
+    const widthOk = m.table !== null && near(m.table.left, m.content.left) && near(m.table.right, m.content.right)
+    const edgeOk = near(m.batch, m.title) && m.rules.length > 1 && m.rules.every((x) => near(x, m.title))
+    const bottomOk = near(m.bottoms.chips, m.bottoms.csv) && near(m.bottoms.more, m.bottoms.csv)
+    const metricOk = m.pressed === 'TPS per kW' && m.pressedDisabled === false && m.moreText === 'More' && m.moreActive === false && m.csvDisabled === false && m.runs === runs
+    verdict(`bar ${name} at 1440 (${hash.slice(0, 40)}): chips, More and Export CSV on the card's one bar, first in it; head = title + follow line; table = the card's content width; "Batch" and every rule on the title's edge; chips, More and Export CSV share a bottom edge (0.5 px)`,
+      placed && headOk && widthOk && edgeOk && bottomOk && metricOk,
+      { placed, headOk, widthOk, edgeOk, bottomOk, metricOk, title: m.title, batch: m.batch, rules: [...new Set(m.rules.map((x) => Math.round(x * 10) / 10))], content: m.content, table: m.table, bottoms: m.bottoms, strays: m.strays, head: m.headWords, pressed: m.pressed, more: m.moreText, runs: m.runs })
+    if (shots) {
+      const sharp = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+      await openBatches(sharp, base + hash)
+      await card(sharp).scrollIntoViewIfNeeded()
+      await card(sharp).screenshot({ path: join(shots, `batches-${name.replace(/ /g, '-')}-1440.png`) })
+      await sharp.close()
+    }
+  }
+
+  // bar, a custom Y: "More" names the custom metric; a chip still writes table, replacing.
+  {
+    await openBatches(page, base + CUSTOM)
+    const m = await batchesLayout(page)
+    const before = await state(page)
+    await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'Output TPS', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('table[aria-label="Batches · Output TPS"]'))
+    const after = await state(page)
+    await page.locator('.batches-more').click()
+    await page.getByRole('menuitemradio', { name: 'Tokens per dollar', exact: true }).click()
+    await page.waitForFunction(() => /[?&]table=custom/.test(location.hash))
+    const back = await batchesLayout(page)
+    verdict('bar a custom Y: "More" names the custom metric, pressed, no chip pressed; a chip writes table=out with a replace; the custom metric picked again from "More"',
+      m?.moreText === 'Tokens per dollar' && m.moreActive === true && m.pressed === null && /table=out/.test(after.hash) && after.history === before.history && after.facts === before.facts &&
+        back?.moreText === 'Tokens per dollar' && back.moreActive === true,
+      { more: m?.moreText, active: m?.moreActive, pressed: m?.pressed, hash: after.hash, history: [before.history, after.history], back: back?.moreText })
+  }
+
+  // bar at 375: the chips scroll sideways in their own box; the keyboard brings each into view.
+  {
+    const narrow = await context.newPage()
+    await narrow.setViewportSize({ width: 375, height: 800 })
+    await openBatches(narrow, base + '#explorer')
+    await card(narrow).scrollIntoViewIfNeeded()
+    const wide = await narrow.evaluate(() => {
+      const v = /** @type {HTMLElement | null} */ (document.querySelector('[role="toolbar"][aria-label="Batches controls"] [data-slot="scroll-area-viewport"]'))
+      return { page: document.documentElement.scrollWidth, scrolls: v ? v.scrollWidth > v.clientWidth + 1 : null, box: v ? [v.clientWidth, v.scrollWidth] : null }
+    })
+    const before = await state(narrow)
+    const group = narrow.getByRole('radiogroup', { name: 'Metric' })
+    await group.getByRole('radio', { checked: true }).focus()
+    // Reached as a keyboard reader does: from the stop before it.
+    await narrow.keyboard.press('Shift+Tab')
+    await narrow.keyboard.press('Tab')
+    /** @type {{ name: string, scrollLeft: number | null, inView: boolean, ring: boolean }[]} */
+    const stops = []
+    const where = () => focusedChip(narrow)
+    stops.push(await where())
+    for (let k = 0; k < 4; k++) {
+      await narrow.keyboard.press('ArrowRight')
+      await narrow.waitForTimeout(80)
+      stops.push(await where())
+    }
+    await narrow.keyboard.press('Enter')
+    await narrow.waitForFunction(() => document.querySelector('table[aria-label="Batches · Power"]'), null, { timeout: 5000 }).catch(() => {})
+    const picked = await state(narrow)
+    await narrow.keyboard.press('Tab')
+    await narrow.waitForTimeout(80)
+    stops.push(await where())
+    await narrow.keyboard.press('Tab')
+    await narrow.waitForTimeout(80)
+    stops.push(await where())
+    const names = stops.map((x) => x.name)
+    const ok =
+      wide.page <= 375 && wide.scrolls === true &&
+      JSON.stringify(names) === JSON.stringify(['TPS per kW', 'Output TPS', 'TTFT p50', 'TPOT p50', 'Power', 'More', 'Export CSV']) &&
+      stops[0].scrollLeft === 0 && stops.every((x) => x.inView && x.ring) && picked.table === 'Power' && /table=power/.test(picked.hash) && picked.history === before.history
+    verdict('bar at 375: the chips scroll sideways in their own box and the page does not; Tab reaches the pressed chip, the arrows bring each chip into view with its ring, Enter picks Power (a replace), Tab reaches More, then Export CSV, each in view',
+      ok, { wide, stops, table: picked.table, hash: picked.hash, history: [before.history, picked.history] })
+    if (shots) {
+      const sharp = await browser.newPage({ viewport: { width: 375, height: 800 }, deviceScaleFactor: 2 })
+      for (const [name, hash] of /** @type {const} */ ([['two-runs', '#explorer'], ['six-runs', SIX_RUNS], ['a-failed-batch', FAILED_BATCH]])) {
+        await openBatches(sharp, base + hash)
+        await card(sharp).scrollIntoViewIfNeeded()
+        await card(sharp).screenshot({ path: join(shots, `batches-${name}-375.png`) })
+      }
+      await sharp.close()
+    }
+    await narrow.close()
+  }
+
+  // bar at 1440 (B2 task 9): the row fits, but its box still clips; each chip's ring is whole on all four sides from
+  // the keyboard, the first one at scroll 0 among them.
+  {
+    const wide = await context.newPage()
+    await openBatches(wide, base + '#explorer')
+    await card(wide).scrollIntoViewIfNeeded()
+    await wide.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).focus()
+    await wide.keyboard.press('Shift+Tab')
+    await wide.keyboard.press('Tab')
+    const stops = [await focusedChip(wide)]
+    for (let k = 0; k < 4; k++) {
+      await wide.keyboard.press('ArrowRight')
+      await wide.waitForTimeout(80)
+      stops.push(await focusedChip(wide))
+    }
+    const names = stops.map((x) => x.name)
+    verdict('bar at 1440: from the keyboard each chip shows its whole ring inside its box, the first at scroll 0 among them',
+      JSON.stringify(names) === JSON.stringify(['TPS per kW', 'Output TPS', 'TTFT p50', 'TPOT p50', 'Power']) && stops[0].scrollLeft === 0 && stops.every((x) => x.inView && x.ring),
+      { stops })
+    if (shots) {
+      const sharp = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 3 })
+      await openBatches(sharp, base + '#explorer')
+      await card(sharp).scrollIntoViewIfNeeded()
+      await sharp.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).focus()
+      await sharp.keyboard.press('Shift+Tab')
+      await sharp.keyboard.press('Tab')
+      await sharp.waitForTimeout(300)
+      // 12 px round the bar: the ring lies outside the bar's own box, so a crop to that box would cut it anyway.
+      const r = await sharp.locator('[role="toolbar"][aria-label="Batches controls"]').boundingBox()
+      if (r) await sharp.screenshot({ path: join(shots, 'ring-first-chip-1440.png'), clip: { x: r.x - 12, y: r.y - 12, width: 420, height: r.height + 24 } })
+      await sharp.close()
+    }
+    await wide.close()
+  }
+
+  // standin: the first load, every run file held.
+  /** @param {Page} p */
+  const standIn = (p) =>
+    p.evaluate(() => {
+      const h2 = [...document.querySelectorAll('[data-slot="card"] h2')].find((h) => h.textContent === 'Batches')
+      const c = h2?.closest('[data-slot="card"]')
+      const bar = c?.querySelector('[role="toolbar"][aria-label="Batches controls"]')
+      const csv = /** @type {HTMLButtonElement | null} */ ([...(c?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Export CSV') ?? null)
+      return {
+        card: !!c,
+        bar: !!bar,
+        barFirst: !!(bar && c?.firstElementChild?.contains(bar)),
+        pressed: bar?.querySelector('[role="radio"][aria-checked="true"]')?.textContent ?? null,
+        more: bar?.querySelector('.batches-more')?.textContent ?? null,
+        csv: csv ? { disabled: csv.disabled, inBar: !!bar?.contains(csv) } : null,
+        table: !!c?.querySelector('table'),
+        follow: (c?.textContent ?? '').includes('Follows the chart’s Y axis until you pick a metric.'),
+        barTop: bar ? bar.getBoundingClientRect().top - (c?.getBoundingClientRect().top ?? 0) : null,
+      }
+    })
+  {
+    const p = await context.newPage()
+    /** @type {(() => void)[]} */
+    const held = []
+    let hold = true
+    await p.route('**/data/runs/*.json', (route) => (hold ? new Promise((done) => held.push(() => done(route.continue().catch(() => {})))) : route.continue()))
+    await p.goto(base + '#explorer?table=out')
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-slot="card"] h2')].some((h) => h.textContent === 'Batches'), null, { timeout: 15000 })
+    await p.waitForTimeout(300)
+    const loading = await standIn(p)
+    const before = await state(p)
+    // A chip picked while the files load: the table opens on it.
+    await p.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TTFT p50', exact: true }).click({ timeout: 3000 }).catch(() => {})
+    await p.waitForFunction(() => /[?&]table=ttft50/.test(location.hash), null, { timeout: 5000 }).catch(() => {})
+    const picked = await state(p)
+    const stillLoading = await standIn(p)
+    // The chip clicked keeps keyboard focus when the table arrives: one card, never remounted (B2 task 9, Codex code
+    // review #2: the stand-in used to be replaced, and focus fell to the page).
+    await p.evaluate(() => { /** @type {any} */ (window).__chip = document.activeElement })
+    hold = false
+    for (const go of held.splice(0)) go()
+    await p.waitForSelector('table[aria-label="Batches · TTFT p50"]', { timeout: 15000 }).catch(() => {})
+    const drawn = await standIn(p)
+    const focus = await p.evaluate(() => {
+      const chip = /** @type {any} */ (window).__chip
+      return { kept: document.activeElement === chip && !!chip?.isConnected, was: (chip?.textContent ?? '').trim(), now: document.activeElement?.tagName }
+    })
+    const ok = focus.kept && focus.was === 'TTFT p50' && loading.card && loading.bar && loading.barFirst && loading.pressed === 'Output TPS' && loading.more === 'More' && loading.csv?.disabled === true && loading.csv.inBar && !loading.table && !loading.follow &&
+      /table=ttft50/.test(picked.hash) && picked.history === before.history && stillLoading.pressed === 'TTFT p50' && !stillLoading.table &&
+      drawn.table && drawn.pressed === 'TTFT p50' && drawn.csv?.disabled === false && near(drawn.barTop, loading.barTop)
+    verdict('standin the first load (every run file held): the Batches card has its bar, the table\'s metric pressed, Export CSV disabled, no table; a chip picked then writes table (a replace) and the table opens on it, the chip keeping focus; the bar does not move when the table arrives',
+      ok, { loading, picked: picked.hash, history: [before.history, picked.history], stillLoading: stillLoading.pressed, drawn, focus })
+    await p.close()
+  }
+
+  // standin: the files held, then failing; a chip focused while they load keeps focus when the card turns to the
+  // failed one (B2 task 9, Codex code review #2).
+  {
+    const p = await context.newPage()
+    /** @type {import('playwright-core').Route[]} */
+    const held = []
+    await p.route('**/data/runs/*.json', (route) => {
+      held.push(route)
+    })
+    await p.goto(base + '#explorer')
+    await p.waitForFunction(() => [...document.querySelectorAll('[data-slot="card"] h2')].some((h) => h.textContent === 'Batches'), null, { timeout: 15000 })
+    await p.waitForTimeout(300)
+    await p.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TTFT p50', exact: true }).focus()
+    await p.evaluate(() => { /** @type {any} */ (window).__chip = document.activeElement })
+    for (const r of held.splice(0)) await r.fulfill({ status: 503, body: 'down' }).catch(() => {})
+    await p.waitForFunction(() => /HTTP 503/.test(document.querySelector('main')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {})
+    await p.waitForTimeout(300)
+    const failed = await standIn(p)
+    const focus = await p.evaluate(() => {
+      const chip = /** @type {any} */ (window).__chip
+      return { kept: document.activeElement === chip && !!chip?.isConnected, was: (chip?.textContent ?? '').trim(), now: document.activeElement?.tagName }
+    })
+    verdict('standin the files held, then failing: a chip focused while they load keeps focus as the card turns to the failed one (no Export CSV)',
+      focus.kept && focus.was === 'TTFT p50' && failed.bar && failed.csv === null && !failed.table, { focus, failed })
+    await p.close()
+  }
+
+  // standin: a refresh, Pick runs… with a third run ticked while its file is held.
+  {
+    const p = await context.newPage()
+    await openBatches(p, base + picksOf([P_RNGD, P_RTX]))
+    /** @type {(() => void) | undefined} */
+    let release
+    await p.route(`**/data/runs/${encodeURIComponent(P_H100)}.json`, (route) => new Promise((done) => (release = () => done(route.continue()))))
+    await p.evaluate((h) => (location.hash = h), picksOf([P_RNGD, P_H100, P_RTX]))
+    await p.waitForFunction(() => document.querySelector('[data-facts]')?.getAttribute('aria-busy') === 'true', null, { timeout: 5000 }).catch(() => {})
+    await p.waitForTimeout(200)
+    const refreshing = await standIn(p)
+    if (shots) {
+      const h2 = p.locator('[data-slot="card"]', { has: p.locator('h2', { hasText: /^Batches$/ }) })
+      await h2.scrollIntoViewIfNeeded()
+      await h2.screenshot({ path: join(shots, 'batches-refreshing-1440.png') })
+    }
+    // The columns by run (B2 task 9, Codex code review #6): the two drawn while the third file is held, then all three.
+    const columns = () => p.evaluate(() => [...document.querySelectorAll('table[aria-label^="Batches"] thead th[data-run]')].map((th) => th.getAttribute('data-run') ?? ''))
+    const during = await columns()
+    release?.()
+    const arrived = await p
+      .waitForFunction(() => document.querySelectorAll('table[aria-label^="Batches"] thead th[data-run]').length === 3, null, { timeout: 15000 })
+      .then(() => true, () => false)
+    const drawn = await standIn(p)
+    const after = await columns()
+    const sorted = (/** @type {string[]} */ ids) => JSON.stringify([...ids].sort())
+    const ok = refreshing.bar && refreshing.barFirst && refreshing.pressed === 'TPS per kW' && refreshing.csv?.disabled === true && refreshing.csv.inBar && refreshing.follow &&
+      sorted(during) === sorted([P_RNGD, P_RTX]) && arrived && sorted(after) === sorted([P_RNGD, P_H100, P_RTX]) &&
+      drawn.table && drawn.csv?.disabled === false && near(drawn.barTop, refreshing.barTop)
+    verdict('standin a refresh (a third run ticked while its file is held): the bar stays, the metric pressed, Export CSV disabled, the two drawn runs\' columns kept; the three runs\' columns arrive, and the bar does not move', ok, { refreshing, drawn, during, after, arrived })
+    await p.close()
+  }
+
+  // standin: a failed run file.
+  {
+    const p = await context.newPage()
+    await p.route('**/data/runs/*.json', (route) => route.fulfill({ status: 503, body: 'down' }))
+    await p.goto(base + '#explorer')
+    await p.waitForFunction(() => /HTTP 503/.test(document.querySelector('main')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {})
+    await p.waitForTimeout(200)
+    const failed = await standIn(p)
+    const chart = await p.evaluate(() => {
+      const bar = document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
+      return { bar: !!bar, exportMenu: !!bar && [...bar.querySelectorAll('button')].some((b) => (b.textContent ?? '').trim() === 'Export') }
+    })
+    if (shots) {
+      const h2 = p.locator('[data-slot="card"]', { has: p.locator('h2', { hasText: /^Batches$/ }) })
+      await h2.scrollIntoViewIfNeeded()
+      await h2.screenshot({ path: join(shots, 'batches-failed-file-1440.png') })
+    }
+    verdict('standin a failed run file: the Batches card keeps its bar and chips, the metric pressed, no Export CSV and no table, as the chart\'s failed card keeps its bar without Export',
+      failed.bar && failed.barFirst && failed.pressed === 'TPS per kW' && failed.csv === null && !failed.table && chart.bar && !chart.exportMenu, { failed, chart })
+    await p.close()
+  }
+  verdict('no page error (part 3)', errors.length === 0, errors)
   await context.close()
 }
 

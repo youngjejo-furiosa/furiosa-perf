@@ -335,6 +335,42 @@ export function chartCallout(
   return { callout, hideRatio: false, better }
 }
 
+// The chart's callout for a view, as ChartPanel hands it to the kit and the page reads it for the caption (B2 task 7):
+// Across releases the guide alone (D38); Pick runs… with no reference no multiples in the read-out either (D42).
+export function viewCallout(
+  series: readonly ExplorerSeries[],
+  x: AxisId,
+  y: MetricDef,
+  slo: number,
+  multiple: Multiple,
+  shown: { view: ViewId; against: string | undefined },
+  rack: boolean,
+): ChartCallout {
+  const { view, against } = shown
+  return chartCallout(series, x, y, slo, multiple, { ...(against === undefined ? {} : { against }), guideOnly: view === 'releases', hideRatioAlone: view === 'runs', rack })
+}
+
+// Whether the chart shows the multiple's number (B2 L11; the plan's Codex review #6): the kit writes it wherever it is
+// handed a run to read against with the portal's ratio and the ratio is not hidden, and both curves still reach the
+// SLO as the kit draws them. It leaves a short arrow out and keeps the number (SLO 76 and 81.4), so the arrow does not
+// decide it. But on a log axis the kit leaves off every value of zero or less, and where that leaves the brand curve
+// (the kit's baseline: the first brand series) or the one read against without a value on each side of the SLO, it
+// draws no number (B2 task 9, Codex code review #1: a custom Y of 4 − n). This follows the kit at 0.1.0
+// (utils/pareto-chart-layout.js: the points kept, then a callout only where both curves have a value at its x). The
+// caption writes the figure exactly when this is false; the browser checks compare it with the drawn chart on every link.
+export function figureOnChart(c: ChartCallout, slo: number, drawn: { series: readonly ExplorerSeries[]; yScale: YScale }): boolean {
+  const against = c.callout?.against
+  const ratio = against === undefined ? undefined : c.callout?.ratio?.[slo]
+  if (c.hideRatio || ratio === undefined) return false
+  const reaches = (s: ExplorerSeries | undefined): boolean => {
+    const xs = (s?.curve ?? [])
+      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && (drawn.yScale !== 'log' || p.y > 0))
+      .map((p) => p.x)
+    return xs.length > 0 && Math.min(...xs) <= slo && slo <= Math.max(...xs)
+  }
+  return reaches(drawn.series.find((s) => s.identity.brand)) && reaches(drawn.series.find((s) => s.id === against))
+}
+
 export interface ChartFacts {
   // The view, and the runs the resolver says a figure is read from and against (D51).
   view: ViewId

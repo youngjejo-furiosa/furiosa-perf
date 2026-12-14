@@ -121,6 +121,15 @@ describe('RunList (D40)', () => {
       { open: true, text: 'RTX PRO 6000 · 2 runs' },
     ])
   })
+  it('the list is one stack at the column\'s 24 px (L9): its fields, the hardware folds\' box and the copy button', () => {
+    const html = draw(pickOf(on(RNGD4, RTX2)))
+    // The list's own box is the column's stack (ControlStack), so its fields follow the card's 24 px.
+    expect(html).toMatch(/^<div data-slot="field-group" class="ui-field-group control-groups-fields run-list">/)
+    // The folds sit together in their own box, one per hardware (24 px apart: run-list.css, measured in the browser).
+    const groups = /<div class="run-list-groups">/.exec(html)
+    expect(groups).not.toBeNull()
+    expect(html.slice(groups!.index).match(/class="ui-collapsible run-list-group"/g)?.length).toBe(4)
+  })
   it('every checkbox is named by its hardware and its row, apart from every other, and checked when ticked (Codex 15, 19)', () => {
     for (const settings of [on(RNGD4, RTX2), { ...on(RNGD2, RNGD4, RNGD4_LAYOUT, H100, RTX2), newest: 'off' }, settingsOf(picksLink('six runs across four hardware').new)]) {
       const p = pickOf(settings)

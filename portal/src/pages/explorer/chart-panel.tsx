@@ -1,28 +1,32 @@
 // Explorer's curve (plan task 7): the kit's ParetoChart, one line per run, names on the lines, batches written where
-// they fit (decision of 10 Dec), the SLO guide with its arrow and the portal's multiple (D22). Its head is the three
-// basis lines (task 8, D25): line 1 the panel's level-2 heading, lines 2 and 3 under it, the run names as links that
-// open the run drawer (runHref, onRunOpen; slice 3 task 9). Every number here comes from domain/: the
-// lines from basis.ts, the series and callout from series.ts, the multiple from slo.ts, the value format from
-// format.ts. What the chart was given is written as one blob (D30).
-import { Link, ParetoChart, type ParetoChartLabels, type ParetoChartSetting } from '@furiosa-ai/ui-kit/components'
+// they fit (decision of 10 Dec), the SLO guide with its arrow and the portal's multiple (D22). Layout B2 (L10, L11): its
+// head is the Y metric, as the chart's axis names it, over basis line 1 (model · task · shape); under the chart, after
+// the notes, a quiet caption: what was compared, then line 3, the run names as links that open the run drawer
+// (runHref, onRunOpen; slice 3 task 9). The caption writes the multiple only where the chart shows no number (basis.ts).
+// Every number here comes from domain/: the lines and the caption from basis.ts, the series and callout from
+// series.ts, the multiple from slo.ts, the value format from format.ts. What the chart was given is written as one blob
+// (D30), and beside it the three basis lines as parts (`data-basis-lines`, B2 plan L13): what every export repeats, for
+// parity and the checks.
+import { ParetoChart, type ParetoChartLabels, type ParetoChartSetting } from '@furiosa-ai/ui-kit/components'
+import { RunLink } from '../../blocks/run-link'
 import { useMemo, type ReactNode, type RefObject } from 'react'
 import { basisText, type Basis, type BasisPart } from '../../domain/explorer/basis'
-import { chartCallout, chartFacts, toParetoSeries, type ChangeFacts, type ExplorerSeries } from '../../domain/explorer/series'
-import { formatNumber } from '../../domain/format'
+import { chartFacts, toParetoSeries, viewCallout, type ChangeFacts, type ExplorerSeries } from '../../domain/explorer/series'
+import { formatNumber, joinUnits } from '../../domain/format'
 import { AXES, metricAxisTitle, metricLabel, type AxisId, type MetricDef, type Scale } from '../../domain/metrics'
 import type { RackModel } from '../../domain/explorer/rack'
 import type { ViewId, YScale } from '../../domain/explorer/state'
 import type { Multiple } from '../../domain/slo'
-import { Panel } from '../../shell'
+import { Panel, PanelCaption } from '../../shell'
 import { ChartFigure } from './chart-figure'
 import { RackBars, RackColumn } from './rack-column'
 import { ExportStage } from './use-export'
 import './chart-panel.css'
 
 export interface ChartPanelProps {
-  // The three basis lines (basis.ts).
+  // The three basis lines and the caption (basis.ts).
   basis: Basis
-  // Where a run's name in line 2 goes: this view with the drawer on that run (D45). A plain click is handed to
+  // Where a run's name in the caption goes: this view with the drawer on that run (D45). A plain click is handed to
   // onRunOpen, which opens the drawer in the page; the address stays the link's, to copy or open in a new tab.
   runHref(runId: string): string
   onRunOpen?(runId: string, event: React.MouseEvent<HTMLAnchorElement>): void
@@ -78,7 +82,8 @@ const EMPTY = 'No measured point to draw'
 
 function labelsOf(x: AxisId, y: MetricDef, scale: Scale, empty: string): ParetoChartLabels {
   return {
-    readout: (v) => (x === 'tps_user' ? `At ${formatNumber(v)} TPS per user` : `At concurrency ${formatNumber(v)}`),
+    // The figure and its unit joined (B2 task 6), as every number the page writes with one.
+    readout: (v) => (x === 'tps_user' ? joinUnits(`At ${formatNumber(v)} TPS per user`) : `At concurrency ${formatNumber(v)}`),
     unit: y.unit,
     ratio: metricLabel(y, { scale }),
     empty,
@@ -87,21 +92,37 @@ function labelsOf(x: AxisId, y: MetricDef, scale: Scale, empty: string): ParetoC
   }
 }
 
-// A line's parts as the reader sees them: a run's name as a link in prose, the multiple in its colour (option 4: by the
+// A line's parts as the reader sees them: a run's name as a RunLink (B2 L14), the multiple in its colour (option 4: by the
 // figure as written, so "1.0×" never reads as below 1×; a release change is written at two decimals, so "0.97×" reads
-// as a fall), the rest as text.
+// as a fall), the rest as text, each number and its unit joined (B2 task 6; the blob keeps the plain spaces).
+// Line 1 under the title (L10), "model · task · shape": it breaks only between its items, so "512² image" or
+// "Image + text" never splits at 375 px (B2 task 7's finding). Each item after the model is kept whole; the model's
+// name, the one item of free length, may still break. The words are line 1's, unchanged.
+function wholeItems(line: string): ReactNode[] {
+  const [model = '', ...rest] = line.split(' · ')
+  return [
+    model,
+    ...rest.flatMap((item, i) => [
+      ' · ',
+      <span key={i} className="chart-panel-whole">
+        {item}
+      </span>,
+    ]),
+  ]
+}
+
 function drawParts(parts: readonly BasisPart[], runHref: (runId: string) => string, onRunOpen?: ChartPanelProps['onRunOpen']): ReactNode[] {
   return parts.map((p, i) =>
     p.kind === 'run' ? (
-      <Link key={i} variant="inline" href={runHref(p.runId)} onClick={onRunOpen && ((e) => onRunOpen(p.runId, e))}>
+      <RunLink key={i} href={runHref(p.runId)} onClick={onRunOpen && ((e) => onRunOpen(p.runId, e))}>
         {p.text}
-      </Link>
+      </RunLink>
     ) : p.kind === 'multiple' ? (
       <span key={i} className="chart-panel-multiple" data-basis-multiple={Number.parseFloat(p.text) >= 1 ? 'up' : 'down'}>
         {p.text}
       </span>
     ) : (
-      p.text
+      joinUnits(p.text)
     ),
   )
 }
@@ -111,17 +132,14 @@ function drawParts(parts: readonly BasisPart[], runHref: (runId: string) => stri
 export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, scale = 'measured', yScale = 'linear', slo, multiple, loading, refreshing = false, note, textOnlyNote, imageTokens, changes, rack, empty = EMPTY, bar, stage }: ChartPanelProps): React.JSX.Element {
   const { view, lead, against } = shown
   const given = useMemo(() => toParetoSeries(series), [series])
-  const guideOnly = view === 'releases'
-  const hideRatioAlone = view === 'runs'
   const rackOn = rack !== undefined
-  const told = useMemo(
-    () => chartCallout(series, x, y, slo, multiple, { against, guideOnly, hideRatioAlone, rack: rackOn }),
-    [series, x, y, slo, multiple, against, guideOnly, hideRatioAlone, rackOn],
-  )
+  // The view's callout (series.ts viewCallout), the one the page reads for the caption's figure (figureOnChart).
+  const told = useMemo(() => viewCallout(series, x, y, slo, multiple, { view, against }, rackOn), [series, x, y, slo, multiple, view, against, rackOn])
   const facts = useMemo(
     () => JSON.stringify(chartFacts(series, multiple, told, { view, lead, against }, changes, { yScale, scale, ...(imageTokens ? { imageTokens } : {}) })),
     [series, multiple, told, view, lead, against, changes, yScale, scale, imageTokens],
   )
+  const lines = useMemo(() => JSON.stringify(basis.lines), [basis])
   const xAxis = useMemo(() => ({ title: AXES[x].axisTitle }), [x])
   const yAxis = useMemo(
     () => ({ title: metricAxisTitle(y, { scale }), keepCase: KEEP_CASE, ...(yScale === 'log' ? { scale: 'log' as const } : {}) }),
@@ -145,24 +163,26 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
       loading={loading}
     />
   )
-  const [title] = basisText(basis)
-  const [, two, three] = basis.lines
+  const [one] = basisText(basis)
+  // The caption's two lines, each drawn when it has words: what was compared, and line 3 (L11).
+  const caption = (
+    [
+      ['compared', basis.caption[0]],
+      ['3', basis.caption[1]],
+    ] as const
+  ).flatMap(([which, parts]) =>
+    parts.some((p) => p.text !== '')
+      ? [
+          <span key={which} {...(which === 'compared' ? { 'data-caption': 'compared' } : { 'data-basis': '3' })}>
+            {drawParts(parts, runHref, onRunOpen)}
+          </span>,
+        ]
+      : [],
+  )
   return (
-    <Panel
-      title={title}
-      bar={bar}
-      description={[two, three].flatMap((parts, i) =>
-        parts.some((p) => p.text !== '')
-          ? [
-              <span key={i} data-basis={i + 2}>
-                {drawParts(parts, runHref, onRunOpen)}
-              </span>,
-            ]
-          : [],
-      )}
-    >
+    <Panel title={metricAxisTitle(y, { scale })} bar={bar} raised description={one === '' ? undefined : <span data-basis="1">{wholeItems(one)}</span>}>
       <ChartFigure rack={rack && <RackColumn rack={rack} loading={loading} refreshing={refreshing} />}>
-        <div aria-busy={refreshing || undefined} data-facts={facts}>
+        <div aria-busy={refreshing || undefined} data-facts={facts} data-basis-lines={lines}>
           {curve}
         </div>
       </ChartFigure>
@@ -176,6 +196,7 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
           {note}
         </p>
       )}
+      <PanelCaption data-chart-caption="">{caption}</PanelCaption>
       {stage && <ExportStage stage={stage} curve={curve} bars={rack && rack.bars.length > 0 ? <RackBars rack={rack} /> : undefined} />}
     </Panel>
   )

@@ -26,14 +26,14 @@
 //   --shots also takes task 9's pictures (1440 and 375), and, with --old, the old page on the default (served on 5183).
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, launch, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /**
  * @typedef {{ hash: string, length: number, q: Record<string, string>, runs: string[],
  *   lines: { of: string, shape: string | null, exact: boolean, name: string, points: number }[], tokens: Record<string, number> | null,
  *   paths: number, busy: string | null, placeholder: boolean, notes: { kind: string | undefined, text: string }[], three: string,
- *   heads: string[], main: string }} Seen
+ *   heads: string[], main: string, differs: string[] }} Seen
  */
 
 const RNGD = 'RNGD_4_furiosa-llm_2026.4.0--baseline--image-text--s4-image--202611240300'
@@ -90,9 +90,14 @@ await run(async () => {
     await settle(page)
     return page
   }
-  /** What the page shows of Image + text: the runs and text-only lines in the blob, the notes, line 3, the address. */
-  const read = (/** @type {Page} */ page) =>
-    /** @type {Promise<Seen>} */ (page.evaluate(() => {
+  /**
+   * What the page shows of Image + text: the runs and text-only lines in the blob, the notes, line 3 (from the basis
+   * blob, B2 task 2) and what the head draws that is not the blob's, the address.
+   * @returns {Promise<Seen>}
+   */
+  const read = async (/** @type {Page} */ page) => {
+    const basis = await readBasis(page)
+    const seen = await page.evaluate(() => {
       const host = /** @type {HTMLElement | null} */ (document.querySelector('[data-facts]'))
       const f = host ? JSON.parse(host.dataset.facts ?? '{"series":[]}') : { series: [] }
       return {
@@ -106,11 +111,12 @@ await run(async () => {
         busy: host?.getAttribute('aria-busy') ?? null,
         placeholder: !!host?.querySelector('[data-slot="pareto-chart"][aria-busy]'),
         notes: [...document.querySelectorAll('[data-chart-note]')].map((n) => ({ kind: /** @type {HTMLElement} */ (n).dataset.chartNote, text: n.textContent ?? '' })),
-        three: document.querySelector('[data-basis="3"]')?.textContent ?? '',
         heads: [...document.querySelectorAll('table[aria-label^="Batches"] thead th[data-run]')].map((th) => /** @type {HTMLElement} */ (th).dataset.run ?? ''),
         main: document.querySelector('main')?.textContent ?? '',
       }
-    }))
+    })
+    return { ...seen, three: basis?.lines[2] ?? '', differs: basis?.differs ?? [] }
+  }
   const select = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Text-only run' })
   // The kit's Select closes on a scroll that moves its trigger, even one under way at the click (K27): the trigger is
   // scrolled into view first and the list opened again if it closed before an option could be picked.
@@ -153,10 +159,10 @@ await run(async () => {
       const r = await read(page)
       const ok =
         r.length === before.length && r.q.task === 'image-text' && r.runs.length === 2 && JSON.stringify(r.lines.map((l) => l.of)) === JSON.stringify(r.runs) &&
-        r.lines.every((l) => l.points > 0) && r.paths === 4 && PALER.test(r.notes[0]?.text ?? '') && /image tokens per request: /.test(r.three) &&
+        r.lines.every((l) => l.points > 0) && r.paths === 4 && PALER.test(r.notes[0]?.text ?? '') && /image tokens per request: /.test(r.three) && r.differs.length === 0 &&
         JSON.stringify(r.heads) === JSON.stringify(r.runs) && !/is not rebuilt yet/.test(r.main)
       verdict('click: from a fresh #explorer one click on "Image + text" draws its default pair, each run with its text-only line, the line about them, the image tokens in line 3; no Back step',
-        ok, { hash: r.hash, historyAdded: r.length - before.length, runs: r.runs, lines: r.lines, notes: r.notes, three: r.three })
+        ok, { hash: r.hash, historyAdded: r.length - before.length, runs: r.runs, lines: r.lines, notes: r.notes, three: r.three, differs: r.differs })
       if (shots) await shot(page, 'image-text-default-1440')
       await page.close()
     }
@@ -271,8 +277,8 @@ await run(async () => {
       const r = await read(page)
       const line = r.lines.find((l) => l.of === BUDGET)
       verdict('option: the changed-option run is ticked in Pick runs… and named by its option: its row, its text-only line, line 3 with a colon before its figure',
-        /max_soft_tokens=1120/.test(rowName) && r.runs.includes(BUDGET) && /max_soft_tokens=1120 · text only 2048\/1024/.test(line?.name ?? '') && / · max_soft_tokens=1120: 1120(,| ·)/.test(r.three),
-        { row: rowName, line: line?.name ?? null, three: r.three })
+        /max_soft_tokens=1120/.test(rowName) && r.runs.includes(BUDGET) && /max_soft_tokens=1120 · text only 2048\/1024/.test(line?.name ?? '') && / · max_soft_tokens=1120: 1120(,| ·)/.test(r.three) && r.differs.length === 0,
+        { row: rowName, line: line?.name ?? null, three: r.three, differs: r.differs })
       await page.close()
     }
 

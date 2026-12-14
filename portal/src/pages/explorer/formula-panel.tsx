@@ -105,7 +105,7 @@ export function FormulaPanel({ custom, rows, at, onFormula, onParam }: FormulaPa
   const id = useId()
   const validityId = `${id}-validity`
   return (
-    <Panel title={FORMULA_TITLE}>
+    <Panel title={FORMULA_TITLE} raised>
       <div className="formula-panel" data-formula-panel="">
         <div className="formula-panel-fields">
           <Field>

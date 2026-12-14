@@ -51,7 +51,7 @@
 //   --shots also saves task 11's pictures and the exported files into dir.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, launch, readBasis, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').BrowserContext} Context */
@@ -193,19 +193,23 @@ await run(async () => {
     await page.close()
     return got
   }
-  /** What the page shows: the three lines over the chart, each curve's stroke, the chart's blob. */
-  const screen = (/** @type {Page} */ page) =>
-    page.evaluate(() => {
+  /**
+   * What the page shows: the three basis lines (from the blob on the chart's host, B2 task 2) with line 2's figures,
+   * what the head draws that is not the blob's (`differs`), each curve's stroke, the chart's blob.
+   */
+  const screen = async (/** @type {Page} */ page) => {
+    const basis = await readBasis(page)
+    const seen = await page.evaluate(() => {
       const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
-      const card = host.closest('.ui-card')
       return {
-        lines: [card?.querySelector('h2')?.textContent ?? '', document.querySelector('[data-basis="2"]')?.textContent ?? '', document.querySelector('[data-basis="3"]')?.textContent ?? ''],
         curves: [...host.querySelectorAll('.ui-pareto-chart-curve')].map((p) => getComputedStyle(p).stroke),
         facts: JSON.parse(host.dataset.facts ?? '{}'),
         resolved: document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '',
         notes: [...document.querySelectorAll('[data-chart-note]')].map((n) => n.textContent ?? ''),
       }
     })
+    return { ...seen, lines: basis ? [...basis.lines] : ['', '', ''], figures: basis?.figures ?? [], differs: basis?.differs ?? ['no chart'] }
+  }
   const focused = (/** @type {Page} */ page) => page.evaluate(() => {
     const a = document.activeElement
     return a ? `${a.tagName.toLowerCase()}${a.getAttribute('role') ? `[${a.getAttribute('role')}]` : ''} ${(a.textContent ?? '').trim().slice(0, 30)}` : ''
@@ -296,7 +300,7 @@ await run(async () => {
     if (parts.includes('svg')) {
       const r = await readSvg(svg)
       verdict('svg the file parses', r.error === null && svg.startsWith('<?xml'), { error: r.error, name: svgFile.name })
-      verdict('svg its three lines are the screen\'s, character for character', JSON.stringify(r.lines) === JSON.stringify(seen.lines), { file: r.lines, screen: seen.lines })
+      verdict('svg its three lines are the page\'s (the basis blob\'s, which the head draws), character for character', JSON.stringify(r.lines) === JSON.stringify(seen.lines) && seen.differs.length === 0, { file: r.lines, screen: seen.lines, differs: seen.differs })
       verdict('svg one curve per line drawn, each with the stroke its line has on the page', r.curves.length === seen.curves.length && r.curves.length >= 2 && r.curves.every((c, i) => c === seen.curves[i]), { file: r.curves, screen: seen.curves })
       const paints = svg.match(/var\(|currentcolor/gi) ?? []
       verdict('svg no var( and no currentColor anywhere in the file', paints.length === 0, { found: paints.length })
@@ -431,9 +435,9 @@ await run(async () => {
       const page = await open(hash)
       const seen = await screen(page)
       const file = (await viaMenu(page, 'Table as CSV')).bytes.toString('utf8').replace(/^\uFEFF/, '').split('\r\n').slice(0, 4).map(unquote)
-      const ok = file[0] === seen.lines[0] && file[1] === seen.lines[1] && !seen.lines[2].includes('server power') &&
+      const ok = seen.differs.length === 0 && file[0] === seen.lines[0] && file[1] === seen.lines[1] && !seen.lines[2].includes('server power') &&
         (power === undefined ? file[2] === seen.lines[2] : file[2] === `${seen.lines[2]} · ${power}`)
-      verdict(`csvpower ${hash}: line 3 of the CSV ${power ? `ends "· ${power}", which the screen's line 3 does not say` : 'names no server power, as the screen'}; lines 1 and 2 are the screen's`, ok, { file: file.slice(0, 4), screen: seen.lines })
+      verdict(`csvpower ${hash}: line 3 of the CSV ${power ? `ends "· ${power}", which the screen's line 3 does not say` : 'names no server power, as the screen'}; lines 1 and 2 are the screen's`, ok, { file: file.slice(0, 4), screen: seen.lines, differs: seen.differs })
       await close(page)
     }
   }
@@ -455,7 +459,7 @@ await run(async () => {
         // The run list's own "Copy link to these exact runs" writes the same address.
         return /** @type {any} */ (window).__copied.length
       }) : 0
-      let same = JSON.stringify(after.facts) === JSON.stringify(before.facts) && after.resolved === before.resolved && JSON.stringify(after.lines) === JSON.stringify(before.lines)
+      let same = JSON.stringify(after.facts) === JSON.stringify(before.facts) && after.resolved === before.resolved && JSON.stringify(after.lines) === JSON.stringify(before.lines) && before.differs.length === 0 && after.differs.length === 0
       if (hash.includes('view=runs')) {
         await page.getByRole('button', { name: /Copy link to these exact runs/ }).click()
         await page.waitForTimeout(300)
@@ -704,7 +708,9 @@ await run(async () => {
       const page = await open(hash)
       const rack = await page.evaluate(() => {
         const host = /** @type {HTMLElement} */ (document.querySelector('[data-rack]'))
-        return { facts: JSON.parse(host.dataset.rack ?? '{}'), heading: host.querySelector('h3')?.textContent ?? '', lines: [...host.querySelectorAll('[data-rack-line]')].map((l) => l.textContent ?? ''), note: host.querySelector('[data-rack-note]')?.textContent ?? '' }
+        // The screen's words, its narrow no-break spaces read as spaces (B2 task 6): the file keeps plain ones (L12).
+        const words = (/** @type {string} */ t) => t.replace(/\u202F/g, ' ')
+        return { facts: JSON.parse(host.dataset.rack ?? '{}'), heading: words(host.querySelector('h3')?.textContent ?? ''), lines: [...host.querySelectorAll('[data-rack-line]')].map((l) => words(l.textContent ?? '')), note: words(host.querySelector('[data-rack-note]')?.textContent ?? '') }
       })
       const svgFile = await viaMenu(page, 'Chart as SVG')
       const png = await viaMenu(page, 'Chart as PNG')
@@ -756,9 +762,13 @@ await run(async () => {
   }
 
   if (parts.includes('exact')) {
-    /** What decides the drawing, as the page shows it: the blob, the rack column, the four options, the formula panel. */
-    const state = (/** @type {Page} */ p) =>
-      p.evaluate(() => {
+    /**
+     * What decides the drawing, as the page shows it: the blob, the rack column, the four options, the formula panel;
+     * lines 2 and 3 from the basis blob (B2 task 2), and what the head draws that is not the blob's.
+     */
+    const state = async (/** @type {Page} */ p) => {
+      const basis = await readBasis(p)
+      const seen = await p.evaluate(() => {
         const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
         const r = JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}')
         const formula = [...document.querySelectorAll('[data-slot="card"]')].find((c) => c.querySelector('h2')?.textContent === 'Cost (TCO) or custom metric')
@@ -766,10 +776,11 @@ await run(async () => {
           facts: host.dataset.facts,
           rack: document.querySelector('[data-rack]')?.getAttribute('data-rack') ?? null,
           resolved: [r.task, r.model, r.shape, r.view, r.x, r.y, r.slo, r.scale, JSON.stringify(r.options)],
-          lines: [2, 3].map((n) => document.querySelector(`[data-basis="${n}"]`)?.textContent ?? ''),
           formula: formula ? [...formula.querySelectorAll('input')].map((i) => /** @type {HTMLInputElement} */ (i).value) : null,
         }
       })
+      return { ...seen, lines: basis ? basis.lines.slice(1) : ['', ''], differs: basis?.differs ?? ['no chart'] }
+    }
     for (const c of EXACT) {
       const page = await open(c.hash)
       const before = await state(page)
@@ -783,7 +794,7 @@ await run(async () => {
       const fresh = await open(link.startsWith('http') ? link.slice(app.base.length) : link)
       const after = await state(fresh)
       await close(fresh)
-      const same = JSON.stringify(after) === JSON.stringify(before)
+      const same = JSON.stringify(after) === JSON.stringify(before) && before.differs.length === 0
       verdict(`exact ${c.name}: the exact-runs link carries D77's keys, defaults included, and opened fresh draws the same runs, points, options, rack bars, formula and parameters`, link.startsWith(app.base) && wrong.length === 0 && extra.length === 0 && same, { link: link.slice(app.base.length, app.base.length + 120), wrong, extra, same, ...(same ? {} : { before, after }) })
     }
   }
@@ -801,7 +812,7 @@ await run(async () => {
       const seen = await screen(page)
       const index = await page.evaluate(() => fetch('data/index.json').then((r) => r.json()))
       const resolved = JSON.parse(seen.resolved || '{}')
-      const figures = await page.evaluate(() => [...document.querySelectorAll('[data-basis="2"] [data-basis-multiple]')].map((m) => m.textContent ?? ''))
+      const figures = seen.figures
       const svgFile = await viaMenu(page, 'Chart as SVG')
       const png = await viaMenu(page, 'Chart as PNG')
       if (dir) {
@@ -842,7 +853,7 @@ await run(async () => {
       for (const d of named) if (!new RegExp(`measured [^·]*\\b${d.day} ${d.month}`).test(words)) missing.push(`the day ${d.day} ${d.month}`)
       if (!/data as of \d+ \w{3} \d{4}/.test(words)) missing.push('data as of')
       for (const w of g.musts) must(w, 'what the figures depend on')
-      const lines = JSON.stringify(r.lines) === JSON.stringify(seen.lines)
+      const lines = JSON.stringify(r.lines) === JSON.stringify(seen.lines) && seen.differs.length === 0
       const ps = pngSize(png.bytes), ss = svgSize(svg)
       const flat = await page.evaluate(async (b64) => {
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
@@ -856,7 +867,7 @@ await run(async () => {
         return set.size <= 20
       }, png.bytes.toString('base64'))
       const pngOk = ps.w === 2 * ss.w && ps.h === 2 * ss.h && !flat
-      verdict(`gate ${g.name}: the SVG alone says what was compared, on which release and when; its three lines are the screen's; the PNG is twice its size and not flat`, r.error === null && missing.length === 0 && lines && pngOk, { file: svgFile.name, png: png.name, missing, lines: lines ? 'equal' : { file: r.lines, screen: seen.lines }, size: { svg: ss, png: ps, flat } })
+      verdict(`gate ${g.name}: the SVG alone says what was compared, on which release and when; its three lines are the screen's; the PNG is twice its size and not flat`, r.error === null && missing.length === 0 && lines && pngOk, { file: svgFile.name, png: png.name, missing, lines: lines ? 'equal' : { file: r.lines, screen: seen.lines, differs: seen.differs }, size: { svg: ss, png: ps, flat } })
       await close(page)
     }
   }

@@ -6,31 +6,31 @@ import sample from '../../data/samples/explorer-scenario.sample.json'
 import { compareOf, type CompareModel } from '../../domain/explorer/compare'
 import { readExplorer, resolveScenario, type ViewId } from '../../domain/explorer/state'
 import { serverPower } from '../../domain/server-power'
-import { CompareGroup } from './compare-group'
+import { CompareGroup, VIEW_ROWS, viewByArrow } from './compare-group'
 
-// Compare (structure doc; decisions Q4, Q2; D20, D21): the three views as boxed radio rows, and under "vs RTX PRO
-// 6000" the count shortcuts and one count row per side; under "Across releases" the RNGD row alone. Drawn from a
-// resolved CompareModel; clicks are made by calling the callbacks the kit's RadioGroup and ToggleGroups were given.
+// Compare (structure doc; decisions Q4, Q2; D20, D21; layout B2, L8): the three views as one vertical switch, and the
+// chosen view's settings in one place under it: under "vs RTX PRO 6000" the count shortcuts and one count row per
+// side; under "Across releases" the RNGD row alone; under "Pick runs…" the run list. Drawn from a resolved
+// CompareModel; clicks and keys are made by calling the callbacks the kit's ToggleGroups were given.
 
-const kit = vi.hoisted(() => ({ radios: [] as ((v: string) => void)[], toggles: [] as ((v: string) => void)[] }))
+// Every ToggleGroup's callbacks, in order, with the name it was given: the view switch is the one named "View".
+type ToggleProps = { 'aria-label'?: string; onValueChange?: (v: string) => void; onKeyDown?: (e: unknown) => void }
+const kit = vi.hoisted(() => ({ toggles: [] as ((v: string) => void)[], view: undefined as ToggleProps | undefined }))
 vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
   const real = await importOriginal<typeof import('@furiosa-ai/ui-kit/components')>()
   return {
     ...real,
-    RadioGroup: (props: Parameters<typeof real.RadioGroup>[0]) => {
-      if (props.onValueChange) kit.radios.push(props.onValueChange)
-      return createElement(real.RadioGroup, props)
-    },
     ToggleGroup: (props: Parameters<typeof real.ToggleGroup>[0]) => {
-      const f = (props as { onValueChange?: (v: string) => void }).onValueChange
-      if (f) kit.toggles.push(f)
+      const p = props as ToggleProps
+      if (p['aria-label'] === 'View') kit.view = p
+      else if (p.onValueChange) kit.toggles.push(p.onValueChange)
       return createElement(real.ToggleGroup, props)
     },
   }
 })
 beforeEach(() => {
-  kit.radios = []
   kit.toggles = []
+  kit.view = undefined
 })
 
 const INDEX = sample.index as unknown as SiteIndex
@@ -47,7 +47,7 @@ const draw = (view: ViewId, compare: CompareModel | undefined, handlers: Partial
 // The chip rows of the markup, in order: their label and their chips.
 function rows(html: string) {
   const labels = new Map([...html.matchAll(/<label [^>]*id="([^"]+)"[^>]*>([^<]+)<\/label>/g)].map((m) => [m[1], m[2]]))
-  return [...html.matchAll(/<div data-slot="toggle-group" role="radiogroup"([^>]*)>(.*?)<\/div>/g)].map((m) => {
+  return [...html.matchAll(/<div data-slot="toggle-group" role="radiogroup"([^>]*aria-labelledby[^>]*)>(.*?)<\/div>/g)].map((m) => {
     const attrs = m[1] ?? ''
     const label = labels.get(/aria-labelledby="([^"]+)"/.exec(attrs)?.[1] ?? '')
     const noteId = /aria-describedby="([^"]+)"/.exec(attrs)?.[1]
@@ -60,35 +60,70 @@ function rows(html: string) {
     return { label, note, chips, at: m.index ?? 0 }
   })
 }
-const radios = (html: string) =>
-  [...html.matchAll(/<input [^>]*type="radio"[^>]*>/g)].map((m) => ({
-    value: /value="([^"]+)"/.exec(m[0])?.[1],
-    checked: /\schecked=""/.test(m[0]),
-    at: m.index ?? 0,
-    name: (/aria-labelledby="([^"]+)"/.exec(m[0])?.[1] ?? '').split(' ').map((id) => new RegExp(`id="${id}"[^>]*>([^<]+)<`).exec(html)?.[1]),
+// The view switch: its opening tag, its segments (value, checked, where, words, a description if any) and where it
+// closes.
+function viewSwitch(html: string) {
+  const open = /<div data-slot="toggle-group" role="radiogroup" aria-label="View"[^>]*>/.exec(html)
+  const at = open?.index ?? -1
+  const closes = at < 0 ? -1 : html.indexOf('</div>', at)
+  const radios = [...html.slice(at, closes).matchAll(/<button ([^>]*)>([^<]*)<\/button>/g)].map((m) => ({
+    value: /data-value="([^"]+)"/.exec(m[1] ?? '')?.[1],
+    role: /role="([^"]+)"/.exec(m[1] ?? '')?.[1],
+    checked: /aria-checked="true"/.test(m[1] ?? ''),
+    tabStop: /tabindex="0"/.test(m[1] ?? ''),
+    described: /aria-describedby=/.test(m[1] ?? ''),
+    name: m[2],
   }))
+  return { tag: open?.[0] ?? '', at, closes, radios }
+}
 
 describe('CompareGroup', () => {
-  it('the three views, in order, as one named radio group of boxed rows, the view shown checked', () => {
+  it('the three views, in order, as one named vertical switch (L8): a single outline ToggleGroup, full width, the view shown checked', () => {
     const html = draw('vs', compareFor({}))
-    expect(html).toMatch(/role="radiogroup"[^>]*aria-label="View"|aria-label="View"[^>]*role="radiogroup"/)
-    const r = radios(html)
-    expect(r.map((x) => x.value)).toEqual(['vs', 'releases', 'runs'])
-    expect(r.map((x) => x.checked)).toEqual([true, false, false])
-    // Each radio is named by its row's title; the row is an outline Item drawn as a label (decisions Q4).
-    expect(r.map((x) => x.name[0])).toEqual(['vs RTX PRO 6000', 'Across releases', 'Pick runs…'])
-    expect(html.match(/<label [^>]*class="ui-item[^"]*"[^>]*data-variant="outline"|<label [^>]*data-variant="outline"[^>]*class="ui-item/g)?.length).toBe(3)
+    const sw = viewSwitch(html)
+    expect(sw.at).toBeGreaterThanOrEqual(0)
+    expect(sw.tag).toContain('data-orientation="vertical"')
+    expect(sw.tag).toContain('data-variant="outline"')
+    expect(sw.tag).toContain('data-full-width="true"')
+    expect(sw.radios.map((x) => x.value)).toEqual(['vs', 'releases', 'runs'])
+    expect(sw.radios.every((x) => x.role === 'radio')).toBe(true)
+    expect(sw.radios.map((x) => x.checked)).toEqual([true, false, false])
+    // One tab stop, the chosen view: Tab enters the group once and leaves it.
+    expect(sw.radios.map((x) => x.tabStop)).toEqual([true, false, false])
+    // Each segment is named by its words: the view's title, one line (the second lines are gone, L8).
+    expect(sw.radios.map((x) => x.name)).toEqual(['vs RTX PRO 6000', 'Across releases', 'Pick runs…'])
+    expect(sw.radios.some((x) => x.described)).toBe(false)
+    expect(Object.values(VIEW_ROWS).every((v) => Object.keys(v).join() === 'title')).toBe(true)
+    // No list rows: one visible choice among a few is a single ToggleGroup, never Item rows (the kit's guide).
+    expect(html).not.toMatch(/class="ui-item\b/)
+    for (const view of ['releases', 'runs'] as const)
+      expect(viewSwitch(draw(view, compareFor({ view }))).radios.map((x) => x.checked)).toEqual(['vs', 'releases', 'runs'].map((v) => v === view))
   })
 
-  it('under "vs RTX PRO 6000": the shortcuts, then RNGD and RTX PRO 6000, between that row and "Across releases"', () => {
+  it('the chosen view\'s settings sit in one place: after the switch, outside it, in every view (L8)', () => {
+    const list = <div data-run-list="">LIST</div>
+    for (const view of ['vs', 'releases', 'runs'] as const) {
+      const html = renderToStaticMarkup(<CompareGroup view={view} compare={compareFor({ view })} {...NOOP} runList={list} after={<p>AFTER</p>} />)
+      const sw = viewSwitch(html)
+      const settings = html.indexOf('<div class="compare-group-settings">')
+      // The switch closes after its three segments, and nothing but the segments is inside it.
+      expect(sw.radios.length).toBe(3)
+      expect(html.slice(sw.at + sw.tag.length, sw.closes)).not.toMatch(/data-slot="toggle-group"|data-run-list|AFTER|<div|<label/)
+      // The settings box follows the switch straight away, as the switch's sibling, then the text-only run.
+      expect(settings).toBeGreaterThan(sw.closes)
+      expect(html.slice(sw.closes + '</div>'.length, settings)).toBe('')
+      expect(html.indexOf('<p>AFTER</p>')).toBeGreaterThan(settings)
+      expect(html.slice(settings)).toContain(view === 'runs' ? 'data-run-list' : 'toggle-group')
+    }
+    // With nothing to show under the view (no model or shape), no empty settings box.
+    expect(draw('vs', undefined)).not.toContain('compare-group-settings')
+  })
+
+  it('under "vs RTX PRO 6000": the shortcuts, then RNGD and RTX PRO 6000, under the switch', () => {
     const html = draw('vs', compareFor({}))
-    const [vs, releases] = radios(html)
     const r = rows(html)
     expect(r.map((x) => x.label)).toEqual(['Device counts', 'RNGD', 'RTX PRO 6000'])
-    for (const x of r) {
-      expect(x.at).toBeGreaterThan(vs!.at)
-      expect(x.at).toBeLessThan(releases!.at)
-    }
+    for (const x of r) expect(x.at).toBeGreaterThan(viewSwitch(html).closes)
     expect(r[0]!.chips.map((c) => [c.text, c.pressed])).toEqual([['Same count', true], ['Best per side · TPS/kW', false]])
   })
 
@@ -121,45 +156,53 @@ describe('CompareGroup', () => {
     expect([...rngd!.chips, ...rtx!.chips].some((c) => c.pressed)).toBe(false)
   })
 
-  it('under "Across releases": the RNGD row alone, under that row (the count carries over)', () => {
+  it('under "Across releases": the RNGD row alone, under the switch (the count carries over)', () => {
     const html = draw('releases', compareFor({ view: 'releases' }))
-    const [, releases, runs] = radios(html)
     const r = rows(html)
     expect(r.map((x) => x.label)).toEqual(['RNGD'])
-    expect(r[0]!.at).toBeGreaterThan(releases!.at)
-    expect(r[0]!.at).toBeLessThan(runs!.at)
+    expect(r[0]!.at).toBeGreaterThan(viewSwitch(html).closes)
     expect(r[0]!.chips.find((c) => c.pressed)?.text).toBe('×4')
   })
 
   it('under "Pick runs…": no count rows; and no count rows where there is nothing to compare', () => {
     expect(rows(draw('runs', compareFor({ view: 'runs' })))).toEqual([])
     expect(rows(draw('vs', undefined))).toEqual([])
-    expect(radios(draw('vs', undefined)).length).toBe(3)
+    expect(viewSwitch(draw('vs', undefined)).radios.length).toBe(3)
   })
 
-  it('the run list under "Pick runs…" when it is chosen: after its row’s label, never inside it, and inside no label (Codex 19)', () => {
+  it('the run list under the switch when "Pick runs…" is chosen, inside no label (Codex 19)', () => {
     const list = <div data-run-list="">LIST</div>
     const html = renderToStaticMarkup(<CompareGroup view="runs" compare={compareFor({ view: 'runs' })} {...NOOP} runList={list} />)
     const at = html.indexOf('data-run-list')
-    const runsLabel = html.lastIndexOf('<label', at)
-    expect(at).toBeGreaterThan(0)
-    // The last label before the list is the "Pick runs…" row's, and it closes before the list starts.
-    expect(html.slice(runsLabel, at)).toContain('value="runs"')
-    expect(html.slice(runsLabel, at)).toContain('</label>')
-    expect(html.slice(at).includes('</label>')).toBe(false)
-    // Under another view, no list; and with nothing to compare, the list still shows under its row.
+    expect(at).toBeGreaterThan(viewSwitch(html).closes)
+    // No label holds the list: every label before it has closed.
+    expect(html.slice(0, at).split('<label').length).toBe(html.slice(0, at).split('</label>').length)
+    // Under another view, no list; and with nothing to compare, the list still shows under the switch.
     expect(renderToStaticMarkup(<CompareGroup view="vs" compare={compareFor({})} {...NOOP} runList={list} />)).not.toContain('data-run-list')
     expect(renderToStaticMarkup(<CompareGroup view="runs" compare={undefined} {...NOOP} runList={list} />)).toContain('data-run-list')
   })
 
-  it('reports a view, a shortcut click as sent (Codex 17: "" for the active one) and a count click with its side', () => {
+  it('reports a view as the switch sends it; never an empty selection or a value that is no view (Codex #3)', () => {
     const onView = vi.fn()
+    draw('runs', compareFor({ view: 'runs' }), { onView })
+    // Pressing the chosen segment again: the kit sends "", and nothing is reported, so the ticked runs stay.
+    kit.view!.onValueChange!('')
+    kit.view!.onValueChange!('nope')
+    kit.view!.onValueChange!('vs')
+    expect(onView.mock.calls).toEqual([['vs']])
+    // Every view, chosen from another, is reported as itself.
+    for (const [from, to] of [['vs', 'releases'], ['releases', 'runs'], ['runs', 'vs'], ['vs', 'runs']] as const) {
+      const each = vi.fn()
+      draw(from, compareFor({ view: from }), { onView: each })
+      kit.view!.onValueChange!(to)
+      expect(each.mock.calls).toEqual([[to]])
+    }
+  })
+
+  it('a shortcut click as sent (Codex 17: "" for the active one) and a count click with its side', () => {
     const onShortcut = vi.fn()
     const onCount = vi.fn()
-    draw('vs', compareFor({}), { onView, onShortcut, onCount })
-    kit.radios[0]!('releases')
-    kit.radios[0]!('nope')
-    expect(onView.mock.calls).toEqual([['releases']])
+    draw('vs', compareFor({}), { onShortcut, onCount })
     const [shortcuts, rngd, rtx] = kit.toggles
     shortcuts!('')
     shortcuts!('best')
@@ -172,15 +215,81 @@ describe('CompareGroup', () => {
     expect(onCount.mock.calls).toEqual([['rngd', '8'], ['rtx', '1']])
   })
 
+  it('viewByArrow: the four arrows step through the views in order and wrap, as a radio group\'s do; other keys none', () => {
+    expect((['vs', 'releases', 'runs'] as const).map((v) => [viewByArrow('ArrowDown', v), viewByArrow('ArrowRight', v)])).toEqual([
+      ['releases', 'releases'],
+      ['runs', 'runs'],
+      ['vs', 'vs'],
+    ])
+    expect((['vs', 'releases', 'runs'] as const).map((v) => [viewByArrow('ArrowUp', v), viewByArrow('ArrowLeft', v)])).toEqual([
+      ['runs', 'runs'],
+      ['vs', 'vs'],
+      ['releases', 'releases'],
+    ])
+    for (const key of ['Tab', 'Enter', ' ', 'Home', 'End', 'a']) expect(viewByArrow(key, 'vs')).toBeUndefined()
+  })
+
+  // The keys as the switch's group hears them, before the kit's own handler (which then only moves focus, and only if
+  // the key was not taken). A fake event: the item focused, the group, and what was done with the key.
+  const keyOn = (key: string, focused: string, extra: Record<string, unknown> = {}) => {
+    const items = new Map(['vs', 'releases', 'runs'].map((v) => [v, { dataset: { value: v }, focus: vi.fn() }]))
+    const item = items.get(focused)!
+    const e = {
+      key,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      nativeEvent: { isComposing: false, keyCode: 0 },
+      target: { closest: () => item },
+      currentTarget: { querySelector: (sel: string) => items.get(/data-value="([^"]+)"/.exec(sel)?.[1] ?? '') ?? null },
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+      ...extra,
+    }
+    kit.view!.onKeyDown!(e)
+    return { e, focused: [...items].filter(([, i]) => i.focus.mock.calls.length).map(([v]) => v) }
+  }
+
+  it('an arrow selects the view it moves to (Codex #2): reported once, focus moved there, the key taken from the kit', () => {
+    const onView = vi.fn()
+    draw('vs', compareFor({}), { onView })
+    const down = keyOn('ArrowDown', 'vs')
+    expect(down.focused).toEqual(['releases'])
+    expect(down.e.preventDefault).toHaveBeenCalled()
+    expect(down.e.stopPropagation).toHaveBeenCalled()
+    const up = keyOn('ArrowUp', 'vs')
+    expect(up.focused).toEqual(['runs'])
+    keyOn('ArrowRight', 'vs')
+    keyOn('ArrowLeft', 'vs')
+    expect(onView.mock.calls).toEqual([['releases'], ['runs'], ['releases'], ['runs']])
+  })
+
+  it('a key that is no arrow, a chord, or a key mid IME composition is left alone: nothing reported, nothing taken', () => {
+    const onView = vi.fn()
+    draw('vs', compareFor({}), { onView })
+    for (const k of [
+      keyOn('Tab', 'vs'),
+      keyOn(' ', 'vs'),
+      keyOn('ArrowDown', 'vs', { metaKey: true }),
+      keyOn('ArrowDown', 'vs', { altKey: true }),
+      keyOn('ArrowDown', 'vs', { nativeEvent: { isComposing: true, keyCode: 229 } }),
+    ]) {
+      expect(k.focused).toEqual([])
+      expect(k.e.preventDefault).not.toHaveBeenCalled()
+    }
+    expect(onView).not.toHaveBeenCalled()
+  })
+
   // Chart controls placement, option A (14 Dec): the text-only run moved into Compare, on Image + text.
-  it('`after` (the text-only run on Image + text): drawn after the views and their counts, outside the views\' group; none, nothing', () => {
+  it('`after` (the text-only run on Image + text): drawn after the switch and the settings, outside the switch; none, nothing', () => {
     const h = renderToStaticMarkup(<CompareGroup view="vs" compare={compareFor({})} {...NOOP} after={<p>AFTER</p>} />)
-    const group = h.lastIndexOf('</div>', h.indexOf('<p>AFTER</p>'))
-    expect(h.indexOf('<p>AFTER</p>')).toBeGreaterThan(h.indexOf('Pick runs…'))
-    expect(h.indexOf('<p>AFTER</p>')).toBeGreaterThan(h.lastIndexOf('role="radiogroup"'))
-    // The views' RadioGroup closes before it: the select is no radio row's sibling inside the group.
-    expect(h.slice(0, h.indexOf('<p>AFTER</p>'))).toMatch(/<\/div>$/)
-    expect(group).toBeGreaterThan(0)
+    expect(h.indexOf('<p>AFTER</p>')).toBeGreaterThan(viewSwitch(h).closes)
+    expect(h.indexOf('<p>AFTER</p>')).toBeGreaterThan(h.lastIndexOf('compare-group-counts'))
     expect(draw('vs', compareFor({}))).not.toContain('AFTER')
+  })
+
+  it('the whole group is one stack at the column\'s 24 px: switch, settings, then the text-only run (L8)', () => {
+    const h = renderToStaticMarkup(<CompareGroup view="vs" compare={compareFor({})} {...NOOP} after={<p>AFTER</p>} />)
+    expect(h).toMatch(/^<div data-slot="field-group" class="ui-field-group control-groups-fields compare-group">/)
   })
 })

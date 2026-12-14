@@ -115,7 +115,11 @@ function readCsv(text: string): string[][] {
   return rows
 }
 
-const fakeBasis = (lines: [string, string, string]): Basis => ({ lines: [[{ kind: 'text', text: lines[0] }], [{ kind: 'text', text: lines[1] }], [{ kind: 'text', text: lines[2] }]] })
+const fakeBasis = (lines: [string, string, string]): Basis => ({
+  lines: [[{ kind: 'text', text: lines[0] }], [{ kind: 'text', text: lines[1] }], [{ kind: 'text', text: lines[2] }]],
+  // The screen's caption (B2 task 7): no file reads it.
+  caption: [[{ kind: 'text', text: 'not in any file' }], [{ kind: 'text', text: 'not in any file' }]],
+})
 const BASIS = fakeBasis(['m · Text · 1024/1024', 'RNGD ×4 vs RTX PRO 6000 ×2', 'Runs measured 3 Nov 2026'])
 
 // A run file's own rows, as the old viewer wrote them (site.py), with no portal code between: the oracle for the CSV's

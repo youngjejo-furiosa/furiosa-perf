@@ -216,13 +216,13 @@ describe('RunDrawer: the method and the link (D46 items 4 and 5)', () => {
     expect(/<a\b[^>]*href="([^"]*)"[^>]*>Open full run page<\/a>/.exec(html)?.[1]).toBe('#run?id=abc&amp;scen=1024%2F1024&amp;b=32')
   })
 
-  it('"Open full run page" looks like the page\'s other run links: the kit Link\'s inline variant (slice 3 task 11)', () => {
-    // The default variant inherits the text around it and reads as plain words in the dark theme (task 9, picture 4).
-    // The run names in line 2 and the Batches heads are inline links; this one is drawn the same, by the kit's own
-    // variant, with no rule of ours.
+  it('"Open full run page" looks like the page\'s other run links: a RunLink, the kit\'s default link with the quiet underline (B2 L14)', () => {
+    // The designer (14 Dec) found the inline variant's red underline too strong; every run link is now one RunLink.
     const html = draw({ model: model(rngd, 32) })
     const tag = /<a\b[^>]*>Open full run page<\/a>/.exec(html)?.[0] ?? ''
-    expect(tag).toContain('class="ui-link"')
-    expect(tag).toContain('data-variant="inline"')
+    expect(tag).toContain('class="ui-link run-link"')
+    expect(tag).toContain('data-variant="default"')
+    expect(tag).toContain('data-run-link=""')
+    expect(tag).not.toContain('data-variant="inline"')
   })
 })

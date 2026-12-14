@@ -11,11 +11,16 @@
 //
 // Regions (Explorer's; a region not on the page is noted, not an error):
 //   column   the control column, top to bottom (in parts when it scrolls)
-//   bar      the chart card's bar, down to the rule under it
+//   bar      the chart card's bar, down to the end of its box (B2: no rule under it; before B2, the rule)
 //   head     the chart card's head: title and basis lines
 //   batches  the Batches card's head, down to its table's header row
 //   power    the Power and cost group, opened (measured last: opening it moves the column)
 //   formula  the formula panel under the chart (only when named in --regions; it is there only with Y on a formula)
+//   Named in --regions only (Explorer layout B2, task 1; the first two from the B2 prototype):
+//   chartcard the whole chart card, bar to caption
+//   batchcard the whole Batches card
+//   caption  what sits under the chart in its card: the colour and text-only notes, and the caption
+//            ([data-chart-caption]) once layout B2 builds it
 //
 // Options:
 //   --height <px>          window height (default 1000 at 1280 px and wider, 900 below)
@@ -23,27 +28,33 @@
 //   --base <url>           measure a site already served there, rather than serving .local/site-new on 5184
 //   --plant-gap <selector> a planted fault: sets `gap: 13px` on the elements chosen, to show the off-scale check works
 //   --strict               exit 1 when a value set by the portal's own classes is off the scale
+//   --classic              classic scroll bars, as Windows draws them (harness.mjs launch); the sheet says which
+//   --overlay              overlay scroll bars, as a Mac with a trackpad draws them: mobile emulation, so even a box
+//                          that keeps room for one (scrollbar-gutter: stable: the kit's ScrollArea, the control column)
+//                          keeps none, which headless Chrome's hidden scroll bars do not give (B2 task 4). Refuses to
+//                          run if the column still keeps room. The sheet says, per width, how much the column kept
 //
 // Servers and browser are closed on every exit (harness.mjs).
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
-import { customProps, gapsBetween, kitScale, kitTokenCss, offScale, regionSection, sheetHead } from './measure-lib.mjs'
+import { launch, launchClassic, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
+import { customProps, gapsBetween, kitScale, kitTokenCss, MEASURE_REGIONS, measureArgs, offScale, regionSection, sheetHead } from './measure-lib.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('./measure-lib.mjs').Region} Region */
 
 const PORT = 5184
-const ALL = ['column', 'bar', 'head', 'batches', 'power', 'formula']
-// Measured unless --regions names others; `formula` is there only with Y on a formula.
-const DEFAULT = ['column', 'bar', 'head', 'batches', 'power']
+const ALL = MEASURE_REGIONS
 const LABELS = /** @type {Record<string, string>} */ ({
   column: 'Control column',
   bar: 'Chart bar',
   head: 'Chart card head',
+  caption: 'Under the chart',
   batches: 'Batches head',
   power: 'Power and cost, open',
   formula: 'Formula panel',
+  batchcard: 'Batches card, whole',
+  chartcard: 'Chart card, whole',
 })
 const READY = '[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'
 // Room around a crop, so its edges show what is next to it.
@@ -52,42 +63,8 @@ const PLANT_PX = 13
 
 /** @param {string[]} argv */
 function readArgs(argv) {
-  /** @type {Record<string, string | boolean>} */
-  const a = {}
-  for (let i = 0; i < argv.length; i++) {
-    const k = /** @type {string} */ (argv[i])
-    if (!k.startsWith('--')) throw new Error(`unexpected argument ${k}`)
-    const flag = k.slice(2)
-    if (flag === 'strict') a[flag] = true
-    else {
-      const v = argv[++i]
-      if (v === undefined) throw new Error(`${k} needs a value`)
-      a[flag] = v
-    }
-  }
-  const job = a.job
-  const pageHash = a.page
-  if (typeof job !== 'string' || !/^[\w.-]+(\/[\w.-]+)?$/.test(job) || job.split('/').some((p) => /^\.+$/.test(p))) {
-    throw new Error('--job <name> is needed (letters, digits, . _ -; one level of folder allowed, e.g. review/state)')
-  }
-  if (typeof pageHash !== 'string') throw new Error("--page '<hash>' is needed, e.g. '#explorer'")
-  const widths = String(a.width ?? '1440')
-    .split(',')
-    .map((w) => Number(w))
-  if (widths.some((w) => !Number.isInteger(w) || w < 320)) throw new Error('--width takes widths in px, e.g. 1440,375')
-  const regions = String(a.regions ?? DEFAULT.join(',')).split(',')
-  for (const r of regions) if (!ALL.includes(r)) throw new Error(`unknown region ${r}; known: ${ALL.join(', ')}`)
-  return {
-    job,
-    pageHash,
-    widths,
-    regions,
-    height: a.height === undefined ? undefined : Number(a.height),
-    ready: typeof a.ready === 'string' ? a.ready : READY,
-    base: typeof a.base === 'string' ? a.base : undefined,
-    plant: typeof a['plant-gap'] === 'string' ? a['plant-gap'] : undefined,
-    strict: a.strict === true,
-  }
+  const a = measureArgs(argv)
+  return { ...a, ready: a.ready ?? READY }
 }
 
 // In the page: finds a region. Installed once per page as globalThis.__measure.
@@ -110,7 +87,9 @@ function install() {
         const r = /** @type {DOMRect} */ (box(area))
         return { root: area, top: r.top, bottom: r.bottom, scroller, content }
       }
-      const item = area.querySelector('[data-slot="accordion-item"]')
+      // The Power and cost group: a Collapsible in its card (B2 task 4); the old accordion is no longer accepted.
+      const trigger = [...area.querySelectorAll('[data-slot="collapsible-trigger"]')].find((t) => /Power and cost/.test(t.textContent ?? ''))
+      const item = trigger?.closest('[data-slot="card"]') ?? null
       if (!item) return null
       const r = /** @type {DOMRect} */ (box(item))
       return { root: item, top: r.top, bottom: r.bottom, scroller }
@@ -119,9 +98,10 @@ function install() {
     const chart = tb ? cards().find((c) => c.contains(tb)) : undefined
     if (name === 'bar') {
       if (!chart || !tb) return null
-      // The bar and the rule drawn under it (Panel's Separator), with the card's edge above.
-      const rule = tb.nextElementSibling?.getAttribute('data-slot') === 'separator' ? tb.nextElementSibling : tb
-      return { root: chart, top: /** @type {DOMRect} */ (box(chart)).top, bottom: /** @type {DOMRect} */ (box(rule)).bottom }
+      // The bar with the card's edge above, down to the end of Panel's box for it (B2: no rule under it; its 8 px
+      // under the bar, then the card's 16 px gap, to the head). Before B2, the rule drawn under the bar.
+      const end = tb.closest('.panel-bar') ?? (tb.nextElementSibling?.getAttribute('data-slot') === 'separator' ? tb.nextElementSibling : tb)
+      return { root: chart, top: /** @type {DOMRect} */ (box(chart)).top, bottom: /** @type {DOMRect} */ (box(end)).bottom }
     }
     if (name === 'head') {
       const card = chart ?? cards().find((c) => c.querySelector('[data-facts]'))
@@ -130,6 +110,21 @@ function install() {
       const r = /** @type {DOMRect} */ (box(head))
       return { root: card, top: r.top, bottom: r.bottom }
     }
+    if (name === 'chartcard') {
+      const card = chart ?? cards().find((c) => c.querySelector('[data-facts]'))
+      if (!card) return null
+      const r = /** @type {DOMRect} */ (box(card))
+      return { root: card, top: r.top, bottom: r.bottom }
+    }
+    if (name === 'caption') {
+      // From the first note or caption under the chart to the last, in the chart's card.
+      const card = chart ?? cards().find((c) => c.querySelector('[data-facts]'))
+      const under = card ? [...card.querySelectorAll('[data-chart-note], [data-chart-caption]')].filter((el) => !el.closest('[data-export-stage]')) : []
+      const first = under[0]
+      const last = under.at(-1)
+      if (!card || !first || !last) return null
+      return { root: card, top: /** @type {DOMRect} */ (box(first)).top, bottom: /** @type {DOMRect} */ (box(last)).bottom }
+    }
     if (name === 'formula') {
       // The panel under the chart while Y is a formula: the card whose title names the custom metric.
       const card = cards().find((c) => [...c.querySelectorAll('h2')].some((h) => /custom metric/i.test(h.textContent ?? '')))
@@ -137,9 +132,10 @@ function install() {
       const r = /** @type {DOMRect} */ (box(card))
       return { root: card, top: r.top, bottom: r.bottom }
     }
-    if (name === 'batches') {
+    if (name === 'batches' || name === 'batchcard') {
       const card = cards().find((c) => [...c.querySelectorAll('h2')].some((h) => h.textContent?.trim() === 'Batches'))
       if (!card) return null
+      if (name === 'batchcard') return { root: card, top: /** @type {DOMRect} */ (box(card)).top, bottom: /** @type {DOMRect} */ (box(card)).bottom }
       const end = card.querySelector('thead') ?? card.querySelector(':scope > [data-slot="card-header"]')
       return { root: card, top: /** @type {DOMRect} */ (box(card)).top, bottom: /** @type {DOMRect} */ (box(end)).bottom }
     }
@@ -374,7 +370,7 @@ function collect({ name, colors }) {
       if (x !== null) edges.push({ x: x - left, label: `"${text.slice(0, 24)}"`, ...(span ?? { top: own.top, bottom: own.bottom }) })
     }
     // A control's box counts as an edge only where it is drawn: a left border or a fill. A borderless button's hit
-    // area (an accordion's row) is not a line a reader sees.
+    // area (a fold's title row) is not a line a reader sees.
     const interactive = /^(button|input|select|textarea|a)$/.test(tag) || /^(combobox|radiogroup|spinbutton|toolbar|group)$/.test(el.getAttribute('role') ?? '')
     const drawn = (parseFloat(cs.borderLeftWidth) > 0 && !transparent(cs.borderLeftColor)) || !transparent(cs.backgroundColor)
     if (interactive && drawn && !(el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') && el.closest('label') === null)) {
@@ -571,7 +567,7 @@ async function crop(page, name, width, out) {
  * @param {ReturnType<typeof readArgs>} args
  */
 async function open(browser, url, width, height, scale, args) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, isMobile: args.overlay })
   const page = await context.newPage()
   await page.goto(url)
   await page.waitForSelector(args.ready, { timeout: 20000 })
@@ -596,20 +592,29 @@ await run(async () => {
   const colors = [...customProps(css).keys()].filter((k) => k.startsWith('--ui-color-') && !k.startsWith('--ui-color-chart-'))
   const base = args.base ?? (await serve(SITE_NEW, PORT))
   const url = new URL(args.pageHash, base).href
-  const browser = await launch()
+  // --classic draws scroll bars as Windows does (harness.mjs launch).
+  const browser = args.classic ? await launchClassic() : await launch()
 
   const sections = []
   let offenders = 0
+  /** @type {Record<number, number | null>} */
+  const gutters = {}
   for (const width of args.widths) {
     const height = args.height ?? (width >= 1280 ? 1000 : 900)
     sections.push(`## ${width} px (window ${width} × ${height})`, '')
     const { context, page } = await open(browser, url, width, height, 2, args)
     await page.evaluate(install)
+    // The room the control column's scroll area keeps for its scroll bar (none on a page without one).
+    gutters[width] = await page.evaluate(() => {
+      const v = /** @type {HTMLElement | null} */ (document.querySelector('.side-page-column [data-slot="scroll-area-viewport"]'))
+      return v ? v.offsetWidth - v.clientWidth : null
+    })
+    if (args.overlay && gutters[width]) throw new Error(`--overlay: the control column still keeps ${gutters[width]} px for a scroll bar at ${width} px`)
     // Power and cost last: opening it moves the column.
     const order = [...args.regions].sort((a, b) => (a === 'power' ? 1 : 0) - (b === 'power' ? 1 : 0))
     for (const name of order) {
       if (name === 'power') {
-        const trigger = page.locator('.side-page-column [data-slot="accordion-trigger"]').first()
+        const trigger = page.locator('.side-page-column [data-slot="collapsible-trigger"]').filter({ hasText: 'Power and cost' }).first()
         if ((await trigger.count()) && (await trigger.getAttribute('aria-expanded')) !== 'true') {
           await trigger.click()
           await page.waitForTimeout(700)
@@ -654,7 +659,7 @@ await run(async () => {
 
   const planted = args.plant ? `\`gap: ${PLANT_PX}px\` set on \`${args.plant}\` (--plant-gap)` : undefined
   const when = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
-  writeFileSync(join(out, 'measurements.md'), sheetHead({ job: args.job, page: args.pageHash, widths: args.widths, when, planted }, scale) + '\n' + sections.join('\n'))
+  writeFileSync(join(out, 'measurements.md'), sheetHead({ job: args.job, page: args.pageHash, widths: args.widths, when, planted, classic: args.classic, overlay: args.overlay, gutters }, scale) + '\n' + sections.join('\n'))
   console.log(`wrote .local/review/${args.job}/measurements.md`)
   if (args.strict && offenders) {
     console.error(`--strict: ${offenders} value(s) set by the portal's own classes are off the kit's scale`)

@@ -11,19 +11,36 @@
 //   keyboard  Tab reaches every control of the column, in order, each with a visible ring, then the chart bar's
 //             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, More, Export);
 //             the Task chips move with the arrows and Space picks; the model list is used with typing, the arrows and
-//             Enter
-//   narrow    at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open
+//             Enter; Compare's view switch is one stop, and all four arrows choose the view they move to, wrapping,
+//             each a history entry, Tab then leaving it (B2 task 5; Codex #2)
+//   narrow    at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open; the
+//             Task row stays inside its card's border (B2 task 4; how far it runs into the padding is printed)
 //   whole     at 1440 px every chip, field and title of the column shows whole: no box that clips (the folded
 //             group's content clip, the scroll area) cuts any of it
 //   taskrow   the Task row (four chips that do not wrap, K8) at the column's side padding: no chip cut by any box
 //             that clips, and the column's scroll area does not scroll sideways; prints how far the row runs past
 //             the other controls' right edge (designer, 12 Dec: 16 px sides if it fits). Under overlay and under
-//             classic scroll bars, each measured to be in effect, at 1440×900 and 1440×2000 (slice 5 task 2)
-//   fold      of the groups, only Power and cost folds (designer, 12 Dec): closed at first, its values on the closed
-//             row; it opens and closes by pointer and by keyboard (Enter, Space); the other two groups are a title and
-//             their controls, with no fold control; its open state is kept when the reader leaves the page and comes
-//             back. The column has no other fold since the Chart group and its Chart options fold became the chart bar
-//             (chart controls placement, option A, 14 Dec; the bar is checked by explorer-options.mjs)
+//             classic scroll bars, each measured to be in effect, at 1440×900 and 1440×2000 (slice 5 task 2); the box
+//             the row sits in is as wide under classic as under overlay (Codex #19); classic scroll bars are forced
+//             by harness.mjs's launch, and where they still cannot be, the classic lines print SKIP (B2 task 3)
+//   fold      of the groups, only Power and cost folds (designer, 12 Dec): closed at first, its one line of values
+//             under its title (B2 task 4: the hardware drawn, then rack power); the whole title row opens and closes
+//             it, by pointer at either end and by keyboard (Enter, Space), with a visible ring; the title is a level-2
+//             heading holding the button, whose name is the title and whose description is the line; closed, its
+//             fields are in neither the tab order nor the accessibility tree (Codex #18 on the B2 plan); the other two
+//             groups are a title and their controls, with no fold control; its open state is kept when the reader
+//             leaves the page and comes back. The column has no other fold since the Chart group and its Chart options
+//             fold became the chart bar (chart controls placement, option A, 14 Dec; the bar is checked by
+//             explorer-options.mjs)
+//   cards     the column in layout B2 (L5, L7; B2 task 4): a card per group, the kit's default Card at
+//             --ui-color-surface-muted, 32 px apart, padded 24 px (overlay scroll bars), each title 16 px with its first
+//             field 16 px under it, the fields 24 px apart (Compare's count rows too, ControlStack); the area has no
+//             fill, border or padding
+//   switch    Compare's view switch (L8; B2 task 5): it and each of its rows at the same place in all three views, one
+//             line each, the settings 24 px under it at the same place; pressing the chosen row again writes nothing
+//             (Codex #3); arrows out of Pick runs… and back in, one history entry each, walked by Back and Forward;
+//             Chrome reads it as a radio group named "View" (the arrows themselves: keyboard)
+//   runlist   Pick runs… (L9): hardware folds 24 px apart, rows 8 px, the list's own parts 24 px
 // Task 6 (Compare, Chart, Power and cost; Chart is the chart bar since 14 Dec):
 //   views     from a fresh #explorer one click on "Across releases" selects it, writes `view` with a history entry,
 //             draws every release of the default model at its count (the chart's lines and the Batches columns, each
@@ -51,7 +68,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { linkLines, readLinks } from './explorer-old.mjs'
-import { explorerApp, launch, PORTAL, run, SITE_OLD } from './harness.mjs'
+import { checksSummary, explorerApp, foldLine, launch, PORTAL, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -63,13 +80,22 @@ await run(async () => {
   const onlyAt = args.indexOf('--only')
   const parts = onlyAt >= 0
     ? (args[onlyAt + 1] ?? '').split(',')
-    : ['address', 'sticky', 'scrolls', 'keyboard', 'narrow', 'whole', 'taskrow', 'fold', 'views', 'shortcuts', 'hand', 'disabled', 'power', 'rack', 'releasesbest', 'swap', 'counts']
+    : ['address', 'sticky', 'scrolls', 'keyboard', 'narrow', 'whole', 'taskrow', 'fold', 'cards', 'switch', 'runlist', 'views', 'shortcuts', 'hand', 'disabled', 'power', 'rack', 'releasesbest', 'swap', 'counts']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
   }
+  // A check that could not run here: never a pass. `npm run checks` lists every SKIP at its end (B2 task 3).
+  /** @type {(name: string, reason: string) => void} */
+  const skip = (name, reason) => {
+    const line = `SKIP  ${name}: ${reason}`
+    skipped.push({ script: 'explorer-layout', line })
+    console.log(line)
+  }
+  /** @type {{ script: string, line: string }[]} */
+  const skipped = []
 
   // The dev server on 5181, or with --base the assembled site `npm run checks` serves (harness.mjs explorerApp).
   const app = await explorerApp(args)
@@ -105,7 +131,7 @@ await run(async () => {
       return page.evaluate(() => ({
         hash: location.hash,
         view: JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').view,
-        checked: /** @type {HTMLInputElement | null} */ (document.querySelector('.compare-group-views input[type="radio"]:checked'))?.value,
+        checked: /** @type {HTMLElement | null} */ (document.querySelector('.compare-group-views [role="radio"][aria-checked="true"]'))?.dataset.value,
       }))
     }
     /** @param {Page} page */
@@ -337,15 +363,20 @@ await run(async () => {
       // Model and scenario and Compare are plain titles (no fold control, so no stop of their own). Since 14 Dec the
       // Chart group's controls are on the chart bar, the next stops after the column.
       const want = ['radio Text', 'combobox Model', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
-        'input vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2', 'button Power and cost']
-      // The closed Power and cost button's name also holds its values (the summary): its start is enough.
-      const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w || (w === 'button Power and cost' && what.startsWith(w))
+        'radio vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2', 'button Power and cost']
+      // The closed Power and cost button's name is its title alone; its values describe it (B2 task 4).
+      const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w
       const reached = want.every((w) => inColumn.some((s) => is(s.what, w)))
       const order = want.map((w) => inColumn.findIndex((s) => is(s.what, w)))
       const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart)$/.test(s.what))
       const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack|^button More|^button Export/.test(s.what))
-      verdict('Tab reaches every control of the column in order, each with a visible ring; no stop on a plain group title; no chart control in the column',
-        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && titleStops.length === 0 && chartStops.length === 0,
+      // Closed, Power and cost's fields are out of the tab order: the closed trigger is the column's last stop (Codex
+      // #18 on the B2 plan).
+      const lastIsFold = inColumn.at(-1)?.what === 'button Power and cost'
+      // The view switch is one stop, its chosen row (L8): Tab enters it once and leaves it.
+      const viewStops = inColumn.filter((s) => /^radio (vs RTX PRO 6000|Across releases|Pick runs…)$/.test(s.what))
+      verdict('Tab reaches every control of the column in order, each with a visible ring; the view switch one stop; no stop on a plain group title; no chart control in the column; closed Power and cost is the last stop (its fields out of the tab order)',
+        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && viewStops.length === 1 && titleStops.length === 0 && chartStops.length === 0 && lastIsFold,
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
       // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words).
       const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'radio Off', 'button More', 'button Export']
@@ -367,9 +398,11 @@ await run(async () => {
       await page.waitForFunction(() => location.hash.includes('task=text'))
       verdict('the Task chips move with the arrows and Space picks', moved === 'Image + text', { moved })
 
-      // Compare's boxed radio rows: the arrows move between the three views, past the count chips between them, and
-      // (native radios) pick as they move: each a history entry (plan question 9).
-      await page.getByRole('radio', { name: 'vs RTX PRO 6000', exact: true }).focus()
+      // Compare's view switch (L8; Codex #2 on the B2 plan): all four arrows choose the view they move to, wrapping,
+      // as a radio group's do. After every key: focus, the one row checked, the view the page resolves, the address,
+      // and one history entry per view chosen (plan question 9). Then Tab leaves the group.
+      const view = page.getByRole('radiogroup', { name: 'View', exact: true })
+      await view.getByRole('radio', { name: 'vs RTX PRO 6000', exact: true }).focus()
       // The kit's ring fades in (a box-shadow transition): read it once it has.
       await page.waitForTimeout(400)
       // A ring: an outline of some width in a colour that shows, or a box shadow that is not transparent.
@@ -379,24 +412,43 @@ await run(async () => {
         const shadow = c.boxShadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow)
         return { focusVisible: document.activeElement?.matches(':focus-visible'), shows: outline || shadow, outline: `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor}` }
       })
-      /** @type {{ key: string, focused: string | undefined, checked: boolean, hash: string }[]} */
+      const walkStart = await at(page)
+      /** @type {{ key: string, focused: string | undefined, checked: string[], view: string, hash: string, length: number }[]} */
       const walk = []
-      for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp']) {
+      const keys = ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowUp']
+      for (const key of keys) {
         await page.keyboard.press(key)
-        await page.waitForTimeout(200)
+        await page.waitForTimeout(250)
         walk.push(await page.evaluate((k) => {
-          const el = /** @type {HTMLInputElement} */ (document.activeElement)
-          const title = document.getElementById((el.getAttribute('aria-labelledby') ?? '').split(' ')[0] ?? '')?.textContent
-          return { key: k, focused: title ?? undefined, checked: el.checked, hash: location.hash }
+          const el = /** @type {HTMLElement} */ (document.activeElement)
+          const group = document.querySelector('[role="radiogroup"][aria-label="View"]')
+          return {
+            key: k,
+            focused: group?.contains(el) ? el.textContent ?? undefined : undefined,
+            checked: [...(group?.querySelectorAll('[role="radio"][aria-checked="true"]') ?? [])].map((r) => r.textContent ?? ''),
+            view: JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').view,
+            hash: location.hash,
+            length: history.length,
+          }
         }, key))
       }
-      await shot(page, 'focus-view-radio', '.side-page-column')
-      const wantWalk = ['Across releases', 'Pick runs…', 'Across releases', 'vs RTX PRO 6000']
-      const wantView = ['view=releases', 'view=runs', 'view=releases', 'view=vs']
-      verdict('Compare’s radio rows move with the arrows past the count chips, each with a ring; the view follows',
-        walk.every((w, i) => w.focused === wantWalk[i] && w.checked && w.hash.includes(wantView[i] ?? '')) &&
-          ring.focusVisible === true && ring.shows,
-        { ring, walk: walk.map((w) => `${w.key} → ${w.focused}${w.checked ? ' (checked)' : ''} ${w.hash.replace(/^.*\?/, '')}`) })
+      await shot(page, 'focus-view-switch', '.side-page-column')
+      const NAMES = /** @type {Record<string, string>} */ ({ vs: 'vs RTX PRO 6000', releases: 'Across releases', runs: 'Pick runs…' })
+      const wantViews = ['releases', 'runs', 'vs', 'runs', 'releases', 'vs']
+      const walked = walk.every((w, i) => {
+        const v = wantViews[i] ?? ''
+        const inHash = v === 'vs' ? !/view=/.test(w.hash) || w.hash.includes('view=vs') : w.hash.includes(`view=${v}`)
+        return w.focused === NAMES[v] && w.checked.join() === NAMES[v] && w.view === v && inHash && w.length === walkStart.length + i + 1
+      })
+      // Tab from the switch leaves it: the next stop is outside the group (on vs: the Same count shortcut).
+      await page.keyboard.press('Tab')
+      const leftTo = await page.evaluate(() => {
+        const el = /** @type {HTMLElement} */ (document.activeElement)
+        return { inSwitch: !!el.closest('[role="radiogroup"][aria-label="View"]'), what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 30)}` }
+      })
+      verdict('Compare’s view switch: all four arrows choose the view they move to, wrapping, with a ring; each choice one history entry; Tab then leaves the switch',
+        walked && ring.focusVisible === true && ring.shows && !leftTo.inSwitch && leftTo.what === 'radio Same count',
+        { ring, leftTo, walk: walk.map((w) => `${w.key} → ${w.focused} [${w.checked.join()}] ${w.view} +${w.length - walkStart.length} ${w.hash.replace(/^.*\?/, '')}`) })
 
       // Power and cost, opened: Tab goes through the four server power fields and then rack power, a working field
       // since slice 4 task 5 (D62), each with a ring.
@@ -469,14 +521,26 @@ await run(async () => {
             return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5) && !scroller && getComputedStyle(e).visibility !== 'hidden'
           })
           .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`)
-        const states = [...document.querySelectorAll('.side-page-column .ui-accordion-item')].map((e) => e.getAttribute('data-state'))
+        const states = [...document.querySelectorAll('.side-page-column [data-slot="collapsible"]')].map((e) => e.getAttribute('data-state'))
         const titles = [...document.querySelectorAll('.side-page-column h2')].map((h) => h.textContent?.trim().slice(0, 18))
-        return { scrollWidth: document.documentElement.scrollWidth, width: innerWidth, wide, states, titles }
+        // The Task row against its card (B2 task 4, the plan's gate): its last chip inside the card's content box.
+        const label = [...document.querySelectorAll('.side-page-column label')].find((l) => l.textContent === 'Task')
+        const row = document.querySelector(`[aria-labelledby="${label?.id}"]`)
+        const card = /** @type {HTMLElement | null | undefined} */ (row?.closest('[data-slot="card"]'))
+        const last = [...(row?.querySelectorAll('[role="radio"]') ?? [])].at(-1)?.getBoundingClientRect()
+        const cb = card?.getBoundingClientRect()
+        const contentRight = card && cb ? cb.left + card.clientLeft + card.clientWidth - parseFloat(getComputedStyle(card).paddingRight) : 0
+        const borderRight = cb ? cb.right - (card?.clientLeft ?? 0) : 0
+        const v = /** @type {HTMLElement | null} */ (document.querySelector('.side-page-column [data-slot="scroll-area-viewport"]'))
+        const task = { lastChipRight: +(last?.right ?? 0).toFixed(1), contentRight: +contentRight.toFixed(1), borderRight: +borderRight.toFixed(1), intoPadding: +((last?.right ?? 0) - contentRight).toFixed(1), gutter: v ? v.offsetWidth - v.clientWidth : null }
+        return { scrollWidth: document.documentElement.scrollWidth, width: innerWidth, wide, states, titles, task }
       })
       await shot(page, 'page-375')
-      verdict('at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open',
+      // The plan's gate: the row stays inside its card's border. It may run into the card's side padding (K8: four
+      // chips that do not wrap, 295 px, in a narrower card); how far is printed (contentRight).
+      verdict('at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open; the Task row inside its card\'s border',
         facts.scrollWidth <= facts.width && facts.wide.length === 0 && facts.states.length === 1 && facts.states[0] === 'closed' &&
-          facts.titles.length === 3, facts)
+          facts.titles.length === 3 && facts.task.lastChipRight > 0 && facts.task.lastChipRight <= facts.task.borderRight + 0.5, facts)
       // Power and cost opened at 375, so every control of the column is on the page.
       await page.getByRole('button', { name: /^Power and cost/ }).click()
       await page.waitForTimeout(400)
@@ -534,8 +598,21 @@ await run(async () => {
     // 1440×900, where the column scrolls (its scroll bar shown), and at 1440×2000, where it does not (the room still
     // kept). A chip counts as cut when it runs past the inside of a clipping box's scroll bar, not only past its border
     // box.
+    //
+    // The row sits inside its box's content, padding included, under both kinds (B2 task 3: the 352 px column, L7). The
+    // content keeps its width (Codex #19, B2 task 3): the padding rule gives up the classic scroll bar's room from
+    // the sides, so the box the Task row sits in (its card's content box; the column's body until B2 task 4) is as
+    // wide under classic scroll bars as under overlay ones, at each height. Without the rule it is the gutter
+    // narrower. The sides are then reduced on purpose (half the gutter each), which the 24 px card padding gate
+    // must allow for; the line prints them.
+    //
+    // Classic scroll bars are forced by harness.mjs's launch (on macOS through a per-process default). If the gutter
+    // still measures 0, they could not be forced on this machine: both classic lines print SKIP with the reason, and
+    // count as neither a pass nor a fail (B2 task 3).
     if (parts.includes('taskrow')) try {
       const classic = await launch({ classicScrollbars: true })
+      /** @type {Map<number, number>} */
+      const overlayContent = new Map()
       for (const [kind, maker] of /** @type {const} */ ([['overlay', browser], ['classic', classic]])) {
         for (const height of [900, 2000]) {
           const ctx = await maker.newContext({ viewport: { width: 1440, height }, isMobile: kind === 'overlay' })
@@ -556,9 +633,12 @@ await run(async () => {
             const row = /** @type {HTMLElement} */ (document.querySelector(`[aria-labelledby="${label?.id}"]`))
             const body = /** @type {HTMLElement} */ (document.querySelector('.control-groups-body'))
             const viewport = /** @type {HTMLElement} */ (document.querySelector('.side-page-column .ui-scroll-area-viewport'))
-            const bc = getComputedStyle(body)
-            const b = body.getBoundingClientRect()
-            const contentRight = b.right - parseFloat(bc.paddingRight)
+            // The padded box the row sits in: its card (B2 task 4).
+            const padded = /** @type {HTMLElement} */ (row.closest('.ui-card') ?? body)
+            const bc = getComputedStyle(padded)
+            const b = padded.getBoundingClientRect()
+            const contentLeft = b.left + padded.clientLeft + parseFloat(bc.paddingLeft)
+            const contentRight = b.left + padded.clientLeft + padded.clientWidth - parseFloat(bc.paddingRight)
             const chips = [...row.querySelectorAll('[role="radio"]')]
             // A clipping box's inside: its border box less its borders and its scroll bar.
             const inside = (/** @type {Element} */ a) => {
@@ -584,7 +664,9 @@ await run(async () => {
               probeGutter,
               gutter: viewport.offsetWidth - viewport.clientWidth,
               columnScrolls: viewport.scrollHeight > viewport.clientHeight,
+              padded: [...padded.classList].join('.'),
               sidePadding: `${bc.paddingLeft} ${bc.paddingRight}`,
+              contentWidth: +(contentRight - contentLeft).toFixed(2),
               contentRight: +contentRight.toFixed(1),
               rowRight: +rowRect.right.toFixed(1),
               lastChipRight: +(last?.right ?? 0).toFixed(1),
@@ -598,11 +680,23 @@ await run(async () => {
             }
           })
           const took = kind === 'overlay' ? m.probeGutter === 0 : m.probeGutter > 0
-          verdict(`${kind} scroll bars are in effect at 1440×${height} (a gutter of ${m.probeGutter} px)`, took, { probeGutter: m.probeGutter })
+          const inEffect = `${kind} scroll bars are in effect at 1440×${height} (a gutter of ${m.probeGutter} px)`
+          const rowName = `the Task row under ${kind} scroll bars at 1440×${height} (the column ${m.columnScrolls ? 'scrolls' : 'does not scroll'}), ${m.sidePadding} sides: no chip cut, the row inside its box's content, the column does not scroll sideways, the content as wide as under overlay scroll bars`
+          if (kind === 'classic' && !took) {
+            const why = `classic scroll bars could not be forced on this machine: a scroll box measures a gutter of 0 px (harness.mjs launch; ${process.platform === 'darwin' ? 'is Chrome at its usual place, or PORTAL_CHROME set to it?' : `no wrapper on ${process.platform}`})`
+            skip(inEffect, why)
+            skip(rowName, why)
+            await ctx.close()
+            continue
+          }
+          verdict(inEffect, took, { probeGutter: m.probeGutter })
+          if (kind === 'overlay') overlayContent.set(height, m.contentWidth)
+          const want = overlayContent.get(height)
+          const sameWidth = want !== undefined && Math.abs(m.contentWidth - want) <= 0.5
           verdict(
-            `the Task row under ${kind} scroll bars at 1440×${height} (the column ${m.columnScrolls ? 'scrolls' : 'does not scroll'}), ${m.sidePadding} sides: no chip cut, the column does not scroll sideways`,
-            took && m.cut.length === 0 && m.viewportScrollWidth <= m.viewportClientWidth && m.lastChipRight <= m.viewportInsideRight,
-            m,
+            rowName,
+            took && sameWidth && m.lastChipRight <= m.contentRight + 0.5 && m.cut.length === 0 && m.viewportScrollWidth <= m.viewportClientWidth && m.lastChipRight <= m.viewportInsideRight,
+            { ...m, overlayContentWidth: want },
           )
           await ctx.close()
         }
@@ -626,25 +720,69 @@ await run(async () => {
           caret: !!h.querySelector('svg'),
         }))
         // The RNGD server power field, inside the folded group: shown only while it is open.
-        const label = [...(column?.querySelectorAll('.ui-accordion-content label') ?? [])].find((l) => l.textContent === 'RNGD')
+        const label = [...(column?.querySelectorAll('[data-slot="collapsible-content"] label') ?? [])].find((l) => l.textContent === 'RNGD')
         const rnGd = document.getElementById(label?.getAttribute('for') ?? '')
         const field = rnGd?.getBoundingClientRect()
+        const button = /** @type {HTMLElement | null | undefined} */ (column?.querySelector('[data-slot="collapsible-trigger"]'))
+        const heading = button?.parentElement
+        const line = (button?.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((i) => document.getElementById(i))
         return {
           folds,
           plain,
-          trigger: column?.querySelector('.ui-accordion-trigger')?.textContent,
+          // The trigger in its heading: the heading level 2, holding the button alone; the button's words the title.
+          heading: heading ? `${heading.tagName}:${heading.children.length}:${heading.textContent}` : null,
+          buttonText: button?.textContent ?? null,
+          // The line it names: visible, under the heading, outside the button.
+          line: line.map((e) => e?.textContent ?? '').join(' '),
+          lineOutside: line.length === 1 && !!line[0] && !button?.contains(line[0]) && !!heading && (heading.compareDocumentPosition(line[0]) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && line[0].checkVisibility(),
           fieldShown: !!rnGd && !!field && field.height > 0 && getComputedStyle(rnGd).visibility === 'visible',
         }
       })
-      const first = await state()
-      const trigger = page.getByRole('button', { name: /^Power and cost/ })
-      await trigger.click()
+      // Chrome's accessibility tree: the trigger's name and description, and whether the RNGD field is in the tree.
+      const tree = async () => {
+        const cdp = await page.context().newCDPSession(page)
+        const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+        await cdp.detach()
+        const shown = nodes.filter((n) => !n.ignored)
+        const trigger = shown.find((n) => n.role?.value === 'button' && /^Power and cost/.test(String(n.name?.value ?? '')))
+        const heading = shown.find((n) => n.role?.value === 'heading' && n.name?.value === 'Power and cost')
+        return {
+          name: trigger?.name?.value ?? null,
+          description: trigger?.description?.value ?? null,
+          headingLevel: heading?.properties?.find((p) => p.name === 'level')?.value.value ?? null,
+          rngdField: shown.some((n) => n.role?.value === 'spinbutton' && n.name?.value === 'RNGD'),
+        }
+      }
+      // As drawn, and as the accessibility tree describes the button: each figure joined to its unit by a narrow
+      // no-break space (B2 task 6).
+      const WANT = 'RNGD 3\u202FkW · RTX PRO 6000 6.5\u202FkW · rack 15\u202FkW'
+      /** @typedef {Awaited<ReturnType<typeof state>>} FoldState */
+      const first = { ...(await state()), tree: await tree() }
+      const trigger = page.getByRole('button', { name: 'Power and cost', exact: true })
+      // The whole title row is the trigger: a click near its left end opens it, one near its caret closes it.
+      // The column scrolls at 1440×900: the card is brought into its view first, as a reader would scroll to it.
+      await trigger.scrollIntoViewIfNeeded()
+      const box = await trigger.boundingBox()
+      if (!box) throw new Error('no Power and cost trigger')
+      await page.mouse.click(box.x + 6, box.y + box.height / 2)
       await page.waitForTimeout(500)
-      const clickOpen = await state()
-      await trigger.click()
+      const clickOpen = { ...(await state()), tree: await tree() }
+      const box2 = await trigger.boundingBox()
+      await page.mouse.click((box2?.x ?? 0) + (box2?.width ?? 0) - 6, (box2?.y ?? 0) + (box2?.height ?? 0) / 2)
       await page.waitForTimeout(500)
       const clickClosed = await state()
-      await trigger.focus()
+      // By keyboard, with the ring the keyboard reader sees.
+      await page.mouse.move(2, 2)
+      await page.getByRole('button', { name: /^Power and cost/ }).focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await page.waitForTimeout(400)
+      const ring = await page.evaluate(() => {
+        const el = /** @type {Element} */ (document.activeElement)
+        const c = getComputedStyle(el)
+        return { on: el.getAttribute('data-slot'), focusVisible: el.matches(':focus-visible'), shows: c.boxShadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow) }
+      })
+      if (shots) await shot(page, 'power-focus-ring', '.side-page-column')
       await page.keyboard.press('Enter')
       await page.waitForTimeout(500)
       const enterOpen = await state()
@@ -663,16 +801,19 @@ await run(async () => {
       const back = await state()
       // One fold again since the chart bar (14 Dec): Power and cost. Chart options, slice 4's fold inside Chart, left
       // the column with the Chart group.
-      const powerFold = (/** @type {typeof first} */ s) => s.folds.filter((f) => f.startsWith('Power and cos'))
-      const foldsOk = (/** @type {typeof first} */ s, /** @type {string} */ open) =>
+      const powerFold = (/** @type {FoldState} */ s) => s.folds.filter((f) => f.startsWith('Power and cos'))
+      const foldsOk = (/** @type {FoldState} */ s, /** @type {string} */ open) =>
         s.folds.length === 1 && powerFold(s).length === 1 && powerFold(s)[0]?.endsWith(`=${open}`)
-      const closed = (/** @type {typeof first} */ s) => foldsOk(s, 'false') && !s.fieldShown &&
-        /Server power: RNGD 3 kW/.test(s.trigger ?? '') && /Rack power: 15 kW/.test(s.trigger ?? '')
-      const opened = (/** @type {typeof first} */ s) => foldsOk(s, 'true') && s.fieldShown &&
-        !/Server power:/.test(s.trigger ?? '')
-      verdict('Power and cost: closed at first with its values on the closed row; pointer and keyboard (Enter, Space) open and close it; kept when the reader comes back',
+      const shape = (/** @type {FoldState} */ s) => s.heading === 'H2:1:Power and cost' && s.buttonText === 'Power and cost'
+      const closed = (/** @type {FoldState} */ s) => foldsOk(s, 'false') && !s.fieldShown && shape(s) && s.line === WANT && s.lineOutside
+      const opened = (/** @type {FoldState} */ s) => foldsOk(s, 'true') && s.fieldShown && shape(s) && s.line === ''
+      verdict('Power and cost: closed at first with its one line under its title; the whole title row opens and closes it by pointer, and Enter and Space by keyboard; kept when the reader comes back',
         closed(first) && opened(clickOpen) && closed(clickClosed) && opened(enterOpen) && closed(spaceClosed) && opened(spaceOpen) && opened(back),
         { first, clickOpen: clickOpen.folds, clickClosed: clickClosed.folds, enterOpen: enterOpen.folds, spaceClosed: spaceClosed.folds, spaceOpen: spaceOpen.folds, back: back.folds })
+      verdict('Power and cost’s trigger: a level-2 heading, the button named by the title alone and described by the closed line; closed, its fields are not in the accessibility tree; a visible ring by keyboard (Codex #18)',
+        first.tree.name === 'Power and cost' && first.tree.description === WANT && first.tree.headingLevel === 2 && !first.tree.rngdField &&
+          clickOpen.tree.rngdField && !clickOpen.tree.description && ring.on === 'collapsible-trigger' && ring.focusVisible && ring.shows,
+        { closed: first.tree, open: clickOpen.tree, ring })
       verdict('Model and scenario and Compare: a title and their controls, with no fold control (no button, no caret)',
         first.plain.length === 2 && first.plain.every((p) => !p.button && !p.caret) &&
           first.plain.map((p) => p.title).join('|') === 'Model and scenario|Compare',
@@ -687,6 +828,231 @@ await run(async () => {
       }
     } catch (e) {
       verdict('fold', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
+    }
+
+    // ---- cards (B2 task 4) ---------------------------------------------------------------------------------------
+    // Under overlay scroll bars (isMobile, as taskrow), so the cards' side padding is the full 24 px; taskrow checks
+    // what classic ones take from it.
+    if (parts.includes('cards')) try {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, isMobile: true })
+      const page = await ctx.newPage()
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.goto(base + '#explorer')
+      await page.waitForSelector('[data-resolved] .side-page')
+      await page.waitForTimeout(400)
+      const measure = () => page.evaluate(() => {
+        const col = /** @type {Element} */ (document.querySelector('.side-page-column'))
+        const area = /** @type {Element} */ (col.querySelector('.control-groups'))
+        const body = /** @type {Element} */ (col.querySelector('.control-groups-body'))
+        const r = (/** @type {Element} */ e) => e.getBoundingClientRect()
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--ui-color-surface-muted)'
+        col.append(probe)
+        const muted = getComputedStyle(probe).color
+        probe.remove()
+        const shown = (/** @type {Element} */ e) => r(e).height > 0 && e.checkVisibility({ visibilityProperty: true })
+        const gaps = (/** @type {Element[]} */ xs) => xs.slice(1).map((x, i) => +(r(x).top - r(/** @type {Element} */ (xs[i])).bottom).toFixed(1))
+        const cards = [...col.querySelectorAll('[data-slot="card"]')]
+        return {
+          gutter: (() => { const v = /** @type {HTMLElement} */ (col.querySelector('[data-slot="scroll-area-viewport"]')); return v.offsetWidth - v.clientWidth })(),
+          area: { fill: getComputedStyle(area).backgroundColor, border: getComputedStyle(area).borderTopWidth, padding: getComputedStyle(body).padding },
+          muted,
+          between: gaps(cards),
+          cards: cards.map((c) => {
+            const cs = getComputedStyle(c)
+            const h2 = /** @type {Element} */ (c.querySelector('h2'))
+            // The title row: the card's title part. On the folded card the heading holds the trigger, whose ring room
+            // (4 px each way, given back by its margins) makes the heading's own box taller than its row.
+            const row = /** @type {Element} */ (c.querySelector('[data-slot="card-title"]'))
+            // The group's own fields, and Compare's count rows (ControlStack): every stack of fields in the card.
+            const stacks = [...c.querySelectorAll('.control-groups-fields')].filter(shown)
+            const first = stacks[0] ? [...stacks[0].children].find(shown) : undefined
+            return {
+              title: h2.textContent,
+              variant: c.getAttribute('data-variant'),
+              fill: cs.backgroundColor,
+              padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' '),
+              titleSize: getComputedStyle(h2).fontSize,
+              titleTop: +(r(row).top - r(c).top - c.clientTop).toFixed(1),
+              titleToField: first ? +(r(first).top - r(row).bottom).toFixed(1) : null,
+              fieldGaps: stacks.map((st) => gaps([...st.children].filter(shown))),
+              // The last field to the card's bottom edge, inside its border: the card's bottom padding as drawn.
+              lastToEdge: stacks[0] ? +(r(c).bottom - c.clientTop - Math.max(...stacks.map((st) => r(st).bottom))).toFixed(1) : null,
+            }
+          }),
+        }
+      })
+      const closed = await measure()
+      await page.getByRole('button', { name: 'Power and cost', exact: true }).click()
+      await page.waitForTimeout(600)
+      const opened = await measure()
+      await ctx.close()
+      const plain = closed.cards.slice(0, 2)
+      const fold = opened.cards[2]
+      const every24 = (/** @type {number[][]} */ g) => g.length > 0 && g.every((xs) => xs.every((x) => x === 24))
+      const ok = closed.gutter === 0 && closed.cards.length === 3 &&
+        closed.area.fill === 'rgba(0, 0, 0, 0)' && closed.area.border === '0px' && closed.area.padding === '0px' &&
+        closed.between.every((g) => g === 32) && opened.between.every((g) => g === 32) &&
+        closed.cards.every((c) => c.variant === 'default' && c.fill === closed.muted && c.padding === '24px 24px 24px 24px' && c.titleSize === '16px' && c.titleTop === 24) &&
+        plain.every((c) => c.titleToField === 16 && every24(c.fieldGaps) && c.lastToEdge === 24) &&
+        // Compare holds three stacks on vs: the card's own, the group's (the switch, then its settings: B2 task 5) and
+        // the count rows.
+        (plain[1]?.fieldGaps.length ?? 0) >= 3 && (plain[1]?.fieldGaps[1]?.length ?? 0) >= 1 && (plain[1]?.fieldGaps[2]?.length ?? 0) >= 2 &&
+        !!fold && fold.titleToField === 16 && every24(fold.fieldGaps) && fold.lastToEdge === 24 && fold.padding === '24px 24px 24px 24px'
+      verdict('the column in B2: three cards, the kit default at surface-muted, 32 px apart, padded 24 px, 16 px titles 16 px over the first field, fields 24 px apart (count rows and Power and cost too); the area bare',
+        ok, { closed, powerOpen: fold })
+    } catch (e) {
+      verdict('cards', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
+    }
+
+    // ---- switch (B2 task 5) ---------------------------------------------------------------------------------------
+    // Compare's view switch (L8). Measured in each view at 1440 × 1000 under overlay scroll bars, from the Compare
+    // card's top: the switch's top and bottom, each row's top, and the settings' top. Then, on Pick runs… with ticks
+    // and a reference: pressing the chosen row again (click, Space, Enter) writes nothing (Codex #3); an arrow out of
+    // Pick runs… and one back into it each add one entry, and the way back in ticks the runs the chart drew; Back and
+    // Forward walk those entries, the first Back to the exact address it started from. Then Chrome's accessibility tree:
+    // a radio group named "View" of three radios, the chosen one checked (plan question 10).
+    const PICKS_AT = '#explorer?model=s3-picks&scen=1024%2F1024&view=runs&on=RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7EH200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7ERTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300&vs=H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
+    if (parts.includes('switch')) try {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, isMobile: true })
+      /** @type {Record<string, unknown>} */
+      const places = {}
+      for (const [v, q] of [['vs', ''], ['releases', '?view=releases'], ['runs', '?view=runs']]) {
+        const page = await ctx.newPage()
+        page.on('pageerror', (e) => errors.push(e.message))
+        await page.goto(base + '#explorer' + q)
+        await page.waitForSelector('[data-resolved] .side-page')
+        await page.waitForTimeout(400)
+        places[v] = await page.evaluate(() => {
+          const sw = /** @type {Element} */ (document.querySelector('[role="radiogroup"][aria-label="View"]'))
+          const card = /** @type {Element} */ (sw.closest('[data-slot="card"]'))
+          const top = card.getBoundingClientRect().top
+          const y = (/** @type {Element | null} */ e) => (e ? +(e.getBoundingClientRect().top - top).toFixed(1) : null)
+          const settings = document.querySelector('.compare-group-settings')
+          return {
+            top: y(sw),
+            bottom: +(sw.getBoundingClientRect().bottom - top).toFixed(1),
+            rows: [...sw.querySelectorAll('[role="radio"]')].map((r) => `${r.textContent} ${y(r)}`),
+            settings: y(settings),
+            // The settings' first part: the Device counts row, the RNGD row or the run list's heading.
+            first: y(settings?.querySelector('[data-slot="field"], h3') ?? null),
+            inSwitch: sw.querySelectorAll('[data-slot="toggle-group"], .run-list, [data-slot="field"]').length,
+            secondLines: sw.querySelectorAll('[data-slot="item-description"], [aria-describedby]').length,
+          }
+        })
+        await page.close()
+      }
+      const [pv, pr, pp] = /** @type {{ top: number, bottom: number, rows: string[], settings: number, first: number, inSwitch: number, secondLines: number }[]} */ (['vs', 'releases', 'runs'].map((v) => places[v]))
+      const same = !!pv && !!pr && !!pp && [pr, pp].every((p) => p.top === pv.top && p.bottom === pv.bottom && p.rows.join() === pv.rows.join() && p.settings === pv.settings && p.first === pv.first)
+      verdict('the switch and each of its rows at the same place in all three views, one line each; the settings start at the same place, 24 px under it, outside it',
+        same && pv.settings - pv.bottom === 24 && [pv, pr, pp].every((p) => p.inSwitch === 0 && p.secondLines === 0), places)
+
+      const page = await ctx.newPage()
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.goto(base + PICKS_AT)
+      await page.waitForSelector('[data-resolved] .side-page')
+      await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'), null, { timeout: 15000 })
+      await page.waitForTimeout(300)
+      const sw = page.getByRole('radiogroup', { name: 'View', exact: true })
+      const runsRow = sw.getByRole('radio', { name: 'Pick runs…', exact: true })
+      const start = await at(page)
+      const startDrawn = (await resolved(page)).drawn
+      /** @type {Record<string, { hash: string, length: number }>} */
+      const again = {}
+      await runsRow.click()
+      await page.waitForTimeout(300)
+      again.click = await at(page)
+      await runsRow.focus()
+      await page.keyboard.press('Space')
+      await page.waitForTimeout(300)
+      again.space = await at(page)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(300)
+      again.enter = await at(page)
+      const stillChecked = await runsRow.getAttribute('aria-checked')
+      const nothing = Object.values(again).every((a) => a.hash === start.hash && a.length === start.length) && stillChecked === 'true' &&
+        JSON.stringify((await resolved(page)).drawn) === JSON.stringify(startDrawn)
+      verdict('pressing the chosen "Pick runs…" again (click, Space, Enter) writes nothing: the same address and history, the same runs ticked (Codex #3)',
+        nothing, { start: start.hash.replace(/^.*\?/, ''), again, stillChecked, startDrawn })
+
+      // Out by an arrow (Down from the last row wraps to "vs RTX PRO 6000"), then back in by an arrow (Up wraps).
+      await runsRow.focus()
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction(() => !location.hash.includes('view=runs'), null, { timeout: 5000 })
+      await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'), null, { timeout: 15000 })
+      await page.waitForTimeout(300)
+      const out = await at(page)
+      const vsDrawn = await page.evaluate(() => /** @type {{ series: { run: string }[] }} */ (JSON.parse(/** @type {HTMLElement} */ (document.querySelector('[data-facts]')).dataset.facts ?? '{}')).series.map((x) => x.run))
+      await page.keyboard.press('ArrowUp')
+      await page.waitForFunction(() => location.hash.includes('view=runs'), null, { timeout: 5000 })
+      await page.waitForTimeout(300)
+      const back_in = await at(page)
+      const inDrawn = (await resolved(page)).drawn
+      const outQ = new URLSearchParams(out.hash.split('?')[1] ?? '')
+      const inQ = new URLSearchParams(back_in.hash.split('?')[1] ?? '')
+      const arrows = out.length === start.length + 1 && back_in.length === start.length + 2 && !outQ.has('on') && !outQ.has('vs') &&
+        (inQ.get('on') ?? '').split('~').join() === vsDrawn.join() && JSON.stringify(inDrawn) === JSON.stringify(vsDrawn)
+      // Back twice, then Forward twice.
+      /** @type {{ hash: string, checked: string | undefined }[]} */
+      const steps = []
+      for (const go of ['back', 'back', 'forward', 'forward']) {
+        if (go === 'back') await page.goBack()
+        else await page.goForward()
+        await page.waitForTimeout(400)
+        steps.push(await page.evaluate(() => ({
+          hash: location.hash,
+          checked: /** @type {HTMLElement | null} */ (document.querySelector('[role="radiogroup"][aria-label="View"] [aria-checked="true"]'))?.dataset.value,
+        })))
+      }
+      const wantSteps = [[out.hash, 'vs'], [start.hash, 'runs'], [out.hash, 'vs'], [back_in.hash, 'runs']]
+      const walked = steps.every((st, i) => st.hash === wantSteps[i]?.[0] && st.checked === wantSteps[i]?.[1])
+      verdict('arrows out of Pick runs… and back in: one entry each, the way in ticks the runs the chart drew; Back and Forward walk them, the first Back to the exact address with its ticks and reference',
+        arrows && walked, { out: out.hash.replace(/^.*\?/, ''), vsDrawn, in: back_in.hash.replace(/^.*\?/, ''), inDrawn, added: [out.length - start.length, back_in.length - start.length], steps: steps.map((st) => `${st.checked} ${st.hash.replace(/^.*\?/, '').slice(0, 60)}`) })
+
+      // What assistive technology gets.
+      const cdp = await page.context().newCDPSession(page)
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+      await cdp.detach()
+      const group = nodes.find((n) => n.role?.value === 'radiogroup' && n.name?.value === 'View')
+      const radios = nodes.filter((n) => n.parentId === group?.nodeId && n.role?.value === 'radio')
+        .map((n) => `${n.name?.value}${n.properties?.some((pr) => pr.name === 'checked' && pr.value.value === 'true') ? ' (checked)' : ''}`)
+      verdict('Chrome reads the switch as a radio group named "View" of three radios named by their rows, the chosen one checked (question 10)',
+        !!group && radios.join() === 'vs RTX PRO 6000,Across releases,Pick runs… (checked)', { group: group?.name?.value, radios })
+      await ctx.close()
+    } catch (e) {
+      verdict('switch', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
+    }
+
+    // ---- runlist (B2 task 5) --------------------------------------------------------------------------------------
+    // Pick runs…' list (L9; designer, 14 Dec: "more spacing in pick runs between devices"): the hardware folds 24 px
+    // apart, a fold's rows 8 px apart, and the list's own parts (its heading, Newest only, the folds, Reference run,
+    // the copy button) 24 px apart. With two folds open and two closed, as the list opens on this link.
+    if (parts.includes('runlist')) try {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, isMobile: true })
+      const page = await ctx.newPage()
+      page.on('pageerror', (e) => errors.push(e.message))
+      await page.goto(base + PICKS_AT)
+      await page.waitForSelector('.run-list')
+      await page.waitForTimeout(600)
+      const m = await page.evaluate(() => {
+        const r = (/** @type {Element} */ e) => e.getBoundingClientRect()
+        const gaps = (/** @type {Element[]} */ xs) => xs.slice(1).map((x, i) => +(r(x).top - r(/** @type {Element} */ (xs[i])).bottom).toFixed(1))
+        const list = /** @type {Element} */ (document.querySelector('.run-list'))
+        const groups = [...list.querySelectorAll('.run-list-group')]
+        return {
+          parts: gaps([...list.children].filter((c) => r(c).height > 0)),
+          groups: gaps(groups),
+          rows: groups.filter((g) => g.getAttribute('data-state') === 'open').map((g) => gaps([...g.querySelectorAll('[data-run]')])),
+          open: groups.map((g) => g.getAttribute('data-state')),
+        }
+      })
+      await ctx.close()
+      verdict('Pick runs…: hardware folds 24 px apart, a fold\'s rows 8 px apart, the list\'s own parts 24 px apart',
+        m.groups.length >= 3 && m.groups.every((g) => g === 24) && m.rows.flat().length >= 3 && m.rows.flat().every((x) => x === 8) &&
+          m.parts.length >= 4 && m.parts.every((g) => g === 24),
+        m)
+    } catch (e) {
+      verdict('runlist', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }
 
     // ---- task 6: Compare, Chart, Power and cost ----------------------------------------------------------------
@@ -718,9 +1084,9 @@ await run(async () => {
     // The Compare group as the page draws it: the checked view, and each chip row's label, chips and note.
     /** @param {Page} page */
     const compareShown = (page) => page.evaluate(() => {
-      const group = document.querySelector('.compare-group-views')
-      const checked = /** @type {HTMLInputElement | null} */ (group?.querySelector('input[type="radio"]:checked'))
-      const rows = [...(group?.querySelectorAll('[data-slot="toggle-group"]') ?? [])].map((g) => {
+      // The view: the switch's chosen row. The chip rows: the chosen view's settings, under the switch (L8).
+      const checked = /** @type {HTMLElement | null} */ (document.querySelector('.compare-group-views [role="radio"][aria-checked="true"]'))
+      const rows = [...document.querySelectorAll('.compare-group-settings [data-slot="toggle-group"]')].map((g) => {
         const text = (/** @type {string | null} */ ids) => (ids ?? '').split(' ').map((i) => document.getElementById(i)?.innerText ?? '').join(' ').trim()
         return {
           label: text(g.getAttribute('aria-labelledby')),
@@ -732,7 +1098,7 @@ await run(async () => {
           })),
         }
       })
-      return { view: checked?.value, rows }
+      return { view: checked?.dataset.value, rows }
     })
     /** @param {Page} page */
     const pressedCounts = async (page) => {
@@ -766,8 +1132,8 @@ await run(async () => {
       const first = await at(page)
       const before = (await compareShown(page)).view
       await shot(page, 'view-vs-1440')
-      // One click on the row's title: the row is the radio's label.
-      await page.locator('.compare-group-views label').filter({ hasText: 'Across releases' }).click()
+      // One click on the switch's row.
+      await page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Across releases', exact: true }).click()
       await waitHash(page, 'view=releases')
       const drawn = await drawnRuns(page)
       const clicked = await at(page)
@@ -800,14 +1166,14 @@ await run(async () => {
           after8.length === before8.length + 1 && JSON.stringify(backTo4) === JSON.stringify(at4),
         { at4: at4.chart.length, at8, hash: after8.hash, added: after8.length - before8.length, backTo4: backTo4.chart.length })
       await five.close()
-      await page.locator('.compare-group-views label').filter({ hasText: 'Pick runs…' }).click()
+      await page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Pick runs…', exact: true }).click()
       await waitHash(page, 'view=runs')
       await page.waitForTimeout(300)
       const runs = await compareShown(page)
       const picked = await drawnRuns(page)
       await shot(page, 'view-runs-1440')
       // Slice 3 task 7 draws Pick runs… (Codex 1): the run list under its row, no count rows, a chart, not "not rebuilt".
-      const list = await page.evaluate(() => !!document.querySelector('.compare-group-views .run-list'))
+      const list = await page.evaluate(() => !!document.querySelector('.compare-group-settings .run-list'))
       verdict('"Pick runs…" selected: the run list under it and no count rows; the chart and Batches drawn, not "not rebuilt"',
         runs.view === 'runs' && runs.rows.length === 0 && list && !/is not rebuilt yet/.test(await mainText(page)) && picked.chart.length > 0 &&
           JSON.stringify(picked.chart) === JSON.stringify(picked.batches),
@@ -827,7 +1193,7 @@ await run(async () => {
       await page.getByRole('radio', { name: 'Best per side · TPS/kW', exact: true }).click()
       await waitHash(page, 'counts=best')
       // Best per side picks once every candidate's file is loaded.
-      await page.waitForFunction(() => [...document.querySelectorAll('.compare-group-views [data-slot="toggle-group"]')].slice(1).every((g) => g.querySelector('[aria-checked="true"]')), null, { timeout: 5000 })
+      await page.waitForFunction(() => [...document.querySelectorAll('.compare-group-settings [data-slot="toggle-group"]')].slice(1).every((g) => g.querySelector('[aria-checked="true"]')), null, { timeout: 5000 })
       const best = await pressedCounts(page)
       const bestAt = await at(page)
       const want = expectedAt(bestAt.hash).model
@@ -930,7 +1296,7 @@ await run(async () => {
       // At 2x, in a window tall enough for the whole column: the pictures are of the column.
       const page = await open('#explorer', 1440, 1800, 2)
       await shot(page, 'power-closed-1440-2x', '.side-page-column')
-      const closedName = await page.getByRole('button', { name: /^Power and cost/ }).innerText()
+      const closedName = await foldLine(page)
       await page.getByRole('button', { name: /^Power and cost/ }).click()
       await page.waitForTimeout(500)
       await shot(page, 'power-open-1440-2x', '.side-page-column')
@@ -942,7 +1308,7 @@ await run(async () => {
       const typed = await at(page)
       await page.getByRole('button', { name: 'Power and cost', exact: true }).click()
       await page.waitForTimeout(500)
-      const summary = await page.getByRole('button', { name: /^Power and cost/ }).innerText()
+      const summary = await foldLine(page)
       await shot(page, 'power-closed-changed-1440-2x', '.side-page-column')
       // The next page: the RNGD vs GPU tab.
       await page.getByRole('tab', { name: 'RNGD vs GPU' }).click()
@@ -1049,16 +1415,20 @@ await run(async () => {
       })
       const page = await context.newPage()
       page.on('pageerror', (e) => errors.push(e.message))
-      const view = () => page.evaluate(() => {
-        const notes = [...document.querySelectorAll('.side-page-column [data-slot="field-description"], .side-page-column [data-slot="field-error"]')].map((e) => e.textContent ?? '')
-        return {
-          hash: location.hash,
-          length: history.length,
-          two: document.querySelector('[data-basis="2"]')?.textContent ?? '',
-          column: document.querySelector('.side-page-column')?.textContent ?? '',
-          notes,
-        }
-      })
+      // Line 2 from the basis blob (B2 task 2); the head as drawn must be the blob's (`differs`, checked below).
+      const view = async () => {
+        const basis = await readBasis(page)
+        const seen = await page.evaluate(() => {
+          const notes = [...document.querySelectorAll('.side-page-column [data-slot="field-description"], .side-page-column [data-slot="field-error"]')].map((e) => e.textContent ?? '')
+          return {
+            hash: location.hash,
+            length: history.length,
+            column: document.querySelector('.side-page-column')?.textContent ?? '',
+            notes,
+          }
+        })
+        return { ...seen, two: basis?.lines[1] ?? '', differs: basis?.differs ?? ['no chart'] }
+      }
       const settle = async () => {
         await page.waitForSelector('[data-resolved] .side-page')
         await page.waitForTimeout(600)
@@ -1102,8 +1472,9 @@ await run(async () => {
           copied.split('\n')[1]?.startsWith('RNGD ×8 (×16 not measured) · furiosa-llm 2026.4.0') === true &&
           !changed.two.includes('not measured)') && !changed.column.includes('×16') &&
           back1.hash === '#explorer' &&
-          !reloaded.two.includes('not measured)') && !reloaded.column.includes('×16'),
-        { start: start.length, swapped: { hash: swapped.hash, length: swapped.length, two: swapped.two, notes: swapped.notes }, copied: copied.split('\n')[1], changed: changed.two, back1: back1.hash, reloaded: { two: reloaded.two, hasNote: reloaded.column.includes('×16') } })
+          !reloaded.two.includes('not measured)') && !reloaded.column.includes('×16') &&
+          [swapped, changed, reloaded].every((v) => v.differs.length === 0),
+        { differs: [swapped, changed, reloaded].flatMap((v) => v.differs), start: start.length, swapped: { hash: swapped.hash, length: swapped.length, two: swapped.two, notes: swapped.notes }, copied: copied.split('\n')[1], changed: changed.two, back1: back1.hash, reloaded: { two: reloaded.two, hasNote: reloaded.column.includes('×16') } })
 
       // Both sides swapped: both said.
       await page.goto(base + `#explorer?model=${G}&counts=hand&rn=16&gn=4`)
@@ -1113,8 +1484,8 @@ await run(async () => {
       await shot(page, 'swap-both-1440')
       verdict('both sides swapped: both rewritten and both said',
         /rn=8/.test(both.hash) && /gn=2/.test(both.hash) &&
-          both.two.startsWith('RNGD ×8 (×16 not measured) · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 (×4 not measured) · vLLM 0.12.0'),
-        { hash: both.hash, two: both.two })
+          both.two.startsWith('RNGD ×8 (×16 not measured) · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 (×4 not measured) · vLLM 0.12.0') && both.differs.length === 0,
+        { hash: both.hash, two: both.two, differs: both.differs })
 
       // Back to the previous model brings back that entry's own counts: gemma ×8 vs ×1, then a model lacking ×8.
       await page.goto(base + `#explorer?model=${G}&counts=hand&rn=8&gn=1`)
@@ -1133,8 +1504,9 @@ await run(async () => {
       const drawn = await resolved(page)
       verdict('a model change that swaps rewrites only its own entry; Back returns to the previous model with its own counts',
         /model=explorer-older-count/.test(other.hash) && /rn=4/.test(other.hash) && other.length === first.length + 1 && other.two.includes('(×8 not measured)') &&
-          returned.hash === first.hash && returned.two.startsWith('RNGD ×8 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×1') && drawn.model === G,
-        { first: first.hash, other: { hash: other.hash, added: other.length - first.length, two: other.two }, returned: { hash: returned.hash, two: returned.two } })
+          returned.hash === first.hash && returned.two.startsWith('RNGD ×8 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×1') && drawn.model === G &&
+          [other, returned].every((v) => v.differs.length === 0),
+        { differs: [other, returned].flatMap((v) => v.differs), first: first.hash, other: { hash: other.hash, added: other.length - first.length, two: other.two }, returned: { hash: returned.hash, two: returned.two } })
       await context.close()
     } catch (e) {
       verdict('swap', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
@@ -1179,7 +1551,7 @@ await run(async () => {
         await page.waitForSelector('[data-resolved] .side-page')
         // Best per side picks once its files are loaded.
         if (want.model?.shortcut === 'best' && (want.model.rngd || want.model.rtx))
-          await page.waitForFunction(() => document.querySelectorAll('.compare-group-views [data-slot="toggle-group"] [aria-checked="true"]').length >= 2, null, { timeout: 5000 }).catch(() => {})
+          await page.waitForFunction(() => document.querySelectorAll('.compare-group-settings [data-slot="toggle-group"] [aria-checked="true"]').length >= 2, null, { timeout: 5000 }).catch(() => {})
         await page.waitForTimeout(150)
         const shown = await compareShown(page)
         /** @type {string[]} */
@@ -1252,6 +1624,6 @@ await run(async () => {
   } finally {
     await dev.close()
   }
-  console.log(`\n${failed ? `${failed} FAILED` : 'ALL PASS'}`)
+  console.log(`\n${checksSummary(failed, skipped)}`)
   return failed ? 1 : 0
 })

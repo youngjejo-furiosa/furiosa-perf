@@ -1,5 +1,5 @@
 // The chart panel's figure (D59): the curve, and, while the rack chart is on, the rack column beside it. Two columns
-// where the figure is at least 60rem wide, the two columns equal (chart-figure.css says why); narrower, the rack
+// where the figure is at least 59rem wide (60rem before layout B2's 352 px column), the two columns equal (chart-figure.css says why); narrower, the rack
 // column goes under the curve. The width read is the figure's own (a container query), not the window's, since
 // the control column takes part of the window. Pure layout: what each column holds comes from its own part.
 import type { ReactNode } from 'react'

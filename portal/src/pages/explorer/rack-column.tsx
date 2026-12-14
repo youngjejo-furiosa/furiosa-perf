@@ -2,11 +2,13 @@
 // top: a level-3 heading ("Users per rack at 20 tok/s per user"), the rack line and the multiple in words, the bars
 // (the kit's BarChart in rows, one series per run in its one-category form), and the note on how the figure is worked
 // out. When no run has both a server power and a result at the SLO, the column says so in place of the bars. Pure
-// drawing: every word and number comes from domain/explorer/rack.ts. The column writes its bars on its own wrapper,
+// drawing: every word and number comes from domain/explorer/rack.ts, each number and its unit joined on the screen
+// (B2 task 6; the exported picture draws rack.ts's words as they are). The column writes its bars on its own wrapper,
 // unrounded (D80).
 import { BarChart, Heading, type BarChartLabels } from '@furiosa-ai/ui-kit/components'
 import { useId, useMemo } from 'react'
 import { rackFacts, toBarSeries, type RackModel } from '../../domain/explorer/rack'
+import { joinUnits } from '../../domain/format'
 import './rack-column.css'
 
 export interface RackColumnProps {
@@ -32,22 +34,22 @@ export function RackColumn({ rack, loading = false, refreshing = false }: RackCo
   return (
     <section className="rack-column" aria-labelledby={`${id}-h`} aria-busy={refreshing || undefined} data-rack={facts}>
       <Heading level={3} size="subhead" id={`${id}-h`}>
-        {rack.heading}
+        {joinUnits(rack.heading)}
       </Heading>
       {rack.lines.map((line) => (
         <p key={line} className="rack-column-line" data-rack-line="">
-          {line}
+          {joinUnits(line)}
         </p>
       ))}
       {empty ? (
         <p className="rack-column-empty" data-rack-empty="">
-          {rack.empty}
+          {joinUnits(rack.empty ?? '')}
         </p>
       ) : (
         <RackBars rack={rack} loading={loading} />
       )}
       <p className="rack-column-note" data-rack-note="">
-        {rack.note}
+        {joinUnits(rack.note)}
       </p>
     </section>
   )

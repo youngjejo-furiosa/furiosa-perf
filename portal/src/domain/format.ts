@@ -22,3 +22,15 @@ export function paramText(value: unknown): string {
   if (typeof value === 'number' && !Number.isInteger(value)) return formatNumber(value)
   return String(value)
 }
+
+// The kit's guide (FieldValue): "a unit goes straight after the number or after a narrow no-break space, `2048\u202Fpx`
+// — a plain space shows twice as wide". So on the screen a figure and its unit are one word: the line never breaks
+// between "10.2" and "kW" (the closed Power and cost line did, B2 task 5), and the gap is narrow. The units the portal
+// writes after a number: kW, W, s, ms, tok/s, and TPS with its per-kW and per-W forms. Only what the page draws is
+// joined; the basis lines' data, the exports and the copied text keep their plain spaces (L12: exports unchanged).
+export const NARROW_NBSP = '\u202F'
+const UNIT_GAP = /(\d)[ \u00A0\u202F]+(kW|W|ms|s|tok\/s|TPS\/kW|TPS\/W|TPS)(?![\p{L}\p{N}])/gu
+
+export function joinUnits(text: string): string {
+  return text.replace(UNIT_GAP, `$1${NARROW_NBSP}$2`)
+}

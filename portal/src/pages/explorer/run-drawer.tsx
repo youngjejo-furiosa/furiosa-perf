@@ -12,7 +12,6 @@ import {
   Field,
   FieldLabel,
   Heading,
-  Link,
   MetadataList,
   MetadataListItem,
   Select,
@@ -27,6 +26,7 @@ import {
   SheetTitle,
   Stack,
 } from '@furiosa-ai/ui-kit/components'
+import { RunLink } from '../../blocks/run-link'
 import { useEffect, useId, useRef } from 'react'
 import { RunMethod } from '../../blocks/run-method'
 import { SeriesSwatch } from '../../blocks/series-swatch'
@@ -158,10 +158,8 @@ function DrawerBody({ model: d, runs, detailsHref, onRun, onBatch }: Omit<RunDra
         </Stack>
         <RunMethod model={d.method} surface="drawer" batch={d.batch === undefined ? undefined : String(d.batch)} />
         <div>
-          {/* inline: drawn as the run names in line 2 and the Batches heads are (the default reads as plain text in dark). */}
-          <Link variant="inline" href={detailsHref}>
-            Open full run page
-          </Link>
+          {/* A RunLink, drawn as the run names in line 2 and the Batches heads are (B2 L14). */}
+          <RunLink href={detailsHref}>Open full run page</RunLink>
         </div>
       </Stack>
     </>

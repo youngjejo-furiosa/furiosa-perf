@@ -6,7 +6,8 @@ import { link, points, run, type OldLink } from '../../domain/explorer-samples.t
 import { CTX as R_CTX, releasesLink, rpoints, rrun } from '../../domain/explorer-releases.testing'
 import { findMetric, type MetricDef } from '../../domain/metrics'
 import { serverPower } from '../../domain/server-power'
-import { BatchesPanel } from './batches-panel'
+import { BatchesPanel, BatchesStandIn } from './batches-panel'
+import { joinUnits } from '../../domain/format'
 
 // The Batches panel (plan task 9): it draws buildBatches' model, and nothing it shows is worked out here.
 
@@ -29,15 +30,52 @@ const rows = (html: string) =>
   }))
 
 describe('BatchesPanel', () => {
-  it('"Export CSV" in the head (D71; task 11): an outline button, disabled while the CSV cannot be written; none without onCsv', () => {
+  // Layout B2, L15: the metric chips and "Export CSV" on a bar first in the card, as the chart's (Chart controls);
+  // the head is the title and the follow line.
+  const cardOf = (h: string) => h.slice(h.indexOf('data-slot="card"'))
+  const barOf = (h: string) => {
+    const card = cardOf(h)
+    return card.slice(0, card.indexOf('data-slot="card-header"'))
+  }
+  it('"Export CSV" at the end of the Batches bar (L15; D71): an outline button, disabled while the CSV cannot be written; none without onCsv; never in the head', () => {
     const model = modelOf(link('the default pair'))
     const button = (h: string) => /<button[^>]*>Export CSV<\/button>/.exec(h)?.[0]
-    const on = button(renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} csvReady onCsv={() => {}} />))
-    const off = button(renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} csvReady={false} onCsv={() => {}} />))
-    expect(on).toMatch(/data-variant="outline"/)
-    expect(on).not.toMatch(/disabled/)
-    expect(off).toMatch(/disabled=""/)
+    const on = renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} csvReady onCsv={() => {}} />)
+    const off = renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} csvReady={false} onCsv={() => {}} />)
+    expect(button(barOf(on))).toMatch(/data-variant="outline"/)
+    expect(button(barOf(on))).not.toMatch(/disabled/)
+    expect(button(barOf(off))).toMatch(/disabled=""/)
+    // At the bar's end, after the chips and "More".
+    expect(barOf(on)).toMatch(/<div class="view-bar-end"><button[^>]*>Export CSV<\/button><\/div>/)
+    for (const h of [on, off]) expect(h).not.toContain('card-action')
     expect(button(renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} />))).toBeUndefined()
+  })
+
+  it('the bar is the card\'s first child, in its own box, one toolbar named "Batches controls": Metric, its chips, "More", then Export CSV (L15)', () => {
+    const model = modelOf(link('the default pair'))
+    for (const html of [
+      renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} csvReady onCsv={() => {}} />),
+      renderToStaticMarkup(<BatchesPanel model={buildBatches([], findMetric('tps_kw') as MetricDef, true, 20, CTX)} runHref={HREF} selected={undefined} {...NOOP} csvReady={false} onCsv={() => {}} />),
+    ]) {
+      const card = cardOf(html)
+      expect(card).toMatch(/^data-slot="card" class="ui-card" [^>]*><div class="panel-bar"><div [^>]*role="toolbar"/)
+      const bar = barOf(html)
+      expect(bar.match(/role="toolbar"/g)).toHaveLength(1)
+      expect(bar).toMatch(/role="toolbar"[^>]*aria-label="Batches controls"|aria-label="Batches controls"[^>]*role="toolbar"/)
+      const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="toggle-group-item"[^>]*>([^<]+)<|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)<|<button[^>]*>(Export CSV)<\/button>/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4])
+      expect(along).toEqual(['Metric', 'TPS per kW', 'Output TPS', 'TTFT p50', 'TPOT p50', 'Power', 'More', 'Export CSV'])
+      // No rule in the bar or the head.
+      expect(card.slice(0, card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="separator"|<hr\b/)
+      // Nothing of the bar is left in the card's content.
+      expect(card.slice(card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="toggle-group-item"|Export CSV|batches-more/)
+    }
+  })
+
+  it('the table fills its card; the Batch column is the narrow one and starts on the title\'s edge (L15): its head and every row\'s head carry its class', () => {
+    const { model, html } = draw(link('the default pair'))
+    expect(html).toMatch(/<table [^>]*class="ui-table batches-table"/)
+    expect(html).toMatch(/<th [^>]*class="ui-table-head batches-batch"[^>]*>Batch<\/th>/)
+    expect([...html.matchAll(/<th [^>]*class="ui-table-head batches-batch"[^>]*scope="row"|<th [^>]*scope="row"[^>]*class="ui-table-head batches-batch"/g)]).toHaveLength(model.rows.length)
   })
 
   it('a column head per run: a swatch in its line’s colour, its name as a link to the run, backend and version', () => {
@@ -86,7 +124,8 @@ describe('BatchesPanel', () => {
       const { model, html } = draw(l, undefined, slo)
       expect(rows(html).flatMap((r) => r.cells.filter((c) => c.rule))).toEqual([])
       expect(html).not.toMatch(/slo-rule|rule-key/)
-      expect(plain(/<p[^>]*data-batches-slo[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(batchesSloText(model))
+      // Drawn with each number and its unit joined (B2 task 6).
+      expect(plain(/<p[^>]*data-batches-slo[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(joinUnits(batchesSloText(model)))
     }
     expect(batchesSloText(draw(link('SLO 81.4')).model)).toBe('SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8 · RTX PRO 6000 ×2 between b1 and b2')
   })
@@ -133,8 +172,12 @@ describe('BatchesPanel: the metric chips, "more" and the follow line', () => {
     expect(plain(draw(link('the default pair')).html)).toContain('Follows the chart’s Y axis until you pick a metric.')
     expect(plain(draw(link('the default pair'), 'out', 20, { follows: false }).html)).not.toContain('Follows the chart')
   })
-  it('the title has no description line any more: the chips name the metric', () => {
-    expect(draw(link('the default pair')).html).not.toContain('card-description')
+  it('the follow line is the card\'s description, under the title, while the table follows the chart (L15); none once a metric is picked', () => {
+    const desc = (h: string) => [...h.matchAll(/data-slot="card-description"[^>]*>(.*?)<\/div>/g)].map((m) => plain(m[1] as string))
+    expect(desc(draw(link('the default pair')).html)).toEqual(['Follows the chart’s Y axis until you pick a metric.'])
+    expect(desc(draw(link('the default pair'), 'out', 20, { follows: false }).html)).toEqual([])
+    // Said once: not also under the chips.
+    expect(plain(draw(link('the default pair')).html).match(/Follows the chart/g)).toHaveLength(1)
   })
 })
 
@@ -159,5 +202,52 @@ describe('BatchesPanel: row selection and "copy all metrics"', () => {
     const { html } = draw(link('the default pair'), undefined, undefined, { selected: 3 })
     expect(html).not.toContain('aria-selected')
     expect(plain(html)).not.toContain('Copy all metrics')
+  })
+})
+
+// Codex #20 on the B2 plan: the cards shown while the run files load, and when one failed, are mounted before
+// BatchesPanel exists, so they get their bar from the scenario (its table metric, whether it follows Y, its scale).
+describe('BatchesStandIn: the Batches card while the files load or a file failed (L15, Codex #20)', () => {
+  const ids = (h: string) => h.replace(/_r_[0-9a-z]+_/g, 'ID')
+  const barOf = (h: string) => {
+    const card = h.slice(h.indexOf('data-slot="card"'))
+    return card.slice(0, card.indexOf('data-slot="card-header"'))
+  }
+  const standIn = (metric: string, follows: boolean, o: { onCsv?: () => void; metrics?: readonly MetricDef[] } = {}) =>
+    renderToStaticMarkup(
+      <BatchesStandIn metric={findMetric(metric) as MetricDef} follows={follows} scale="measured" metrics={o.metrics} onMetric={() => {}} onCsv={o.onCsv}>
+        <p>Waiting</p>
+      </BatchesStandIn>,
+    )
+  it('loading: the very bar the drawn card has for the same metric, Export CSV disabled; the follow line; its content as given', () => {
+    for (const [metric, follows] of [['tps_kw', true], ['out', false], ['ttft99', false]] as const) {
+      const drawn = renderToStaticMarkup(<BatchesPanel model={modelOf(link('the default pair'), metric, 20, follows)} runHref={HREF} selected={undefined} {...NOOP} csvReady={false} onCsv={() => {}} />)
+      const html = standIn(metric, follows, { onCsv: () => {} })
+      expect(ids(barOf(html)), metric).toBe(ids(barOf(drawn)))
+      expect(barOf(html)).toMatch(/<button[^>]*disabled=""[^>]*>Export CSV<\/button>/)
+      expect(plain(html).includes('Follows the chart’s Y axis until you pick a metric.'), metric).toBe(follows)
+      expect(html).toContain('<p>Waiting</p>')
+      expect(html).not.toContain('<table')
+      expect(html).toMatch(/<h2[^>]*>Batches<\/h2>/)
+      expect(html).toMatch(/data-variant="default"/)
+    }
+  })
+  it('a custom Y: the "More" button names the custom metric, pressed, as the drawn card does', () => {
+    const custom: MetricDef = { ...(findMetric('out') as MetricDef), id: 'custom', label: 'Cost per token', chip: false }
+    const metrics = [...(['tps_kw', 'out', 'ttft50', 'tpot50', 'power', 'ttft99'] as const).map((id) => findMetric(id) as MetricDef), custom]
+    const html = renderToStaticMarkup(
+      <BatchesStandIn metric={custom} follows scale="measured" metrics={metrics} onMetric={() => {}} onCsv={() => {}}>
+        {null}
+      </BatchesStandIn>,
+    )
+    const more = /<button [^>]*class="[^"]*batches-more[^"]*"[^>]*>(.*?)<\/button>/.exec(html)
+    expect(more?.[1]?.replace(/<[^>]+>/g, '')).toBe('Cost per token')
+    expect(more?.[0]).toContain('data-active')
+  })
+  it('a failed file: the chips, and no Export CSV, as the chart\'s failed card keeps its bar without Export', () => {
+    const html = standIn('tps_kw', true)
+    expect(barOf(html)).toMatch(/aria-label="Batches controls"/)
+    expect(barOf(html)).toMatch(/data-slot="toggle-group-item"[^>]*aria-checked="true"[^>]*>TPS per kW</)
+    expect(html).not.toContain('Export CSV')
   })
 })

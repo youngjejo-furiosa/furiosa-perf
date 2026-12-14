@@ -1,5 +1,14 @@
-/* A chip row in a sideways ScrollArea (ChipRow's scrollLabel). Room above and below the chips inside the area, so the
- * kit's focus ring (a 3 px shadow) is not cut by the area's edge. No rule aims at a kit class. */
+/* A chip row in a sideways ScrollArea (ChipRow's scrollLabel). Room on every side of the chips for the kit's focus ring
+ * (a 3 px shadow), inside the box that scrolls: the kit's viewport clips at its own edge, so room on the area around it
+ * left the ring cut above and below (B2 task 8), and at scroll 0 the first chip's left ring met the viewport's left
+ * edge and was cut there, as was the last one's right ring at the scroll's end (B2 task 9). The box is as wide as its
+ * chips, so its end padding is part of what scrolls. No rule aims at a kit class. */
+.chip-row-ring {
+  padding: var(--ui-space-1);
+  inline-size: max-content;
+}
+/* The area reaches out by that same room on both sides, so the chips still start on their label's edge and the ring's
+ * room lies in the padding around the row. */
 .chip-row-scroll {
-  padding-block: var(--ui-space-1);
+  margin-inline: calc(-1 * var(--ui-space-1));
 }

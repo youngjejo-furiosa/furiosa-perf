@@ -7,6 +7,7 @@ import { buildRack, rackFacts, toBarSeries, type RackModel } from '../../domain/
 import type { ShownRuns } from '../../domain/explorer/shown'
 import { serverPower } from '../../domain/server-power'
 import { RackColumn } from './rack-column'
+import { joinUnits } from '../../domain/format'
 
 // The rack column (D59, D60; slice 4 task 5): a level-3 heading, the rack line and the multiple in words, the kit's
 // BarChart in rows given what toBarSeries makes, the note; the sentence in place of the bars when there is none; the
@@ -51,13 +52,14 @@ describe('RackColumn', () => {
     const rack = rackOf(rackLink('the default pair'))
     const html = renderToStaticMarkup(<RackColumn rack={rack} />)
     const h3 = /<h3\b[^>]*>(.*?)<\/h3>/.exec(html)?.[1]
-    expect(plain(h3 ?? '')).toBe('Users per rack at 20 tok/s per user')
+    // Each number and its unit joined on the screen (B2 task 6).
+    expect(plain(h3 ?? '')).toBe('Users per rack at 20\u202Ftok/s per user')
     const lines = [...html.matchAll(/data-rack-line=""[^>]*>([^<]*)</g)].map((m) => unescape(m[1] ?? ''))
-    expect(lines).toEqual(rack.lines)
-    expect(lines[0]).toBe('15 kW rack, filled with whole 8-card servers')
+    expect(lines).toEqual(rack.lines.map(joinUnits))
+    expect(lines[0]).toBe('15\u202FkW rack, filled with whole 8-card servers')
     const order = ['<h3', 'data-rack-line', 'data-slot="bar-chart"', 'data-rack-note'].map((k) => html.indexOf(k))
     expect(order.every((n, i) => n >= 0 && (i === 0 || n > (order[i - 1] as number)))).toBe(true)
-    expect(plain(/data-rack-note=""[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(rack.note)
+    expect(plain(/data-rack-note=""[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(joinUnits(rack.note))
     // The section is named by its heading.
     const id = /<h3\b[^>]*id="([^"]+)"/.exec(html)?.[1]
     expect(html).toMatch(new RegExp(`^<section [^>]*aria-labelledby="${id}"`))
@@ -94,7 +96,7 @@ describe('RackColumn', () => {
     const none = { ...rack, bars: [], empty: 'No run here has both a server power and a result at 20 tok/s per user.' }
     const html = renderToStaticMarkup(<RackColumn rack={none} />)
     expect(kit.props).toHaveLength(0)
-    expect(plain(/data-rack-empty=""[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(none.empty)
+    expect(plain(/data-rack-empty=""[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(joinUnits(none.empty))
     kit.props = []
     const loading = renderToStaticMarkup(<RackColumn rack={none} loading />)
     expect(loading).not.toMatch(/data-rack-empty/)

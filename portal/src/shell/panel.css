@@ -1,0 +1,20 @@
+/* Panel and PanelCaption (panel.tsx): tokens only, and no rule aims at a kit class. */
+
+/* The bar first in the card, set apart from the head by space alone (layout B2, L10): the card spaces its parts 16 px
+ * (--ui-space-4), and this box adds 8 under the bar, so the head starts 24 px under it. */
+.panel-bar {
+  padding-block-end: var(--ui-space-2);
+}
+
+/* A quiet caption under a panel's content (L11): caption type, muted, 12 px above, 4 px between its lines. */
+.panel-caption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  margin-block-start: var(--ui-space-3);
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}
+.panel-caption > p {
+  margin: 0;
+}

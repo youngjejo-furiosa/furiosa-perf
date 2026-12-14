@@ -1,8 +1,9 @@
-// The three basis lines over Explorer's chart (D25, plan task 8): what is shown; the runs compared and the multiple,
+// The three basis lines of Explorer's chart (D25, plan task 8): what is shown; the runs compared and the multiple,
 // or why there is none; when the runs were measured, how old the data is, and the server power the metric divides by.
 // One pure function writes them as parts, so the screen can draw the run names as links and the multiple in its own
 // colour, and basisText() joins the same parts into three plain strings for every export (slice 4; answers to the
-// kit, K3: the portal writes them above the chart for the screen and for every export).
+// kit, K3). Layout B2 (L10-L12): every export keeps the three lines; the screen draws line 1 under the chart's title
+// (the Y metric) and, under the chart, a caption written here from the same parts: what was compared, then line 3.
 import type { RunSummary } from '../../data/types'
 import type { CustomY, ParameterRow } from '../custom-y'
 import { shapeLabel } from '../../data/shapes'
@@ -69,6 +70,10 @@ export interface BasisInput {
   // Image + text (D67, D70; question 9): the image tokens per request of the runs drawn that recorded the server's
   // prompt-token counter, by run id (image-text.ts imageTokenMap).
   imageTokens?: ReadonlyMap<string, number>
+  // The chart shows the multiple's number (series.ts figureOnChart; B2 L11, the plan's Codex review #6): the caption
+  // then leaves the figure to the chart. Whether the arrow is drawn does not decide it: the kit leaves a short arrow out
+  // and keeps its number. Left out, the caption keeps every figure. Never read by the three lines.
+  figureOnChart?: boolean
 }
 
 export type BasisPart =
@@ -79,8 +84,19 @@ export type BasisPart =
   | { kind: 'multiple'; text: string; value: number }
 
 export interface Basis {
+  // What every export repeats.
   lines: readonly [readonly BasisPart[], readonly BasisPart[], readonly BasisPart[]]
+  // The caption under the chart on the screen (B2 L11): what was compared (line 2's runs and sentences, the figure
+  // only where the chart shows none), then the facts (line 3 as written).
+  caption: readonly [compared: readonly BasisPart[], facts: readonly BasisPart[]]
 }
+
+// Line 2 and the caption's first line, written from the same parts.
+interface Compared {
+  line: BasisPart[]
+  caption: BasisPart[]
+}
+const same = (parts: BasisPart[]): Compared => ({ line: parts, caption: parts })
 
 // The SLO's unit, as the SLO field names it (model-scenario-group.tsx).
 export const PER_USER = 'tok/s per user'
@@ -152,24 +168,26 @@ function sentenceNames(runs: readonly RunSummary[]): (r: RunSummary) => string {
 // RNGD named first when neither was: explorer.js:399), a side with no run, and, once, that totals at different device
 // counts are as measured. No figure and no sentence where the other run's value is not above zero (explorer.js:400)
 // or the metric has no multiple (decision 3).
-function comparison(i: BasisInput): BasisPart[] {
+// The caption (B2 L11) is line 2 with the figure and its words left out where the chart shows the number.
+function comparison(i: BasisInput): Compared {
   const c = i.compare
   if (c.view === 'releases') return releasesComparison(i, c)
   if (c.view === 'runs') return runsComparison(i, c)
   const named = sentenceNames(i.runs)
-  const parts: BasisPart[] = []
+  const runs: BasisPart[] = []
   i.runs.forEach((r, n) => {
-    if (n > 0) parts.push(text(n === 1 ? ' vs ' : ', '))
+    if (n > 0) runs.push(text(n === 1 ? ' vs ' : ', '))
     // "RNGD ×4 (×8 not measured) · furiosa-llm 2026.4.0": a swapped count is said with its run (designer, 13 Dec).
     const asked = c.asked?.[r.id]
     const swap = asked === undefined ? '' : ` (×${asked} not measured)`
-    parts.push({ kind: 'run', runId: r.id, text: `${runShortName(r)}${swap} · ${backendLabel(r.backend)} ${r.ver}` })
+    runs.push({ kind: 'run', runId: r.id, text: `${runShortName(r)}${swap} · ${backendLabel(r.backend)} ${r.ver}` })
   })
   const m = c.multiple
   const phrase = metricPhrase(i.y, i.ctx)
-  if (m?.state === 'value' && i.runs.length >= 2 && phrase !== undefined) {
-    parts.push(text(' → '), { kind: 'multiple', text: multipleText(m.value), value: m.value }, text(` ${phrase} at ${i.slo} ${PER_USER}`))
-  }
+  const figure: BasisPart[] =
+    m?.state === 'value' && i.runs.length >= 2 && phrase !== undefined
+      ? [text(' → '), { kind: 'multiple', text: multipleText(m.value), value: m.value }, text(` ${phrase} at ${i.slo} ${PER_USER}`)]
+      : []
   const sentences: string[] = []
   if (m?.state === 'not-measured') {
     const run = i.runs[m.side === 'rngd' ? 0 : 1]
@@ -178,8 +196,8 @@ function comparison(i: BasisInput): BasisPart[] {
   if (c.absent.length) sentences.push(`No ${list(c.absent, 'or')} run for this model and shape.`)
   const scale = scaleSentence(i)
   if (scale) sentences.push(scale)
-  if (sentences.length) parts.push(text((parts.length ? '. ' : '') + sentences.join(' ')))
-  return parts
+  const withSentences = (parts: BasisPart[]) => (sentences.length ? [...parts, text((parts.length ? '. ' : '') + sentences.join(' '))] : parts)
+  return { line: withSentences([...runs, ...figure]), caption: withSentences(i.figureOnChart ? runs : [...runs, ...figure]) }
 }
 
 type RunsCompare = Extract<BasisCompare, { view: 'runs' }>
@@ -220,35 +238,40 @@ function multipleSentences(i: BasisInput, m: Multiple | undefined, lead: RunSumm
 //   as a sentence, "RNGD ×4 against H200 ×1 → 1.6× the tokens per second per kW at 20 tok/s per user.";
 // - no reference: the runs alone (question 6); nothing ticked: "No run ticked."
 // Why there is no multiple, and that device counts differ, follow as in "vs RTX PRO 6000".
-function runsComparison(i: BasisInput, c: RunsCompare): BasisPart[] {
+// The caption (B2 L11), where the chart shows the number: the lead and its reference alone as the default pair's runs;
+// more runs, every run and then "The multiple on the chart compares RNGD ×4 with H200 ×1." in place of the figure. That
+// sentence names the number, not the arrow: the kit leaves a short arrow out and keeps the number (Codex review #6).
+function runsComparison(i: BasisInput, c: RunsCompare): Compared {
   const runs = i.runs
-  if (!runs.length) return [text('No run ticked.')]
+  if (!runs.length) return same([text('No run ticked.')])
   // Each run in full: backend, version and any changed server option, as the old legend (explorer.js:273).
   const parts = nameParts(runs, ['backend', 'version', 'variant'])
   const full = (r: RunSummary, k: number): BasisPart => ({ kind: 'run', runId: r.id, text: runName(r, parts[k] as Set<NamePart>) })
   const pair = runs.length === 2 && c.lead !== undefined && c.against !== undefined && runs[0] === c.lead && runs[1] === c.against
-  const out: BasisPart[] = []
+  const names: BasisPart[] = []
   runs.forEach((r, k) => {
-    if (k > 0) out.push(text(pair ? ' vs ' : ', '))
-    out.push(full(r, k))
+    if (k > 0) names.push(text(pair ? ' vs ' : ', '))
+    names.push(full(r, k))
   })
   const m = c.multiple
   const phrase = metricPhrase(i.y, i.ctx)
   const figure = m?.state === 'value' && c.lead !== undefined && c.against !== undefined && phrase !== undefined
   const sentences = multipleSentences(i, m, c.lead, c.against)
+  const after = (lead: string) => (sentences.length ? [text(`${lead}${sentences.join(' ')}`)] : [])
   if (figure && m?.state === 'value') {
     const named = sentenceNames(runs)
     const multiple: BasisPart = { kind: 'multiple', text: multipleText(m.value), value: m.value }
     const at = ` ${phrase} at ${i.slo} ${PER_USER}`
-    if (pair) out.push(text(' → '), multiple, text(at))
-    else {
-      out.push(text(`. ${named(c.lead as RunSummary)} against ${named(c.against as RunSummary)} → `), multiple, text(`${at}.`))
-      if (sentences.length) out.push(text(` ${sentences.join(' ')}`))
-      return out
+    if (pair) {
+      const line = [...names, text(' → '), multiple, text(at), ...after('. ')]
+      return { line, caption: i.figureOnChart ? [...names, ...after('. ')] : line }
     }
+    const lead = named(c.lead as RunSummary)
+    const against = named(c.against as RunSummary)
+    const line = [...names, text(`. ${lead} against ${against} → `), multiple, text(`${at}.`), ...after(' ')]
+    return { line, caption: i.figureOnChart ? [...names, text(`. The multiple on the chart compares ${lead} with ${against}.`), ...after(' ')] : line }
   }
-  if (sentences.length) out.push(text(`. ${sentences.join(' ')}`))
-  return out
+  return same([...names, ...after('. ')])
 }
 
 type ReleasesCompare = Extract<BasisCompare, { view: 'releases' }>
@@ -273,18 +296,20 @@ const andList = (xs: readonly string[]) => list(xs, 'and')
 // - one release: "RNGD ×8 · furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.";
 // - no RNGD run: as "vs" says it. No figure and no sentence for a metric with no multiple, an older value that is not
 //   above zero (explorer.js:400), or while a file is on its way.
-function releasesComparison(i: BasisInput, c: ReleasesCompare): BasisPart[] {
+// The caption (B2 L11): the same, its figures kept (the chart shows none here, D38), without the metric's words the
+// chart's title says: "…, 1.88× since 2026.2.0, at 20 tok/s per user".
+function releasesComparison(i: BasisInput, c: ReleasesCompare): Compared {
   const runs = i.runs
   const newest = runs[0]
-  if (!newest) return c.absent.length ? [text(`No ${list(c.absent, 'or')} run for this model and shape.`)] : []
+  if (!newest) return same(c.absent.length ? [text(`No ${list(c.absent, 'or')} run for this model and shape.`)] : [])
   const count = c.count ?? newest.n
   // Per 8-card server, said at the end of the line, as "vs RTX PRO 6000" says it (D56).
   const scaled = i.ctx.scale === '8card' && i.y.dependsOn.deviceCount ? ` ${SCALED_SENTENCE}` : ''
   if (runs.length === 1) {
-    return [
+    return same([
       { kind: 'run', runId: newest.id, text: `${runShortName(newest)} · ${backendLabel(newest.backend)} ${newest.ver}` },
       text(`, the only release with a run at ×${count} for this model and shape.${scaled}`),
-    ]
+    ])
   }
   const oldest = runs[runs.length - 1] as RunSummary
   const parts: BasisPart[] = [
@@ -297,7 +322,7 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): BasisPart[] {
   const phrase = metricPhrase(i.y, i.ctx)
   if (!ch || phrase === undefined || !i.y.hasMultiple) {
     if (scaled) parts.push(text(`.${scaled}`))
-    return parts
+    return same(parts)
   }
   const figures: { change: Change; word: string; run: RunSummary | undefined }[] = [
     { change: ch.fromPrevious, word: 'from', run: ch.previous },
@@ -308,7 +333,11 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): BasisPart[] {
     const v = f.change.state === 'value' ? f.change.value : 0
     parts.push(text(n === 0 ? ' → ' : ', '), { kind: 'multiple', text: changeText(v), value: v }, text(` ${f.word} `), release(f.run as RunSummary))
   })
-  if (shown.length) parts.push(text(`, in ${inPhrase(phrase)} at ${i.slo} ${PER_USER}`))
+  const caption = [...parts]
+  if (shown.length) {
+    parts.push(text(`, in ${inPhrase(phrase)} at ${i.slo} ${PER_USER}`))
+    caption.push(text(`, at ${i.slo} ${PER_USER}`))
+  }
   const unmeasured = figures.flatMap((f) => (f.change.state === 'not-measured' ? [{ ...f, version: f.change.version }] : []))
   const sentences: string[] = []
   // On a custom Y every release of one hardware and count shares its parameters, so a gap there is said once (task 13).
@@ -322,8 +351,8 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): BasisPart[] {
     for (const f of unmeasured) sentences.push(`No change ${f.word} ${f.version}: it was not measured at ${i.slo} ${PER_USER}.`)
   }
   if (scaled) sentences.push(SCALED_SENTENCE)
-  if (sentences.length) parts.push(text(`. ${sentences.join(' ')}`))
-  return parts
+  if (sentences.length) for (const line of [parts, caption]) line.push(text(`. ${sentences.join(' ')}`))
+  return { line: parts, caption }
 }
 
 // The releases of the task with no run at the count, for line 3 (question 4): up to three named, newest first, then
@@ -415,7 +444,9 @@ function customText(custom: CustomY, rows: readonly ParameterRow[]): string[] {
 }
 
 export function buildBasis(input: BasisInput): Basis {
-  return { lines: [shown(input), comparison(input), facts(input)] }
+  const compared = comparison(input)
+  const three = facts(input)
+  return { lines: [shown(input), compared.line, three], caption: [compared.caption, three] }
 }
 
 // The same three lines as plain text, for a file or a paste.

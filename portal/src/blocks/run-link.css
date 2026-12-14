@@ -1,0 +1,13 @@
+/* ui-kit-gap: a quiet in-text link (kit ask K49). The kit's default link has no underline, and its inline one is
+ * underlined in brand red, which the designer found too strong for run names (14 Dec). So a run's name keeps the
+ * default link (foreground, dims on hover, the kit's ring, its 1 px line thickness and offset) and adds a line in
+ * foreground-subtle: 5.5:1 against the raised card's surface-muted, so it is seen, and 2.24:1 against the foreground
+ * text, so it sits under the words rather than shouting (measured, B2 task 6). Delete the two text-decoration lines to
+ * fall back to the kit's default. No rule aims at a kit class. */
+.run-link {
+  text-decoration-line: underline;
+  text-decoration-color: var(--ui-color-foreground-subtle);
+  /* A link scrolled to inside a box that scrolls sideways (Batches at 375) stops this far from the box's edge, so its
+   * 3 px focus ring is not cut by the edge. */
+  scroll-margin-inline: var(--ui-space-1);
+}

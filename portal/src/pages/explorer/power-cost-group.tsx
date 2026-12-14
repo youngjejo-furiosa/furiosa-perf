@@ -2,13 +2,31 @@
 // hardware, rack power, and one line saying where cost figures go (question 12: under the chart, in the formula panel). Rack power is a working field (D62, question 13): always
 // editable, as the server power fields are, with one line saying what uses it; its figure follows the address by the
 // old rule (15 kW, or a `rack` above zero), and a value of zero or less, or an emptied field, removes the key so 15
-// shows. Closed, the group shows its values (PowerCostSummary).
+// shows. Closed, the group shows one line of its values (server-power.ts powerLine: the hardware on the chart, then rack
+// power; layout B2, L6), which the page hands to ControlGroups as the folded group's summary.
 import { Field, FieldDescription, FieldLabel } from '@furiosa-ai/ui-kit/components'
-import { useId } from 'react'
+import { Fragment, useId } from 'react'
 import { EVERY_DIGIT, ServerPowerFields } from '../../blocks/server-power-fields'
 import { TypedNumberField } from '../../blocks/typed-number-field'
-import { powerSummary, type PowerFamily, type PowerFigures } from '../../domain/server-power'
-import './power-cost-group.css'
+import type { PowerFamily, PowerFigures } from '../../domain/server-power'
+import './power-line.css'
+
+// The closed line as drawn (server-power.ts powerLine, its numbers joined to their units): each item a span that does
+// not wrap, the " · " between them plain text, so the line breaks only between items (B2 task 6's call). Its words are
+// the line's own, for a screen reader and the readers that compare them.
+export function PowerLine({ line }: { line: string }): React.JSX.Element {
+  const items = line.split(' · ')
+  return (
+    <>
+      {items.map((item, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' · '}
+          <span className="power-line-item">{item}</span>
+        </Fragment>
+      ))}
+    </>
+  )
+}
 
 export interface PowerCostGroupProps {
   power: PowerFigures
@@ -48,19 +66,6 @@ export function PowerCostGroup({ power, onPower, at, onRack = NOTHING }: PowerCo
       </Field>
       {/* Question 12: the formula panel holds cost figures; no "Set up…" row here (TCO's own design is later work). */}
       <FieldDescription>Cost figures for a formula are entered under the chart, with Y set to Cost (TCO) or custom.</FieldDescription>
-    </>
-  )
-}
-
-// The values on the closed group's title row (the structure doc: "its current values stay readable").
-export function PowerCostSummary({ power }: { power: PowerFigures }): React.JSX.Element {
-  return (
-    <>
-      {powerSummary(power).map((line) => (
-        <span key={line} className="power-cost-summary-line">
-          {line}
-        </span>
-      ))}
     </>
   )
 }

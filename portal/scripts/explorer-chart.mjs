@@ -9,9 +9,15 @@
 //            straight-line values there and the multiples show; on Concurrency and on a latency metric they do not
 //            (answer 4, Codex 19)
 //   swatch   each line's computed stroke, and its name's colour, equal swatchColor of its series, resolved in the page
-//   links    (task 8; slice 3 task 9, Codex 1) each run name in the head opens the run drawer on that run at the shape
-//            shown, and adds one history entry; the drawer's "Open full run page" opens Run details for that run on the
-//            shape shown, and its back link returns to Explorer on the same model, task and shape
+//   links    (task 8; slice 3 task 9, Codex 1) each run name in the caption under the chart (B2 task 7; the head's
+//            until then) opens the run drawer on that run at the shape shown, and adds one history entry; the drawer's
+//            "Open full run page" opens Run details for that run on the shape shown, and its back link returns to
+//            Explorer on the same model, task and shape
+//   caption  (B2 task 7, L10, L11; the plan's Codex review #4-#9, #16) on every link of tests/links/explorer.txt and on
+//            the Concurrency links: the head is the chart's Y axis title over line 1 and nothing else, one line each at
+//            1440 px; the caption is what was compared, its figure exactly where the chart shows no number, every run
+//            of line 2 a link in order to this very address with the drawer on that run, then line 3 word for word
+//            (harness.mjs basisDiffers); counted per view, failing at 0
 //
 // Retired in slice 4 task 3: the parts "points", "arrow" and "head", which compared every link's plotted points,
 // arrow and basis lines with the old Explorer. Since slice 3 they read the header's run links by `id` while those links
@@ -29,28 +35,40 @@
 //   node scripts/explorer-chart.mjs --only hover     only the checks named, comma-separated
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, launch, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {{ run: string, name: string, color: string, points: [number, number, number][] }} FactSeries */
 /** @typedef {{ series: FactSeries[], multiple: number | null, callout?: { at: number, against?: string, ratio?: Record<string, number> }, hideRatio: boolean }} ChartFacts */
 
-/** The basis lines over the chart, as the reader sees them. @param {Page} page */
+// The caption's run links under the chart (B2 task 7, L11): what is clicked.
+const CAPTION_LINKS = '[data-chart-caption] [data-caption="compared"] a'
+
+/**
+ * The basis lines: lines 1-3 and the multiple from the basis blob (B2 task 2, harness.mjs readBasis), the level-2
+ * heading and the caption's run links as drawn (the links are clicked), and what the head and the caption draw that is
+ * not the blob's (`differs`).
+ * @param {Page} page
+ */
 async function readHead(page) {
-  return page.evaluate(() => {
+  const drawn = await page.evaluate((sel) => {
     const card = /** @type {HTMLElement} */ (document.querySelector('[data-facts]')?.closest('[data-slot="card"]'))
-    const line = (/** @type {number} */ n) => /** @type {HTMLElement | null} */ (card.querySelector(`[data-basis="${n}"]`))
-    const two = line(2)
     return {
-      title: card.querySelector('[data-slot="card-title"] h2')?.textContent ?? null,
       level: card.querySelector('[data-slot="card-title"] h2') ? 2 : null,
-      two: two?.textContent ?? '',
-      three: line(3)?.textContent ?? '',
-      multiple: two?.querySelector('[data-basis-multiple]')?.textContent ?? null,
-      links: [...(two?.querySelectorAll('a') ?? [])].map((a) => ({ text: a.textContent ?? '', href: a.getAttribute('href') ?? '' })),
+      links: [...card.querySelectorAll(sel)].map((a) => ({ text: a.textContent ?? '', href: a.getAttribute('href') ?? '' })),
     }
-  })
+  }, CAPTION_LINKS)
+  const basis = await readBasis(page)
+  return {
+    title: basis?.lines[0] ?? null,
+    level: drawn.level,
+    two: basis?.lines[1] ?? '',
+    three: basis?.lines[2] ?? '',
+    multiple: basis?.multiple ?? null,
+    links: drawn.links,
+    differs: basis?.differs ?? ['no chart'],
+  }
 }
 
 /** Opens an address as a fresh visit and waits for the drawn chart (not the placeholder). @param {Page} page */
@@ -93,7 +111,7 @@ async function main() {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['guide', 'hover', 'swatch', 'links']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['guide', 'hover', 'swatch', 'links', 'caption']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -250,7 +268,7 @@ async function main() {
         const head = await readHead(page)
         /** @type {unknown[]} */
         const seen = []
-        let ok = head.links.length === 2
+        let ok = head.links.length === 2 && head.differs.length === 0
         for (const [i, a] of head.links.entries()) {
           if (i > 0) await openChart(page, base + hash)
           // A browser keeps at most 50 entries, and this page has made many by now: a new entry is counted on a tab
@@ -258,11 +276,11 @@ async function main() {
           const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } })
           await openChart(tab, base + hash)
           const entries = await tab.evaluate(() => history.length)
-          await tab.locator('[data-basis="2"] a').nth(i).click()
+          await tab.locator(CAPTION_LINKS).nth(i).click()
           await tab.waitForSelector('dialog.run-drawer[open]', { timeout: 10000 })
           const added = (await tab.evaluate(() => history.length)) - entries
           await tab.close()
-          await page.locator('[data-basis="2"] a').nth(i).click()
+          await page.locator(CAPTION_LINKS).nth(i).click()
           await page.waitForSelector('dialog.run-drawer[open]', { timeout: 10000 })
           const drawer = await page.evaluate(() => ({ facts: JSON.parse(document.querySelector('dialog.run-drawer')?.getAttribute('data-drawer') ?? 'null') }))
           const id = new URLSearchParams(a.href.split('?')[1] ?? '').get('drawer')
@@ -281,8 +299,72 @@ async function main() {
           ok &&= drawerOk && runOk && backOk
           seen.push({ run: a.text, drawer: { run: drawer.facts?.run?.slice(0, 40), shape: drawer.facts?.shape, added }, opened: { id: at.get('id')?.slice(0, 40), scen: at.get('scen'), shapeShown }, back: backText, returned: { model: after.model, task: after.task, shape: after.shape } })
         }
-        verdict(`run links in the head open the drawer on that run and shape; its link opens Run details on the shape shown, and back returns, ${hash}`, ok, seen)
+        verdict(`run links in the caption open the drawer on that run and shape; its link opens Run details on the shape shown, and back returns; the head and caption draw the basis blob, ${hash}`, ok, head.differs.length ? { differs: head.differs, seen } : seen)
       }
+
+    // ---- the head and the caption on every link (B2 task 7) --------------------------------------------------------
+    if (parts.includes('caption')) {
+      // Every Explorer link of every slice, and the Concurrency ones: those in the file, and X as Concurrency added to
+      // one link of each view (with three runs in Pick runs…), plus the two SLOs where the kit leaves the arrow out, and a
+      // log axis that leaves RNGD's values of zero off, where the kit draws no number at all (B2 task 9, Codex code #1).
+      const file = readLinks(undefined, { slice: 'all' }).map((l) => l.new)
+      const extra = [
+        '#explorer?y=custom&fy=4-n&yscale=log',
+        '#explorer?x=conc', '#explorer?slo=76', '#explorer?counts=hand&rn=8&gn=2&slo=81.4', '#explorer?y=out&scale=8card', '#explorer?y=out&scale=8card&x=conc',
+        '#explorer?model=s3-releases&view=releases&x=conc', '#explorer?model=s3-picks&view=runs&x=conc&on=RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7EH100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7ERTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300&vs=RTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300',
+      ]
+      const hashes = [...new Set([...file, ...extra])]
+      /** @type {string[]} */
+      const bad = []
+      /** @type {Record<string, number>} */
+      const byView = {}
+      let numbers = 0, kept = 0, conc = 0, anchors = 0, none = 0
+      for (const hash of hashes) {
+        if (!(await openChart(page, base + hash))) {
+          none++
+          continue
+        }
+        const basis = await readBasis(page)
+        if (!basis) {
+          none++
+          continue
+        }
+        const say = (/** @type {string} */ what) => bad.push(`${hash.slice(0, 90)}: ${what}`)
+        for (const d of basis.differs) say(d)
+        byView[basis.drawn.view] = (byView[basis.drawn.view] ?? 0) + 1
+        if (basis.drawn.numbers.length) numbers++
+        else if (basis.drawn.figures.length) kept++
+        if (/[?&]x=conc(&|$)/.test(hash)) conc++
+        // One title and one line at 1440 (the prototype measured 48.8 px): each fits on one line.
+        const lines = await page.evaluate(() => {
+          const header = document.querySelector('[data-facts]')?.closest('[data-slot="card"]')?.querySelector('[data-slot="card-header"]')
+          const rows = (/** @type {Element | null | undefined} */ e) => (e ? new Set([...e.getClientRects()].map((r) => Math.round(r.top))).size : 0)
+          const h2 = header?.querySelector('h2')
+          const range = document.createRange()
+          if (h2) range.selectNodeContents(h2)
+          return { title: h2 ? new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size : 0, sub: rows(header?.querySelector('[data-basis="1"]')), height: header?.getBoundingClientRect().height ?? 0 }
+        })
+        if (lines.title !== 1 || lines.sub > 1 || lines.height > 52) say(`the head is not one title and one line: ${JSON.stringify(lines)}`)
+        // Each caption link opens this very address with the drawer on its run, every key kept (Codex #9).
+        const here = await page.evaluate(() => location.hash)
+        const patched = (/** @type {string} */ id) => {
+          const [p, q = ''] = here.split('?')
+          const keys = new URLSearchParams(q)
+          keys.set('drawer', id)
+          return JSON.stringify([p, [...keys].sort()])
+        }
+        const asWritten = (/** @type {string} */ href) => JSON.stringify([href.split('?')[0], [...new URLSearchParams(href.split('?')[1] ?? '')].sort()])
+        basis.drawn.runs.forEach((a, i) => {
+          const id = basis.runs[i]?.runId ?? ''
+          if (asWritten(a.href) !== patched(id)) say(`caption link ${i + 1} "${a.text}" opens ${a.href}, want ${here} with drawer=${id.slice(0, 40)}…`)
+          anchors++
+        })
+      }
+      const counted = ['vs', 'releases', 'runs'].every((v) => (byView[v] ?? 0) > 0) && numbers > 0 && kept > 0 && conc > 0 && anchors > 0
+      verdict(`caption: on every Explorer link and the Concurrency links, the head is the Y axis's title over line 1 alone, one line each; the caption is what was compared, its figure exactly where the chart shows no number, its run links line 2's to this address with the drawer, then line 3`,
+        bad.length === 0 && counted,
+        bad.length ? bad.slice(0, 40) : { addresses: hashes.length, noChart: none, byView, numberOnChart: numbers, figureInCaption: kept, concurrency: conc, links: anchors })
+    }
 
     const basisShots = args.indexOf('--basis-shots') >= 0 ? resolve(args[args.indexOf('--basis-shots') + 1] ?? '') : undefined
     if (basisShots) {

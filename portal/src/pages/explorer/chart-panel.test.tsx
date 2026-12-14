@@ -3,17 +3,20 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { basisText, buildBasis, type Basis } from '../../domain/explorer/basis'
+import { joinUnits } from '../../domain/format'
 import { changeText } from '../../domain/explorer/releases'
 import { buildRack } from '../../domain/explorer/rack'
-import { buildSeries, chartCallout, chartFacts, swatchColor, toParetoSeries } from '../../domain/explorer/series'
+import { buildSeries, chartCallout, chartFacts, figureOnChart, swatchColor, toParetoSeries, viewCallout } from '../../domain/explorer/series'
 import { INDEX, link, points, run, type OldLink } from '../../domain/explorer-samples.testing'
 import { CTX as R_CTX, R_INDEX, releasesLink, rpoints, rrun } from '../../domain/explorer-releases.testing'
-import { findMetric, type AxisId, type MetricDef } from '../../domain/metrics'
+import { findMetric, metricAxisTitle, type AxisId, type MetricDef, type Scale } from '../../domain/metrics'
 import { serverPower } from '../../domain/server-power'
 import { multipleAtSlo, type Multiple } from '../../domain/slo'
 import { ChartPanel } from './chart-panel'
+import type { RunSummary } from '../../data/types'
 import { I_INDEX, imageCtx, imageDrawn, imageLink, imageLoaded, imageScenario } from '../../domain/explorer-image.testing'
 import { imageTokenMap, textOnlyRuns } from '../../domain/explorer/image-text'
+import { customMetric, readCustomY } from '../../domain/custom-y'
 
 // The chart (plan task 7): the kit's ParetoChart, given the series, the SLO callout and the words; every number it
 // shows comes from domain/ (series.ts, slo.ts). Drawn on the server, where the kit lays the chart out at 1200 px.
@@ -42,35 +45,46 @@ const multipleOf = (l: OldLink, y = metric(l.y), slo = l.slo): Multiple => {
   return multipleAtSlo(points(r, l.shape), points(g, l.shape), [run(r), run(g)], y, slo, CTX)
 }
 const PAIR = link('the default pair')
-const draw = (o: { l?: OldLink; y?: string; x?: AxisId; slo?: number; multiple?: Multiple; loading?: boolean; basis?: Basis; note?: string; textOnlyNote?: string; yScale?: 'linear' | 'log'; rack?: boolean } = {}) => {
+const draw = (o: { l?: OldLink; y?: string | MetricDef; x?: AxisId; slo?: number; multiple?: Multiple; loading?: boolean; basis?: Basis; note?: string; textOnlyNote?: string; yScale?: 'linear' | 'log'; rack?: boolean; scale?: Scale } = {}) => {
   const l = o.l ?? PAIR
-  const y = metric(o.y ?? l.y)
+  const y = typeof o.y === 'object' ? o.y : metric(o.y ?? l.y)
   const x = o.x ?? (l.x as AxisId)
   const slo = o.slo ?? l.slo
   const series = seriesOf(l, y, x)
   const multiple = o.multiple ?? (l.shown.length === 2 ? multipleOf(l, y, slo) : { state: 'none' as const })
+  const shown = { view: 'vs' as const, lead: l.shown[0], against: l.shown[1] }
+  // As the page writes it (explorer-page.tsx): the caption leaves the figure to the chart where its callout shows one.
+  const onChart = figureOnChart(viewCallout(series, x, y, slo, multiple, { view: 'vs', against: shown.against }, o.rack ?? false), slo, { series, yScale: o.yScale ?? 'linear' })
+  const ctx = { ...CTX, scale: o.scale ?? CTX.scale }
   const basis =
     o.basis ??
-    buildBasis({ model: l.model, task: 'text', shape: l.shape, y, slo, runs: l.shown.map(run), compare: { view: 'vs', absent: [], multiple }, generated: INDEX.generated, ctx: CTX })
-  const shown = { view: 'vs' as const, lead: l.shown[0], against: l.shown[1] }
+    buildBasis({ model: l.model, task: 'text', shape: l.shape, y, slo, runs: l.shown.map(run), compare: { view: 'vs', absent: [], multiple }, generated: INDEX.generated, ctx, figureOnChart: onChart })
   const runs = l.shown.map(run)
   const rack = o.rack
     ? buildRack({ view: 'vs', runs, lead: runs[0], against: runs[1], reference: runs[1], toLoad: [], textOnly: [], pending: false }, runs.map((r) => ({ run: r, points: points(r.id, l.shape) })), slo, 15, CTX)
     : undefined
   const html = renderToStaticMarkup(
-    <ChartPanel basis={basis} runHref={HREF} series={series} shown={shown} x={x} y={y} slo={slo} multiple={multiple} loading={o.loading ?? false} note={o.note} textOnlyNote={o.textOnlyNote} yScale={o.yScale} rack={rack} />,
+    <ChartPanel basis={basis} runHref={HREF} series={series} shown={shown} x={x} y={y} scale={o.scale} slo={slo} multiple={multiple} loading={o.loading ?? false} note={o.note} textOnlyNote={o.textOnlyNote} yScale={o.yScale} rack={rack} />,
   )
-  return { html, series, multiple, basis, shown, props: kit.props.at(-1) as ParetoChartProps }
+  return { html, series, multiple, basis, shown, onChart, props: kit.props.at(-1) as ParetoChartProps }
 }
 const HREF = (id: string) => `#run?id=${encodeURIComponent(id)}&scen=1024%2F1024`
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 const plain = (s: string) => unescape(s.replace(/<[^>]+>/g, ''))
-// The head: the level-2 heading (line 1) and the two lines under it, each as the reader sees it.
+// The head (B2 L10): the level-2 heading and the card's head as a whole; the caption under the chart (L11): what was
+// compared and line 3, each as the reader sees it.
 const head = (html: string) => {
   const h2 = /<h2\b[^>]*>(.*?)<\/h2>/.exec(html)?.[1] ?? ''
-  const line = (n: number) => new RegExp(`<span data-basis="${n}"[^>]*>(.*?)</span></div>`).exec(html)?.[1] ?? ''
-  return { title: plain(h2), two: plain(line(2)), three: plain(line(3)), twoHtml: line(2) }
+  const all = /<div data-slot="card-header"[^>]*>(.*?)<\/div><div data-slot="card-content"/.exec(html)?.[1] ?? ''
+  // The sub-line's items are spans of their own (B2 task 8), so it ends where its description ends.
+  const sub = /<span data-basis="1">(.*?)<\/span><\/div>/.exec(all)?.[1] ?? ''
+  const caption = /<div class="panel-caption" data-chart-caption="">(.*?)<\/div>/.exec(html)?.[1] ?? ''
+  const compared = /<span data-caption="compared">(.*?)<\/span><\/p>/.exec(caption)?.[1] ?? ''
+  const three = /<span data-basis="3">(.*?)<\/span><\/p>/.exec(caption)?.[1] ?? ''
+  return { title: plain(h2), headHtml: all, sub: plain(sub), compared: plain(compared), three: plain(three), comparedHtml: compared, captionHtml: caption }
 }
+const linksIn = (fragment: string) => [...fragment.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => [unescape(m[1] ?? ''), unescape(m[2] ?? '')])
+const figuresIn = (fragment: string) => [...fragment.matchAll(/data-basis-multiple="[^"]*"[^>]*>([^<]*)</g)].map((m) => unescape(m[1] ?? ''))
 const count = (html: string, cls: string) => html.match(new RegExp(`class="${cls}"`, 'g'))?.length ?? 0
 const multipliers = (html: string) => [...html.matchAll(/class="ui-pareto-chart-multiplier"[^>]*>([^<]*)</g)].map((m) => m[1])
 const factsOf = (html: string) => {
@@ -96,7 +110,8 @@ describe('ChartPanel', () => {
     expect(props.x?.title).toBe('TPS per user (interactivity)')
     expect(props.y?.title).toBe('Tokens per second (TPS) per kW')
     expect(props.y?.keepCase).toEqual(['kW'])
-    expect(props.labels?.readout?.(19.87)).toBe('At 19.9 TPS per user')
+    // The figure and its unit joined (B2 task 6).
+    expect(props.labels?.readout?.(19.87)).toBe('At 19.9\u202FTPS per user')
     expect(props.labels?.unit).toBe('TPS/kW')
     expect(props.labels?.ratio).toBe('TPS per kW')
     const conc = draw({ x: 'conc', y: 'ttft50' }).props
@@ -180,37 +195,94 @@ describe('ChartPanel', () => {
     expect(html).toContain('aria-label="Loading chart"')
   })
 
-  it('the head: line 1 as the level-2 heading, lines 2 and 3 under it, as basisText writes them (D25)', () => {
-    const { html, basis } = draw()
-    const [one, two, three] = basisText(basis)
-    expect(head(html)).toMatchObject({ title: one, two, three })
-    expect(one).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
-    expect(two).toMatch(/→ 2\.0× the tokens per second per kW at 20 tok\/s per user$/)
+  it('the head (B2 L10): the Y metric as the chart’s axis names it, a level-2 heading, then line 1 alone', () => {
+    const { html, basis, props } = draw()
+    const h = head(html)
+    expect(h.title).toBe('Tokens per second (TPS) per kW')
+    expect(h.title).toBe(props.y?.title)
+    expect(h.sub).toBe(basisText(basis)[0])
+    expect(h.sub).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
     // The heading sits in the kit's CardTitle (a div), so the page outline has it at level 2.
     expect(html).toMatch(/data-slot="card-title"[^>]*><h2\b/)
+    // No multiple, no run name, no date in the head; no line 2 or 3 there.
+    expect(plain(h.headHtml)).toBe(`${h.title}${h.sub}`)
+    expect(h.headHtml).not.toMatch(/<a |data-basis-multiple|data-basis="[23]"|×\d|\d×| 20\d\d/)
   })
-  it('the run names are links to how each run was measured, through runHref', () => {
-    const { twoHtml } = head(draw().html)
-    const links = [...twoHtml.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)].map((m) => [unescape(m[1] ?? ''), m[2]])
-    expect(links).toEqual(PAIR.shown.map((id, i) => [HREF(id), ['RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'][i]]))
+  it('the title follows the scale (“· per 8-card server”) and a custom Y’s name, as the axis does', () => {
+    const scaled = draw({ y: 'out', scale: '8card' })
+    expect(head(scaled.html).title).toBe(metricAxisTitle(metric('out'), { scale: '8card' }))
+    expect(head(scaled.html).title).toMatch(/ · per 8-card server$/)
+    expect(head(scaled.html).title).toBe(scaled.props.y?.title)
+    const custom = draw({ y: customMetric(readCustomY({ y: 'custom', fname: 'Tokens per dollar', fy: 'out * 2' })) })
+    expect(head(custom.html).title).toBe('Tokens per dollar')
   })
-  it('the header’s multiple is the arrow’s number (Codex 23)', () => {
+  it('the caption under the chart (L11): after the notes, what was compared and then line 3, as basis.ts writes the caption', () => {
+    const note = 'A and B are drawn in the same colour; the chart has two shades for each hardware.'
+    const { html, basis } = draw({ note })
+    const h = head(html)
+    const [compared, facts] = basis.caption.map((parts) => parts.map((p) => p.text).join(''))
+    // As drawn, each number and its unit joined (B2 task 6).
+    expect([h.compared, h.three]).toEqual([joinUnits(compared ?? ''), joinUnits(facts ?? '')])
+    expect(h.compared).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(facts).toBe(basisText(basis)[2])
+    expect(html.indexOf('data-chart-caption')).toBeGreaterThan(html.indexOf('data-chart-note'))
+    expect(html.indexOf('data-chart-caption')).toBeGreaterThan(html.indexOf('ui-pareto-chart-curve'))
+    expect(h.captionHtml.match(/<p>/g)).toHaveLength(2)
+  })
+  it('the run names in the caption are run links, through runHref, in line 2’s order', () => {
+    const { html, basis } = draw()
+    const h = head(html)
+    expect(linksIn(h.comparedHtml)).toEqual(PAIR.shown.map((id, i) => [HREF(id), ['RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'][i]]))
+    expect(linksIn(h.comparedHtml)).toEqual(basis.lines[1].flatMap((p) => (p.kind === 'run' ? [[HREF(p.runId), p.text]] : [])))
+    expect(h.comparedHtml.match(/data-run-link=""/g)).toHaveLength(2)
+  })
+  // The plan's Codex review #6: the caption writes a figure exactly when the chart shows no number, read here from the
+  // kit's own drawing. SLO 76 and 81.4: the kit leaves the arrow out and keeps the number.
+  it('the caption writes line 2’s figure exactly where the chart shows no number: SLO 76, 81.4, X as Concurrency, a latency', () => {
+    const cases = [
+      { name: 'default', o: {}, number: true, arrows: 1 },
+      { name: 'SLO 76', o: { slo: 76 }, number: true, arrows: 0 },
+      { name: 'SLO 81.4', o: { l: link('SLO 81.4') }, number: true, arrows: 0 },
+      { name: 'rack chart on', o: { rack: true }, number: true, arrows: 1 },
+      { name: 'X as Concurrency', o: { x: 'conc' as const }, number: false, arrows: 0 },
+      { name: 'X as Concurrency, its own link', o: { l: link('X as concurrency') }, number: false, arrows: 0 },
+      { name: 'Output TPS / W, a side not measured', o: { l: link('Output TPS / W with no power column') }, number: false, arrows: 0 },
+      { name: 'a latency', o: { y: 'ttft50' }, number: false, arrows: 0 },
+      // B2 task 9 (Codex code review #1): RNGD's 4 − n is 0, which a log axis leaves off; the kit draws no number.
+      { name: 'a custom Y at zero on a log axis', o: { y: customMetric(readCustomY({ y: 'custom', fy: '4-n' })), yScale: 'log' as const }, number: false, arrows: 0 },
+    ]
+    for (const c of cases) {
+      const { html, basis, onChart } = draw(c.o)
+      const drawn = multipliers(html)
+      expect([drawn.length > 0, count(html, 'ui-pareto-chart-arrow')], c.name).toEqual([c.number, c.arrows])
+      expect(onChart, c.name).toBe(drawn.length > 0)
+      const lineFigures = basis.lines[1].flatMap((p) => (p.kind === 'multiple' ? [p.text] : []))
+      const inCaption = figuresIn(head(html).comparedHtml)
+      expect(inCaption, c.name).toEqual(drawn.length > 0 ? [] : lineFigures)
+      // Where both have a number they are the same one.
+      if (drawn.length) expect(drawn, c.name).toEqual(lineFigures)
+    }
+    // On Concurrency the caption keeps line 2 word for word.
+    const conc = draw({ x: 'conc' })
+    expect(head(conc.html).compared).toBe(joinUnits(basisText(conc.basis)[1] ?? ''))
+    expect(head(conc.html).compared).toMatch(/ → 2\.0× the tokens per second per kW at 20\u202Ftok\/s per user$/)
+  })
+  it('the arrow’s number is line 2’s (the blob’s) figure (Codex 23)', () => {
     for (const o of [{}, { multiple: { state: 'value' as const, value: 7.77 } }, { l: link('SLO 81.4') }, { l: link('same count ×4 vs ×4') }]) {
-      const { html } = draw(o)
-      const inHead = /data-basis-multiple[^>]*>([^<]*)</.exec(head(html).twoHtml)?.[1]
-      expect(inHead).toBeDefined()
-      expect([inHead]).toEqual(multipliers(html))
+      const { html, basis } = draw(o)
+      expect(basis.lines[1].flatMap((p) => (p.kind === 'multiple' ? [p.text] : []))).toEqual(multipliers(html))
     }
   })
-  it('the multiple in the text colour at 1× and above as written, quieter below (decision, option 4)', () => {
-    const tone = (value: number) => /data-basis-multiple="([^"]*)"/.exec(head(draw({ multiple: { state: 'value', value } }).html).twoHtml)?.[1]
+  it('a figure the caption writes is in the text colour at 1× and above as written, quieter below (decision, option 4)', () => {
+    const tone = (value: number) => /data-basis-multiple="([^"]*)"/.exec(head(draw({ x: 'conc', multiple: { state: 'value', value } }).html).comparedHtml)?.[1]
     expect([2.04, 1, 0.96, 0.94, 0.5].map(tone)).toEqual(['up', 'up', 'up', 'down', 'down'])
   })
   it('a release change at two decimals takes its colour from the figure as written, too (slice 3 task 11, Codex #7)', () => {
     // "0.97×" is a fall as written, though it rounds to 1.0 at one decimal; "1.00×" is not.
     const tone = (value: number) => {
-      const basis: Basis = { lines: [[{ kind: 'text', text: 'm' }], [{ kind: 'multiple', text: changeText(value), value }], [{ kind: 'text', text: 'd' }]] }
-      return /data-basis-multiple="([^"]*)"/.exec(head(draw({ basis }).html).twoHtml)?.[1]
+      const two = [{ kind: 'multiple' as const, text: changeText(value), value }]
+      const basis: Basis = { lines: [[{ kind: 'text', text: 'm' }], two, [{ kind: 'text', text: 'd' }]], caption: [two, [{ kind: 'text', text: 'd' }]] }
+      return /data-basis-multiple="([^"]*)"/.exec(head(draw({ basis }).html).comparedHtml)?.[1]
     }
     expect([1.0089, 0.996, 0.97, 0.951].map(tone)).toEqual(['up', 'up', 'down', 'down'])
   })
@@ -320,7 +392,7 @@ describe('ChartPanel with the rack chart on (slice 4 task 5, D59)', () => {
     const figure = on.indexOf('chart-figure-grid')
     expect(on.indexOf('data-facts=')).toBeGreaterThan(figure)
     expect(on.indexOf('data-rack=')).toBeGreaterThan(on.indexOf('data-facts='))
-    expect(on).toMatch(/<h3\b[^>]*>Users per rack at 20 tok\/s per user<\/h3>/)
+    expect(on).toMatch(/<h3\b[^>]*>Users per rack at 20\u202Ftok\/s per user<\/h3>/)
     const off = draw().html
     expect(off).not.toMatch(/data-rack-on|data-rack=/)
   })
@@ -365,6 +437,15 @@ describe('the chart with text-only lines (D69; Codex 2)', () => {
         <ChartPanel basis={basis} runHref={HREF} series={series} shown={shown} x="tps_user" y={y} slo={20} multiple={multiple} loading={false} imageTokens={tokens} />,
       )
       const props = kit.props.at(-1) as ParetoChartProps
+      // B2 task 8 (task 7's "512²" / "image" at 375): the sub-line under the title breaks only between its items. Each
+      // item after the model is a span kept whole (chart-panel.css), the shape's image size among them; the words are
+      // line 1's. The model's name, the one item of free length, may still break.
+      const sub = /<span data-basis="1">(.*?)<\/span><\/div>/.exec(html)?.[1] ?? ''
+      expect(plain(sub)).toBe(basisText(basis)[0])
+      const whole = [...sub.matchAll(/<span class="chart-panel-whole">([^<]*)<\/span>/g)].map((m) => unescape(m[1] ?? ''))
+      expect(whole).toEqual((basisText(basis)[0] ?? '').split(' · ').slice(1))
+      expect(whole.at(-1)).toMatch(/^\S+ image$/)
+      expect(whole).toContain('Image + text')
       // D80: the blob carries each run's image tokens, and each text-only line marked with what it is.
       const blob = JSON.parse(unescape(/data-facts="([^"]*)"/.exec(html)?.[1] ?? '{}'))
       expect(blob.imageTokens).toEqual(Object.fromEntries(tokens))
@@ -381,4 +462,90 @@ describe('the chart with text-only lines (D69; Codex 2)', () => {
       expect(rngdLines[0]?.run.id).toBe(rngdLines[1]?.run.id)
     })
   }
+})
+
+// B2 plan L13: the three basis lines as parts on the chart's host, beside its blob, so parity and the checks read every
+// export's lines; task 7: the screen draws line 1 under the title and the caption under the chart, and both are the
+// basis's own, word for word, figure for figure and link for link (task 2's test of the old head, replaced).
+describe('the basis lines’ blob, and the head and caption drawn from the same basis (B2 tasks 2 and 7)', () => {
+  const blobOf = (html: string) => JSON.parse(unescape(/data-basis-lines="([^"]*)"/.exec(html)?.[1] ?? 'null')) as Basis['lines'] | null
+  // One basis per view, drawn one after another as a visit moves between them: "vs", a side not measured, Across
+  // releases with both change figures and a release named twice, Pick runs… on Image + text, and a scaled line.
+  const cases = (): { name: string; basis: Basis; html: string }[] => {
+    const out: { name: string; basis: Basis; html: string }[] = []
+    const vs = draw()
+    out.push({ name: 'vs', basis: vs.basis, html: vs.html })
+    const edge = draw({ l: link('SLO 81.4') })
+    out.push({ name: 'vs at SLO 81.4', basis: edge.basis, html: edge.html })
+    const l = releasesLink('five releases')
+    const runs = l.expected.runs.map(rrun)
+    const y = metric('tps_kw')
+    const released: Basis = buildBasis({
+      model: runs[0]?.model, task: 'text', shape: '1024/1024', y, slo: 20, runs,
+      compare: { view: 'releases', count: l.expected.count, changes: { newest: runs[0] as RunSummary, previous: runs[1], first: runs.at(-1), fromPrevious: { state: 'value', value: 1.0089 }, sinceFirst: { state: 'value', value: 1.28 } }, missing: [], absent: [] },
+      generated: R_INDEX.generated, ctx: R_CTX, figureOnChart: false,
+    })
+    const series = buildSeries(runs.map((r) => ({ run: r, points: rpoints(r.id, '1024/1024') })), 'tps_user', y, R_CTX, { names: 'version' })
+    out.push({
+      name: 'releases',
+      basis: released,
+      html: renderToStaticMarkup(<ChartPanel basis={released} runHref={HREF} series={series} shown={{ view: 'releases', lead: runs[0]?.id, against: undefined }} x="tps_user" y={y} slo={20} multiple={{ state: 'none' }} loading={false} />),
+    })
+    const il = imageLink("gemma's plain run and its max_soft_tokens=560 run")
+    const drawn = imageDrawn(il)
+    const ictx = imageCtx(il.settings)
+    const iy = metric(il.y)
+    const lead = drawn.find((d) => d.run.id === il.lead)
+    const against = drawn.find((d) => d.run.id === il.against)
+    const multiple = lead && against ? multipleAtSlo(lead.points, against.points, [lead.run, against.run], iy, 20, ictx) : ({ state: 'none' } as const)
+    const pseries = buildSeries(drawn, 'tps_user', iy, ictx)
+    const onChart = figureOnChart(viewCallout(pseries, 'tps_user', iy, 20, multiple, { view: 'runs', against: il.against ?? undefined }, false), 20, { series: pseries, yScale: 'linear' })
+    const picked = buildBasis({ model: il.model, task: 'image-text', shape: il.shape, y: iy, slo: 20, runs: drawn.map((d) => d.run), compare: { view: 'runs', lead: lead?.run, against: against?.run, multiple }, generated: I_INDEX.generated, ctx: ictx, imageTokens: imageTokenMap(imageScenario(il.settings), drawn), figureOnChart: onChart })
+    out.push({
+      name: 'runs',
+      basis: picked,
+      html: renderToStaticMarkup(<ChartPanel basis={picked} runHref={HREF} series={pseries} shown={{ view: 'runs', lead: il.lead ?? undefined, against: il.against ?? undefined }} x="tps_user" y={iy} slo={20} multiple={multiple} loading={false} />),
+    })
+    const scaled = draw({ y: 'out' })
+    out.push({ name: 'vs, Output TPS', basis: scaled.basis, html: scaled.html })
+    const conc = draw({ x: 'conc' })
+    out.push({ name: 'vs, X as Concurrency', basis: conc.basis, html: conc.html })
+    return out
+  }
+
+  it('on the chart’s host, beside its blob: the lines as parts, exactly the basis drawn', () => {
+    for (const c of cases()) {
+      expect(/data-facts="[^"]*" data-basis-lines=|data-basis-lines="[^"]*" data-facts=/.test(c.html), c.name).toBe(true)
+      expect(blobOf(c.html), c.name).toEqual(c.basis.lines)
+    }
+  })
+  it('the sub-line is line 1; the caption is the basis’s caption: what was compared word for word, its figures and run links; then line 3', () => {
+    for (const c of cases()) {
+      const h = head(c.html)
+      const [one, , three] = basisText(c.basis)
+      const compared = c.basis.caption[0]
+      expect(h.sub, c.name).toBe(one)
+      // Drawn with each number and its unit joined (B2 task 6); the blob keeps the plain spaces.
+      expect([h.compared, h.three], c.name).toEqual([joinUnits(compared.map((p) => p.text).join('')), joinUnits(three ?? '')])
+      expect(figuresIn(h.comparedHtml), c.name).toEqual(compared.flatMap((p) => (p.kind === 'multiple' ? [p.text] : [])))
+      expect(linksIn(h.comparedHtml), c.name).toEqual(c.basis.lines[1].flatMap((p) => (p.kind === 'run' ? [[HREF(p.runId), p.text]] : [])))
+      // The head draws neither line 2 nor line 3.
+      expect(h.headHtml, c.name).not.toMatch(/<a |data-basis-multiple|data-basis="[23]"/)
+    }
+  })
+  it('Across releases: both change figures and every release named stay in the caption, without the metric’s words', () => {
+    const c = cases().find((x) => x.name === 'releases')!
+    const h = head(c.html)
+    expect(figuresIn(h.comparedHtml)).toEqual(['1.01×', '1.28×'])
+    expect(h.compared).toMatch(/ → 1\.01× from 2026\.3\.0, 1\.28× since 2026\.2\.0, at 20\u202Ftok\/s per user$/)
+    expect(linksIn(h.comparedHtml).map(([, t]) => t)).toEqual(['2026.2.0', '2026.4.0', '2026.3.0', '2026.2.0'])
+  })
+  it('each view’s blob is its own: the cases differ, so a blob from another view would not pass', () => {
+    const all = cases()
+    expect(all.find((c) => c.name === 'releases')?.basis.lines[1].filter((p) => p.kind === 'multiple')).toHaveLength(2)
+    expect(all.find((c) => c.name === 'runs')?.basis.lines[1].some((p) => p.kind === 'run')).toBe(true)
+    // "vs" on Concurrency shares its lines with "vs", and only its caption differs (the figure kept).
+    expect(new Set(all.map((c) => JSON.stringify(c.basis.lines))).size).toBe(all.length - 1)
+    expect(new Set(all.map((c) => JSON.stringify(c.basis))).size).toBe(all.length)
+  })
 })

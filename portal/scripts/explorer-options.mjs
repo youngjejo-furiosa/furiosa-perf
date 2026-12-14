@@ -5,10 +5,15 @@
 // `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
 // explorerApp). Exit 1 on any FAIL.
 //
-//   bar       the chart bar is the chart card's first part, above its title with a rule under it, named "Chart
+//   bar       the chart bar is the chart card's first part (in Panel's own box), above its title with no rule under it
+//             and the head 24 px under it (layout B2, L10), named "Chart
 //             controls": Y axis · metric, X axis, Y scale, Rack chart, "More", then Export at its end; the column holds
 //             no chart control; "More" opens by pointer, Enter and Space and closes with Esc, focus back on it, and
 //             opening it writes nothing to the address; the bar is not sticky (it moves with the page)
+//   panels    (layout B2 task 3, L2-L4, L7) on the default view and with the formula panel: every card of the main column
+//             is the kit's default Card, its fill computing to --ui-color-surface-muted, its title a level-2 heading at
+//             16 px; no rule in a card's bar or head; the plot has no fill of its own and a marker's ring is its card's
+//             fill; the column is 352 px and the chart card 1,008 px at 1440
 //   fit       at 1440 the bar is one row, its items level on their bottom edge, nothing in it cut; on Image + text the
 //             text-only run's Select fits the column. Prints whether the bar is one row at 1280 too (not a check)
 //   address   Log, Linear, Per 8-card server and As measured each replace the address (no Back step), the default
@@ -58,12 +63,12 @@
 //   keyorder  (task 12; the chart bar, 14 Dec) Tab from the text-only run's Select reaches, in this order and each with
 //             a visible ring: that Select, rack power, the bar's Y axis · metric, X axis, Y scale, Rack chart, "More"
 //             and Export (Scale, inside "More", is no Tab stop), the formula's Name, Formula and parameter fields, then
-//             "Export CSV"
+//             the Batches bar: its first chip, "More" (named for the custom metric) and "Export CSV" (B2 task 8)
 //
 //   node scripts/explorer-options.mjs [--base <url>] [--only fold,log] [--shots dir]
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, foldLine, launch, readBasis, run } from './harness.mjs'
 import { readLinks } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -82,7 +87,7 @@ await run(async () => {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'fit', 'address', 'disabled', 'keep', 'log', 'narrow', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'panels', 'fit', 'address', 'disabled', 'keep', 'log', 'narrow', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -185,10 +190,16 @@ await run(async () => {
         const h2 = card?.querySelector('h2')
         const end = t.querySelector(':scope > .view-bar-end')
         const column = document.querySelector('.side-page-column')
+        // Panel's box for the bar (B2): the card's first child, holding the toolbar and nothing else.
+        const box = t.parentElement
+        const header = card?.querySelector(':scope > [data-slot="card-header"]')
         return {
           inChartCard: !!card?.querySelector('[data-facts]'),
-          first: card?.firstElementChild === t,
-          ruleUnder: t.nextElementSibling?.getAttribute('data-slot') === 'separator',
+          first: !!box && card?.firstElementChild === box && box.classList.contains('panel-bar') && box.children.length === 1,
+          // No rule between the bar and the head: the head follows the bar's box straight away, and nothing in the box
+          // or the head is a separator.
+          noRule: box?.nextElementSibling === header && ![box, header].some((e) => e?.querySelector('[data-slot="separator"], hr')),
+          barToHead: header ? +(header.getBoundingClientRect().top - t.getBoundingClientRect().bottom).toFixed(1) : null,
           aboveTitle: !!h2 && t.getBoundingClientRect().bottom <= h2.getBoundingClientRect().top,
           along: [...t.querySelectorAll('label, [data-slot="dropdown-menu-trigger"]')].map((e) => (e.matches('label') ? e.textContent : `[${e.textContent}]`)),
           endIsExport: end?.querySelector('[data-slot="dropdown-menu-trigger"]')?.textContent === 'Export' && t.lastElementChild === end,
@@ -223,13 +234,69 @@ await run(async () => {
       await page.waitForTimeout(300)
       const top1 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
       await page.close()
-      verdict('the chart bar: first in the chart card, above its title with a rule under it; Y axis · metric, X axis, Y scale, Rack chart, More, Export at its end; the column holds no chart control; not sticky',
-        place.inChartCard && place.first && place.ruleUnder && place.aboveTitle && place.endIsExport && place.columnHolds.length === 0 &&
+      verdict('the chart bar: first in the chart card, above its title with no rule under it and the head 24 px under it; Y axis · metric, X axis, Y scale, Rack chart, More, Export at its end; the column holds no chart control; not sticky',
+        place.inChartCard && place.first && place.noRule && place.barToHead !== null && Math.abs(place.barToHead - 24) <= 0.5 && place.aboveTitle && place.endIsExport && place.columnHolds.length === 0 &&
           place.along.join('|') === 'Y axis · metric|X axis|Y scale|Rack chart|[More]|[Export]' && Math.abs(top0 - top1 - 300) < 1,
         { ...place, moved: top0 - top1 })
       verdict('"More": pointer, Enter and Space open it, Esc closes it with focus back on its button; opening writes nothing to the address',
         clickOpen && escClosed && focusBack && enterOpen && spaceOpen && JSON.stringify(before) === JSON.stringify(after),
         { clickOpen, escClosed, focusBack, enterOpen, spaceOpen, address: [before, after] })
+    }
+
+    // ---- panels ----------------------------------------------------------------------------------------------------
+    // B2 task 3. The fill wanted is the kit's token as this page resolves it, not a colour written here.
+    if (parts.includes('panels')) {
+      for (const [name, hash, titles] of /** @type {const} */ ([
+        ['default view', '#explorer', 2],
+        ['with the formula panel', '#explorer?y=custom&fy=a&p.a.RNGD.4=1e3&p.a.RTX-PRO-6000.2=1e-3', 3],
+      ])) {
+        const page = await open(hash)
+        const m = await page.evaluate(() => {
+          const resolve = (/** @type {string} */ token) => {
+            const p = document.createElement('span')
+            p.style.backgroundColor = `var(${token})`
+            document.querySelector('.side-page-main')?.append(p)
+            const c = getComputedStyle(p).backgroundColor
+            p.remove()
+            return c
+          }
+          const want = resolve('--ui-color-surface-muted')
+          const clear = (/** @type {string} */ c) => c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c)
+          const cards = [...document.querySelectorAll('.side-page-main [data-slot="card"]')].map((card) => {
+            const h2 = card.querySelector('h2')
+            const content = card.querySelector(':scope > [data-slot="card-content"]')
+            // Every rule outside the card's content: its bar and its head (the menus' own separators, in their
+            // lists, are not on the card).
+            const rules = [...card.querySelectorAll('[data-slot="separator"], hr, [role="separator"]')].filter((r) => !content?.contains(r) && !r.closest('[role="menu"], [role="listbox"]'))
+            const plot = card.querySelector('[data-slot="pareto-chart"] svg')
+            /** @type {string[]} */
+            const plotOwn = []
+            for (let e = plot; e && e !== card; e = e.parentElement) {
+              const c = getComputedStyle(e).backgroundColor
+              if (!clear(c)) plotOwn.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
+            }
+            const marker = card.querySelector('.ui-chart-marker')
+            return {
+              title: h2?.textContent?.slice(0, 40) ?? null,
+              variant: card.getAttribute('data-variant'),
+              fill: getComputedStyle(card).backgroundColor,
+              titleSize: h2 ? getComputedStyle(h2).fontSize : null,
+              level: h2 ? 2 : null,
+              rules: rules.length,
+              plotOwn,
+              ring: marker ? getComputedStyle(marker).stroke : null,
+              width: +card.getBoundingClientRect().width.toFixed(1),
+            }
+          })
+          return { want, cards, column: +(document.querySelector('.side-page-column')?.getBoundingClientRect().width ?? 0).toFixed(1) }
+        })
+        await page.close()
+        const chart = m.cards[0]
+        const ok = m.cards.length === titles &&
+          m.cards.every((c) => c.variant === 'default' && c.fill === m.want && c.titleSize === '16px' && c.rules === 0 && c.plotOwn.length === 0) &&
+          !!chart && (name !== 'default view' || (chart.ring === m.want && chart.width === 1008)) && m.column === 352
+        verdict(`the panels, ${name}: ${titles} raised cards (--ui-color-surface-muted), 16 px titles, no rule in a bar or head, no plot fill, ${name === 'default view' ? "a marker's ring the card's fill, the chart card 1,008 px, " : ''}the column 352 px`, ok, m)
+      }
     }
 
     // ---- fit -------------------------------------------------------------------------------------------------------
@@ -254,10 +321,11 @@ await run(async () => {
       console.log(`      (not a check) at 1280 the bar is ${at1280.rows} row${at1280.rows === 1 ? '' : 's'}, ${at1280.height} px tall: ${JSON.stringify(at1280)}`)
       const image = await open('#explorer?task=image-text&model=s4-image')
       const m = await image.evaluate(() => {
-        const body = /** @type {HTMLElement} */ (document.querySelector('.control-groups-body'))
-        const right = body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight)
         const l = [...document.querySelectorAll('.side-page-column label')].find((x) => x.textContent === 'Text-only run')
         const g = /** @type {HTMLElement | null} */ (l ? document.getElementById(l.getAttribute('for') ?? '') : null)
+        // Its card's content edge, inside the card's padding (B2 task 4: the column's body has none).
+        const card = /** @type {HTMLElement | null} */ (g?.closest('[data-slot="card"]') ?? null)
+        const right = card ? card.getBoundingClientRect().left + card.clientLeft + card.clientWidth - parseFloat(getComputedStyle(card).paddingRight) : -Infinity
         return g ? { fits: g.scrollWidth <= g.clientWidth + 0.5 && g.getBoundingClientRect().right <= right + 0.5, width: Math.round(g.scrollWidth), room: Math.round(right - g.getBoundingClientRect().left) } : null
       })
       await image.close()
@@ -399,8 +467,11 @@ await run(async () => {
     if (parts.includes('log')) {
       // What the drawing shows: the y ticks (value, baseline), the Y axis title, the arrow's number, the kit's note, and
       // the blob and line 2.
-      const read = (/** @type {Page} */ page) =>
-        page.evaluate(() => {
+      // Line 2 from the basis blob (B2 task 2), and line 2 as drawn: both must be the same on log and on linear (the
+      // plan's Codex review, #8: the visible comparison keeps a check of its own).
+      const read = async (/** @type {Page} */ page) => {
+        const basis = await readBasis(page)
+        const seen = await page.evaluate(() => {
           const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
           const svg = /** @type {SVGSVGElement} */ (host.querySelector('svg'))
           const ticks = [...svg.querySelectorAll('.ui-pareto-chart-tick[text-anchor="end"]')].map((t) => ({ at: Number(t.getAttribute('y')), value: Number((t.textContent ?? '').replace(/,/g, '')) }))
@@ -410,9 +481,10 @@ await run(async () => {
             numbers: [...svg.querySelectorAll('.ui-pareto-chart-multiplier')].map((t) => t.textContent),
             note: svg.querySelector('.ui-pareto-chart-note')?.textContent ?? null,
             facts: JSON.parse(host.dataset.facts ?? '{}'),
-            two: host.closest('[data-slot="card"]')?.querySelector('[data-basis="2"]')?.textContent ?? '',
           }
         })
+        return { ...seen, two: basis?.lines[1] ?? '', twoDrawn: basis?.drawn.lines[1] ?? '', differs: basis?.differs ?? ['no chart'] }
+      }
       // How far the ticks sit from a straight line in f(value), in px.
       const misfit = (/** @type {{ at: number, value: number }[]} */ t, /** @type {(v: number) => number} */ f) => {
         const a = t[0], b = t[t.length - 1]
@@ -430,11 +502,12 @@ await run(async () => {
         await logPage.close()
         const placed = { log: [misfit(log.ticks, Math.log10), misfit(log.ticks, (v) => v)], linear: [misfit(lin.ticks, (v) => v), misfit(lin.ticks, Math.log10)] }
         const same = JSON.stringify(log.facts.series) === JSON.stringify(lin.facts.series) && log.facts.multiple === lin.facts.multiple &&
-          JSON.stringify(log.facts.callout) === JSON.stringify(lin.facts.callout) && log.two === lin.two && JSON.stringify(log.numbers) === JSON.stringify(lin.numbers)
+          JSON.stringify(log.facts.callout) === JSON.stringify(lin.facts.callout) && log.two === lin.two && log.twoDrawn === lin.twoDrawn &&
+          log.differs.length === 0 && lin.differs.length === 0 && JSON.stringify(log.numbers) === JSON.stringify(lin.numbers)
         verdict(`log on ${name} (Codex 11): the y ticks placed by their logarithm, the title with the kit's words; on linear by their value; points, multiple, line 2 and the arrow as on linear`,
           placed.log[0] < 1 && placed.log[1] > 10 && placed.linear[0] < 1 && log.ticks.every((t) => t.value > 0) && log.title.endsWith(LOG_WORDS) && !lin.title.includes('LOG') &&
             log.facts.yScale === 'log' && lin.facts.yScale === 'linear' && same,
-          { placed, logTicks: log.ticks.map((t) => t.value), linTicks: lin.ticks.map((t) => t.value), titles: [lin.title, log.title], numbers: [lin.numbers, log.numbers], same })
+          { placed, logTicks: log.ticks.map((t) => t.value), linTicks: lin.ticks.map((t) => t.value), titles: [lin.title, log.title], numbers: [lin.numbers, log.numbers], same, differs: [...lin.differs, ...log.differs] })
       }
       // A point at zero (s4-formula: RTX PRO 6000 ×2 recorded 0 W at b1) is left off a log axis, and the kit says so.
       const page = await open('#explorer?model=s4-formula&y=power&yscale=log')
@@ -477,14 +550,14 @@ await run(async () => {
         return {
           on: !!col,
           facts: col ? JSON.parse(col.dataset.rack ?? 'null') : null,
-          heading: col?.querySelector('h3')?.textContent ?? null,
-          lines: [...(col?.querySelectorAll('[data-rack-line]') ?? [])].map((l) => l.textContent ?? ''),
+          // Words, with the narrow no-break space between a number and its unit read as a space (B2 task 6).
+          heading: col ? (col.querySelector('h3')?.textContent ?? '').replace(/\u202F/g, ' ') : null,
+          lines: [...(col?.querySelectorAll('[data-rack-line]') ?? [])].map((l) => (l.textContent ?? '').replace(/\u202F/g, ' ')),
           names: [...(col?.querySelectorAll('.ui-bar-chart-label') ?? [])].map((t) => t.textContent ?? ''),
           bars: col?.querySelectorAll('.ui-bar-chart-bar').length ?? 0,
           beside: !!(curve && box && box.left >= curve.right - 0.5 && Math.abs(box.top - curve.top) < 120),
           under: !!(curve && box && box.top >= curve.bottom - 0.5),
           guides: document.querySelectorAll('[data-facts] .ui-pareto-chart-guide').length,
-          power: document.querySelector('.side-page-column [data-slot="accordion-trigger"], .side-page-column button[aria-expanded]:not([data-slot="collapsible-trigger"])')?.textContent ?? '',
         }
       })
     const waitRack = (/** @type {Page} */ page) =>
@@ -541,7 +614,8 @@ await run(async () => {
       const at20 = { q: await query(page), h: await historyLength(page), rack: await rackOf(page) }
       await powerFold.click()
       await settle(page)
-      const closedRow = (await powerFold.textContent()) ?? ''
+      // The closed line under the title, which describes the trigger (B2 task 4).
+      const closedRow = await foldLine(page)
       // An emptied field removes the key: 15 again.
       await powerFold.click()
       await settle(page)
@@ -555,7 +629,7 @@ await run(async () => {
       verdict('rack power is a working field (D62): typed, the bars change, no Back step, the closed Power and cost row says it; emptied, the key goes and 15 kW shows',
         !fieldState.disabled && fieldState.why === RACK_WHY && at20.q.rack === '20' && at20.h === hR && at20.rack.facts?.rackKw === 20 &&
           JSON.stringify(servers(at20.rack)) !== JSON.stringify(servers(at15)) && at20.rack.lines[0] === '20 kW rack, filled with whole 8-card servers' &&
-          /Rack power: 20 kW/.test(closedRow) && !('rack' in emptied.q) && emptied.h === hR && emptied.rack.facts?.rackKw === 15,
+          / · rack 20 kW$/.test(closedRow) && !('rack' in emptied.q) && emptied.h === hR && emptied.rack.facts?.rackKw === 15,
         { fieldState, q: at20.q, history: [hR, at20.h, emptied.h], servers: [servers(at15), servers(at20.rack)], line: at20.rack.lines[0], closedRow, emptied: emptied.q })
       await page.close()
 
@@ -1082,7 +1156,10 @@ await run(async () => {
       }
       await page.close()
       // In this order, each with a ring.
-      const want = [/^combobox Text-only run/, /Rack power · kW$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button More$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/, /^button Export CSV$/]
+      const want = [/^combobox Text-only run/, /Rack power · kW$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button More$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
+        // The Batches bar (B2 task 8, L15; Codex #21): the table follows the custom Y, so no chip is pressed and the
+        // first chip takes the group's stop; "More" names the custom metric; then "Export CSV" at the bar's end.
+        /^radio Metric: TPS per kW$/, /^button (Metric: )?Tokens per dollar$/, /^button Export CSV$/]
       let at = 0
       /** @type {string[]} */
       const reached = []
@@ -1095,7 +1172,7 @@ await run(async () => {
         }
       }
       const scaleReached = stops.some((st) => /^(radio|menuitemradio) (Scale: )?(As measured|Per 8-card server)$/.test(st.what))
-      verdict('keyorder Tab from the text-only run reaches it, rack power, the bar\'s Y axis · metric, X axis, Y scale, Rack chart, More and Export (Scale, in "More", no Tab stop), the formula\'s Name, Formula and a parameter, then Export CSV, in order, each with a ring', at === want.length && !scaleReached, { reached, scaleReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
+      verdict('keyorder Tab from the text-only run reaches it, rack power, the bar\'s Y axis · metric, X axis, Y scale, Rack chart, More and Export (Scale, in "More", no Tab stop), the formula\'s Name, Formula and a parameter, then the Batches bar\'s first chip, More (named for the custom metric) and Export CSV, in order, each with a ring', at === want.length && !scaleReached, { reached, scaleReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
     }
 
     // ---- pictures (not checks) -------------------------------------------------------------------------------------

@@ -23,3 +23,10 @@
   text-transform: none;
   color: var(--ui-color-foreground-muted);
 }
+/* A chip row that scrolls sideways (ChipRow's scrollLabel: Batches' metric chips) keeps 4 px above and below its chips
+ * inside its box for the focus ring (chip-row.css). In the bar that room is taken back out of the row, so the chips
+ * sit on the bar's bottom edge with "Export CSV" and the other controls, and 8 px under their label as a Select does
+ * (layout B2, L15: Export CSV sat 4 px below the chips). The ring still has its room inside the area. */
+.view-bar-item .chip-row-scroll {
+  margin-block: calc(-1 * var(--ui-space-1));
+}

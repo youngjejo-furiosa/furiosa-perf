@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OLD } from './explorer-samples.testing'
 import { oldViewer } from './old-viewer.testing'
-import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerFigures, powerPatch, powerSummary, rackPatch, rackPower, serverPower } from './server-power'
+import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerFigures, powerLine, powerPatch, rackPatch, rackPower, serverPower } from './server-power'
 
 const OLDV = oldViewer()
 const HW = ['RNGD', 'RTX-PRO-6000', 'H100-80GB-HBM3', 'H200', 'MI300X', '']
@@ -62,15 +62,37 @@ describe('the Power and cost figures (structure doc; Codex 11)', () => {
     for (const rack of ['0', '-5', 'abc', '']) expect(powerFigures({ rack }).rack, rack).toBe(15)
     for (const l of OLD.links.filter((x) => x.rackShown !== null)) expect(powerFigures(l.settings).rack, l.name).toBe(Number(l.rackShown))
   })
-  it('the closed group’s two lines, numbers as the old page wrote them (common.js:159)', () => {
-    expect(powerSummary(powerFigures({}))).toEqual([
-      'Server power: RNGD 3 kW · RTX PRO 6000 6.5 kW · H100 10.2 kW · H200 10.2 kW',
-      'Rack power: 15 kW',
-    ])
-    expect(powerSummary(powerFigures({ kw_rngd: '4.5', rack: '20' }))).toEqual([
-      'Server power: RNGD 4.5 kW · RTX PRO 6000 6.5 kW · H100 10.2 kW · H200 10.2 kW',
-      'Rack power: 20 kW',
-    ])
+})
+
+// The closed Power and cost's one line (layout B2, L6; question 6; Codex #14 on the B2 plan): the server power of the
+// hardware on the chart, by the name Power and cost gives it, then rack power. Numbers as the old page wrote them,
+// JavaScript's own (common.js:159).
+describe('powerLine: the closed group’s one line', () => {
+  const at = (settings: Record<string, string>) => serverPower(settings)
+  it('the default pair: RNGD and RTX PRO 6000, then rack power', () => {
+    expect(powerLine(['RNGD', 'RTX-PRO-6000'], at({}), 15)).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW · rack 15 kW')
+  })
+  it('names only the hardware drawn: no H100 or H200 unless drawn', () => {
+    expect(powerLine(['RNGD'], at({}), 15)).toBe('RNGD 3 kW · rack 15 kW')
+    expect(powerLine(['RNGD', 'H100-80GB-HBM3', 'RTX-PRO-6000'], at({}), 15)).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW · H100 10.2 kW · rack 15 kW')
+  })
+  it('the figures follow the address, as the fields do, and the rack power given', () => {
+    expect(powerLine(['RNGD', 'RTX-PRO-6000'], at({ kw_rngd: '4.5', kw_rtx: '-1' }), 20)).toBe('RNGD 4.5 kW · RTX PRO 6000 6.5 kW · rack 20 kW')
+  })
+  it('one entry per power family, in the fields’ order, whatever the chart’s order and however many runs share it', () => {
+    // Five RNGD releases (Across releases); an RTX 4090 takes the RTX PRO 6000's server (FAMILY_NAME, D48).
+    expect(powerLine(['RNGD', 'RNGD', 'RNGD', 'RNGD', 'RNGD'], at({}), 15)).toBe('RNGD 3 kW · rack 15 kW')
+    expect(powerLine(['H200', 'RTX-4090', 'RNGD', 'RTX-PRO-6000'], at({}), 15)).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW · H200 10.2 kW · rack 15 kW')
+  })
+  it('hardware outside the four families: named by its own name with kw_other, after them; left out with no power (as line 3)', () => {
+    const odd = ['RNGD', 'RTX-PRO-6000', 'RTX-4090', 'MI300X']
+    expect(powerLine(odd, at({ kw_other: '4' }), 15)).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW · MI300X 4 kW · rack 15 kW')
+    expect(powerLine(odd, at({}), 15)).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW · rack 15 kW')
+    expect(powerLine(['MI300X', 'Gaudi-3', 'MI300X'], at({ kw_other: '2' }), 15)).toBe('MI300X 2 kW · Gaudi 3 2 kW · rack 15 kW')
+  })
+  it('nothing on the chart (no run ticked, or the runs still resolving): rack power alone', () => {
+    expect(powerLine([], at({}), 15)).toBe('Rack 15 kW')
+    expect(powerLine(['MI300X'], at({}), 12)).toBe('Rack 12 kW')
   })
 })
 

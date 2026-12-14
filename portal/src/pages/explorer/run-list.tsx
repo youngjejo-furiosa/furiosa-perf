@@ -1,12 +1,14 @@
-// Pick runs… on the page (D40, D42, D43; slice 3 task 7). RunList sits under the chosen "Pick runs…" row, beside its
-// label, never inside it (Codex 19): the heading "Runs for this model and shape" with the kit's Switch "Newest only";
-// one kit Collapsible per hardware, its trigger saying how many runs it shows; in each a row per run, a Checkbox and
-// its label: the run's swatch once the chart draws it (the chart's own series, K1), the run's words, and "reference"
-// as plain quiet words on the reference run. Each checkbox is named by its hardware and its row, so no two share a
-// name (Codex 15). Under the list the "Reference run" Select (None and every ticked run but the lead, named as the
-// chart's lines), the line saying which RNGD run the multiple is read from, and "Copy link to these exact runs".
-// GoneRuns is the warning above the chart naming each ticked ID that is not drawn, and why. Every word comes from
-// run-list.ts; clicks go to the page, which writes the address (CHANGES.tick, .reference, .newest).
+// Pick runs… on the page (D40, D42, D43; slice 3 task 7). RunList sits under Compare's view switch while "Pick runs…"
+// is chosen, outside the switch and inside no label (Codex 19; layout B2, L8): the heading "Runs for this model and
+// shape" with the kit's Switch "Newest only"; one kit Collapsible per hardware, its trigger saying how many runs it
+// shows; in each a row per run, a Checkbox and its label: the run's swatch once the chart draws it (the chart's own
+// series, K1), the run's words, and "reference" as plain quiet words on the reference run. The list is one stack at
+// the column's 24 px (ControlStack; layout B2, L9), and its hardware folds are 24 px apart too (run-list.css). Each
+// checkbox is named by its hardware and its row, so no two share a name (Codex 15). Under the list the "Reference run"
+// Select (None and every ticked run but the lead, named as the chart's lines), the line saying which RNGD run the
+// multiple is read from, and "Copy link to these exact runs". GoneRuns is the warning above the chart naming each
+// ticked ID that is not drawn, and why. Every word comes from run-list.ts; clicks go to the page, which writes the
+// address (CHANGES.tick, .reference, .newest).
 import {
   Alert,
   AlertDescription,
@@ -19,7 +21,6 @@ import {
   CollapsibleTrigger,
   Field,
   FieldDescription,
-  FieldGroup,
   FieldLabel,
   Heading,
   Select,
@@ -32,6 +33,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react'
 import { COPIED_MS } from '../../blocks/command-block'
 import { SeriesSwatch } from '../../blocks/series-swatch'
+import { ControlStack } from '../../shell'
 import { goneTitle, goneWhy, referenceNote, tickedNames, type GoneRun, type RunGroup, type RunPick } from '../../domain/explorer/run-list'
 import type { SeriesIdentity } from '../../domain/explorer/series'
 import './run-list.css'
@@ -161,7 +163,7 @@ export function RunList({ pick, identities, exactHref, onTick, onReference, onNe
   const names = tickedNames(pick)
   const note = referenceNote(pick, names)
   return (
-    <FieldGroup className="run-list">
+    <ControlStack className="run-list">
       <Heading className="run-list-heading" level={3} size="body">
         Runs for this model and shape
       </Heading>
@@ -206,7 +208,7 @@ export function RunList({ pick, identities, exactHref, onTick, onReference, onNe
         <FieldDescription id={`${id}-ref-note`}>{note.text}</FieldDescription>
       </Field>
       <CopyExact disabled={!pick.ticked.length} href={exactHref} />
-    </FieldGroup>
+    </ControlStack>
   )
 }
 

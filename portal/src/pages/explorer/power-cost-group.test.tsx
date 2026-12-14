@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { powerFigures } from '../../domain/server-power'
-import { PowerCostGroup, PowerCostSummary } from './power-cost-group'
+import { PowerCostGroup } from './power-cost-group'
 
 // Power and cost (structure doc, POWER AND COST; D28; Codex 11): one server power field per hardware with one line
 // saying H100 and H200 are placeholder figures, rack power as a working field saying what uses it (slice 4 task 5, D62), and a placeholder
@@ -85,13 +85,5 @@ describe('PowerCostGroup', () => {
     // Not typed (a step, or the value handed over as here): no address goes with it (task 13; follow-up, 14 Dec).
     expect(onPower.mock.calls).toEqual([['rngd', 4, undefined], ['h200', null, undefined]])
     expect(onRack.mock.calls).toEqual([[20, undefined], [null, undefined]])
-  })
-})
-
-describe('PowerCostSummary: the values on the closed group', () => {
-  it('two lines, server power then rack power', () => {
-    const html = renderToStaticMarkup(<PowerCostSummary power={powerFigures({ kw_rtx: '7' })} />)
-    const lines = [...html.matchAll(/<span class="power-cost-summary-line">([^<]+)<\/span>/g)].map((m) => m[1])
-    expect(lines).toEqual(['Server power: RNGD 3 kW · RTX PRO 6000 7 kW · H100 10.2 kW · H200 10.2 kW', 'Rack power: 15 kW'])
   })
 })

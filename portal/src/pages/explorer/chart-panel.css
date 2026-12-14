@@ -1,5 +1,6 @@
-/* The multiple in the basis lines (decision on the multiple's colour, option 4): at 1× and above in the text colour,
- * standing out of the quieter line; below 1× as quiet as the line. Never red. */
+/* A figure the caption writes (B2 L11: a release change, or the multiple where the chart shows no number; decision on
+ * the multiple's colour, option 4): at 1× and above in the text colour, standing out of the quieter line; below 1× as
+ * quiet as the line. Never red. */
 .chart-panel-multiple[data-basis-multiple="up"] {
   color: var(--ui-color-foreground);
 }
@@ -12,4 +13,10 @@
   margin: var(--ui-space-2) 0 0;
   font: var(--ui-text-caption);
   color: var(--ui-color-foreground-muted);
+}
+
+/* An item of line 1 under the title, after the model's name (wholeItems): kept on one line, so the line breaks only
+ * between items. */
+.chart-panel-whole {
+  white-space: nowrap;
 }

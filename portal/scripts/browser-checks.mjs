@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // `npm run checks`: what only a browser can show, on the assembled site (.local/site-new; the npm script builds and
-// assembles it first). Each check prints PASS or FAIL with what it saw; exit 1 if any fails. Its own server on a
+// assembles it first). Each check prints PASS or FAIL with what it saw; exit 1 if any fails. A check that cannot run
+// on this machine prints SKIP with its reason (classic scroll bars that could not be forced, B2 task 3): it is not a
+// pass, and the run ends by listing every SKIP instead of "ALL PASS". Its own server on a
 // fixed port and one headless Chrome, both closed on every exit.
 //
 // The five fixes from the Codex review of slice 1 (task 8), each of which once went red here:
@@ -10,6 +12,8 @@
 //       draws its page again
 //   3b  the Shape list has a name
 //   4b  a model ID with no break opportunity does not widen the page at 375 px
+//   run-panels  Run details' panels: plain cards on the page colour with 16 px titles; each command block's fill differs
+//               from its card's, on a batch with both commands recorded (layout B2 task 3, Codex #23)
 // The page tabs in the bar (bar v2):
 //   tabs-reach  with no page current (Run details) the tabs are still one tab stop, at 1440 and at 375 px
 //   tabs-fit    nothing is wider than the window at 375 px, on a page and on Run details
@@ -31,8 +35,8 @@
 //               are the same text wherever both show (and on SLO changes made from the field)
 //   explorer-keyboard-main  from the chart bar's first control, Tab reaches the bar's controls (Y axis · metric, X
 //               axis, Y scale, Rack chart, "More") and its Export menu's button (chart controls placement, option A,
-//               14 Dec), the header's run links, "Export CSV" (slice 4 task 11), the Batches metric chips, the
-//               "More" menu, the column heads' run links and every batch row in document order, each with a visible
+//               14 Dec), the caption's run links, the Batches bar (its pressed chip, "More", then "Export CSV" at its
+//               end: B2 task 8), the column heads' run links and every batch row in document order, each with a visible
 //               ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
 //               and picks from the keyboard
 //   explorer-narrow  at 375 px, eight Explorer states (a row selected on four; Pick runs… with its list and a stale
@@ -44,8 +48,9 @@
 //               explained; rack power (Codex 11); Compare's rows on every link
 //   explorer-batches  scripts/explorer-batches.mjs: swatch equals line in the column heads, the SLO in words with no rule,
 //               the chips and "More", the follow rule, selection, "copy all metrics", the column-head links, 375 px
-//   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,links: guide, arrow and number one by one,
-//               the read-out between two batches, swatch equals line, the header's run links
+//   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,links,caption: guide, arrow and number one
+//               by one, the read-out between two batches, swatch equals line, the caption's run links, and the head and
+//               caption on every Explorer link and the Concurrency links (B2 task 7)
 //   explorer-views    scripts/explorer-views.mjs (slice 3): Across releases on every link drawn, its releases in order in
 //               the chart's input and in Batches, the guide only where a curve reaches the SLO, no arrow or number,
 //               the old reader's figures, the colour line, line 2 word for word, Best per side's winner as the newest
@@ -83,7 +88,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { linkLines } from './explorer-old.mjs'
-import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
+import { checksSummary, launch, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
 
 const PORT = 5187
 const TEXT = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
@@ -196,6 +201,44 @@ await run(async () => {
     await page.waitForTimeout(1500)
     const after = await bodyText(page)
     verdict('1d the next address draws its page again', after.includes('BAAI/bge-m3') && !after.includes('Could not load'), around(after))
+    await page.context().close()
+  }
+
+  if (wanted('run-panels')) {
+    // Layout B2 task 3 (L4, question 5; Codex #23): Run details' panels stay the kit's plain card on the page's colour,
+    // with a 16 px title as every Panel, and each command block (surface-muted itself) still stands out from its card.
+    // A batch whose server and client commands were both recorded, so the blocks cannot pass by being absent.
+    const page = await fresh()
+    await page.goto(base + runLink(TEXT, '&scen=1024%2F1024&b=1'))
+    await page.waitForSelector('tbody button')
+    const m = await page.evaluate(() => {
+      const fill = (/** @type {Element} */ e) => getComputedStyle(e).backgroundColor
+      const p = document.createElement('span')
+      p.style.backgroundColor = 'var(--ui-color-surface)'
+      document.body.append(p)
+      const surface = getComputedStyle(p).backgroundColor
+      p.remove()
+      const panels = [...document.querySelectorAll('[data-slot="card"]')].filter((c) => c.querySelector(':scope > [data-slot="card-header"] h2'))
+      return {
+        surface,
+        panels: panels.map((c) => {
+          const h2 = /** @type {HTMLElement} */ (c.querySelector('h2'))
+          return {
+            title: h2.textContent,
+            variant: c.getAttribute('data-variant'),
+            fill: fill(c),
+            titleSize: getComputedStyle(h2).fontSize,
+            blocks: [...c.querySelectorAll('.command-block-text')].map((b) => ({ name: b.closest('[role="group"]')?.getAttribute('aria-label'), fill: fill(b) })),
+          }
+        }),
+      }
+    })
+    const named = m.panels.map((x) => x.title)
+    const blocks = m.panels.flatMap((x) => x.blocks.map((b) => ({ ...b, card: x.fill })))
+    const ok = ['Server', 'Benchmark', 'Environment'].every((t) => named.includes(t)) &&
+      m.panels.filter((x) => ['Server', 'Benchmark', 'Environment'].includes(x.title ?? '')).every((x) => x.variant === 'plain' && x.fill === m.surface && x.titleSize === '16px') &&
+      blocks.some((b) => b.name === 'Server command') && blocks.some((b) => b.name === 'Client command') && blocks.every((b) => b.fill !== b.card)
+    verdict('run-panels Run details: Server, Benchmark and Environment plain cards on the page colour, 16 px titles, every command block\'s fill differs from its card\'s (server and client commands both shown)', ok, m)
     await page.context().close()
   }
 
@@ -505,7 +548,7 @@ await run(async () => {
       })
       await step('shortcut: Best per side', true, () => page.getByRole('radio', { name: 'Best per side · TPS/kW', exact: true }).click())
       await step('count: RTX PRO 6000 ×2', true, () => page.getByRole('radiogroup', { name: 'RTX PRO 6000', exact: true }).getByRole('radio', { name: '×2', exact: true }).click())
-      await step('view: Across releases', true, () => page.locator('.compare-group-views label').filter({ hasText: 'Across releases' }).click())
+      await step('view: Across releases', true, () => page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Across releases', exact: true }).click())
       const end = await holds(page)
       // Reload: every setting is still there.
       await page.reload()
@@ -539,13 +582,16 @@ await run(async () => {
     /** @type {string[]} */
     const bad = []
     let both = 0
-    const read = (/** @type {Page} */ page) =>
-      page.evaluate(() => {
+    // The arrow's number, and line 2's multiple from the basis blob (B2 task 2); what the head and the caption draw must
+    // be the blob's (B2 task 7, harness.mjs basisDiffers).
+    const read = async (/** @type {Page} */ page) => {
+      const arrow = await page.evaluate(() => {
         const svg = document.querySelector('[data-facts] svg')
-        const arrow = [...(svg?.querySelectorAll('.ui-pareto-chart-multiplier') ?? [])].map((t) => t.textContent).join(' ') || null
-        const head = document.querySelector('[data-basis="2"] [data-basis-multiple]')?.textContent ?? null
-        return { arrow, head }
+        return [...(svg?.querySelectorAll('.ui-pareto-chart-multiplier') ?? [])].map((t) => t.textContent).join(' ') || null
       })
+      const basis = await readBasis(page)
+      return { arrow, head: basis?.multiple ?? null, differs: basis?.differs ?? [] }
+    }
     const page = await fresh()
     for (const hash of hashes) {
       await page.goto('about:blank')
@@ -555,6 +601,7 @@ await run(async () => {
       const seen = await read(page)
       if (seen.arrow !== null && seen.head !== null) both++
       if (seen.arrow !== null && seen.arrow !== seen.head) bad.push(`${hash}: arrow ${seen.arrow}, header ${seen.head}`)
+      if (seen.differs.length) bad.push(`${hash}: the head and caption as drawn are not the blob's: ${seen.differs.join('; ')}`)
     }
     // SLO changes made from the field, on the default pair: the two move together.
     await page.goto('about:blank')
@@ -569,8 +616,9 @@ await run(async () => {
       const seen = await read(page)
       if (seen.arrow !== null && seen.head !== null) both++
       if (seen.arrow !== null && seen.arrow !== seen.head) bad.push(`SLO ${slo}: arrow ${seen.arrow}, header ${seen.head}`)
+      if (seen.differs.length) bad.push(`SLO ${slo}: the head and caption as drawn are not the blob's: ${seen.differs.join('; ')}`)
     }
-    verdict('explorer-one-multiple the arrow\'s number is the header\'s wherever both show', bad.length === 0 && both >= 20, { addresses: hashes.length + 4, bothShown: both, different: bad })
+    verdict('explorer-one-multiple the arrow\'s number is line 2\'s (the basis blob\'s) wherever both show, and the head and caption draw the blob', bad.length === 0 && both >= 20, { addresses: hashes.length + 4, bothShown: both, different: bad })
     await page.context().close()
   }
 
@@ -581,17 +629,21 @@ await run(async () => {
       // A, 14 Dec: the bar sits above the chart's title, Export at its end).
       // The metric chips are one tab stop: the pressed chip; so is each chip row of the bar.
       const chip = await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).evaluate((e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`)
+      // The pressed chip is the table's metric, and can be used (Codex #21: never a disabled current choice).
+      const chipUsable = await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).evaluate((e) => !e.hasAttribute('disabled') && e.getAttribute('aria-disabled') !== 'true')
       const want = await page.evaluate((pressed) => {
         const name = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
         // The bar's stops: the Y list's button, each chip row's pressed chip, "More", and Export at its end.
         const bar = [...(document.querySelector('[role="toolbar"][aria-label="Chart controls"]')?.querySelectorAll('[data-slot="select-trigger"], [role="radio"][aria-checked="true"], [data-slot="dropdown-menu-trigger"]') ?? [])].map(name)
-        const head = [...document.querySelectorAll('[data-basis="2"] a')].map(name)
-        // Slice 4 task 11: "Export CSV" in Batches' head, after its panel's lines in document order.
-        const exportCsv = [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Export CSV').map(name)
-        const more = [...document.querySelectorAll('.batches-more')].map(name)
+        // The run names in the caption under the chart (B2 task 7, L11): after the chart in document order.
+        const head = [...document.querySelectorAll('[data-chart-caption] [data-caption="compared"] a')].map(name)
+        // The Batches bar (layout B2 task 8, L15; Codex #21 on the B2 plan): its stops written out here, not read off
+        // the page, so a missing "More" or "Export CSV" cannot shrink what is wanted. The pressed chip (the table
+        // follows Y: TPS per kW), "More", then "Export CSV" at the bar's end, before the table's heads.
+        const batchesBar = [pressed, 'button "More"', 'button "Export CSV"']
         const cols = [...document.querySelectorAll('table.batches-table thead th[data-run] a')].map(name)
         const rows = [...document.querySelectorAll('table.batches-table tbody th button')].map(name)
-        return [...bar, ...head, ...exportCsv, pressed, ...more, ...cols, ...rows]
+        return [...bar, ...head, ...batchesBar, ...cols, ...rows]
       }, chip)
       await page.getByRole('combobox', { name: 'Y axis · metric' }).focus()
       await page.keyboard.press('Shift+Tab')
@@ -638,13 +690,154 @@ await run(async () => {
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => /[?&]table=/.test(location.hash), null, { timeout: 3000 })
       const picked = new URLSearchParams(page.url().split('?')[1] ?? '').get('table')
-      const ok = inOrder && rings && selected === 'selected' && copy.name === 'Copy all metrics' && copy.ring && copied === 1 && !!picked
-      verdict('explorer-keyboard-main Tab reaches the chart bar\'s controls and Export, the run links, Export CSV, the Batches chips, More, the column links and every batch row in order, each with a ring; a row selects and copies from the keyboard; More picks',
-        ok, { inOrder, want, reached: inOrder ? `${reached.length} in order` : reached, rings: rings ? 'all' : reached.filter((r) => !r.ring).map((r) => r.name), selected, copy, copied, picked })
+      const ok = inOrder && rings && chip === 'button "TPS per kW"' && chipUsable && selected === 'selected' && copy.name === 'Copy all metrics' && copy.ring && copied === 1 && !!picked
+      verdict('explorer-keyboard-main Tab reaches the chart bar\'s controls and Export, the caption\'s run links, the Batches bar (the pressed chip TPS per kW, More, Export CSV), the column links and every batch row in order, each with a ring; a row selects and copies from the keyboard; More picks',
+        ok, { inOrder, chip, chipUsable, want, reached: inOrder ? `${reached.length} in order` : reached, rings: rings ? 'all' : reached.filter((r) => !r.ring).map((r) => r.name), selected, copy, copied, picked })
     } catch (e) {
       verdict('explorer-keyboard-main', false, { threw: e instanceof Error ? e.message.split('\n')[0] : String(e) })
     }
     await page.context().close()
+  }
+
+  if (wanted('explorer-units')) {
+    // B2 task 6: every number the portal writes with a unit (kW, W, s, ms, tok/s, TPS) is joined to it by a narrow
+    // no-break space, as the kit's guide asks (FieldValue), so no line breaks between "10.2" and "kW" (task 5 saw the
+    // closed Power and cost line do so). Read off the text the page shows, in every state that writes a unit: the
+    // column with Power and cost closed (four servers, and kw_other hardware) and open, the basis lines, the rack
+    // chart's lines, the drawer, the chart's read-out on hover, and Run details. Then, on the four-server line, each
+    // figure measured whole on one line at 1440 and at 375.
+    const PICKS4 =
+      '#explorer?model=s3-picks&scen=1024%2F1024&view=runs&on=RNGD_2_furiosa-llm_2026.3.0--baseline--text--s3-picks--202609150300%7ERNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7ERNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7EH100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7EH200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7ERTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300&vs=H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
+    const ODD =
+      '#explorer?model=s3-odd-hardware&scen=1024%2F1024&on=RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-odd-hardware--202611240300%7ERTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-odd-hardware--202611250300%7ERTX-4090_1_vllm_0.11.0--baseline--text--s3-odd-hardware--202610010300%7EMI300X_1_vllm_0.12.0--baseline--text--s3-odd-hardware--202611250300&vs=RTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-odd-hardware--202611250300&rackview=show&kw_other=4'
+    /** @type {[string, string, string][]} */
+    const states = [
+      ['default', '#explorer', ''],
+      ['Power and cost open', '#explorer?kw_rngd=4&rack=20', 'open'],
+      ['four servers', PICKS4, ''],
+      ['kw_other hardware, rack chart', ODD, ''],
+      ['rack chart, 20 kW', '#explorer?rackview=show&rack=20', ''],
+      ['server power in line 3', '#explorer?y=out&table=tps_kw&kw_rngd=4', ''],
+      ['X as Concurrency', '#explorer?x=conc&y=out', ''],
+      ['Across releases', '#explorer?model=s3-releases&view=releases', ''],
+      ['custom formula', '#explorer?y=custom&fname=Tokens+per+dollar&fy=out+*+a&p.a.RNGD.4=2&p.a.RTX-PRO-6000.2=1', ''],
+      ['Image + text', '#explorer?task=image-text&model=s4-image', ''],
+      ['the drawer', '#explorer?b=32', 'drawer'],
+      ['the read-out on hover', '#explorer', 'hover'],
+      ['Run details', runLink(TEXT, '&scen=1024%2F1024&b=1'), 'run'],
+    ]
+    /** @type {{ state: string, units: number, gaps: { what: string, seen: string }[] }[]} */
+    const seen = []
+    for (const [name, hash, act] of states) {
+      const page = act === 'run' ? await fresh() : await explorer(hash)
+      if (act === 'run') {
+        await page.goto(base + hash)
+        await page.waitForSelector('tbody button')
+      }
+      if (act === 'open') {
+        await page.getByRole('button', { name: /^Power and cost$/ }).click()
+        await page.getByRole('spinbutton', { name: 'Rack power · kW' }).waitFor()
+      }
+      if (act === 'drawer') {
+        await page.locator('table[aria-label^="Batches"] thead th[data-run] a').first().click()
+        await page.waitForFunction(() => !!(/** @type {HTMLDialogElement | null} */ (document.querySelector('dialog.run-drawer'))?.open))
+        await page.waitForTimeout(400)
+      }
+      if (act === 'hover') {
+        const box = await page.locator('[data-facts] svg').first().boundingBox()
+        if (box) await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.5)
+        await page.waitForTimeout(400)
+      }
+      // What a reader sees: the page's rendered text (the open drawer is in it), and the chart's own SVG text.
+      const text = await page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('svg text')].map((t) => t.textContent ?? '')].join('\n'))
+      seen.push({ state: name, units: (text.match(/\d\u202F(kW|W|ms|s|tok\/s|TPS)/gu) ?? []).length, gaps: unitGaps(text) })
+      await page.context().close()
+    }
+    // The items of the closed four-server line, each laid out on one line (its range's boxes share a top).
+    /** @type {{ width: number, line: string, items: number, whole: boolean, rows: number, broken: string[] }[]} */
+    const laid = []
+    for (const width of [1440, 375]) {
+      const page = await explorer(PICKS4, width)
+      laid.push(
+        await page.evaluate((w) => {
+          const b = [...document.querySelectorAll('button')].find((x) => x.textContent?.trim() === 'Power and cost')
+          const el = document.getElementById((b?.getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '')
+          const line = el?.textContent ?? ''
+          // B2 task 7 (task 6's call): each "hardware N kW" item is kept on one line, so its figure is too. Each item's
+          // text laid out on one line (its range's boxes share a top); the items must be the line's every part.
+          const items = [...(el?.querySelectorAll('.power-line-item') ?? [])]
+          /** @type {string[]} */
+          const broken = []
+          for (const item of items) {
+            const r = document.createRange()
+            r.selectNodeContents(item)
+            const tops = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)))
+            if (tops.size !== 1) broken.push(item.textContent ?? '')
+          }
+          const whole = items.map((i) => i.textContent ?? '').join(' · ') === line
+          // How many lines the whole line takes: it may wrap, but only between items.
+          const all = document.createRange()
+          if (el) all.selectNodeContents(el)
+          const rows = new Set([...all.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size
+          return { width: w, line, items: items.length, whole, rows, broken }
+        }, width),
+      )
+      await page.context().close()
+    }
+    // B2 task 8 (task 7's finding: "512²" / "image" at 375): line 1 under the chart's title breaks only between its
+    // items. Each item after the model's name, found by its words in the text (not by the page's own spans), laid out
+    // on one line, on Image + text at 1440 and 375, and on Text.
+    /** @type {{ width: number, hash: string, line: string, items: string[], broken: string[] }[]} */
+    const sub = []
+    for (const hash of ['#explorer?task=image-text&model=s4-image', '#explorer?task=image-text&model=s4-image&view=releases', '#explorer'])
+      for (const width of [1440, 375]) {
+        const page = await explorer(hash, width)
+        sub.push(
+          await page.evaluate(({ w, h }) => {
+            const el = document.querySelector('[data-basis="1"]')
+            const line = el?.textContent ?? ''
+            /** @type {Text[]} */
+            const texts = []
+            const walk = el ? document.createTreeWalker(el, NodeFilter.SHOW_TEXT) : null
+            while (walk?.nextNode()) texts.push(/** @type {Text} */ (walk.currentNode))
+            // A range over characters [from, to) of the line, across its text nodes.
+            const rangeOf = (/** @type {number} */ from, /** @type {number} */ to) => {
+              const r = document.createRange()
+              let at = 0
+              for (const t of texts) {
+                const n = t.data.length
+                if (from >= at && from <= at + n) r.setStart(t, from - at)
+                if (to >= at && to <= at + n) {
+                  r.setEnd(t, to - at)
+                  break
+                }
+                at += n
+              }
+              return r
+            }
+            const items = line.split(' · ')
+            /** @type {string[]} */
+            const broken = []
+            let from = 0
+            items.forEach((item, i) => {
+              if (i > 0) {
+                const tops = new Set([...rangeOf(from, from + item.length).getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)))
+                if (tops.size !== 1) broken.push(item)
+              }
+              from += item.length + 3
+            })
+            return { width: w, hash: h, line, items, broken }
+          }, { w: width, h: hash }),
+        )
+        await page.context().close()
+      }
+    const subOk = sub.length === 6 && sub.every((x) => x.items.length >= 3 && x.broken.length === 0) && sub.filter((x) => x.hash.includes('image-text')).every((x) => / image$/.test(x.items.at(-1) ?? ''))
+    verdict('explorer-units line 1 under the chart\'s title breaks only between its items ("512² image", "Image + text" each on one line), on Image + text at 1440 and 375, in two views, and on Text', subOk, sub)
+    const ok = seen.every((s) => s.gaps.length === 0) && seen.filter((s) => s.units > 0).length >= 10 && laid.every((l) => l.line.includes('H100') && l.items >= 5 && l.whole && l.broken.length === 0)
+    verdict('explorer-units every number written with a unit is joined to it by a narrow no-break space, in 13 states; the closed four-server line keeps each "hardware N kW" item on one line at 1440 and 375, wrapping only between items', ok, {
+      states: seen.map((s) => `${s.state}: ${s.units} joined${s.gaps.length ? `, GAPS ${JSON.stringify([...new Set(s.gaps.map((g) => `${g.what}: ${g.seen}`))])}` : ''}`),
+      laid,
+    })
   }
 
   if (wanted('explorer-narrow')) {
@@ -681,12 +874,14 @@ await run(async () => {
     verdict('explorer-narrow at 375 px no Explorer page is wider than the window (a row selected where named)', seen.every((x) => x.width <= 375), seen)
   }
 
-  // The scripts of tasks 5 to 9, run against this site. Each prints its own PASS and FAIL lines.
+  // The scripts of tasks 5 to 9, run against this site. Each prints its own PASS, FAIL and SKIP lines.
+  /** @type {{ script: string, line: string }[]} */
+  const skipped = []
   /** @type {[string, string, string[]][]} */
   const scripts = [
     ['explorer-layout', 'explorer-layout.mjs', []],
     ['explorer-batches', 'explorer-batches.mjs', []],
-    ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links']],
+    ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links,caption']],
     ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
     ['explorer-views', 'explorer-views.mjs', []],
     ['explorer-drawer', 'explorer-drawer.mjs', []],
@@ -698,15 +893,15 @@ await run(async () => {
     if (!wanted(name)) continue
     const own = only === name && passed.length ? passed : defaults
     console.log(`\n---- ${name}: node scripts/${file} ${own.join(' ')} --base ${base}`)
-    const lines = { pass: 0, fail: 0 }
+    /** @type {string[]} */
+    const seen = []
     const code = await new Promise((done) => {
       const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', base], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'] })
-      // Whole lines only, each indented, so the script's own PASS and FAIL lines can be counted.
+      // Whole lines only, each indented, so the script's own PASS, FAIL and SKIP lines can be counted.
       let rest = ''
       const take = (/** @type {string} */ line) => {
         console.log(`  | ${line}`)
-        if (line.startsWith('PASS')) lines.pass++
-        if (line.startsWith('FAIL')) lines.fail++
+        seen.push(line)
       }
       child.stdout.on('data', (/** @type {Buffer} */ chunk) => {
         const all = (rest + chunk.toString()).split('\n')
@@ -718,9 +913,11 @@ await run(async () => {
         done(c)
       })
     })
-    verdict(`${name} (scripts/${file}${own.length ? ` ${own.join(' ')}` : ''})`, code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, exit ${code}`)
+    const lines = tallyLines(seen)
+    for (const line of lines.skipped) skipped.push({ script: name, line })
+    verdict(`${name} (scripts/${file}${own.length ? ` ${own.join(' ')}` : ''})`, code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, ${lines.skip} SKIP, exit ${code}`)
   }
 
-  console.log(failed ? `\n${failed} FAILED` : '\nALL PASS')
+  console.log(`\n${checksSummary(failed, skipped)}`)
   return failed ? 1 : 0
 })

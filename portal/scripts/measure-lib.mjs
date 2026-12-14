@@ -411,7 +411,7 @@ export function regionSection(region, scale) {
 
 /**
  * The sheet's head: what was measured and the scale it was checked against.
- * @param {{ job: string, page: string, widths: number[], when: string, planted?: string }} run
+ * @param {{ job: string, page: string, widths: number[], when: string, planted?: string, classic?: boolean, overlay?: boolean, gutters?: Record<number, number | null> }} run
  * @param {Scale} scale
  */
 export function sheetHead(run, scale) {
@@ -419,6 +419,18 @@ export function sheetHead(run, scale) {
     `# Measurements: ${run.job}`,
     '',
     `Page \`${run.page}\` on the built site (\`npm run build\`, \`npm run site\`), headless Chrome, at ${run.widths.map((w) => `${w}`).join(' and ')} px wide. Written by \`npm run measure\` (scripts/measure.mjs), ${run.when}.`,
+    '',
+    run.classic
+      ? 'Scroll bars: classic (`--classic`): always shown, taking room beside the content, as on Windows or a Mac with a mouse.'
+      : run.overlay
+        ? 'Scroll bars: overlay (`--overlay`): taking no room, as on a Mac with a trackpad (mobile emulation, so a box that keeps room for one, `scrollbar-gutter: stable`, keeps none either).'
+        : 'Scroll bars: hidden, taking no room (headless Chrome\'s default, as overlay scroll bars), except that a box that keeps room for one (`scrollbar-gutter: stable`, as the kit\'s scroll areas do) still keeps it. `--overlay` measures with none kept, `--classic` under classic ones.',
+    ...(run.gutters
+      ? [
+          '',
+          `The control column's scroll area kept ${run.widths.map((w, i) => `${run.gutters?.[w] ?? '?'} px${i === 0 ? ' for its scroll bar' : ''} at ${w} px`).join(', ')} (measured).`,
+        ]
+      : []),
     ...(run.planted ? ['', `**PLANTED FAULT:** ${run.planted}. These numbers are not the page's own.`] : []),
     '',
     'The kit\'s scale, read from `@furiosa-ai/ui-kit` (dist/foundation/styles/tokens) at run time:',
@@ -430,4 +442,137 @@ export function sheetHead(run, scale) {
     'Type status: a role name when the style is that role exactly; "≈ role" when only the size and family match; "size at line-height" when it is a kit size primitive at a kit line height (how the kit sets controls); ✗ when the size or weight is not the kit\'s.',
     '',
   ].join('\n')
+}
+
+// ---- the arguments of `npm run measure` (Explorer layout B2, task 1) --------------------------------------------------
+
+// Explorer's regions. `chartcard`, `batchcard` (the whole cards) and `--classic` come from the B2 prototype; `caption`
+// is what sits under the chart in its card: the colour and text-only notes, and B2's caption once it is built.
+export const MEASURE_REGIONS = ['column', 'bar', 'head', 'caption', 'batches', 'power', 'formula', 'batchcard', 'chartcard']
+// Measured unless --regions names others; `formula` is there only with Y on a formula.
+export const MEASURE_DEFAULT = ['column', 'bar', 'head', 'batches', 'power']
+
+/**
+ * The options of scripts/measure.mjs. `ready` is undefined unless given (the script has its default).
+ * @param {string[]} argv
+ */
+export function measureArgs(argv) {
+  /** @type {Record<string, string | boolean>} */
+  const a = {}
+  for (let i = 0; i < argv.length; i++) {
+    const k = /** @type {string} */ (argv[i])
+    if (!k.startsWith('--')) throw new Error(`unexpected argument ${k}`)
+    const flag = k.slice(2)
+    if (flag === 'strict' || flag === 'classic' || flag === 'overlay') a[flag] = true
+    else {
+      const v = argv[++i]
+      if (v === undefined) throw new Error(`${k} needs a value`)
+      a[flag] = v
+    }
+  }
+  const job = a.job
+  const pageHash = a.page
+  if (typeof job !== 'string' || !/^[\w.-]+(\/[\w.-]+)?$/.test(job) || job.split('/').some((p) => /^\.+$/.test(p))) {
+    throw new Error('--job <name> is needed (letters, digits, . _ -; one level of folder allowed, e.g. review/state)')
+  }
+  if (typeof pageHash !== 'string') throw new Error("--page '<hash>' is needed, e.g. '#explorer'")
+  if (a.overlay && a.classic) throw new Error('--overlay or --classic, not both')
+  const widths = String(a.width ?? '1440')
+    .split(',')
+    .map((w) => Number(w))
+  if (widths.some((w) => !Number.isInteger(w) || w < 320)) throw new Error('--width takes widths in px, e.g. 1440,375')
+  const regions = String(a.regions ?? MEASURE_DEFAULT.join(',')).split(',')
+  for (const r of regions) if (!MEASURE_REGIONS.includes(r)) throw new Error(`unknown region ${r}; known: ${MEASURE_REGIONS.join(', ')}`)
+  return {
+    job,
+    pageHash,
+    widths,
+    regions,
+    height: a.height === undefined ? undefined : Number(a.height),
+    ready: typeof a.ready === 'string' ? a.ready : undefined,
+    base: typeof a.base === 'string' ? a.base : undefined,
+    plant: typeof a['plant-gap'] === 'string' ? a['plant-gap'] : undefined,
+    strict: a.strict === true,
+    classic: a.classic === true,
+    overlay: a.overlay === true,
+  }
+}
+
+// ---- dividing lines (the layout probe; Codex review of the B2 plan, #22) ---------------------------------------------
+// These three are also run inside the page (scripts/layout-probe.mjs installs their source there), so each uses only
+// the others and the language: no import, no closure.
+
+/**
+ * Whether a computed colour draws nothing.
+ * @param {string} c
+ */
+export function transparentColour(c) {
+  return c === '' || c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c) || /\/\s*0\)$/.test(c)
+}
+
+/**
+ * The strokes a computed box-shadow draws as a line: a hard shadow (no blur, no spread) offset 1 or 2 px on one axis
+ * only. A ring all round, a soft shadow and a transparent one are not lines.
+ * @param {string} value getComputedStyle(el).boxShadow, e.g. "rgb(38, 38, 38) 0px -1px 0px 0px inset"
+ * @returns {{ side: 'top' | 'right' | 'bottom' | 'left', width: number, color: string, inset: boolean }[]}
+ */
+export function shadowStrokes(value) {
+  if (!value || value === 'none') return []
+  /** @type {string[]} */
+  const shadows = []
+  let depth = 0
+  let cur = ''
+  for (const ch of value) {
+    if (ch === '(') depth++
+    else if (ch === ')') depth--
+    if (ch === ',' && depth === 0) {
+      shadows.push(cur.trim())
+      cur = ''
+    } else cur += ch
+  }
+  if (cur.trim()) shadows.push(cur.trim())
+  /** @type {{ side: 'top' | 'right' | 'bottom' | 'left', width: number, color: string, inset: boolean }[]} */
+  const out = []
+  for (const s of shadows) {
+    const color = /^[a-z-]+\([^)]*\)/i.exec(s)?.[0] ?? /^[a-z]+\b/i.exec(s)?.[0] ?? ''
+    const rest = s.slice(color.length)
+    const inset = /\binset\b/.test(rest)
+    const [x = 0, y = 0, blur = 0, spread = 0] = [...rest.matchAll(/(-?[\d.]+)px/g)].map((m) => Number(m[1]))
+    if (transparentColour(color) || blur !== 0 || spread !== 0) continue
+    const ax = Math.abs(x)
+    const ay = Math.abs(y)
+    if ((ax === 0) === (ay === 0) || Math.max(ax, ay) > 2) continue
+    /** @type {'top' | 'right' | 'bottom' | 'left'} */
+    const side = ay ? ((y > 0) !== inset ? 'bottom' : 'top') : (x > 0) !== inset ? 'right' : 'left'
+    out.push({ side, width: Math.max(ax, ay), color, inset })
+  }
+  return out
+}
+
+/**
+ * The dividing lines one element (or pseudo-element) draws, from its computed style and size: a separator with a fill
+ * or border; a border on one to three sides (on all four it is an outline, not a divider); a thin filled strip (2 px
+ * or less across, 24 px or more along); a hard one-sided shadow.
+ * @param {{ separator?: boolean, width: number, height: number, background: string, boxShadow: string,
+ *   borders: { side: string, width: number, style: string, color: string }[] }} s
+ * @returns {{ kind: 'separator' | 'rule' | 'strip' | 'shadow', sides: string, width: number, length: number }[]}
+ */
+export function dividerOf(s) {
+  /** @type {{ kind: 'separator' | 'rule' | 'strip' | 'shadow', sides: string, width: number, length: number }[]} */
+  const out = []
+  const drawn = s.borders.filter((b) => b.width > 0 && !/none|hidden/.test(b.style) && !transparentColour(b.color))
+  const thin = Math.min(s.width, s.height)
+  const along = Math.max(s.width, s.height)
+  const filled = !transparentColour(s.background)
+  if (s.separator) {
+    if (filled || drawn.length) out.push({ kind: 'separator', sides: s.width >= s.height ? 'across' : 'down', width: thin, length: along })
+    return out
+  }
+  if (drawn.length > 0 && drawn.length < 4) {
+    const first = /** @type {{ side: string, width: number }} */ (drawn[0])
+    out.push({ kind: 'rule', sides: drawn.map((b) => b.side).join(' '), width: first.width, length: first.side === 'top' || first.side === 'bottom' ? s.width : s.height })
+  }
+  if (filled && thin > 0 && thin <= 2 && along >= 24) out.push({ kind: 'strip', sides: s.width >= s.height ? 'across' : 'down', width: thin, length: along })
+  for (const k of shadowStrokes(s.boxShadow)) out.push({ kind: 'shadow', sides: k.side, width: k.width, length: k.side === 'top' || k.side === 'bottom' ? s.width : s.height })
+  return out
 }

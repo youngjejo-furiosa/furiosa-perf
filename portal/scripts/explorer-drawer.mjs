@@ -36,6 +36,11 @@
 //             (Q13)
 //   absent    a drawer key naming a run that is not on the chart opens nothing (D45)
 //   swatch    each switcher option's swatch has its run's colour in the Batches head, matched by run ID (Codex 16)
+//   links     B2 task 6: every run link (the chart card, the Batches heads, the drawer) is a RunLink, the kit's default
+//             link with one 1 px underline in foreground-subtle, never brand red, at rest, under the pointer and with a
+//             whole keyboard ring, at 1440 and 375 (Codex #17); closing by Esc, the close button or Back, after
+//             switching runs and stepping batches, gives focus back to the very element that opened the drawer,
+//             including the second mention of a release named twice (Codex #10)
 //
 //   node scripts/explorer-drawer.mjs                    every check
 //   node scripts/explorer-drawer.mjs --base <url>       against an app already served there
@@ -67,7 +72,7 @@ await run(async () => {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['journey', 'close', 'back', 'forward', 'outside', 'switcher', 'placement', 'undimmed', 'keys', 'copy', 'newtab', 'absent', 'swatch']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['journey', 'close', 'back', 'forward', 'outside', 'switcher', 'placement', 'undimmed', 'keys', 'copy', 'newtab', 'absent', 'swatch', 'links']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -109,7 +114,7 @@ await run(async () => {
         row: /** @type {HTMLElement | null} */ (document.querySelector('table[aria-label^="Batches"] tr[data-state="selected"]'))?.dataset.batch ?? null,
         focus: {
           head: /** @type {HTMLElement | null} */ (a?.closest('th[data-run]') ?? null)?.dataset.run ?? null,
-          basis: !!a?.closest('[data-basis]'),
+          basis: !!a?.closest('[data-basis], [data-chart-caption]'),
           inDrawer: !!a?.closest('dialog.run-drawer'),
           tag: a?.tagName ?? null,
         },
@@ -565,7 +570,7 @@ await run(async () => {
 
     // ---- undimmed: the page beside the drawer is as it was ------------------------------------------------------------
     if (parts.includes('undimmed')) {
-      // Opened from header line 2 with the keyboard, focused without scrolling, so nothing on the page moves: the
+      // Opened from the caption's first run name (B2 task 7; header line 2 until then) with the keyboard, focused without scrolling, so nothing on the page moves: the
       // pointer rests away from it, and the page left of the sheet is compared whole.
       const page = await fresh(DEFAULT)
       await page.evaluate(() => scrollTo(0, 0))
@@ -574,7 +579,7 @@ await run(async () => {
       // Left of the sheet and of its shadow (which reaches about 34 px onto the page).
       const clip = { x: 0, y: 0, width: 820, height: 900 }
       const before = await page.screenshot({ clip })
-      await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-basis="2"] a')).focus({ preventScroll: true }))
+      await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-chart-caption] [data-caption="compared"] a')).focus({ preventScroll: true }))
       await page.keyboard.press('Enter')
       await waitOpen(page)
       await page.waitForTimeout(600)
@@ -675,6 +680,233 @@ await run(async () => {
         stops: [...new Set(stops.map((s) => `${s.what}${s.browser ? ' (the browser)' : s.inDrawer ? '' : ' (outside)'}${s.ring || s.browser ? '' : ' (no ring)'}`))], focus: after.focus,
       })
       await page.context().close()
+    }
+
+    // ---- links: every run link is a RunLink, quiet and underlined; focus back on the very link that opened (B2 task 6) --
+    // L14 and Codex #17 on the B2 plan: every link that names a run is the kit's default link with the portal's one
+    // neutral underline, never the inline variant's brand-red line. Read off computed style, at rest, under the pointer
+    // and with a keyboard ring, in the chart card, the Batches heads and the open drawer, at 1440 and 375 (where a link
+    // may run over two lines and its ring must not be clipped). Deleting run-link.css's rule makes this go red: the
+    // underline is asserted, not only the absence of red. The underline must be seen on the raised card (3:1 or more)
+    // and stay quieter than the words it sits under (less contrast with the card than the text has).
+    // Codex #10: closing the drawer, however it closes and after switching runs and stepping batches, puts focus back on
+    // the exact element that opened it, not a Batches head standing in, and on the second mention of a release named
+    // twice, not the first.
+    if (parts.includes('links')) {
+      /** @param {Page} page @param {string} where @param {'rest' | 'hover' | 'focus'} how */
+      const look = (page, where, how) =>
+        page.evaluate(
+          ({ where, how }) => {
+            const resolve = (/** @type {string} */ token) => {
+              const s = document.createElement('span')
+              s.style.color = `var(${token})`
+              document.body.append(s)
+              const c = getComputedStyle(s).color
+              s.remove()
+              return c
+            }
+            const subtle = resolve('--ui-color-foreground-subtle')
+            const brand = resolve('--ui-color-brand')
+            const fg = resolve('--ui-color-foreground')
+            const muted = resolve('--ui-color-foreground-muted')
+            const rgb = (/** @type {string} */ c) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+            const lum = (/** @type {string} */ c) => {
+              const [r = 0, g = 0, b = 0] = rgb(c).map((v) => {
+                const x = v / 255
+                return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+              })
+              return 0.2126 * r + 0.7152 * g + 0.0722 * b
+            }
+            const ratio = (/** @type {string} */ a, /** @type {string} */ b) => {
+              const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
+              return Math.round((((x ?? 0) + 0.05) / ((y ?? 0) + 0.05)) * 100) / 100
+            }
+            const fillOf = (/** @type {Element} */ e) => {
+              for (let x = /** @type {Element | null} */ (e); x; x = x.parentElement) {
+                const bg = getComputedStyle(x).backgroundColor
+                if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg
+              }
+              return resolve('--ui-color-surface')
+            }
+            const chart = document.querySelector('[data-facts]')?.closest('[data-slot="card"]')
+            const scope =
+              where === 'drawer' ? document.querySelector('dialog.run-drawer[open]') : where === 'batches' ? document.querySelector('table[aria-label^="Batches"] thead') : chart
+            const links = [...(scope?.querySelectorAll('a[href]') ?? [])]
+            return links.map((a) => {
+              const cs = getComputedStyle(a)
+              // The ring, as drawn round each line box of the link, against every ancestor that clips.
+              const spread = Math.max(0, ...[...cs.boxShadow.matchAll(/(-?[\d.]+)px/g)].map((m) => Number(m[1])))
+              const boxes = [...a.getClientRects()]
+              /** @type {string[]} */
+              const clipped = []
+              if (how === 'focus')
+                for (let p = a.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+                  const o = getComputedStyle(p)
+                  if (o.overflowX === 'visible' && o.overflowY === 'visible') continue
+                  const r = p.getBoundingClientRect()
+                  for (const b of boxes)
+                    if (b.left - spread < r.left - 0.5 || b.right + spread > r.right + 0.5 || b.top - spread < r.top - 0.5 || b.bottom + spread > r.bottom + 0.5)
+                      clipped.push(`${p.tagName.toLowerCase()}.${[...p.classList].join('.')}`)
+                }
+              const fill = fillOf(a)
+              return {
+                text: (a.textContent ?? '').trim().slice(0, 30),
+                runLink: a.hasAttribute('data-run-link'),
+                variant: a.getAttribute('data-variant'),
+                line: cs.textDecorationLine,
+                lineColour: cs.textDecorationColor,
+                thickness: cs.textDecorationThickness,
+                colour: cs.color,
+                hovered: a.matches(':hover'),
+                focused: a.matches(':focus-visible'),
+                ring: cs.boxShadow,
+                lines: new Set(boxes.map((b) => Math.round(b.top))).size,
+                clipped: [...new Set(clipped)],
+                want: { subtle, brand, fg, muted },
+                contrast: { lineOnCard: ratio(cs.textDecorationColor, fill), textOnCard: ratio(cs.color, fill), lineOnText: ratio(cs.textDecorationColor, cs.color) },
+              }
+            })
+          },
+          { where, how },
+        )
+      /** @type {{ at: string, where: string, how: string, n: number, bad: unknown[] }[]} */
+      const report = []
+      /** @type {Record<string, unknown>} */
+      const contrast = {}
+      /** @type {string[]} */
+      const offBox = []
+      for (const [hash, width] of /** @type {[string, number][]} */ ([[DEFAULT, 1440], [RELEASES, 1440], [DEFAULT, 375]])) {
+        const page = await fresh(hash, width)
+        await page.mouse.move(1, 1)
+        for (const [where, open] of /** @type {const} */ ([['chart', false], ['batches', false], ['drawer', true]])) {
+          if (open) {
+            await headLink(page, 0).click()
+            await waitOpen(page)
+            await page.waitForTimeout(400)
+          }
+          for (const how of /** @type {const} */ (['rest', 'hover', 'focus'])) {
+            const n = (await look(page, where, 'rest')).length
+            /** @type {Awaited<ReturnType<typeof look>>} */
+            const seen = []
+            for (let i = 0; i < n; i++) {
+              const scope = where === 'drawer' ? 'dialog.run-drawer[open]' : where === 'batches' ? 'table[aria-label^="Batches"] thead' : '[data-slot="card"]:has([data-facts])'
+              const a = page.locator(`${scope} a[href]`).nth(i)
+              if (how === 'hover') await a.hover()
+              if (how === 'focus') {
+                // A key first, so the browser draws the keyboard ring (:focus-visible) on the focus that follows.
+                // The table's box back at its start, as a reader meets it (the hover step above scrolls it).
+                await page.evaluate(() => document.querySelectorAll('.ui-table-container').forEach((c) => (c.scrollLeft = 0)))
+                await page.keyboard.press('Shift')
+                await a.focus()
+                // Focus must leave the link whole inside a box that scrolls sideways (Batches at 375: Chrome does not
+                // scroll the kit table's box to a focused head, found in B2 task 6). Judged here since B2 task 9 (Codex
+                // code review #3), where the page brings it in; the check no longer scrolls it in itself.
+                await page.waitForTimeout(120)
+                offBox.push(
+                  ...(await a.evaluate((el) => {
+                    const box = el.closest('.ui-table-container')
+                    if (!box) return []
+                    const r = el.getBoundingClientRect()
+                    const b = box.getBoundingClientRect()
+                    const out = r.right > b.right + 0.5 || r.left < b.left - 0.5
+                    return out ? [`${(el.textContent ?? '').trim()} at ${innerWidth}`] : []
+                  })),
+                )
+              }
+              if (how !== 'rest') await page.waitForTimeout(260)
+              seen.push(/** @type {any} */ ((await look(page, where, how))[i]))
+              if (how === 'hover') await page.mouse.move(1, 1)
+            }
+            const bad = seen.filter((l) => {
+              const quiet = l.lineColour === l.want.subtle && l.lineColour !== l.want.brand
+              const underlined = l.line.split(' ').includes('underline') && l.thickness === '1px'
+              const colour = how === 'hover' ? l.colour === l.want.muted : l.colour === l.want.fg
+              const state = how === 'hover' ? l.hovered : how === 'focus' ? l.focused && l.ring !== 'none' && l.clipped.length === 0 : true
+              const seenNotLoud = l.contrast.lineOnCard >= 3 && l.contrast.lineOnCard < l.contrast.textOnCard
+              return !(l.runLink && l.variant === 'default' && quiet && underlined && colour && state && seenNotLoud)
+            })
+            if (how === 'rest' && seen[0]) contrast[`${where} ${width}`] = seen[0].contrast
+            const multi = seen.filter((l) => l.lines > 1).length
+            report.push({ at: `${hash.slice(0, 30)} ${width} ${where} ${how}${multi ? ` (${multi} on two lines)` : ''}`, where, how, n, bad })
+          }
+        }
+        await page.context().close()
+      }
+      // How many of each place: the chart card's two run names (five-release line 2: four mentions), two heads, one drawer link.
+      const least = /** @type {Record<string, number>} */ ({ chart: 2, batches: 2, drawer: 1 })
+      const enough = report.length === 27 && report.every((r) => r.n >= (least[r.where] ?? 1))
+      verdict('every run link (chart card, Batches heads, drawer) is a RunLink: the default variant, a 1 px underline in foreground-subtle and never brand red, the foreground at rest, dimmed under the pointer, its keyboard ring whole at 1440 and 375, and whole inside its table\'s scroll box when focused (B2 task 9); the line seen on the card (≥ 3:1) and quieter than the text (Codex #17)',
+        enough && offBox.length === 0 && report.every((r) => r.bad.length === 0),
+        { places: report.map((r) => `${r.at}: ${r.n}${r.bad.length ? ` BAD ${JSON.stringify(r.bad.slice(0, 2))}` : ''}`), contrast, focusLeftOutsideItsScrollBox: [...new Set(offBox)] })
+
+      // Codex #10: the exact opener, by identity. The element is kept on window before the drawer opens; after the close
+      // the focused element must be that same node, still in the page.
+      /** @param {Page} page @param {import('playwright-core').Locator} opener @param {string} how @param {boolean} travel */
+      const roundTrip = async (page, opener, how, travel) => {
+        await opener.focus()
+        await page.evaluate(() => Object.assign(window, { __opener: document.activeElement }))
+        await page.keyboard.press('Enter')
+        await waitOpen(page)
+        await page.waitForTimeout(400)
+        if (travel) {
+          const ids = await heads(page)
+          const now = (await state(page)).drawer?.run
+          await switchTo(page, /** @type {string} */ (ids.find((id) => id !== now)))
+          await stepNext(page)
+        }
+        if (how === 'back') await page.goBack()
+        else await CLOSE[how === 'button' ? 'button' : 'esc'](page)
+        await waitOpen(page, false)
+        await page.waitForTimeout(300)
+        return page.evaluate(() => {
+          const o = /** @type {Element | undefined} */ (/** @type {any} */ (window).__opener)
+          const a = document.activeElement
+          // B2 task 7: the chart card's run names are the caption's, under the chart (L11).
+          return { same: !!o && a === o && o.isConnected, focused: `${a?.tagName.toLowerCase()} ${(a?.textContent ?? '').trim().slice(0, 30)}`, inHead: !!a?.closest('th[data-run]'), inCaption: !!o?.closest('[data-chart-caption] [data-caption="compared"]') }
+        })
+      }
+      /** @type {{ from: string, how: string, same: boolean, focused: string, inCaption?: boolean }[]} */
+      const trips = []
+      const chartLinks = (/** @type {Page} */ page) => page.locator('[data-slot="card"]:has([data-facts]) a[href]')
+      for (const how of ['esc', 'button', 'back']) {
+        for (const [from, pick] of /** @type {[string, (p: Page) => import('playwright-core').Locator][]} */ ([
+          ['the chart card\'s first run name', (p) => chartLinks(p).first()],
+          ['the chart card\'s second run name', (p) => chartLinks(p).nth(1)],
+          ['a Batches head', (p) => headLink(p, 1)],
+        ])) {
+          const page = await fresh(DEFAULT)
+          await selectRow(page, 32)
+          try {
+            trips.push({ from, how: `${how}, switched and stepped`, ...(await roundTrip(page, pick(page), how, true)) })
+          } catch (e) {
+            trips.push({ from, how, same: false, focused: `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}` })
+          }
+          await page.context().close()
+        }
+      }
+      // A release named twice in line 2: the second mention opens, and gets focus back, not the first.
+      {
+        const page = await fresh(RELEASES)
+        const second = await page.evaluate(() => {
+          const ids = [...document.querySelectorAll('[data-slot="card"]:has([data-facts]) a[href]')].map((a) => new URLSearchParams((a.getAttribute('href') ?? '').split('?')[1] ?? '').get('drawer'))
+          return ids.findIndex((id, i) => ids.indexOf(id) !== i)
+        })
+        if (second < 0) trips.push({ from: 'a release named twice', how: 'esc', same: false, focused: 'no release is named twice on this link' })
+        else for (const how of ['esc', 'back']) {
+          const p = how === 'esc' ? page : await fresh(RELEASES)
+          try {
+            trips.push({ from: `a release named twice, its second mention (link ${second + 1})`, how, ...(await roundTrip(p, chartLinks(p).nth(second), how, false)) })
+          } catch (e) {
+            trips.push({ from: 'a release named twice', how, same: false, focused: `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}` })
+          }
+          if (p !== page) await p.context().close()
+        }
+        await page.context().close()
+      }
+      // The chart card's openers are the caption's run names (B2 task 7), the Batches heads are not.
+      const placed = trips.every((t) => t.inCaption === !t.from.startsWith('a Batches head'))
+      verdict('closing the drawer by Esc, the close button or Back, after switching runs and stepping batches, puts focus back on the very link that opened it: either run name in the caption under the chart, a Batches head, and the second mention of a release named twice (Codex #10)',
+        trips.length === 11 && trips.every((t) => t.same) && placed, trips.map((t) => `${t.from}${t.inCaption ? ' (in the caption)' : ''}, ${t.how}: ${t.same ? 'the opener' : `NOT the opener (${t.focused})`}`))
     }
 
     // ---- copy: Copy works inside the modal sheet (Q3) ------------------------------------------------------------

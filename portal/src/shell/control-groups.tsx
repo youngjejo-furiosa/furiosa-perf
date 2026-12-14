@@ -1,48 +1,53 @@
 /*
- * Copied from the kit's pattern `dist/patterns/panel-sections.tsx` (+ `panel-sections.css`) at @furiosa-ai/ui-kit
- * 0.1.0. A copied pattern does not update with the kit: compare it with the kit's copy when the kit is updated.
+ * The control column beside a page's main view, in layout B2 (designer, 14 Dec; plan L5-L7). It began as a copy of the
+ * kit's pattern `dist/patterns/panel-sections.tsx` (+ `panel-sections.css`) at @furiosa-ai/ui-kit 0.1.0. A copied
+ * pattern does not update with the kit: compare it with the kit's copy when the kit is updated.
  *
- * Kept from the pattern: the `ScrollArea` with a `label`, the padding inside the area, and each section's fields in
- * one `FieldGroup`.
+ * Still the kit's pattern:
+ *   - The column is a `ScrollArea` with a `label`. A side panel of sections is the thing that scrolls, and a
+ *     ScrollArea gives that region a name and a keyboard stop once it overflows. It takes its height from the box it
+ *     is put in (SidePage's column); give that box none and the column is simply as tall as its groups.
+ *   - Each group's fields sit in a `FieldGroup`: it spaces them, so no field needs a margin.
+ *   - The area's label is the `label` prop; the titles are level-2 headings (on a portal page they come straight under
+ *     the page's level-1 title).
  *
- * Changes from the pattern, and nothing else:
- *   - The component and its classes are renamed (ControlGroups, control-groups, control-groups-body…).
- *   - Only one section folds (designer, 12 Dec: "Control column: only Power and cost folds"; the structure doc's
- *     POWER AND COST: "Folded, but its current values stay readable on the closed group"). The pattern folds every
- *     section in an `Accordion type="multiple"`. Here:
- *       - the plain sections (`groups`) are a level-2 title and their fields, always open: nothing to fold, no caret;
- *       - the one folded section (`folded`) comes last, as an `Accordion` of one item (`type="single"`,
- *         collapsible), closed unless the page opens it (`open`, `onOpenChange`). An Accordion of one rather than a
- *         `Collapsible`: the Accordion's trigger is the whole title row with its caret at the row's end, inside a
- *         heading of the level given, like the plain titles; a CollapsibleTrigger is an inline label with the caret
- *         beside it and no heading, which would need layout rules of our own on the kit's trigger.
- *   - The plain titles keep the folded row's rhythm (must-hold 8): the Accordion trigger's text (the kit's body
- *     text) and row padding, and the Accordion's strong rule above each section (`Separator tone="strong"`). An
- *     always-open title is in the foreground colour, as an open trigger is (the Heading's own colour).
- *   - The sample sections (Dimensions, Finish, Export) and their fields are now the `groups` and `folded` props:
- *     each group's id, title and fields.
- *   - The sample "Reset / Apply" button pair is gone: no group of the portal ends in actions yet.
- *   - The titles are level-2 headings: on a portal page they come straight under the page's level-1 title.
- *   - `summary`: the folded section's values, shown in its title row while it is closed, on lines under the title.
- *     The portal's own spans inside the trigger, styled by the portal's own classes.
- *   - `folded` is optional (slice 5 task 2, D99): a page with no group that folds (RNGD vs GPU) gives only plain
- *     groups, and no Accordion is drawn. `open` and `onOpenChange` are then optional too; a folded group given
- *     without them starts closed.
- *   - The area has a surface: the panel colour and a hairline (control-groups.css), as the approved chip-rows
- *     prototype draws the column, so the column reads as one block beside the main column.
- *   - The area's label is the `label` prop.
- *   - No `useId` here: this part names no field. Each field part (ChipRow, ShapePicker…) takes its own ids.
- *
- * What makes it right (the pattern's own notes):
- *   - The panel is a `ScrollArea` with a `label`. A side panel of sections is the thing that scrolls, and a
- *     ScrollArea gives that region a name and a keyboard stop. It takes its height from the box you put it in
- *     (SidePage's column); give that box none and the panel is simply as tall as its sections.
- *   - The panel's padding is INSIDE the area (`control-groups-body`), so the scrollbar sits at the panel's edge and
- *     not inside its padding. The box you put the panel in needs no padding of its own.
- *   - Each section's fields sit in a `FieldGroup`: it spaces them, so no field needs a margin.
+ * No longer the pattern's:
+ *   - Each group is a card, the kit's default `Card` (surface-muted, one step above the page, with its hairline), its
+ *     title in the card's head (`Heading size="subhead"`, 16 px), its fields in the card's content. The cards are
+ *     32 px apart; the area has no fill, border or padding of its own (control-groups.css). The pattern draws one
+ *     panel of sections with a rule between them: here there is no `Separator` and no `Accordion`.
+ *   - A group's fields are 24 px apart, not the kit's 16 (control-groups-fields; designer, 14 Dec: "more space in
+ *     between items"); label to control stays the kit's 8, title to first field the card's 16. `ControlStack` is the
+ *     same spacing for a stack inside a group.
+ *   - Only one group folds (designer, 12 Dec: "Control column: only Power and cost folds"). The pattern folds every
+ *     section in an `Accordion type="multiple"`. Here the plain groups (`groups`) are always open, with nothing to
+ *     fold and no caret; the one folded group (`folded`) comes last, as the kit's `Collapsible` in its card, closed
+ *     unless the page opens it (`open`, `onOpenChange`). Its trigger is the card's title row inside a level-2 heading
+ *     (16 px, the normal colour, the kit's caret at the row's end), so the title stays in the page's outline (Codex
+ *     #18 on the B2 plan). Two `ui-kit-gap`s (control-groups.css): the card's 24 px padding set by hand, since the
+ *     `Collapsible` sits between the card and its parts; the trigger's width, type and caret place.
+ *   - `summary`: while closed, one quiet line under the title (the card's description), outside the button, which
+ *     describes the trigger (`aria-describedby`), so the button's name stays the title. Not drawn while open.
+ *   - `folded` is optional (slice 5 task 2, D99): a page with no group that folds (RNGD vs GPU) gives only plain groups,
+ *     and no Collapsible is drawn. `open` and `onOpenChange` are then optional too; a folded group given without them
+ *     starts closed.
+ *   - The cards give up a classic scroll bar's room from their own side padding (L7; control-groups.css).
+ *   - The sample sections and the "Reset / Apply" button pair are gone: no group of the portal ends in actions yet.
  */
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, FieldGroup, Heading, ScrollArea, Separator } from '@furiosa-ai/ui-kit/components'
-import { useState, type ReactNode } from 'react'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  FieldGroup,
+  Heading,
+  ScrollArea,
+} from '@furiosa-ai/ui-kit/components'
+import { useId, useState, type ReactNode } from 'react'
 import './control-groups.css'
 
 export interface ControlGroup {
@@ -52,7 +57,7 @@ export interface ControlGroup {
 }
 
 export interface FoldedGroup extends ControlGroup {
-  // Values shown in the title row while the group is closed.
+  // One line of values, shown under the title while the group is closed.
   summary: ReactNode
 }
 
@@ -80,45 +85,59 @@ export function useFoldOpen(page: string): [boolean, (open: boolean) => void] {
   return [open, change]
 }
 
+// A stack inside a group (layout B2, L5): its fields at the group's own 24 px. A class given is added, for a stack that
+// also sets something of its own (Compare's count rows line their labels up).
+export function ControlStack({ className, children }: { className?: string; children: ReactNode }): React.JSX.Element {
+  return <FieldGroup className={className ? `control-groups-fields ${className}` : 'control-groups-fields'}>{children}</FieldGroup>
+}
+
 export function ControlGroups({ label, groups, folded, open = false, onOpenChange }: ControlGroupsProps): React.JSX.Element {
   return (
     <ScrollArea className="control-groups" label={label}>
       <div className="control-groups-body">
         {groups.map((g) => (
-          <section key={g.id} className="control-groups-section">
-            <Separator tone="strong" />
-            <Heading className="control-groups-heading" level={2} size="body">
-              {g.title}
-            </Heading>
-            <FieldGroup>{g.children}</FieldGroup>
-          </section>
+          <Card key={g.id} className="control-groups-card">
+            <CardHeader>
+              <CardTitle>
+                <Heading className="control-groups-heading" level={2} size="subhead">
+                  {g.title}
+                </Heading>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ControlStack>{g.children}</ControlStack>
+            </CardContent>
+          </Card>
         ))}
-        {folded !== undefined && (
-          <Accordion
-            collapsible
-            headingLevel={2}
-            type="single"
-            value={open ? folded.id : ''}
-            onValueChange={(value) => onOpenChange?.(value === folded.id)}
-          >
-            <AccordionItem value={folded.id}>
-              <AccordionTrigger>
-                {open ? (
-                  folded.title
-                ) : (
-                  <span className="control-groups-title">
-                    <span>{folded.title}</span>
-                    <span className="control-groups-summary">{folded.summary}</span>
-                  </span>
-                )}
-              </AccordionTrigger>
-              <AccordionContent>
-                <FieldGroup>{folded.children}</FieldGroup>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        )}
+        {folded !== undefined && <Fold group={folded} open={open} onOpenChange={onOpenChange} />}
       </div>
     </ScrollArea>
+  )
+}
+
+function Fold({ group, open, onOpenChange }: { group: FoldedGroup; open: boolean; onOpenChange?(open: boolean): void }) {
+  const summaryId = useId()
+  return (
+    <Card className="control-groups-card control-groups-fold">
+      <Collapsible open={open} onOpenChange={(next) => onOpenChange?.(next)}>
+        <CardHeader>
+          <CardTitle>
+            <Heading className="control-groups-heading" level={2} size="subhead">
+              <CollapsibleTrigger className="control-groups-trigger" aria-describedby={open ? undefined : summaryId}>
+                {group.title}
+              </CollapsibleTrigger>
+            </Heading>
+          </CardTitle>
+          {!open && (
+            <CardDescription id={summaryId} className="control-groups-summary">
+              {group.summary}
+            </CardDescription>
+          )}
+        </CardHeader>
+        <CollapsibleContent>
+          <ControlStack>{group.children}</ControlStack>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
   )
 }

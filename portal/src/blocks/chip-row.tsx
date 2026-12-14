@@ -41,6 +41,34 @@ export function chipValue(next: string, options: readonly ChipOption[], allowNon
   return option === undefined || option.disabled ? undefined : next
 }
 
+// Where a sideways box scrolls (its scrollLeft) to show a focused chip whole, `gap` px in from its edge so the ring
+// shows (B2 task 8). Chrome's focus() scrolls only a child that is out of view altogether: one showing by a pixel at
+// the edge stays cut (measured on a plain overflow box too). Rects are the page's, as getBoundingClientRect gives them.
+export function revealLeft(
+  chip: { left: number; right: number },
+  box: { left: number; right: number; scrollLeft: number },
+  gap: number,
+): number {
+  if (chip.left < box.left + gap || chip.right - chip.left > box.right - box.left - 2 * gap)
+    return Math.max(0, box.scrollLeft - (box.left + gap - chip.left))
+  if (chip.right > box.right - gap) return box.scrollLeft + chip.right - (box.right - gap)
+  return box.scrollLeft
+}
+
+// A chip, or "More", taking focus inside the row's sideways box: brought whole into view (revealLeft), with the room
+// the row keeps for the ring (chip-row-ring, chip-row.css) as the gap.
+function revealFocused(event: React.FocusEvent<HTMLElement>) {
+  const root = event.currentTarget
+  const viewport = root.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
+  const chip = event.target
+  if (!viewport || chip === viewport || !viewport.contains(chip)) return
+  const ring = root.querySelector('.chip-row-ring')
+  const gap = ring ? Number.parseFloat(getComputedStyle(ring).paddingBlockStart) || 0 : 0
+  const b = viewport.getBoundingClientRect()
+  const next = revealLeft(chip.getBoundingClientRect(), { left: b.left, right: b.right, scrollLeft: viewport.scrollLeft }, gap)
+  if (next !== viewport.scrollLeft) viewport.scrollLeft = next
+}
+
 // Every chip row of the portal (decisions.md Q2, D28): the kit's ToggleGroup, single, outline, in a Field whose
 // label names the group. The row does not wrap: the Task row runs about 8px into the column's padding (kit ask K8,
 // the decided stopgap is to leave it).
@@ -88,8 +116,9 @@ export function ChipRow({
     scrollLabel === undefined ? (
       group
     ) : (
-      <ScrollArea orientation="horizontal" label={scrollLabel} className="chip-row-scroll">
-        {group}
+      // ui-kit-gap: a sideways ScrollArea that brings a focused child whole into view (revealFocused; kit ask K53).
+      <ScrollArea orientation="horizontal" label={scrollLabel} className="chip-row-scroll" onFocus={revealFocused}>
+        <div className="chip-row-ring">{group}</div>
       </ScrollArea>
     )
   const description = note === undefined ? null : <FieldDescription id={noteId}>{note}</FieldDescription>

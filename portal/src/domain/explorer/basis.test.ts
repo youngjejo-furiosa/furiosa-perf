@@ -4,11 +4,11 @@ import { INDEX, link, OLD, points, run, type OldLink } from '../explorer-samples
 import { findMetric, scaleOf, type MetricContext, type MetricDef } from '../metrics'
 import { serverPower } from '../server-power'
 import { multipleAtSlo, type Multiple } from '../slo'
-import { CTX as R_CTX, oldValue, R_INDEX, R_LOADED, releasesLink, resolveReleases, settingsOf, type ReleasesLink } from '../explorer-releases.testing'
-import { basisText, buildBasis, measuredDay, type Basis, type BasisCompare, type BasisInput } from './basis'
+import { CTX as R_CTX, oldValue, R_INDEX, R_LINKS, R_LOADED, releasesLink, resolveReleases, settingsOf, type ReleasesLink } from '../explorer-releases.testing'
+import { basisText, buildBasis, measuredDay, type Basis, type BasisCompare, type BasisInput, type BasisPart } from './basis'
 import { changeText } from './releases'
 import { shownChanges, shownMultiple, shownPoints } from './shown'
-import { P_LOADED, picksLink } from '../explorer-picks.testing'
+import { P_LINKS, P_LOADED, picksLink } from '../explorer-picks.testing'
 import { customMetric, parameterRows, readCustomY } from '../custom-y'
 import { I_INDEX, IMAGE_LINKS, imageCtx, imageDrawn, imageLink, imageScenario, type ImageLink } from '../explorer-image.testing'
 import { imageTokenMap } from './image-text'
@@ -747,5 +747,147 @@ describe('line 3 on Image + text: the image tokens per request (D67)', () => {
     expect(imageLines("s4-image's default", { rack: { rackKw: 15 } })[2]).toMatch(/ · image tokens per request: [^·]+ · server power: [^·]+ · rack power: 15 kW$/)
     const custom = readCustomY({ y: 'custom', fy: 'out * 2' })
     expect(imageLines("s4-image's default", { y: customMetric(custom), custom: { custom, rows: [] } })[2]).toMatch(/ · image tokens per request: [^·]+ · y = out \* 2$/)
+  })
+})
+
+// B2 task 7 (plan L11): the caption under the chart. Line one is what was compared, written from line 2's own parts;
+// line two is line 3 as written. It writes a figure exactly when the chart shows none (the plan's Codex review, #6): on
+// "vs" and Pick runs… the chart's number stands for it, Across releases never has one on the chart, and neither has X
+// as Concurrency. The expected words are the prototype's (reports/column-layout-b2.md, "The head's wording, state by
+// state"), at the fixtures' dates; "The arrow compares" is reworded so it is true where the kit leaves a short arrow out.
+describe('buildBasis: the caption under the chart (B2 L11)', () => {
+  const caption = (b: Basis) => b.caption.map((parts) => parts.map((p) => p.text).join('')) as [string, string]
+  const onChart = (i: BasisInput, figureOnChart: boolean) => buildBasis({ ...i, figureOnChart })
+  type ReleasesCompare = Extract<BasisCompare, { view: 'releases' }>
+  const releasesInput = (settings: Record<string, string>, o: Partial<ReleasesCompare> = {}): BasisInput => {
+    const { s, shown } = resolveReleases(settings, R_LOADED)
+    const drawn = shownPoints(shown, R_LOADED, s.shape!)
+    const compare: ReleasesCompare = { view: 'releases', count: shown.releases?.count, changes: shownChanges(shown, drawn, s.y, s.slo, R_CTX), missing: shown.releases?.missing ?? [], absent: [], ...o }
+    return { model: s.model, task: s.task, shape: s.shape, y: s.y, slo: s.slo, runs: shown.runs, compare, generated: R_INDEX.generated, ctx: ctxOf(settings) }
+  }
+  const runsInput = (settings: Record<string, string>): BasisInput => {
+    const { s, shown } = resolveReleases(settings, P_LOADED)
+    const ctx = ctxOf(settings)
+    const multiple = shownMultiple(shown, shownPoints(shown, P_LOADED, s.shape!), s.y, s.slo, ctx)
+    return { model: s.model, task: s.task, shape: s.shape, y: s.y, slo: s.slo, runs: shown.runs, compare: { view: 'runs', lead: shown.lead, against: shown.against, multiple }, generated: R_INDEX.generated, ctx }
+  }
+  const RNGD = 'RNGD ×4 · furiosa-llm 2026.4.0'
+  const RTX = 'RTX PRO 6000 ×2 · vLLM 0.12.0'
+  const SIX = 'RNGD ×2 · furiosa-llm 2026.3.0, RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0, RNGD ×4 · furiosa-llm 2026.4.0, H100 80GB HBM3 ×1 · vLLM 0.12.0, H200 ×1 · vLLM 0.12.0, RTX PRO 6000 ×2 · vLLM 0.12.0'
+
+  it('the default pair: the runs, no multiple (the chart’s number says it); line two is line 3 as written', () => {
+    const b = onChart(inputOf(PAIR), true)
+    expect(caption(b)).toEqual([`${RNGD} vs ${RTX}`, text(b)[2]])
+    expect(caption(b)[1]).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
+    expect(b.caption[0].some((p) => p.kind === 'multiple')).toBe(false)
+  })
+  it('Across releases: the change figures stay, without the metric’s words the title says', () => {
+    const b = onChart(releasesInput(settingsOf(releasesLink('three releases (gemma').new)), false)
+    expect(caption(b)).toEqual([
+      'RNGD ×4 across 3 furiosa-llm releases, 2026.2.0 to 2026.4.0 → 1.29× from 2026.3.0, 1.88× since 2026.2.0, at 20 tok/s per user',
+      'Runs measured 10 Aug to 3 Nov 2026 · data as of 13 Dec 2026 · no ×4 run of this model on 2026.3.0b3 and 2026.3.0b1 · server power: RNGD 3 kW',
+    ])
+    expect(b.caption[0].filter((p) => p.kind === 'multiple').map((p) => p.text)).toEqual(['1.29×', '1.88×'])
+    // The chart never shows a release figure, and a flag that says otherwise cannot take them away.
+    expect(caption(onChart(releasesInput(settingsOf(releasesLink('three releases (gemma').new)), true))[0]).toBe(caption(b)[0])
+    // Two releases, one figure; X as Concurrency (the figures read at TPS / User, Codex 6): the same words.
+    expect(caption(onChart(releasesInput(settingsOf(releasesLink('two releases, both measured').new)), false))[0]).toBe(
+      'RNGD ×4 across 2 furiosa-llm releases, 2026.3.0 and 2026.4.0 → 1.07× from 2026.3.0, at 20 tok/s per user',
+    )
+  })
+  it('one release: line 2 as written, said once', () => {
+    const b = onChart(releasesInput(settingsOf(releasesLink('the count row picks ×8').new)), false)
+    expect(caption(b)[0]).toBe('RNGD ×8 · furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.')
+  })
+  it('no multiple: the runs and why there is none, word for word', () => {
+    const b = onChart(inputOf(link('RNGD has a batch exactly at the SLO')), false)
+    expect(caption(b)[0]).toBe(`${RNGD} vs ${RTX}. No multiple: RTX PRO 6000 ×2 was not measured at 20 tok/s per user.`)
+    expect(caption(b)[0]).toBe(text(b)[1])
+  })
+  it('Pick runs… with six runs: every run, then which two the chart’s multiple compares, with no figure', () => {
+    const b = onChart(runsInput(settingsOf(picksLink('six runs across four hardware').new)), true)
+    expect(caption(b)[0]).toBe(`${SIX}. The multiple on the chart compares RNGD ×2 with H200 ×1.`)
+    expect(caption(b)[1]).toMatch(/^Runs measured 15 Sep, 24 Nov and 25 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW, H100 10\.2 kW, H200 10\.2 kW, RTX PRO 6000 6\.5 kW$/)
+    expect(caption(b)[0]).not.toMatch(/arrow|×\s|→/)
+  })
+  it('Pick runs… with the lead and its reference alone: as the default pair', () => {
+    expect(caption(onChart(runsInput(settingsOf(picksLink('two ticks with vs').new)), true))[0]).toBe(`${RNGD} vs ${RTX}`)
+  })
+  it('Image + text: the runs; line two names the image tokens', () => {
+    const l = imageLink("s4-image's default")
+    const drawn = imageDrawn(l)
+    const s = imageScenario(l.settings)
+    const ctx = imageCtx(l.settings)
+    const multiple = multipleAtSlo(drawn[0]!.points, drawn[1]!.points, [drawn[0]!.run, drawn[1]!.run], metric(l.y), 20, ctx)
+    const b = onChart(
+      { model: l.model, task: 'image-text', shape: l.shape, y: metric(l.y), slo: 20, runs: drawn.map((d) => d.run), compare: { view: 'vs', multiple, absent: [] }, generated: I_INDEX.generated, ctx, imageTokens: imageTokenMap(s, drawn) },
+      true,
+    )
+    expect(caption(b)).toEqual([
+      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×4 · vLLM 0.12.0',
+      'Runs measured 24 Nov and 25 Nov 2026 · data as of 13 Dec 2026 · image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW',
+    ])
+  })
+  it('a custom formula: the runs; line two the formula and its parameters; a parameter missing: why there is no multiple', () => {
+    const settings = { y: 'custom', fname: 'Tokens per dollar', fy: 'out * a', 'p.a.RNGD.4': '2', 'p.a.RTX-PRO-6000.2': '1' }
+    const custom = readCustomY(settings)
+    const y = customMetric(custom)
+    const b = onChart(inputOf(PAIR, { y, multiple: multipleOf(PAIR, y), custom: { custom, rows: parameterRows(PAIR.shown.map(run), custom) } }), true)
+    expect(caption(b)).toEqual([`${RNGD} vs ${RTX}`, 'Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · y = out * a · a: RNGD ×4 2, RTX PRO 6000 ×2 1'])
+    const gap = readCustomY({ fy: 'out * a', 'p.a.RNGD.4': '2' })
+    const gy = customMetric(gap)
+    const missing = onChart(inputOf(PAIR, { y: gy, multiple: multipleOf(PAIR, gy), custom: { custom: gap, rows: parameterRows(PAIR.shown.map(run), gap) } }), false)
+    expect(caption(missing)[0]).toBe(`${RNGD} vs ${RTX}. No multiple: RTX PRO 6000 ×2 has no value for parameter a.`)
+  })
+  it('X as Concurrency: the chart shows no number, so the caption keeps line 2 as written, figure and all', () => {
+    const b = onChart(inputOf(link('X as concurrency')), false)
+    expect(caption(b)[0]).toBe(text(b)[1])
+    expect(caption(b)[0]).toBe(`${RNGD} vs ${RTX} → 2.0× the tokens per second per kW at 20 tok/s per user`)
+    expect(b.caption[0].filter((p) => p.kind === 'multiple').map((p) => p.text)).toEqual(['2.0×'])
+  })
+  it('Pick runs… with three runs on X as Concurrency: line 2 as written, never a sentence about the chart', () => {
+    const settings = { ...settingsOf(picksLink('three hardware; vs is the second GPU').new), x: 'conc' }
+    const b = onChart(runsInput(settings), false)
+    expect(caption(b)[0]).toBe(text(b)[1])
+    expect(caption(b)[0]).toMatch(/\. RNGD ×4 against RTX PRO 6000 ×2 → \d\.\d× the tokens per second per kW at 20 tok\/s per user\.$/)
+    expect(caption(b)[0]).not.toMatch(/on the chart|arrow/)
+  })
+  it('the figure goes only with the chart’s number: the flag left out keeps it', () => {
+    const i = inputOf(PAIR)
+    expect(caption(buildBasis(i))[0]).toBe(text(buildBasis(i))[1])
+    expect(caption(onChart(i, true))[0]).not.toContain('2.0×')
+  })
+  it('a swapped count is said with its run in the caption too', () => {
+    const [r] = PAIR.shown as [string]
+    expect(caption(onChart(inputOf(PAIR, { asked: { [r]: 8 } }), true))[0]).toBe(`RNGD ×4 (×8 not measured) · furiosa-llm 2026.4.0 vs ${RTX}`)
+  })
+  it('no run ticked; a side with no run; the scaling sentence after the runs', () => {
+    expect(caption(onChart(runsInput({ model: 's3-picks', view: 'runs', on: '' }), false))[0]).toBe('No run ticked.')
+    expect(caption(onChart(inputOf(link('a model with no RTX PRO 6000 run'), { absent: ['RTX PRO 6000'] }), false))[0]).toBe(
+      `${RNGD}. No RTX PRO 6000 run for this model and shape.`,
+    )
+    const scaled = link('Output TPS per 8-card server')
+    const b = onChart(inputOf(scaled), true)
+    expect(text(b)[1]).toMatch(/ → \d\.\d× the output tokens per second per 8-card server at 20 tok\/s per user\. Output TPS, Total TPS and Power are scaled/)
+    expect(caption(b)[0]).toBe(`${RNGD} vs ${RTX}. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).`)
+  })
+  it('every sample basis: the caption’s run parts are line 2’s, in order, and its line two is line 3, whether or not the chart shows the number', () => {
+    const inputs: [string, BasisInput][] = [
+      ...OLD.links.map((l): [string, BasisInput] => [l.name, inputOf(l)]),
+      ...R_LINKS.map((l): [string, BasisInput] => [l.name, releasesInput(settingsOf(l.new))]),
+      ...P_LINKS.map((l): [string, BasisInput] => [l.name, runsInput(settingsOf(l.new))]),
+    ]
+    expect(inputs.length).toBeGreaterThan(60)
+    const runsOf = (parts: readonly BasisPart[]) => parts.flatMap((p) => (p.kind === 'run' ? [[p.runId, p.text]] : []))
+    for (const [name, i] of inputs)
+      for (const flag of [true, false]) {
+        const b = onChart(i, flag)
+        expect(runsOf(b.caption[0]), name).toEqual(runsOf(b.lines[1]))
+        expect(b.caption[1], name).toEqual(b.lines[2])
+        // No figure beside the chart's own; every figure where the chart shows none.
+        const figures = b.caption[0].filter((p) => p.kind === 'multiple')
+        if (!flag) expect(figures, name).toEqual(b.lines[1].filter((p) => p.kind === 'multiple'))
+        else if (i.compare.view !== 'releases') expect(figures, name).toEqual([])
+      }
   })
 })

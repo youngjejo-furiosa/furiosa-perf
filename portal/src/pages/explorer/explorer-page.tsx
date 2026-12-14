@@ -16,7 +16,7 @@ import { buildBatches, copyRowText, type BatchesModel } from '../../domain/explo
 import { curveDrawn, exportReady, exportWhy } from '../../domain/explorer/export'
 import type { ReleaseChanges } from '../../domain/explorer/releases'
 import { buildRack, type RackModel } from '../../domain/explorer/rack'
-import { buildSeries, colourNote, type ChangeFacts, type ExplorerSeries, type SeriesIdentity } from '../../domain/explorer/series'
+import { buildSeries, colourNote, figureOnChart, viewCallout, type ChangeFacts, type ExplorerSeries, type SeriesIdentity } from '../../domain/explorer/series'
 import { imageTokenMap, textOnlyNote, textOnlyRuns } from '../../domain/explorer/image-text'
 import { exactLink, newestPatch, referencePatch, tickPatch, type RunPick } from '../../domain/explorer/run-list'
 import { buildRunDrawer, drawerRunNames, type RunDrawerModel } from '../../domain/explorer/run-drawer'
@@ -27,7 +27,8 @@ import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } fr
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
 import { TASKS, type TaskId } from '../../domain/scenario'
-import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
+import { joinUnits } from '../../domain/format'
+import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures, powerLine } from '../../domain/server-power'
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, PageEmpty, PageFailed, PageHead, PageLoading, Panel, SidePage, useFoldOpen } from '../../shell'
 import { BatchesPanel } from './batches-panel'
@@ -39,7 +40,7 @@ import { useExport, type Notice } from './use-export'
 import { FormulaPanel } from './formula-panel'
 import { CompareGroup } from './compare-group'
 import { ModelScenarioGroup } from './model-scenario-group'
-import { PowerCostGroup, PowerCostSummary } from './power-cost-group'
+import { PowerCostGroup, PowerLine } from './power-cost-group'
 import { RunDrawer } from './run-drawer'
 import { TextOnlyRun, textOnlyRow } from './text-only-run'
 import { GoneRuns, RunList } from './run-list'
@@ -438,9 +439,19 @@ function Resolved({
   }, [shown, loaded, identities])
   // The three basis lines and Batches as shown, read by the chart's head, the table and the files (D74).
   const waiting = loaded === undefined || waitingFor(shown, compare)
+  // Whether the chart shows the multiple's number (B2 L11, Codex review #6): from the same callout the chart is handed
+  // (ShownChart), so the caption leaves the figure to the chart exactly there.
+  const onChart = useMemo(
+    () =>
+      figureOnChart(viewCallout(chart.series, s.x, s.y, s.slo, chart.figures?.multiple ?? NO_MULTIPLE, { view: s.view, against: shown?.against?.id }, chart.rack !== undefined), s.slo, {
+        series: chart.series,
+        yScale: s.yScale,
+      }),
+    [chart, s.x, s.y, s.slo, s.view, s.yScale, shown],
+  )
   const basis = useMemo(
-    () => (line === undefined ? shownBasis(s, shown, compare, chart.figures, generated, ctx, rackKw, params, chart.imageTokens) : undefined),
-    [line, s, shown, compare, chart, generated, ctx, rackKw, params],
+    () => (line === undefined ? shownBasis(s, shown, compare, chart.figures, generated, ctx, rackKw, params, chart.imageTokens, undefined, onChart) : undefined),
+    [line, s, shown, compare, chart, generated, ctx, rackKw, params, onChart],
   )
   // The CSV's: line 3 also names the server power the table's metric divides by (portal-orch, 14 Dec).
   const csvBasis = useMemo(
@@ -489,6 +500,11 @@ function Resolved({
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
   )
+  // Power and cost's closed line (layout B2, L6, question 6): the server power of the hardware on the chart, then rack
+  // power. The runs are line 3's (shownBasis), so the two name the same servers; with none drawn or the runs still
+  // resolving, rack power alone (Codex #14 on the B2 plan). Each figure and its unit joined, so "10.2" and "kW" never
+  // part across two lines (B2 task 6).
+  const closedPower = joinUnits(powerLine(line === undefined && !waitingFor(shown, compare) ? (shown?.runs ?? []).map((r) => r.hw) : [], ctx.serverPower, power.rack))
   const controls = (
     <ControlGroups
       label="Controls"
@@ -511,7 +527,7 @@ function Resolved({
           ),
         }[g.id],
       }))}
-      folded={{ ...POWER, summary: <PowerCostSummary power={power} />, children: <PowerCostGroup power={power} onPower={onPower} at={at} onRack={onRack} /> }}
+      folded={{ ...POWER, summary: <PowerLine line={closedPower} />, children: <PowerCostGroup power={power} onPower={onPower} at={at} onRack={onRack} /> }}
     />
   )
   return (
@@ -523,7 +539,7 @@ function Resolved({
           <>
             {pick && <GoneRuns asked={pick.ticked.length + pick.gone.length} gone={pick.gone} />}
             {runs.state === 'failed' ? (
-              <Panel title="Chart" bar={chartBar()}>
+              <Panel title="Chart" bar={chartBar()} raised>
                 <PageFailed message={runs.message} />
               </Panel>
             ) : (
@@ -543,27 +559,27 @@ function Resolved({
             )}
             {/* Between the chart and Batches while Y is custom, as the old page placed it (explorer.js:488-500, D65). */}
             {s.custom && <FormulaPanel custom={s.custom} rows={params} at={at} onFormula={onFormula} onParam={onParam} />}
-            {runs.state === 'failed' ? (
-              <Panel title="Batches">{null}</Panel>
-            ) : (
-              <ShownBatches
-                scenario={s}
-                shown={shown}
-                compare={compare}
-                loaded={loaded}
-                model={batches}
-                ctx={ctx}
-                rackKw={rackKw}
-                generated={generated}
-                runHref={runHref}
-                onRunOpen={onRunOpen}
-                selected={selected}
-                onSelect={onSelect}
-                onTable={onTable}
-                csvReady={ready.csv}
-                onCsv={exporting.csv}
-              />
-            )}
+            {/* One card through loading, failure and the table (B2 task 9, Codex code review #2): on a failed file the bar
+                stays, as the chart's failed card keeps its own, with no "Export CSV", as the chart's drops Export
+                (Codex #20 on the B2 plan). */}
+            <ShownBatches
+              failed={runs.state === 'failed'}
+              scenario={s}
+              shown={shown}
+              compare={compare}
+              loaded={loaded}
+              model={batches}
+              ctx={ctx}
+              rackKw={rackKw}
+              generated={generated}
+              runHref={runHref}
+              onRunOpen={onRunOpen}
+              selected={selected}
+              onSelect={onSelect}
+              onTable={onTable}
+              csvReady={ready.csv}
+              onCsv={exporting.csv}
+            />
           </>
         )}
       </SidePage>
@@ -629,6 +645,8 @@ function shownBasis(
   imageTokens?: ReadonlyMap<string, number>,
   // For the CSV: the table's metric (basis.ts BasisInput.table).
   table?: MetricDef,
+  // The chart shows the multiple's number: the caption leaves it out (basis.ts BasisInput.figureOnChart).
+  figureOnChart?: boolean,
 ): Basis {
   const drawn = waitingFor(shown, compare) ? undefined : shown
   const base = {
@@ -639,6 +657,7 @@ function shownBasis(
     // A custom Y (D64, D70): the formula and the parameters of the runs drawn, in line 3.
     ...(s.custom === undefined ? {} : { custom: { custom: s.custom, rows: params } }),
     ...(table === undefined ? {} : { table }),
+    ...(figureOnChart === undefined ? {} : { figureOnChart }),
   }
   if (s.view === 'releases') {
     return buildBasis({
@@ -802,6 +821,7 @@ function ShownChart({
 // chips that pick its metric, the selected row and "copy all metrics", once the files are in; the page's loading state
 // until then.
 function ShownBatches({
+  failed,
   scenario: s,
   shown,
   compare,
@@ -818,6 +838,8 @@ function ShownBatches({
   csvReady,
   onCsv,
 }: {
+  // A run file failed: the card keeps its bar, with no "Export CSV" and nothing under it.
+  failed: boolean
   scenario: ExplorerScenario
   shown: ShownRuns | undefined
   compare: CompareModel | undefined
@@ -841,15 +863,14 @@ function ShownBatches({
     () => (shown === undefined || loaded === undefined ? () => '' : shownCopyText(s, shown, compare, loaded, generated, ctx, rackKw)),
     [s, shown, compare, loaded, generated, ctx, rackKw],
   )
-  if (model === undefined)
-    return (
-      <Panel title="Batches">
-        <PageLoading />
-      </Panel>
-    )
+  // The files on their way (the first load, or a change that needs more): the card and its bar as they will be, from
+  // the scenario the model is built from (buildBatches: s.tableMetric, s.tableFollows, ctx.scale); "Export CSV" waits
+  // (Codex #20 on the B2 plan).
+  // Always BatchesPanel, so the card and its bar stay mounted from the stand-in to the table (Codex code review #2).
+  const waiting = failed || model === undefined ? { metric: s.tableMetric, scale: ctx.scale, follows: s.tableFollows, children: failed ? null : <PageLoading /> } : undefined
   return (
     <BatchesPanel
-      model={model}
+      {...(waiting === undefined ? { model: model as BatchesModel } : { model: undefined, waiting })}
       metrics={s.metrics}
       runHref={href}
       onRunOpen={onRunOpen}
@@ -858,7 +879,7 @@ function ShownBatches({
       onMetric={onTable}
       copyText={copyText}
       csvReady={csvReady}
-      onCsv={onCsv}
+      {...(failed ? {} : { onCsv })}
     />
   )
 }

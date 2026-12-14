@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ChipRow, chipValue, type ChipOption } from './chip-row'
+import { ChipRow, chipValue, revealLeft, type ChipOption } from './chip-row'
 
 // ChipRow: every chip row is the kit's ToggleGroup, single, outline (decisions.md Q2, D28). What it draws is read
 // from server-rendered markup; a click is made by calling the onValueChange the kit's ToggleGroup was given.
@@ -95,6 +95,9 @@ describe('ChipRow', () => {
     const area = html.indexOf('ui-scroll-area')
     expect(area).toBeGreaterThan(-1)
     expect(area).toBeLessThan(html.indexOf('data-slot="toggle-group"'))
+    // The ring's room is inside the box that scrolls (B2 task 8): the kit's viewport clips, so the chips sit in a box
+    // of the row's own within it.
+    expect(html).toMatch(/data-slot="scroll-area-viewport"[^>]*><div class="chip-row-ring"><div data-slot="toggle-group"/)
     // The name is the area's only while it overflows and is a tab stop, as the kit's table box; the browser checks that.
     expect(draw()).not.toContain('ui-scroll-area')
   })
@@ -123,5 +126,27 @@ describe('ChipRow', () => {
     expect(html).toMatch(new RegExp(`aria-describedby="${id}"`))
     picks.last!('embedding')
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+// B2 task 8: Chrome's focus() leaves a chip that shows by a single pixel at the box's edge where it is (measured on a
+// plain overflow box too), so at 375 px the arrows could land on "TPOT p50" with most of it hidden. The row brings the
+// focused chip whole into view, 4 px in, so its ring shows.
+describe('revealLeft: where a sideways box scrolls to show its focused chip whole', () => {
+  const box = { left: 49, right: 326, scrollLeft: 0 }
+  it('a chip already whole in view: no scroll', () => {
+    expect(revealLeft({ left: 141, right: 234 }, box, 4)).toBe(0)
+    expect(revealLeft({ left: 53, right: 322 }, box, 4)).toBe(0)
+  })
+  it('a chip cut at the right edge, or past it: scrolled until its right edge is 4 px in', () => {
+    expect(revealLeft({ left: 314, right: 398 }, box, 4)).toBe(398 - 326 + 4)
+    expect(revealLeft({ left: 400, right: 458 }, { ...box, scrollLeft: 10 }, 4)).toBe(10 + 458 - 326 + 4)
+  })
+  it('a chip cut at the left edge: scrolled back until its left edge is 4 px in, never below 0', () => {
+    expect(revealLeft({ left: 30, right: 100 }, { ...box, scrollLeft: 100 }, 4)).toBe(100 - (49 - 30) - 4)
+    expect(revealLeft({ left: 40, right: 100 }, { ...box, scrollLeft: 5 }, 4)).toBe(0)
+  })
+  it('a chip wider than the box: its left edge first', () => {
+    expect(revealLeft({ left: 300, right: 700 }, box, 4)).toBe(300 - 49 - 4)
   })
 })

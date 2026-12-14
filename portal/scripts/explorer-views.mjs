@@ -17,7 +17,11 @@
 //               and the blob's unrounded figures equal them; a release not measured at the SLO is named;
 //             - the line under the chart names the lines that share a colour when three or more releases are drawn,
 //               and is absent otherwise
+//             - each run link in line 2 opens this address with the drawer on a drawn release, every key kept, and
+//               reads as the blob names it, also with nondefault settings (B2 task 2, Codex #9)
 //   exact     the header's line 2 as the reader sees it, word for word, on five cases (Codex 13)
+// Line 2, its figures and line 3 are read from the basis blob (B2 task 2, harness.mjs readBasis); the head as drawn
+// must be the blob's on every page read here, so the visible words keep their check (the plan's Codex review, #7).
 //   best      Best per side: the newest release's line is the run that won, here a layout run, the same run
 //             "vs RTX PRO 6000" draws under Best per side on the same model (portal-orch, 13 Dec)
 // Pick runs… (task 7). What each page must show comes from the old Explorer's own facts for the same links
@@ -57,7 +61,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readLinks } from './explorer-old.mjs'
-import { explorerApp, launch, PORTAL, run, SITE_OLD } from './harness.mjs'
+import { explorerApp, launch, PORTAL, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -123,13 +127,17 @@ await run(async () => {
     if (drawn) await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))))
     return { page, drawn }
   }
-  /** What the page shows of the view: the blob, the chart's marks and names, Batches' heads, the header, the line under the chart. @param {Page} page */
-  const read = (page) =>
-    page.evaluate(() => {
+  /**
+   * What the page shows of the view: the blob, the chart's marks and names, Batches' heads, line 2 and its figures from
+   * the basis blob (B2 task 2), what the head draws that is not the blob's, the line under the chart.
+   * @param {Page} page
+   */
+  const read = async (page) => {
+    const basis = await readBasis(page)
+    const seen = await page.evaluate(() => {
       const host = /** @type {HTMLElement | null} */ (document.querySelector('[data-facts]'))
       const svg = host?.querySelector('svg')
       const all = (/** @type {string} */ sel) => [...(svg?.querySelectorAll(sel) ?? [])]
-      const two = document.querySelector('[data-basis="2"]')
       return {
         facts: host ? JSON.parse(host.dataset.facts ?? '{}') : null,
         guides: all('.ui-pareto-chart-guide').length,
@@ -140,12 +148,12 @@ await run(async () => {
           run: /** @type {HTMLElement} */ (th).dataset.run ?? '',
           text: th.textContent ?? '',
         })),
-        two: two?.textContent ?? '',
-        figures: [...(two?.querySelectorAll('[data-basis-multiple]') ?? [])].map((m) => m.textContent ?? ''),
         note: document.querySelector('[data-chart-note="colour"]')?.textContent ?? null,
         main: document.querySelector('main')?.textContent ?? '',
       }
     })
+    return { ...seen, two: basis?.lines[1] ?? '', figures: basis?.figures ?? [], three: basis?.lines[2] ?? '', differs: basis?.differs ?? [], runs: basis?.runs ?? [], links: basis?.drawn.runs ?? [] }
+  }
   const releaseLinks = readLinks(undefined, { slice: 3 }).filter((l) => /[?&]view=releases(&|$)/.test(l.new))
   const ticks = (/** @type {{ old: string }} */ l) => (new URLSearchParams(l.old.split('?')[1] ?? '').get('on') ?? '').split('~')
 
@@ -186,6 +194,9 @@ await run(async () => {
         if (now.guides !== wantGuide) say(`guides ${now.guides}, want ${wantGuide}`)
         else if (wantGuide) guides++
         if (now.arrows || now.numbers.length) say(`an arrow or a number on the chart: ${now.arrows} arrows, ${JSON.stringify(now.numbers)}`)
+        // B2 task 2: line 2 and its figures are the basis blob's; the head as drawn must be the blob's, word for word and
+        // figure for figure (the plan's Codex review, #7: the visible figures keep a check of their own).
+        if (now.differs.length) say(`the head as drawn is not the blob's: ${now.differs.join('; ')}`)
         // The figures: the old reader's at TPS / User, newest over previous and over first.
         const sample = SAMPLE.links.find((l) => l.name === link.name)
         const reading = sample ? (sample.atSloTpsUser ?? sample.atSlo) : undefined
@@ -218,6 +229,49 @@ await run(async () => {
       verdict(`releases: on every Across releases link a chart, the releases in order in its input and in Batches, their names, the guide where a curve reaches the SLO and only there, no arrow or number, the old reader's figures, the colour line`,
         bad.length === 0 && releaseLinks.length >= 10 && figures >= 10 && guides >= 6,
         bad.length ? bad : `${releaseLinks.length} links, ${figures} figures equal the old reader's, ${guides} guides`)
+
+      // The release links, address and all (B2 task 2; the plan's Codex review, #9): parity digests only their words,
+      // so each visible run link in the caption under the chart (B2 task 7) must open this very address with the drawer on a drawn release, every key
+      // kept, and name the runs the blob names, in order. On every link above, plus one with nondefault settings.
+      /** @type {string[]} */
+      const wrong = []
+      let anchors = 0
+      let repeated = 0
+      const extraHash = '#explorer?model=s3-releases&view=releases&x=conc&y=out&slo=15&kw_rngd=4&rack=13&table=ttft50'
+      for (const hash of [...releaseLinks.map((l) => l.new), extraHash]) {
+        const { page, drawn } = await open(hash)
+        const say = (/** @type {string} */ what) => wrong.push(`${hash.slice(0, 70)}: ${what}`)
+        if (!drawn) {
+          say('no chart drawn')
+          await page.close()
+          continue
+        }
+        const now = await read(page)
+        const here = await page.evaluate(() => location.hash)
+        /** @type {string[]} */
+        const series = now.facts.series.map((/** @type {{ run: string }} */ x) => x.run)
+        // This address with `drawer` set to the run: the page and every key, in any order.
+        const patched = (/** @type {string} */ id) => {
+          const [p, q = ''] = here.split('?')
+          const keys = new URLSearchParams(q)
+          keys.set('drawer', id)
+          return JSON.stringify([p, [...keys].sort()])
+        }
+        const asWritten = (/** @type {string} */ href) => JSON.stringify([href.split('?')[0], [...new URLSearchParams(href.split('?')[1] ?? '')].sort()])
+        if (now.links.length === 0) say('no run link in the caption')
+        if (now.links.length !== now.runs.length) say(`${now.links.length} links drawn, ${now.runs.length} runs in the blob`)
+        now.links.forEach((a, i) => {
+          const id = now.runs[i]?.runId ?? ''
+          if (!series.includes(id)) say(`link ${i + 1} "${a.text}" names ${id.slice(0, 40)}, not a drawn release`)
+          if (asWritten(a.href) !== patched(id)) say(`link ${i + 1} "${a.text}" opens ${a.href}, want ${here} with drawer=${id.slice(0, 40)}…`)
+          if (a.text !== now.runs[i]?.text) say(`link ${i + 1} reads "${a.text}", the blob "${now.runs[i]?.text}"`)
+          anchors++
+        })
+        if (new Set(now.runs.map((r) => r.runId)).size < now.runs.length) repeated++
+        await page.close()
+      }
+      verdict('releases-links: on every Across releases link and one with nondefault settings, each run link in the caption opens this address with the drawer on a drawn release, every key kept, and reads as the blob names it, in order (Codex #9)',
+        wrong.length === 0 && anchors >= 20 && repeated >= 1, wrong.length ? wrong : `${releaseLinks.length + 1} addresses, ${anchors} links, ${repeated} naming a release twice`)
     }
 
     // ---- exact: line 2 word for word (Codex 13) -------------------------------------------------------------------
@@ -237,15 +291,15 @@ await run(async () => {
         const { page } = await open(hash)
         const now = await read(page)
         // One release: said once (portal-orch, 13 Dec): line 3 names no release with none.
-        const three = await page.evaluate(() => document.querySelector('[data-basis="3"]')?.textContent ?? '')
+        const three = now.three
         const once = !hash.includes('rn=8') || !/ run of this model on /.test(three)
-        if (now.two !== want || !once) {
+        if (now.two !== want || !once || now.differs.length) {
           ok = false
-          seen.push({ hash, two: now.two, want, three })
+          seen.push({ hash, two: now.two, want, three, differs: now.differs })
         }
         await page.close()
       }
-      verdict('exact: line 2 word for word on five Across releases cases; one release is said once', ok, seen.length ? seen : `${cases.length} lines equal`)
+      verdict('exact: line 2 word for word on five Across releases cases, in the blob and as drawn; one release is said once', ok, seen.length ? seen : `${cases.length} lines equal`)
     }
 
     // ---- best: the newest line is the winner -----------------------------------------------------------------------
@@ -268,7 +322,7 @@ await run(async () => {
     /** @param {Page} page */
     const listOf = (page) =>
       page.evaluate(() => {
-        const list = document.querySelector('.compare-group-views .run-list')
+        const list = document.querySelector('.compare-group-settings .run-list')
         const rows = [...(list?.querySelectorAll('[data-run]') ?? [])].map((row) => {
           const box = /** @type {HTMLInputElement | null} */ (row.querySelector('input[type="checkbox"]'))
           const swatch = row.querySelector('.series-swatch')
@@ -280,7 +334,7 @@ await run(async () => {
           }
         })
         const folds = [...(list?.querySelectorAll('[data-slot="collapsible-trigger"]') ?? [])].map((t) => ({ text: t.textContent ?? '', open: t.getAttribute('aria-expanded') === 'true' }))
-        const view = /** @type {HTMLInputElement | null} */ (document.querySelector('.compare-group-views input[type="radio"]:checked'))?.value
+        const view = /** @type {HTMLElement | null} */ (document.querySelector('.compare-group-views [role="radio"][aria-checked="true"]'))?.dataset.value
         const insideLabel = !!list?.closest('label')
         return { present: !!list, insideLabel, rows, folds, view, hash: location.hash, length: history.length }
       })
@@ -336,6 +390,7 @@ await run(async () => {
           continue
         }
         const now = await read(page)
+        if (now.differs.length) say(`the head as drawn is not the blob's: ${now.differs.join('; ')}`)
         const list = await listOf(page)
         /** @type {string[]} */
         const series = now.facts.series.map((/** @type {{ run: string }} */ x) => x.run)
@@ -383,7 +438,7 @@ await run(async () => {
       const { page } = await open('#explorer')
       const before = await read(page)
       const start = await listOf(page)
-      await page.locator('.compare-group-views label').filter({ hasText: 'Pick runs…' }).click()
+      await page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Pick runs…', exact: true }).click()
       await page.waitForFunction(() => location.hash.includes('view=runs'))
       await settled(page, before.facts.series.length)
       const after = await read(page)
@@ -630,22 +685,30 @@ await run(async () => {
         await page.goto(app.base + hash)
         await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'), null, { timeout: 15000 })
         await page.waitForTimeout(300)
-        const state = (/** @type {Page} */ p) =>
-          p.evaluate(() => {
-            const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
-            const f = JSON.parse(host.dataset.facts ?? '{}')
-            const r = JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}')
-            return {
-              series: f.series.map((/** @type {{ run: string, points: unknown }} */ s) => [s.run, s.points]),
-              lead: f.lead,
-              against: f.against,
-              multiple: f.multiple,
-              axes: [r.x, r.y, r.slo, r.model, r.shape, r.view],
-              two: document.querySelector('[data-basis="2"]')?.textContent ?? '',
-              three: document.querySelector('[data-basis="3"]')?.textContent ?? '',
-              power: [...document.querySelectorAll('.control-groups-summary')].map((e) => e.textContent).join(' | '),
-            }
-          })
+        // Lines 2 and 3 from the basis blob (B2 task 2); the head as drawn must be the blob's.
+        const state = async (/** @type {Page} */ p) => {
+          const basis = await readBasis(p)
+          return {
+            ...(await p.evaluate(() => {
+              const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
+              const f = JSON.parse(host.dataset.facts ?? '{}')
+              const r = JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}')
+              return {
+                series: f.series.map((/** @type {{ run: string, points: unknown }} */ s) => [s.run, s.points]),
+                lead: f.lead,
+                against: f.against,
+                multiple: f.multiple,
+                axes: [r.x, r.y, r.slo, r.model, r.shape, r.view],
+                // The closed Power and cost line (B2 task 4): the hardware drawn, then rack power.
+                // Its words: the narrow no-break space between a number and its unit read as a space (B2 task 6).
+                power: [...document.querySelectorAll('.control-groups-summary')].map((e) => (e.textContent ?? '').replace(/\u202F/g, ' ')).join(' | '),
+              }
+            })),
+            two: basis?.lines[1] ?? '',
+            three: basis?.lines[2] ?? '',
+            differs: basis?.differs ?? ['no chart'],
+          }
+        }
         const before = await state(page)
         const button = page.locator('.run-list').getByRole('button', { name: 'Copy link to these exact runs' })
         await button.click()
@@ -673,7 +736,9 @@ await run(async () => {
         const written = ['task', 'model', 'scen', 'view', 'on', 'x', 'y', 'slo'].every((k) => keys.has(k)) && keys.get('view') === 'runs'
         const good =
           copied.length >= 1 && label === 'Copied' && status === 'Copied' && after === 'Copy link to these exact runs' && link.startsWith(app.base) &&
-          !keys.has('drawer') && written && JSON.stringify(reopened) === JSON.stringify(before) &&
+          !keys.has('drawer') && written && JSON.stringify(reopened) === JSON.stringify(before) && before.differs.length === 0 &&
+          // The closed Power and cost line was read, so its equality means something (Codex #24 on the B2 plan).
+          /· rack \d/.test(before.power) &&
           (hash.includes('kw_rngd=4') ? keys.get('kw_rngd') === '4' && keys.get('vs') === h100 : keys.get('kw_rtx') === '7')
         if (!good) ok = false
         seen.push({ hash: hash.slice(0, 60), link: link.slice(app.base.length, app.base.length + 80), label, status, after, keys: [...keys.keys()], same: JSON.stringify(reopened) === JSON.stringify(before), multiple: before.multiple, power: before.power, ...(good ? {} : { before, reopened }) })
@@ -697,12 +762,19 @@ await run(async () => {
         const page = await context.newPage()
         page.on('pageerror', (e) => errors.push(e.message))
         const ready = (/** @type {Page} */ p) => p.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'), null, { timeout: 15000 })
-        const state = (/** @type {Page} */ p) =>
-          p.evaluate(() => ({
-            series: JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').series.map((/** @type {{ run: string, points: unknown }} */ s) => [s.run, s.points]),
-            three: document.querySelector('[data-basis="3"]')?.textContent ?? '',
-            power: [...document.querySelectorAll('.control-groups-summary')].map((e) => e.textContent).join(' | '),
-          }))
+        // Line 3 from the basis blob (B2 task 2); the head as drawn must be the blob's.
+        const state = async (/** @type {Page} */ p) => {
+          const basis = await readBasis(p)
+          return {
+            ...(await p.evaluate(() => ({
+              series: JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').series.map((/** @type {{ run: string, points: unknown }} */ s) => [s.run, s.points]),
+              // Its words: the narrow no-break space between a number and its unit read as a space (B2 task 6).
+                power: [...document.querySelectorAll('.control-groups-summary')].map((e) => (e.textContent ?? '').replace(/\u202F/g, ' ')).join(' | '),
+            }))),
+            three: basis?.lines[2] ?? '',
+            differs: basis?.differs ?? ['no chart'],
+          }
+        }
         await page.goto(app.base + sender)
         await ready(page)
         await page.waitForTimeout(300)
@@ -729,7 +801,7 @@ await run(async () => {
         const keys = qs(new URL(link).hash)
         const pinned = ['kw_rngd', 'kw_rtx', 'kw_h100', 'kw_h200'].map((k) => keys.get(k))
         const good = JSON.stringify(pinned) === JSON.stringify(['3', '6.5', '10.2', '10.2']) && carried.power.includes('RNGD 5 kW') &&
-          JSON.stringify(opened) === JSON.stringify(before) && !qs(hash).has('kw_other')
+          JSON.stringify(opened) === JSON.stringify(before) && before.differs.length === 0 && !qs(hash).has('kw_other') && /· rack \d/.test(before.power)
         verdict('picks-exact-power: copied with no power of its own, opened in a tab whose address carries RNGD 5 kW and RTX PRO 6000 9 kW, the link draws the sender\'s figures and points (slice 3 Codex #2)',
           good, good ? { pinned, power: opened.power } : { pinned, carried: carried.power, before, opened, hash })
       }
@@ -737,7 +809,7 @@ await run(async () => {
 
     if (parts.includes('picks-keys')) {
       const { page } = await open(picksLink('two ticks with vs').new)
-      await page.locator('.compare-group-views input[type="radio"][value="runs"]').focus()
+      await page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Pick runs…', exact: true }).focus()
       /** @type {{ what: string, ring: boolean }[]} */
       const reached = []
       for (let i = 0; i < 20; i++) {

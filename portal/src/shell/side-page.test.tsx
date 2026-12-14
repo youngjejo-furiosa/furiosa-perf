@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SidePage } from './side-page'
@@ -26,5 +27,14 @@ describe('SidePage', () => {
     expect(html.indexOf('the controls')).toBeGreaterThan(column)
     expect(html.indexOf('the controls')).toBeLessThan(main)
     expect(html.indexOf('the main column')).toBeGreaterThan(main)
+  })
+
+  // Layout B2, L7: the column is 352 px (192 + 128 + 32, on the kit's scale), so the Task row's 295 px fits in its
+  // card's content. The width a browser draws is checked by explorer-options.mjs (panels); here, the rule as written,
+  // wide and narrow.
+  it('the column is 352 px wide on the kit’s scale, and the page stacks below 60rem as before', () => {
+    const css = readFileSync(new URL('./side-page.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.side-page \{[^}]*grid-template-columns: calc\(var\(--ui-space-48\) \+ var\(--ui-space-32\) \+ var\(--ui-space-8\)\) minmax\(0, 1fr\);/)
+    expect(css).toMatch(/@media \(width < 60rem\) \{\s*\.side-page \{\s*grid-template-columns: minmax\(0, 1fr\);/)
   })
 })

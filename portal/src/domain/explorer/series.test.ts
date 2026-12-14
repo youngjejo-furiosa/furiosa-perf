@@ -14,10 +14,12 @@ import {
   chartFacts,
   colourNote,
   distinctNames,
+  figureOnChart,
   hardwareLabel,
   slotOf,
   swatchColor,
   toParetoSeries,
+  viewCallout,
   type ExplorerSeries,
 } from './series'
 
@@ -675,5 +677,71 @@ describe('buildSeries with the text-only lines (D69)', () => {
     const runs = seriesOfRuns([fake('RNGD', 2, '2026.4.0'), fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0')])
     expect(colourNote(runs, 'file')).toBe('RNGD ×4 · 2026.4.0 and RNGD ×8 · 2026.4.0 are drawn in the same colour; the chart has two shades for each hardware.')
     expect(colourNote(seriesOf(link('the default pair')), 'file')).toBeUndefined()
+  })
+})
+
+// B2 task 7 (L11; the plan's Codex review #6): the caption writes the multiple's figure exactly when the chart shows no
+// number. The chart's callout for a view is the one function ChartPanel and the page both read, and the number shows
+// wherever the kit is handed a run to read against with the portal's ratio and the ratio is not hidden. Whether the kit
+// draws the arrow does not count: at SLO 76 and 81.4 it leaves the arrow out and keeps the number
+// (chart-panel.test.tsx checks this rule against the kit's own drawing).
+describe('viewCallout and figureOnChart: whether the chart shows the multiple’s number (B2 L11)', () => {
+  // The callout, the SLO and what is drawn (the series and the Y scale), as figureOnChart takes them.
+  const shownAt = (l: OldLink, view: 'vs' | 'runs' | 'releases', o: { x?: AxisId; y?: string; settings?: Record<string, string>; yScale?: 'linear' | 'log'; slo?: number; rack?: boolean; against?: string | null } = {}) => {
+    const x = o.x ?? (l.x as AxisId)
+    const y = metric(o.y ?? l.y, o.settings ?? l.settings)
+    const slo = o.slo ?? l.slo
+    const series = buildSeries(shownOf(l), x, y, ctxOf(l))
+    const [r, g] = l.shown
+    const multiple: Multiple = r && g ? multipleAtSlo(points(r, l.shape), points(g, l.shape), [run(r), run(g)], y, slo, ctxOf(l)) : { state: 'none' }
+    const against = o.against === null ? undefined : (o.against ?? g)
+    return [viewCallout(series, x, y, slo, multiple, { view, against }, o.rack ?? false), slo, { series, yScale: o.yScale ?? 'linear' }] as const
+  }
+  it('the view’s callout is chartCallout with the view’s options: guide only on Across releases, no ratio alone on Pick runs…', () => {
+    const l = link('the default pair')
+    const series = seriesOf(l)
+    const m: Multiple = { state: 'value', value: 2 }
+    const g = l.shown[1]
+    expect(viewCallout(series, 'tps_user', metric('tps_kw'), 20, m, { view: 'vs', against: g }, false)).toEqual(chartCallout(series, 'tps_user', metric('tps_kw'), 20, m, { against: g, guideOnly: false, hideRatioAlone: false, rack: false }))
+    expect(viewCallout(series, 'tps_user', metric('tps_kw'), 20, m, { view: 'releases', against: undefined }, false)).toEqual(chartCallout(series, 'tps_user', metric('tps_kw'), 20, m, { guideOnly: true, hideRatioAlone: false, rack: false }))
+    expect(viewCallout(series, 'tps_user', metric('tps_kw'), 20, m, { view: 'runs', against: undefined }, true)).toEqual(chartCallout(series, 'tps_user', metric('tps_kw'), 20, m, { guideOnly: false, hideRatioAlone: true, rack: true }))
+  })
+  it('the number shows on the default pair, at SLO 76 and 81.4 (no arrow there, the number kept), with the rack chart on, and on Pick runs… with a reference', () => {
+    const l = link('the default pair')
+    for (const o of [{}, { slo: 76 }, { rack: true }]) expect(figureOnChart(...shownAt(l, 'vs', o)), JSON.stringify(o)).toBe(true)
+    expect(figureOnChart(...shownAt(link('SLO 81.4'), 'vs'))).toBe(true)
+    expect(figureOnChart(...shownAt(l, 'runs'))).toBe(true)
+  })
+  it('no number: X as Concurrency, a latency metric, a side not measured, Across releases, Pick runs… with no reference, one run', () => {
+    const l = link('the default pair')
+    expect(figureOnChart(...shownAt(l, 'vs', { x: 'conc' }))).toBe(false)
+    expect(figureOnChart(...shownAt(link('X as concurrency'), 'vs'))).toBe(false)
+    expect(figureOnChart(...shownAt(l, 'vs', { y: 'ttft50' }))).toBe(false)
+    expect(figureOnChart(...shownAt(link('exactly at the SLO'), 'vs'))).toBe(false)
+    expect(figureOnChart(...shownAt(l, 'releases', { against: null }))).toBe(false)
+    expect(figureOnChart(...shownAt(l, 'runs', { against: null }))).toBe(false)
+    expect(figureOnChart(...shownAt(link('a model with no RTX PRO 6000 run'), 'vs'))).toBe(false)
+    expect(figureOnChart(...shownAt(l, 'vs', { slo: 500 }))).toBe(false)
+  })
+  it('a hidden ratio, or a callout with no ratio, shows no number', () => {
+    const [, , drawn] = shownAt(link('the default pair'), 'vs')
+    const b = link('the default pair').shown[1] as string
+    expect(figureOnChart({ callout: { at: 20, against: b, ratio: { 20: 2 } }, hideRatio: true, better: 'higher' }, 20, drawn)).toBe(false)
+    expect(figureOnChart({ callout: { at: 20, against: b }, hideRatio: false, better: 'higher' }, 20, drawn)).toBe(false)
+    expect(figureOnChart({ callout: { at: 20 }, hideRatio: false, better: 'higher' }, 20, drawn)).toBe(false)
+    expect(figureOnChart({ callout: undefined, hideRatio: false, better: 'higher' }, 20, drawn)).toBe(false)
+    expect(figureOnChart({ callout: { at: 20, against: b, ratio: { 20: 2 } }, hideRatio: false, better: 'higher' }, 20, drawn)).toBe(true)
+  })
+  // B2 task 9 (Codex code review #1): on a log axis the kit leaves off every value of zero or less, and draws the
+  // number only where the brand curve and the one it is read against still reach the SLO. A custom Y of 4 − n is 0
+  // for RNGD ×4: the portal has a ratio (0.0×) to hand, the kit draws no number, so the caption must keep it.
+  it('no number on a log axis where a curve keeps no value above zero at the SLO; the same Y on a linear axis shows it', () => {
+    const l = link('the default pair')
+    const zero = { y: 'custom', settings: { y: 'custom', fy: '4-n' } }
+    expect(figureOnChart(...shownAt(l, 'vs', { ...zero, yScale: 'log' }))).toBe(false)
+    expect(figureOnChart(...shownAt(l, 'vs', zero))).toBe(true)
+    // Every value above zero: the log axis keeps the number.
+    expect(figureOnChart(...shownAt(l, 'vs', { y: 'custom', settings: { y: 'custom', fy: '5-n' }, yScale: 'log' }))).toBe(true)
+    expect(figureOnChart(...shownAt(l, 'vs', { yScale: 'log' }))).toBe(true)
   })
 })

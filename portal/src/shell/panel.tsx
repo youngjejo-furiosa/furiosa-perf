@@ -1,5 +1,6 @@
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle, Heading, Separator } from '@furiosa-ai/ui-kit/components'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle, Heading } from '@furiosa-ai/ui-kit/components'
 import type { ReactNode } from 'react'
+import './panel.css'
 
 export interface PanelProps {
   title: string
@@ -9,26 +10,26 @@ export interface PanelProps {
   action?: ReactNode
   // Under the description lines, in the head: the method note (MethodNote, D98).
   note?: ReactNode
-  // Above the title, first in the card, with a rule under it: the panel's view bar (ViewBar; chart controls placement,
-  // option A, 14 Dec). The title, its lines and the content under the rule stay one block, which is what is exported.
+  // First in the card, above the title: the panel's view bar (ViewBar; chart controls placement, 14 Dec). No rule
+  // under it: it is set apart from the head by space alone, 24 px (layout B2, L10).
   bar?: ReactNode
+  // The kit's default Card, its own surface-muted fill one step above the page (layout B2, L2): Explorer's panels and
+  // RNGD vs GPU's. Without it the card is the kit's plain one, on the page's colour: Run details, whose command blocks
+  // are surface-muted themselves and would not show on a raised card (L4).
+  raised?: boolean
   children: ReactNode
 }
 
-// One titled block of a page: a plain card whose title is a level-2 heading. CardTitle is a <div>, so the heading
-// goes inside it, at the card-title size.
-export function Panel({ title, description, action, note, bar, children }: PanelProps): React.JSX.Element {
+// One titled block of a page: a card whose title is a level-2 heading at 16 px (the kit's subhead), in both looks
+// (layout B2, L4). CardTitle is a <div>, so the heading goes inside it. A chart inside draws on the card's fill: the
+// kit's Card hands it on as --ui-chart-surface, so its markers' rings match with no rule here (L3).
+export function Panel({ title, description, action, note, bar, raised = false, children }: PanelProps): React.JSX.Element {
   return (
-    <Card variant="plain">
-      {bar !== undefined && (
-        <>
-          {bar}
-          <Separator />
-        </>
-      )}
+    <Card variant={raised ? 'default' : 'plain'}>
+      {bar !== undefined && <div className="panel-bar">{bar}</div>}
       <CardHeader>
         <CardTitle>
-          <Heading level={2} size="card-title">
+          <Heading level={2} size="subhead">
             {title}
           </Heading>
         </CardTitle>
@@ -40,5 +41,25 @@ export function Panel({ title, description, action, note, bar, children }: Panel
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
+  )
+}
+
+export interface PanelCaptionProps {
+  // The caption's lines: each its own <p>, in order. A single node is one line.
+  children: ReactNode | readonly ReactNode[]
+  // A marker the checks read, such as data-chart-caption.
+  [data: `data-${string}`]: string | undefined
+}
+
+// A quiet caption under a panel's content (layout B2, L11): the caption type, muted, 12 px above, 4 px between its
+// lines. Used under the chart for what was compared and the facts of the runs (task 7).
+export function PanelCaption({ children, ...data }: PanelCaptionProps): React.JSX.Element {
+  const lines: readonly ReactNode[] = Array.isArray(children) ? children : [children]
+  return (
+    <div className="panel-caption" {...data}>
+      {lines.map((line, i) => (
+        <p key={i}>{line}</p>
+      ))}
+    </div>
   )
 }

@@ -1,10 +1,12 @@
+/// <reference lib="dom" />
 // What `npm run parity` and `npm run shots` share: static servers on fixed ports for the two site folders, one
 // headless Chrome, and a stop that closes all of them, also when a script fails or is interrupted.
 //
 // The servers are Node's own http module, in this process, so nothing outlives the script: a port already taken is
 // an error (no other port is tried, as Vite's strictPort), and every server and the browser are closed by `stop`.
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -105,19 +107,110 @@ export async function serve(folder, port, options = {}) {
  * One headless Chrome (the installed one, as every earlier check used), closed by `stop`.
  *
  * `classicScrollbars`: scroll bars as Windows draws them, and macOS with a mouse: always shown, taking room beside
- * the content. Playwright starts headless Chrome with `--hide-scrollbars`; without it this Chrome draws classic ones.
- * (Overlay scroll bars, which take no room, are a page's `isMobile` context.) A check that relies on either says so
- * by measuring a scrolling box's gutter (slice 5 task 2).
+ * the content. Playwright starts headless Chrome with `--hide-scrollbars`, so that switch is left out. That is enough
+ * on Windows and Linux, but not on macOS: there every Chrome follows the system's "Show scroll bars", and its default,
+ * Automatic, draws overlay scroll bars (no room taken) while no mouse is attached (B2 task 2 found four checks failing
+ * on unchanged code for that reason). So on macOS this Chrome is started through a wrapper that passes the
+ * per-process default `-AppleShowScrollBars Always`: classic scroll bars for this Chrome only, with no system or
+ * Chrome setting changed. Playwright refuses a bare `-Key Value` pair among its `args` (it reads one as a page to
+ * open), hence the wrapper, written to a temporary folder and removed by `stop` (B2 task 3).
+ *
+ * Whether classic scroll bars took effect is still for the check to measure (a scrolling box's gutter): a Chrome found
+ * elsewhere than macOS's usual place, or `PORTAL_CHROME` naming the wrong file, gives no wrapper, and a check that
+ * needs classic scroll bars then prints SKIP with its reason (slice 5 task 2; B2 task 3).
  * @param {{ classicScrollbars?: boolean }} [options]
  */
 export async function launch(options = {}) {
-  const browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    ...(options.classicScrollbars ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
-  })
+  /** @type {import('playwright-core').LaunchOptions} */
+  const how = { channel: 'chrome', headless: true }
+  if (options.classicScrollbars) {
+    how.ignoreDefaultArgs = ['--hide-scrollbars']
+    const chrome = process.env.PORTAL_CHROME ?? MAC_CHROME
+    if (process.platform === 'darwin' && existsSync(chrome)) {
+      const folder = mkdtempSync(join(tmpdir(), 'portal-classic-chrome-'))
+      stops.push(async () => rmSync(folder, { recursive: true, force: true }))
+      const wrapper = join(folder, 'chrome')
+      writeFileSync(wrapper, classicChromeWrapper(chrome))
+      chmodSync(wrapper, 0o755)
+      delete how.channel
+      how.executablePath = wrapper
+    }
+  }
+  const browser = await chromium.launch(how)
   stops.push(() => browser.close())
   return browser
+}
+
+/**
+ * The room a scroll bar takes in this browser: a box that always shows one, measured on a blank page. 0 under overlay
+ * (and hidden) scroll bars, more under classic ones.
+ * @param {import('playwright-core').Browser} browser
+ */
+export async function scrollbarGutter(browser) {
+  const page = await browser.newPage()
+  try {
+    await page.setContent('<div style="inline-size:100px;block-size:50px;overflow:scroll"></div>')
+    return await page.evaluate(() => {
+      const box = /** @type {HTMLElement} */ (document.querySelector('div'))
+      return box.offsetWidth - box.clientWidth
+    })
+  } finally {
+    await page.close()
+  }
+}
+
+/**
+ * For a tool run with --classic: classic scroll bars, measured in effect, or an error (B2 task 3). A sheet or probe
+ * record that says "classic" when the gutter is 0 would be an overlay one under the wrong name.
+ */
+export async function launchClassic() {
+  const browser = await launch({ classicScrollbars: true })
+  const gutter = await scrollbarGutter(browser)
+  if (gutter === 0) throw new Error('--classic: classic scroll bars could not be forced on this machine (a gutter of 0 px; see harness.mjs launch)')
+  return browser
+}
+
+// Where Playwright's `channel: 'chrome'` finds Chrome on macOS.
+const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+
+/**
+ * The wrapper `launch` starts on macOS for classic scroll bars: the given Chrome, every argument Playwright passes,
+ * then the per-process default that makes macOS draw classic scroll bars in it.
+ * @param {string} chrome
+ */
+export function classicChromeWrapper(chrome) {
+  return `#!/bin/sh\nexec '${chrome.replaceAll("'", "'\\''")}' "$@" -AppleShowScrollBars Always\n`
+}
+
+/**
+ * A check script's verdict lines counted: lines starting PASS, FAIL or SKIP followed by two spaces, as every check
+ * prints them. A SKIP is a check that could not run here; it is never a pass, so its lines are kept to be listed.
+ * @param {readonly string[]} lines
+ */
+export function tallyLines(lines) {
+  const t = { pass: 0, fail: 0, skip: 0, skipped: /** @type {string[]} */ ([]) }
+  for (const line of lines) {
+    if (line.startsWith('PASS  ')) t.pass++
+    else if (line.startsWith('FAIL  ')) t.fail++
+    else if (line.startsWith('SKIP  ')) {
+      t.skip++
+      t.skipped.push(line)
+    }
+  }
+  return t
+}
+
+/**
+ * The last lines of `npm run checks`. "ALL PASS" only when nothing failed and nothing was skipped; every skipped check
+ * is listed, with the script it came from, so a SKIP cannot be read as a pass.
+ * @param {number} failed
+ * @param {readonly { script: string, line: string }[]} skipped
+ */
+export function checksSummary(failed, skipped) {
+  const list = skipped.map((s) => `\n  ${s.script}: ${s.line}`).join('')
+  const skips = `${skipped.length} SKIPPED (not checked, not passed):${list}`
+  if (failed) return `${failed} FAILED${skipped.length ? `\n${skips}` : ''}`
+  return skipped.length ? `NO FAILURES, BUT ${skips}` : 'ALL PASS'
 }
 
 /**
@@ -182,4 +275,302 @@ export async function explorerApp(args) {
 export function needSites() {
   if (!existsSync(join(SITE_OLD, 'data', 'index.json'))) throw new Error(`no reference site at ${SITE_OLD}; run \`npm run site:old\``)
   if (!existsSync(join(SITE_NEW, 'index.html'))) throw new Error(`no assembled site at ${SITE_NEW}; run \`npm run site\``)
+}
+
+// ---- the basis blob (B2 task 2, plan L13), the head and the caption (B2 task 7, L10, L11) -------------------------
+// The chart's host carries the three basis lines as parts (`data-basis-lines`, beside `data-facts`): exactly what every
+// export repeats. Every check and the parity reader read lines 1-3, line 2's figures and its runs from here. What the
+// page draws of them is checked against the blob (`differs`), so every sentence that moved keeps a visible check (the
+// plan's Codex review, #7-#9): the head is the Y metric as the chart's axis writes it over line 1; the caption under
+// the chart is what was compared, worked out here from line 2's parts (captionWords), then line 3 word for word.
+
+/** @typedef {{ kind: 'text', text: string } | { kind: 'run', runId: string, text: string } | { kind: 'multiple', text: string, value: number }} BasisPart */
+/** @typedef {{ lines: [string, string, string], figures: string[], multiple: string | null, runs: { runId: string, text: string }[], parts: [BasisPart[], BasisPart[], BasisPart[]] }} BasisLines */
+/**
+ * What the page draws: the head's title, its whole text, its links and figures; `lines` are line 1 under the title, the
+ * caption's first line (what was compared) and its second (line 3); the caption's figures and run links; the chart's
+ * numbers (`.ui-pareto-chart-multiplier`), its Y axis title as the kit wrote it and whether it is log; the view (the
+ * chart's blob); and what the page resolved (model, task, shape, scale), for line 1 and the title.
+ * @typedef {{ title: string, headText: string, headLinks: number, headFigures: number, lines: string[], figures: string[], runs: { text: string, href: string }[], numbers: string[], yAxisTitle: string | null, yLog: boolean, view: string, resolved: { model?: string, task?: string, shape?: string, scale?: string }, hidden?: string[] }} DrawnHead
+ */
+
+/** @param {unknown} p @returns {p is BasisPart} */
+const isPart = (p) => {
+  if (typeof p !== 'object' || p === null) return false
+  const q = /** @type {Record<string, unknown>} */ (p)
+  if (typeof q.text !== 'string') return false
+  return q.kind === 'text' || (q.kind === 'run' && typeof q.runId === 'string') || (q.kind === 'multiple' && typeof q.value === 'number')
+}
+
+/**
+ * The blob read: each line's parts joined; line 2's figures, the first of them as "the multiple"; line 2's runs; the
+ * parts themselves. Null with no blob, or one that is not three lines of parts.
+ * @param {string | null | undefined} raw the attribute's text
+ * @returns {BasisLines | null}
+ */
+export function basisOf(raw) {
+  if (!raw) return null
+  /** @type {unknown} */
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 3 || !parsed.every((l) => Array.isArray(l) && l.every(isPart))) return null
+  const [one, two, three] = /** @type {[BasisPart[], BasisPart[], BasisPart[]]} */ (parsed)
+  const join = (/** @type {BasisPart[]} */ parts) => parts.map((p) => p.text).join('')
+  const figures = two.filter((p) => p.kind === 'multiple').map((p) => p.text)
+  return {
+    lines: [join(one), join(two), join(three)],
+    figures,
+    multiple: figures[0] ?? null,
+    runs: two.flatMap((p) => (p.kind === 'run' ? [{ runId: p.runId, text: p.text }] : [])),
+    parts: [one, two, three],
+  }
+}
+
+const PER_USER = ' tok/s per user'
+
+/**
+ * The caption's first line as this check works it out from line 2's parts (B2 L11), by patterns of its own: basis.ts
+ * writes it from the structure, so the two must agree. Where the chart shows the multiple's number (`numberShown`), the
+ * figure goes with its words, from " → " to "… tok/s per user"; with more runs, "X against Y → …" becomes "The multiple
+ * on the chart compares X with Y". Across releases the chart shows no number: the figures stay and the metric's words
+ * go (", in tokens per second per kW at 20 tok/s per user" → ", at 20 tok/s per user"). Otherwise line 2 as written.
+ * @param {readonly BasisPart[]} parts line 2
+ * @param {boolean} numberShown
+ * @param {string} view
+ */
+export function captionWords(parts, numberShown, view) {
+  if (view === 'releases') return parts.map((p) => (p.kind === 'text' ? p.text.replace(/^, in .+? at (\S+ tok\/s per user)/, ', at $1') : p.text)).join('')
+  if (!numberShown) return parts.map((p) => p.text).join('')
+  let out = ''
+  let skipping = false
+  for (const p of parts) {
+    if (skipping) {
+      const at = p.kind === 'text' ? p.text.indexOf(PER_USER) : -1
+      if (at >= 0) {
+        out += p.text.slice(at + PER_USER.length)
+        skipping = false
+      }
+      continue
+    }
+    if (p.kind === 'text' && p.text.endsWith(' → ')) {
+      const t = p.text.slice(0, -' → '.length)
+      const m = /^\. (.+) against (.+)$/.exec(t)
+      out += m ? `. The multiple on the chart compares ${m[1]} with ${m[2]}` : t
+      skipping = true
+      continue
+    }
+    out += p.text
+  }
+  return out
+}
+
+/**
+ * Line 1 as this check works it out from what the page resolved (the plan's Codex review, #5): model · task · shape,
+ * the task by its chip's name and an image shape as the Shape control names it ("768/1024 · 512² image").
+ * @param {{ model?: string, task?: string, shape?: string }} r
+ */
+export function lineOneOf(r) {
+  const task = { text: 'Text', 'image-text': 'Image + text', embedding: 'Embedding', rerank: 'Rerank' }[r.task ?? ''] ?? r.task
+  let shape = r.shape
+  if (shape !== undefined) {
+    const [pair = '', img = ''] = shape.split('#')[0]?.split('@') ?? []
+    const m = /^(\d+)x(\d+)$/.exec(img)
+    shape = img ? `${pair} · ${m ? (m[1] === m[2] ? `${m[1]}²` : `${m[1]}×${m[2]}`) : img} image` : pair
+  }
+  return [r.model, task, shape].filter((x) => x !== undefined && x !== '').join(' · ')
+}
+
+/**
+ * An axis title as the kit's chart writes it (frame.js axisTitle): upper case but for "kW", with a log axis's words.
+ * @param {string} title
+ * @param {boolean} [log]
+ */
+export function kitCase(title, log = false) {
+  const t = log ? `${title}, log scale` : title
+  return t.split(/(kW)/).map((part) => (part === 'kW' ? part : part.toUpperCase())).join('')
+}
+
+/**
+ * Page text with the narrow no-break space that joins a number and its unit read as a plain space (B2 task 6): for a
+ * reader that compares the words a page draws with words written elsewhere (the blob, the old page, a rule worked out
+ * here). That the space is narrow is checked apart (unitGaps, `explorer-units`).
+ * @param {string} text
+ */
+export const plainSpaces = (text) => text.replace(/ /g, ' ')
+
+/** The run a link opens: the drawer's run on Explorer, else Run details' `id`. @param {string} href */
+const runOfHref = (href) => {
+  const q = new URLSearchParams(href.split('?')[1] ?? '')
+  return q.get('drawer') ?? q.get('id')
+}
+
+const SCALED = ' · per 8-card server'
+
+/**
+ * What the page draws that is not the blob's, one entry per fault: empty when the head is the chart's Y axis title over
+ * line 1 and nothing else, and the caption is what was compared (captionWords), its figures exactly where the chart
+ * shows none, every run of line 2 linked in order to its run, then line 3 word for word.
+ * @param {BasisLines | null} blob
+ * @param {DrawnHead} drawn
+ * @returns {string[]}
+ */
+export function basisDiffers(blob, drawn) {
+  if (!blob) return ['no basis blob on the chart']
+  /** @type {string[]} */
+  const out = []
+  const shown = drawn.numbers.length > 0 && drawn.view !== 'releases'
+  const say = (/** @type {string} */ what, /** @type {unknown} */ seen, /** @type {unknown} */ want) => out.push(`${what}: drawn ${JSON.stringify(seen)}, want ${JSON.stringify(want)}`)
+  // The head (L10): the title, as the chart's Y axis writes it, and line 1 under it; nothing else, no link, no figure.
+  const title = drawn.title
+  if (!title || (drawn.yAxisTitle !== null && kitCase(title, drawn.yLog) !== drawn.yAxisTitle)) say('title', title, `the Y axis's ${JSON.stringify(drawn.yAxisTitle)}`)
+  else if (drawn.resolved.scale === '8card' && !title.endsWith(SCALED)) say('title', title, `a title ending "${SCALED}" (the page scales)`)
+  else if (drawn.resolved.scale !== '8card' && title.endsWith(SCALED)) say('title', title, 'no per 8-card server (the page does not scale)')
+  if (plainSpaces(drawn.lines[0] ?? '') !== blob.lines[0]) say('line 1 under the title', drawn.lines[0] ?? null, blob.lines[0])
+  const one = lineOneOf(drawn.resolved)
+  if (one !== blob.lines[0]) out.push(`line 1, as worked out from the address: ${JSON.stringify(one)}, the blob's ${JSON.stringify(blob.lines[0])}`)
+  if (plainSpaces(drawn.headText) !== `${title}${blob.lines[0]}`) out.push(`the head holds more than the title and line 1: ${JSON.stringify(drawn.headText)}`)
+  if (drawn.headLinks || drawn.headFigures) out.push(`the head has ${drawn.headLinks} links and ${drawn.headFigures} figures`)
+  // The caption (L11): what was compared, then line 3.
+  const compared = captionWords(blob.parts[1], shown, drawn.view)
+  if (plainSpaces(drawn.lines[1] ?? '') !== compared) say('caption line 1', drawn.lines[1] ?? null, compared)
+  const figures = shown ? [] : blob.figures
+  if (JSON.stringify(drawn.figures) !== JSON.stringify(figures))
+    out.push(`caption figures: drawn ${JSON.stringify(drawn.figures)}, want ${JSON.stringify(figures)} (the chart shows ${JSON.stringify(drawn.numbers)})`)
+  if (shown && JSON.stringify(drawn.numbers) !== JSON.stringify(blob.figures)) say("the chart's number", drawn.numbers, `line 2's ${JSON.stringify(blob.figures)}`)
+  const links = drawn.runs.map((a) => ({ runId: runOfHref(a.href), text: a.text }))
+  if (JSON.stringify(links) !== JSON.stringify(blob.runs)) say('caption run links', links, blob.runs)
+  if (plainSpaces(drawn.lines[2] ?? '') !== blob.lines[2]) say('caption line 2 (line 3)', drawn.lines[2] ?? null, blob.lines[2])
+  // Words in the page but not seen (B2 task 9, Codex code review #4): every part above must be seen as well as there.
+  if (drawn.hidden?.length) out.push(`not seen on the page: ${drawn.hidden.join(', ')}`)
+  return out
+}
+
+/**
+ * In the page: the blob on the chart's host, the head and the caption as drawn in its card, the chart's numbers and Y
+ * axis title. Self-contained, for page.evaluate.
+ * @returns {{ blob: string | null, drawn: DrawnHead } | null} null with no chart host
+ */
+export function basisInPage() {
+  const host = document.querySelector('[data-facts]')
+  if (!host) return null
+  const card = host.closest('[data-slot="card"]')
+  const header = card?.querySelector('[data-slot="card-header"]')
+  const caption = card?.querySelector('[data-chart-caption]')
+  const compared = caption?.querySelector('[data-caption="compared"]')
+  const svg = host.querySelector('svg')
+  const titles = [...(svg?.querySelectorAll('.ui-pareto-chart-axis-title') ?? [])]
+  /** @type {any} */
+  let facts = {}
+  try {
+    facts = JSON.parse(host.getAttribute('data-facts') ?? '{}')
+  } catch {}
+  /** @type {any} */
+  let resolved = {}
+  try {
+    resolved = JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}') ?? {}
+  } catch {}
+  // Seen, not only there (B2 task 9, Codex code review #4): rendered, with a size, not hidden by visibility or opacity.
+  const seen = (/** @type {Element | null | undefined} */ e) => {
+    if (!e) return true
+    const r = e.getBoundingClientRect()
+    return r.width > 0 && r.height > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  }
+  const hidden = [
+    ...(/** @type {[string, Element | null | undefined][]} */ ([
+      ['the title', header?.querySelector('[data-slot="card-title"] h2')],
+      ['line 1 under the title', header?.querySelector('[data-basis="1"]')],
+      ['caption line 1', compared],
+      ['caption line 2 (line 3)', caption?.querySelector('[data-basis="3"]')],
+    ])),
+    ...[...(compared?.querySelectorAll('[data-basis-multiple]') ?? [])].map((e, i) => /** @type {[string, Element]} */ ([`caption figure ${i + 1}`, e])),
+    ...[...(compared?.querySelectorAll('a') ?? [])].map((e, i) => /** @type {[string, Element]} */ ([`caption run link ${i + 1}`, e])),
+  ]
+    .filter(([, e]) => e && (e.textContent ?? '').trim() !== '' && !seen(e))
+    .map(([name]) => name)
+  return {
+    blob: host.getAttribute('data-basis-lines'),
+    drawn: {
+      title: header?.querySelector('[data-slot="card-title"] h2')?.textContent ?? '',
+      headText: header?.textContent ?? '',
+      headLinks: header?.querySelectorAll('a').length ?? 0,
+      headFigures: header?.querySelectorAll('[data-basis-multiple]').length ?? 0,
+      lines: [header?.querySelector('[data-basis="1"]')?.textContent ?? '', compared?.textContent ?? '', caption?.querySelector('[data-basis="3"]')?.textContent ?? ''],
+      figures: [...(compared?.querySelectorAll('[data-basis-multiple]') ?? [])].map((m) => m.textContent ?? ''),
+      runs: [...(compared?.querySelectorAll('a') ?? [])].map((a) => ({ text: a.textContent ?? '', href: a.getAttribute('href') ?? '' })),
+      // The chart's numbers that are seen: a multiplier hidden by a style is no number on the chart.
+      numbers: [...(svg?.querySelectorAll('.ui-pareto-chart-multiplier') ?? [])].filter((t) => seen(t)).map((t) => t.textContent ?? ''),
+      // The X axis's title comes first, then the Y axis's (the kit's frame-parts.js); none on a placeholder.
+      yAxisTitle: titles.length === 2 ? (titles[1]?.textContent ?? null) : null,
+      yLog: facts.yScale === 'log',
+      view: facts.view ?? '',
+      resolved: { model: resolved.model, task: resolved.task, shape: resolved.shape, scale: resolved.scale },
+      hidden,
+    },
+  }
+}
+
+const NO_LINES = /** @type {BasisLines} */ ({ lines: ['', '', ''], figures: [], multiple: null, runs: [], parts: [[], [], []] })
+
+/**
+ * The chart's basis lines from its blob, with the head and the caption as drawn and what they draw that is not the
+ * blob's. Null with no chart on the page. A page with no blob reads as three empty lines, and `differs` says so.
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<(BasisLines & { drawn: DrawnHead, differs: string[] }) | null>}
+ */
+export async function readBasis(page) {
+  const seen = await page.evaluate(basisInPage)
+  if (!seen) return null
+  const blob = basisOf(seen.blob)
+  return { ...(blob ?? NO_LINES), drawn: seen.drawn, differs: basisDiffers(blob, seen.drawn) }
+}
+
+/**
+ * The closed line of a column's folded group (B2 task 4, L6): the text of what its trigger's aria-describedby names,
+ * so a check reads the line a screen reader hears with the button, not a class. '' while open, or when the trigger
+ * names nothing (a check that needs the line then fails on '').
+ * @param {import('playwright-core').Page} page
+ * @param {RegExp | string} [name] the trigger's name
+ */
+export async function foldLine(page, name = /^Power and cost$/) {
+  const line = await page.getByRole('button', { name }).evaluate((b) =>
+    (b.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((i) => document.getElementById(i)?.textContent ?? '').join(' ').trim(),
+  )
+  // Its words: the narrow no-break space between a number and its unit read as a space (B2 task 6, plainSpaces).
+  return plainSpaces(line)
+}
+
+// ---- a number and its unit (B2 task 6) ------------------------------------------------------------------------------
+// On the screen a figure and its unit are one word, joined by a narrow no-break space (U+202F), as the kit's guide asks
+// of a FieldValue: the line never breaks between "10.2" and "kW". This is the check's own reading, written apart from
+// the app's joinUnits (src/domain/format.ts), so a wrong rule there cannot pass here by agreeing with itself.
+const UNITS = 'kW|W|ms|s|tok\\/s|TPS\\/kW|TPS\\/W|TPS'
+// Spaces only: a line break in a page's rendered text (innerText) is a block's end, never a wrapped line.
+const GAP = new RegExp(`([\\d][\\d.,]*)([^\\S\\n\\r]+)(${UNITS})(?![\\p{L}\\p{N}])`, 'gu')
+const JOINED = new RegExp(`\\d\\u202F(?:${UNITS})(?![\\p{L}\\p{N}])`, 'gu')
+
+/**
+ * Every number and unit in a page's rendered text that is not joined by U+202F (a plain space or a wide no-break
+ * space), and every U+202F that joins no number to a unit. Empty when every figure is whole.
+ * @param {string} text
+ * @returns {{ what: string, seen: string }[]}
+ */
+export function unitGaps(text) {
+  /** @type {{ what: string, seen: string }[]} */
+  const out = []
+  for (const m of text.matchAll(GAP)) {
+    const sep = m[2] ?? ''
+    if (sep === '\u202F') continue
+    const what = sep.includes('\u00A0') ? 'wide no-break space' : 'plain space'
+    out.push({ what, seen: m[0] })
+  }
+  const joined = new Set([...text.matchAll(JOINED)].map((m) => (m.index ?? 0) + 1))
+  for (const m of text.matchAll(/(\S*)\u202F(\S*)/gu)) {
+    const at = (m.index ?? 0) + (m[1] ?? '').length
+    if (!joined.has(at)) out.push({ what: 'narrow no-break space not before a unit', seen: m[0] })
+  }
+  return out
 }
