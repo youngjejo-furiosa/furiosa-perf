@@ -59,8 +59,8 @@ export interface ChartPanelProps {
   // What the chart says when it draws nothing, in place of the kit's usual words: on a custom Y, a broken formula or a
   // parameter missing (custom-y.ts customEmpty; slice 4 task 7).
   empty?: string
-  // The Export menu, at the right of the panel's head (D71).
-  action?: ReactNode
+  // The chart bar (ChartBar), above the title, the Export menu at its end (D71; chart controls placement, option A).
+  bar?: ReactNode
   // While a picture is being made (use-export.tsx): the box off the screen where the kit's curve, and the rack bars
   // while the rack chart draws some, are drawn once more at the file's width (D73).
   stage?: RefObject<HTMLDivElement | null>
@@ -108,7 +108,7 @@ function drawParts(parts: readonly BasisPart[], runHref: (runId: string) => stri
 
 // Across releases (D38) is told the SLO as a guide alone: no arrow, no number, no multiples in the read-out; its
 // header carries the change figures. Pick runs… with no reference has no multiple, so none in the read-out either.
-export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, scale = 'measured', yScale = 'linear', slo, multiple, loading, refreshing = false, note, textOnlyNote, imageTokens, changes, rack, empty = EMPTY, action, stage }: ChartPanelProps): React.JSX.Element {
+export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, scale = 'measured', yScale = 'linear', slo, multiple, loading, refreshing = false, note, textOnlyNote, imageTokens, changes, rack, empty = EMPTY, bar, stage }: ChartPanelProps): React.JSX.Element {
   const { view, lead, against } = shown
   const given = useMemo(() => toParetoSeries(series), [series])
   const guideOnly = view === 'releases'
@@ -150,7 +150,7 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
   return (
     <Panel
       title={title}
-      action={action}
+      bar={bar}
       description={[two, three].flatMap((parts, i) =>
         parts.some((p) => p.text !== '')
           ? [

@@ -1,0 +1,29 @@
+{
+  "model": "extra/s5-rerank",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 512,
+    "random-batch-size": 10,
+    "max-concurrency": 16,
+    "num-prompts": 64
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s5-rerank --dataset-name random --random-input-len 512 --random-batch-size 10 --max-concurrency 16 --num-prompts 64 --save-result --result-dir /home/bench/results/baseline/RTX-PRO-6000_2_vllm_0.12.0/rerank/extra--s5-rerank/i512-b10-c16",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 512,
+    "Output Tokens": 0,
+    "Concurrent": 16,
+    "Inputs per Request": 10,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 0,
+    "Sequence Throughput(seq/s)": 1950,
+    "Request Throughput(req/s)": 195,
+    "Median E2EL(s)": 0.128,
+    "P99 E2EL(s)": 0.2176,
+    "active_s": 30,
+    "completed": 100,
+    "ok": true,
+    "mean_power": 880
+  }
+}

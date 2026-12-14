@@ -5,6 +5,7 @@ import type { Featured, RunSummary, SiteIndex } from '../../data/types'
 import { enumParam, positiveIntParam, textParam, type Param } from '../../settings/params'
 import type { RawSettings } from '../../settings/types'
 import { customMetric, readCustomY, type CustomY } from '../custom-y'
+import { featuredFor } from '../featured'
 import {
   AXES,
   DEFAULT_AXIS,
@@ -147,11 +148,8 @@ export function modelOrder(models: readonly string[], featured: readonly string[
   ]
 }
 
-// The featured models of an RNGD version: its own list, else the default one (common.js:20). Explorer asks with no
-// version (explorer.js:248), so it reads the "default" list.
-function featuredFor(featured: Featured, version: string | null): readonly string[] {
-  return featured[String(version)] ?? featured['default'] ?? []
-}
+// The featured models of an RNGD version: featured.ts's featuredFor (lifted there in slice 5 task 2). Explorer asks
+// with no version (explorer.js:248), so it reads the "default" list.
 
 export interface ExplorerScenario {
   /** The tasks that have runs, in the fixed order; empty when the site has none (Codex 13). */

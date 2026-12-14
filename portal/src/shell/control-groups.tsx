@@ -25,6 +25,9 @@
  *   - The titles are level-2 headings: on a portal page they come straight under the page's level-1 title.
  *   - `summary`: the folded section's values, shown in its title row while it is closed, on lines under the title.
  *     The portal's own spans inside the trigger, styled by the portal's own classes.
+ *   - `folded` is optional (slice 5 task 2, D99): a page with no group that folds (RNGD vs GPU) gives only plain
+ *     groups, and no Accordion is drawn. `open` and `onOpenChange` are then optional too; a folded group given
+ *     without them starts closed.
  *   - The area has a surface: the panel colour and a hairline (control-groups.css), as the approved chip-rows
  *     prototype draws the column, so the column reads as one block beside the main column.
  *   - The area's label is the `label` prop.
@@ -58,10 +61,10 @@ export interface ControlGroupsProps {
   label: string
   // The plain groups, always open, in order.
   groups: readonly ControlGroup[]
-  // The one group that folds, after the others.
-  folded: FoldedGroup
-  open: boolean
-  onOpenChange(open: boolean): void
+  // The one group that folds, after the others; none on a page whose groups are all plain.
+  folded?: FoldedGroup
+  open?: boolean
+  onOpenChange?(open: boolean): void
 }
 
 // Whether the folded group is open, per page: closed at first, at every width; once the reader opens or closes it,
@@ -77,7 +80,7 @@ export function useFoldOpen(page: string): [boolean, (open: boolean) => void] {
   return [open, change]
 }
 
-export function ControlGroups({ label, groups, folded, open, onOpenChange }: ControlGroupsProps): React.JSX.Element {
+export function ControlGroups({ label, groups, folded, open = false, onOpenChange }: ControlGroupsProps): React.JSX.Element {
   return (
     <ScrollArea className="control-groups" label={label}>
       <div className="control-groups-body">
@@ -90,29 +93,31 @@ export function ControlGroups({ label, groups, folded, open, onOpenChange }: Con
             <FieldGroup>{g.children}</FieldGroup>
           </section>
         ))}
-        <Accordion
-          collapsible
-          headingLevel={2}
-          type="single"
-          value={open ? folded.id : ''}
-          onValueChange={(value) => onOpenChange(value === folded.id)}
-        >
-          <AccordionItem value={folded.id}>
-            <AccordionTrigger>
-              {open ? (
-                folded.title
-              ) : (
-                <span className="control-groups-title">
-                  <span>{folded.title}</span>
-                  <span className="control-groups-summary">{folded.summary}</span>
-                </span>
-              )}
-            </AccordionTrigger>
-            <AccordionContent>
-              <FieldGroup>{folded.children}</FieldGroup>
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
+        {folded !== undefined && (
+          <Accordion
+            collapsible
+            headingLevel={2}
+            type="single"
+            value={open ? folded.id : ''}
+            onValueChange={(value) => onOpenChange?.(value === folded.id)}
+          >
+            <AccordionItem value={folded.id}>
+              <AccordionTrigger>
+                {open ? (
+                  folded.title
+                ) : (
+                  <span className="control-groups-title">
+                    <span>{folded.title}</span>
+                    <span className="control-groups-summary">{folded.summary}</span>
+                  </span>
+                )}
+              </AccordionTrigger>
+              <AccordionContent>
+                <FieldGroup>{folded.children}</FieldGroup>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        )}
       </div>
     </ScrollArea>
   )

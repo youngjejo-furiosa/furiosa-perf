@@ -35,6 +35,9 @@ export interface CompareGroupProps {
   onCount(side: Side, clicked: string): void
   // Under "Pick runs…" while it is the view: the run list (D40).
   runList?: ReactNode
+  // After the views, in the group: the text-only run on Image + text (text-only-run.tsx; chart controls placement,
+  // option A, 14 Dec).
+  after?: ReactNode
 }
 
 // One side's count row: every count of the task, those the side lacks disabled; the reason, then why the count drawn
@@ -58,7 +61,7 @@ function CountChips({ row, onCount }: { row: CountRow; onCount: CompareGroupProp
   )
 }
 
-export function CompareGroup({ view, compare, onView, onShortcut, onCount, runList }: CompareGroupProps): React.JSX.Element {
+export function CompareGroup({ view, compare, onView, onShortcut, onCount, runList, after }: CompareGroupProps): React.JSX.Element {
   const id = useId()
   const counts = (v: ViewId) => {
     if (v !== view) return null
@@ -88,27 +91,30 @@ export function CompareGroup({ view, compare, onView, onShortcut, onCount, runLi
     return null
   }
   return (
-    <RadioGroup
-      aria-label="View"
-      className="compare-group-views"
-      value={view}
-      onValueChange={(next) => {
-        const v = VIEWS.find((x) => x === next)
-        if (v !== undefined) onView(v)
-      }}
-    >
-      {VIEWS.map((v) => (
-        <Fragment key={v}>
-          <Item as="label" selected={v === view} variant="outline">
-            <RadioGroupItem aria-describedby={`${id}-${v}-line`} aria-labelledby={`${id}-${v}-title`} value={v} />
-            <ItemContent>
-              <ItemTitle id={`${id}-${v}-title`}>{VIEW_ROWS[v].title}</ItemTitle>
-              <ItemDescription id={`${id}-${v}-line`}>{VIEW_ROWS[v].line}</ItemDescription>
-            </ItemContent>
-          </Item>
-          {counts(v)}
-        </Fragment>
-      ))}
-    </RadioGroup>
+    <>
+      <RadioGroup
+        aria-label="View"
+        className="compare-group-views"
+        value={view}
+        onValueChange={(next) => {
+          const v = VIEWS.find((x) => x === next)
+          if (v !== undefined) onView(v)
+        }}
+      >
+        {VIEWS.map((v) => (
+          <Fragment key={v}>
+            <Item as="label" selected={v === view} variant="outline">
+              <RadioGroupItem aria-describedby={`${id}-${v}-line`} aria-labelledby={`${id}-${v}-title`} value={v} />
+              <ItemContent>
+                <ItemTitle id={`${id}-${v}-title`}>{VIEW_ROWS[v].title}</ItemTitle>
+                <ItemDescription id={`${id}-${v}-line`}>{VIEW_ROWS[v].line}</ItemDescription>
+              </ItemContent>
+            </Item>
+            {counts(v)}
+          </Fragment>
+        ))}
+      </RadioGroup>
+      {after}
+    </>
   )
 }

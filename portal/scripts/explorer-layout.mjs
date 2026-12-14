@@ -8,19 +8,23 @@
 //   sticky    with a tall test block put in the main column (the main column holds only titles until Batches, so a
 //             fixture makes it scroll: Codex 23), the control column stays under the bar while the main column moves
 //   scrolls   in a short window the column scrolls by itself, and its scroll area is then a named tab stop
-//   keyboard  Tab reaches every control of the column, in order, each with a visible ring; the Task chips move with
-//             the arrows and Space picks; the model list is used with typing, the arrows and Enter
+//   keyboard  Tab reaches every control of the column, in order, each with a visible ring, then the chart bar's
+//             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, More, Export);
+//             the Task chips move with the arrows and Space picks; the model list is used with typing, the arrows and
+//             Enter
 //   narrow    at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open
 //   whole     at 1440 px every chip, field and title of the column shows whole: no box that clips (the folded
 //             group's content clip, the scroll area) cuts any of it
 //   taskrow   the Task row (four chips that do not wrap, K8) at the column's side padding: no chip cut by any box
 //             that clips, and the column's scroll area does not scroll sideways; prints how far the row runs past
-//             the other controls' right edge (designer, 12 Dec: 16 px sides if it fits)
-//   fold      of the groups, only Power and cost folds (designer, 12 Dec; Chart options, a fold inside Chart, is slice 4's
-//             and checked by explorer-options.mjs): closed at first, its values on the closed row; it opens
-//             and closes by pointer and by keyboard (Enter, Space); the other three groups are a title and their
-//             controls, with no fold control; its open state is kept when the reader leaves the page and comes back
-// Task 6 (Compare, Chart, Power and cost):
+//             the other controls' right edge (designer, 12 Dec: 16 px sides if it fits). Under overlay and under
+//             classic scroll bars, each measured to be in effect, at 1440×900 and 1440×2000 (slice 5 task 2)
+//   fold      of the groups, only Power and cost folds (designer, 12 Dec): closed at first, its values on the closed
+//             row; it opens and closes by pointer and by keyboard (Enter, Space); the other two groups are a title and
+//             their controls, with no fold control; its open state is kept when the reader leaves the page and comes
+//             back. The column has no other fold since the Chart group and its Chart options fold became the chart bar
+//             (chart controls placement, option A, 14 Dec; the bar is checked by explorer-options.mjs)
+// Task 6 (Compare, Chart, Power and cost; Chart is the chart bar since 14 Dec):
 //   views     from a fresh #explorer one click on "Across releases" selects it, writes `view` with a history entry,
 //             draws every release of the default model at its count (the chart's lines and the Batches columns, each
 //             in the order the old address ticks them, newest first: slice 3 task 5), survives a reload, and Back
@@ -302,7 +306,9 @@ await run(async () => {
       })
       /** @type {{ what: string, ring: boolean, inColumn: boolean }[]} */
       const stops = []
-      for (let i = 0; i < 40; i++) {
+      // Past the column, the chart bar's six stops (and nothing else first).
+      let after = 0
+      for (let i = 0; i < 50; i++) {
         await page.keyboard.press('Tab')
         // The kit's rings fade in (box-shadow transitions): read each once it has.
         await page.waitForTimeout(300)
@@ -324,23 +330,29 @@ await run(async () => {
           return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.trim(), ring, inColumn: !!el.closest('.side-page-column'), focusVisible: el.matches(':focus-visible'), css: css.boxShadow.slice(0, 40) }
         })
         stops.push(stop)
-        if (!stop.inColumn) break
+        if (!stop.inColumn && ++after === 6) break
       }
       // A list a control opened on focus (the combobox does) is closed by Tab; nothing else is expected to open.
       const inColumn = stops.filter((s) => s.inColumn)
-      // Model and scenario, Compare and Chart are plain titles (no fold control, so no stop of their own).
+      // Model and scenario and Compare are plain titles (no fold control, so no stop of their own). Since 14 Dec the
+      // Chart group's controls are on the chart bar, the next stops after the column.
       const want = ['radio Text', 'combobox Model', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
-        'input vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2',
-        'combobox Y axis · metric', 'radio TPS / User', 'button Chart options', 'button Power and cost']
-      // The closed Power and cost and Chart options buttons' names also hold their values or contents (the summary):
-      // their start is enough (slice 4 task 3 added Chart options).
-      const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w || ((w === 'button Power and cost' || w === 'button Chart options') && what.startsWith(w))
+        'input vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2', 'button Power and cost']
+      // The closed Power and cost button's name also holds its values (the summary): its start is enough.
+      const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w || (w === 'button Power and cost' && what.startsWith(w))
       const reached = want.every((w) => inColumn.some((s) => is(s.what, w)))
       const order = want.map((w) => inColumn.findIndex((s) => is(s.what, w)))
       const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart)$/.test(s.what))
-      verdict('Tab reaches every control of the column in order, each with a visible ring; no stop on a plain group title',
-        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && titleStops.length === 0,
+      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack|^button More|^button Export/.test(s.what))
+      verdict('Tab reaches every control of the column in order, each with a visible ring; no stop on a plain group title; no chart control in the column',
+        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && titleStops.length === 0 && chartStops.length === 0,
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
+      // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words).
+      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'radio Off', 'button More', 'button Export']
+      const outside = stops.filter((s) => !s.inColumn)
+      verdict('after the column, Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, More, Export, in order, each with a visible ring',
+        outside.map((s) => s.what).join(' | ') === barWant.join(' | ') && outside.every((s) => s.ring),
+        outside.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
 
       // The Task chips: the arrows move, Space picks.
       await page.getByRole('radio', { name: 'Text', exact: true }).focus()
@@ -464,7 +476,7 @@ await run(async () => {
       await shot(page, 'page-375')
       verdict('at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open',
         facts.scrollWidth <= facts.width && facts.wide.length === 0 && facts.states.length === 1 && facts.states[0] === 'closed' &&
-          facts.titles.length === 4, facts)
+          facts.titles.length === 3, facts)
       // Power and cost opened at 375, so every control of the column is on the page.
       await page.getByRole('button', { name: /^Power and cost/ }).click()
       await page.waitForTimeout(400)
@@ -500,9 +512,8 @@ await run(async () => {
         })
       })
       const cut = await cutNow()
-      // Power and cost opened too, and Chart options (slice 4 task 3), so every group's controls are on the page.
+      // Power and cost opened too, so every group's controls are on the page.
       await page.getByRole('button', { name: /^Power and cost/ }).click()
-      await page.getByRole('button', { name: /^Chart options/ }).click()
       await page.waitForTimeout(500)
       cut.push(...(await cutNow()))
       verdict('every control of the column shows whole at 1440 px, every group open (nothing cut by a clipping box)', cut.length === 0, cut.length ? cut : 'none cut')
@@ -515,48 +526,87 @@ await run(async () => {
     // ---- taskrow ----------------------------------------------------------------------------------------------
     // The Task row's four chips do not wrap (K8). At the column's side padding: is any chip cut by a box that clips,
     // and does the column's scroll area scroll sideways? The numbers are printed for the report.
+    //
+    // Under both kinds of scroll bar (slice 5 task 2). The kit's scroll area keeps a scroll bar's room whether or not
+    // the column overflows (scrollbar-gutter: stable). Overlay scroll bars (macOS with a trackpad) take no room; classic
+    // ones (Windows; macOS with a mouse) take it beside the content, inside the column's box. Each is set up for the
+    // page, and the check first measures that it took: a gutter of 0 under overlay, more under classic. Each at
+    // 1440×900, where the column scrolls (its scroll bar shown), and at 1440×2000, where it does not (the room still
+    // kept). A chip counts as cut when it runs past the inside of a clipping box's scroll bar, not only past its border
+    // box.
     if (parts.includes('taskrow')) try {
-      const page = await open('#explorer')
-      const m = await page.evaluate(() => {
-        const label = [...document.querySelectorAll('.side-page-column label')].find((l) => l.textContent === 'Task')
-        const row = /** @type {HTMLElement} */ (document.querySelector(`[aria-labelledby="${label?.id}"]`))
-        const body = /** @type {HTMLElement} */ (document.querySelector('.control-groups-body'))
-        const viewport = /** @type {HTMLElement} */ (document.querySelector('.side-page-column .ui-scroll-area-viewport'))
-        const bc = getComputedStyle(body)
-        const b = body.getBoundingClientRect()
-        const contentRight = b.right - parseFloat(bc.paddingRight)
-        const chips = [...row.querySelectorAll('[role="radio"]')]
-        const cut = chips.flatMap((chip) => {
-          const r = chip.getBoundingClientRect()
-          const by = []
-          for (let a = chip.parentElement; a; a = a.parentElement) {
-            const c = getComputedStyle(a)
-            if (c.overflowX === 'visible' && c.overflowY === 'visible') continue
-            const box = a.getBoundingClientRect()
-            if (r.left < box.left - 0.5 || r.right > box.right + 0.5) by.push(`${[...a.classList].join('.')} ${box.left.toFixed(1)}–${box.right.toFixed(1)}`)
-          }
-          return by.length ? [`"${chip.textContent}" ${r.left.toFixed(1)}–${r.right.toFixed(1)} cut by ${by.join(', ')}`] : []
-        })
-        const rowRect = row.getBoundingClientRect()
-        const last = chips.at(-1)?.getBoundingClientRect()
-        const model = document.querySelector('.side-page-column [role="combobox"]')?.closest('.ui-input-group, .ui-input, [data-slot="combobox"]')?.getBoundingClientRect()
-        return {
-          sidePadding: bc.paddingRight,
-          contentRight: +contentRight.toFixed(1),
-          rowRight: +rowRect.right.toFixed(1),
-          lastChipRight: +(last?.right ?? 0).toFixed(1),
-          overhang: +((last?.right ?? 0) - contentRight).toFixed(1),
-          modelFieldRight: model ? +model.right.toFixed(1) : undefined,
-          viewportRight: +viewport.getBoundingClientRect().right.toFixed(1),
-          viewportScrollWidth: viewport.scrollWidth,
-          viewportClientWidth: viewport.clientWidth,
-          chipWidths: chips.map((c) => +c.getBoundingClientRect().width.toFixed(1)),
-          cut,
+      const classic = await launch({ classicScrollbars: true })
+      for (const [kind, maker] of /** @type {const} */ ([['overlay', browser], ['classic', classic]])) {
+        for (const height of [900, 2000]) {
+          const ctx = await maker.newContext({ viewport: { width: 1440, height }, isMobile: kind === 'overlay' })
+          const page = await ctx.newPage()
+          page.on('pageerror', (e) => errors.push(e.message))
+          await page.goto(base + '#explorer')
+          await page.waitForSelector('[data-resolved] .side-page')
+          await page.waitForTimeout(300)
+          const m = await page.evaluate(() => {
+            // The scroll bar kind in effect: the room a scroll bar takes in a box that always shows one. Hidden scroll
+            // bars (Playwright's default) take none, as overlay ones do, so this tells classic ones from both.
+            const probe = document.createElement('div')
+            probe.style.cssText = 'position:absolute;inline-size:100px;block-size:50px;overflow:scroll'
+            document.body.append(probe)
+            const probeGutter = probe.offsetWidth - probe.clientWidth
+            probe.remove()
+            const label = [...document.querySelectorAll('.side-page-column label')].find((l) => l.textContent === 'Task')
+            const row = /** @type {HTMLElement} */ (document.querySelector(`[aria-labelledby="${label?.id}"]`))
+            const body = /** @type {HTMLElement} */ (document.querySelector('.control-groups-body'))
+            const viewport = /** @type {HTMLElement} */ (document.querySelector('.side-page-column .ui-scroll-area-viewport'))
+            const bc = getComputedStyle(body)
+            const b = body.getBoundingClientRect()
+            const contentRight = b.right - parseFloat(bc.paddingRight)
+            const chips = [...row.querySelectorAll('[role="radio"]')]
+            // A clipping box's inside: its border box less its borders and its scroll bar.
+            const inside = (/** @type {Element} */ a) => {
+              const box = a.getBoundingClientRect()
+              const left = box.left + a.clientLeft
+              return { left, right: left + a.clientWidth }
+            }
+            const cut = chips.flatMap((chip) => {
+              const r = chip.getBoundingClientRect()
+              const by = []
+              for (let a = chip.parentElement; a; a = a.parentElement) {
+                const c = getComputedStyle(a)
+                if (c.overflowX === 'visible' && c.overflowY === 'visible') continue
+                const box = inside(a)
+                if (r.left < box.left - 0.5 || r.right > box.right + 0.5) by.push(`${[...a.classList].join('.')} ${box.left.toFixed(1)}–${box.right.toFixed(1)}`)
+              }
+              return by.length ? [`"${chip.textContent}" ${r.left.toFixed(1)}–${r.right.toFixed(1)} cut by ${by.join(', ')}`] : []
+            })
+            const rowRect = row.getBoundingClientRect()
+            const last = chips.at(-1)?.getBoundingClientRect()
+            const model = document.querySelector('.side-page-column [role="combobox"]')?.closest('.ui-input-group, .ui-input, [data-slot="combobox"]')?.getBoundingClientRect()
+            return {
+              probeGutter,
+              gutter: viewport.offsetWidth - viewport.clientWidth,
+              columnScrolls: viewport.scrollHeight > viewport.clientHeight,
+              sidePadding: `${bc.paddingLeft} ${bc.paddingRight}`,
+              contentRight: +contentRight.toFixed(1),
+              rowRight: +rowRect.right.toFixed(1),
+              lastChipRight: +(last?.right ?? 0).toFixed(1),
+              overhang: +((last?.right ?? 0) - contentRight).toFixed(1),
+              modelFieldRight: model ? +model.right.toFixed(1) : undefined,
+              viewportInsideRight: +inside(viewport).right.toFixed(1),
+              viewportScrollWidth: viewport.scrollWidth,
+              viewportClientWidth: viewport.clientWidth,
+              chipWidths: chips.map((c) => +c.getBoundingClientRect().width.toFixed(1)),
+              cut,
+            }
+          })
+          const took = kind === 'overlay' ? m.probeGutter === 0 : m.probeGutter > 0
+          verdict(`${kind} scroll bars are in effect at 1440×${height} (a gutter of ${m.probeGutter} px)`, took, { probeGutter: m.probeGutter })
+          verdict(
+            `the Task row under ${kind} scroll bars at 1440×${height} (the column ${m.columnScrolls ? 'scrolls' : 'does not scroll'}), ${m.sidePadding} sides: no chip cut, the column does not scroll sideways`,
+            took && m.cut.length === 0 && m.viewportScrollWidth <= m.viewportClientWidth && m.lastChipRight <= m.viewportInsideRight,
+            m,
+          )
+          await ctx.close()
         }
-      })
-      verdict(`the Task row at ${m.sidePadding} sides: no chip cut, the column does not scroll sideways`,
-        m.cut.length === 0 && m.viewportScrollWidth <= m.viewportClientWidth && m.lastChipRight <= m.viewportRight, m)
-      await page.close()
+      }
     } catch (e) {
       verdict('taskrow', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }
@@ -570,7 +620,7 @@ await run(async () => {
         // model, shape and Y fields) says so with aria-haspopup or is a combobox, and is not one.
         const folds = [...(column?.querySelectorAll('[aria-expanded]:not([aria-haspopup]):not([role="combobox"])') ?? [])]
           .map((b) => `${b.textContent?.trim().slice(0, 14)}=${b.getAttribute('aria-expanded')}`)
-        const plain = [...(column?.querySelectorAll('h2') ?? [])].slice(0, 3).map((h) => ({
+        const plain = [...(column?.querySelectorAll('h2') ?? [])].slice(0, 2).map((h) => ({
           title: h.textContent,
           button: !!h.querySelector('button'),
           caret: !!h.querySelector('svg'),
@@ -611,10 +661,11 @@ await run(async () => {
       await page.waitForSelector('[data-resolved] .side-page')
       await page.waitForTimeout(400)
       const back = await state()
-      // Two folds since slice 4 task 3: Power and cost, and Chart options inside Chart (D54), which stays closed here.
+      // One fold again since the chart bar (14 Dec): Power and cost. Chart options, slice 4's fold inside Chart, left
+      // the column with the Chart group.
       const powerFold = (/** @type {typeof first} */ s) => s.folds.filter((f) => f.startsWith('Power and cos'))
       const foldsOk = (/** @type {typeof first} */ s, /** @type {string} */ open) =>
-        s.folds.length === 2 && powerFold(s).length === 1 && powerFold(s)[0]?.endsWith(`=${open}`) && s.folds.some((f) => f.startsWith('Chart options') && f.endsWith('=false'))
+        s.folds.length === 1 && powerFold(s).length === 1 && powerFold(s)[0]?.endsWith(`=${open}`)
       const closed = (/** @type {typeof first} */ s) => foldsOk(s, 'false') && !s.fieldShown &&
         /Server power: RNGD 3 kW/.test(s.trigger ?? '') && /Rack power: 15 kW/.test(s.trigger ?? '')
       const opened = (/** @type {typeof first} */ s) => foldsOk(s, 'true') && s.fieldShown &&
@@ -622,9 +673,9 @@ await run(async () => {
       verdict('Power and cost: closed at first with its values on the closed row; pointer and keyboard (Enter, Space) open and close it; kept when the reader comes back',
         closed(first) && opened(clickOpen) && closed(clickClosed) && opened(enterOpen) && closed(spaceClosed) && opened(spaceOpen) && opened(back),
         { first, clickOpen: clickOpen.folds, clickClosed: clickClosed.folds, enterOpen: enterOpen.folds, spaceClosed: spaceClosed.folds, spaceOpen: spaceOpen.folds, back: back.folds })
-      verdict('Model and scenario, Compare and Chart: a title and their controls, with no fold control (no button, no caret)',
-        first.plain.length === 3 && first.plain.every((p) => !p.button && !p.caret) &&
-          first.plain.map((p) => p.title).join('|') === 'Model and scenario|Compare|Chart',
+      verdict('Model and scenario and Compare: a title and their controls, with no fold control (no button, no caret)',
+        first.plain.length === 2 && first.plain.every((p) => !p.button && !p.caret) &&
+          first.plain.map((p) => p.title).join('|') === 'Model and scenario|Compare',
         first.plain)
       await page.close()
       if (shots) {

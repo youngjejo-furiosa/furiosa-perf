@@ -1,0 +1,206 @@
+// The view bar (chart controls placement, option A; designer, 14 Dec): the controls of how a result is shown, as a row
+// on the result's own panel, above its title, so what is exported under it stays one block. Explorer's chart card
+// holds one (Y axis · metric, X axis, Y scale, Rack chart, "More", and Export at its end); RNGD vs GPU's and Releases'
+// result panels take the same part for their view controls (Metric, Show, Sort by).
+//
+// Built on the kit's Toolbar pattern (dist/patterns/toolbar.tsx, @furiosa-ai/ui-kit 0.1.0), kept as it is:
+//   - `role="toolbar"` and an `aria-label` on the row, the kit's Stack, a row that wraps;
+//   - the actions (`end`) pushed to the far end with no rule before them, so when the row wraps on a narrow screen they
+//     move to the next line whole;
+//   - a labelled menu button gets its arrow from `caret` and its look from the Button classes, so it is one height
+//     with the rest; every control is the one (default) size.
+// Changes from the pattern:
+//   - The controls are labelled fields, not icons, so no Tooltip. Each label sits above its control, as in the side
+//     column and as the old page's top row had them: at 1440 the bar is then one row (beside, it took three).
+//   - The row lines its items up on their bottom edge, so "More" and the actions, which have no label, sit level with
+//     the controls.
+//   - The controls are the row's own children, not a group of their own: a group would take a whole line once it
+//     wrapped and leave the actions alone on the next. No separators: one would be left at a line's end.
+//   - The actions are pushed to the end by their own margin, not by `justify="between"`, so they stay at the right
+//     when they start a line.
+// It is not sticky: it moves with its panel.
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Field,
+  FieldLabel,
+  Select,
+  SelectContent,
+  SelectTrigger,
+  SelectValue,
+  Stack,
+} from '@furiosa-ai/ui-kit/components'
+import { Fragment, useId, useState, type ReactNode } from 'react'
+import { ChipRow, type ChipOption } from './chip-row'
+import './view-bar.css'
+
+export interface ViewBarProps {
+  // The toolbar's name, read by assistive technology ("Chart controls").
+  label: string
+  // The view controls, in order: ViewBarSelect, ViewBarChips, ViewBarMenu, or any control of the same height.
+  children: ReactNode
+  // The actions at the far end (Explorer's Export menu); none on a panel that has none.
+  end?: ReactNode
+}
+
+export function ViewBar({ label, children, end }: ViewBarProps): React.JSX.Element {
+  return (
+    <Stack align="end" aria-label={label} direction="row" gap="lg" role="toolbar" wrap>
+      {children}
+      {end !== undefined && <div className="view-bar-end">{end}</div>}
+    </Stack>
+  )
+}
+
+export interface ViewBarChipsProps {
+  label: string
+  options: readonly ChipOption[]
+  // The pressed chip.
+  value: string
+  onChange(value: string): void
+  // Every chip disabled: the control does not apply here. The chosen chip still shows pressed; `reason` says why, on
+  // a line under the chips that describes the group.
+  disabled?: boolean
+  reason?: string
+  // The chips in a sideways scroll area of this name, for a row that may be wider than the bar (a narrow window, long
+  // choices): it scrolls in place of widening the page. Without it the row keeps its width and the bar wraps around it.
+  scrollLabel?: string
+}
+
+// A few choices, one pressed: the portal's chip row (the kit's ToggleGroup), its label above it.
+export function ViewBarChips({ label, options, value, onChange, disabled = false, reason, scrollLabel }: ViewBarChipsProps): React.JSX.Element {
+  return (
+    <div className="view-bar-item">
+      <ChipRow label={label} options={options} value={value} disabled={disabled} note={reason} scrollLabel={scrollLabel} onChange={onChange} />
+    </div>
+  )
+}
+
+export interface ViewBarSelectProps {
+  label: string
+  value: string
+  // Called with the value chosen; the caller checks it is one of its own.
+  onValueChange(value: string): void
+  // The list: the kit's SelectItem, SelectGroup, SelectLabel and SelectSeparator, as the caller groups them.
+  children: ReactNode
+}
+
+// A choice among many: the kit's Select, its label above it naming the trigger and the list it opens.
+export function ViewBarSelect({ label, value, onValueChange, children }: ViewBarSelectProps): React.JSX.Element {
+  const id = useId()
+  return (
+    <Field className="view-bar-item">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select value={value} onValueChange={onValueChange}>
+        <SelectTrigger className="view-bar-select" id={id}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent aria-label={label}>{children}</SelectContent>
+      </Select>
+    </Field>
+  )
+}
+
+export interface ViewBarMenuGroup {
+  // What a choice reports with its value.
+  key: string
+  label: string
+  choices: readonly { value: string; label: string }[]
+  // The checked choice.
+  value: string
+  // The group does not apply here: its items disabled, its value still checked, `reason` under them describing each.
+  disabled?: boolean
+  reason?: string
+}
+
+export interface ViewBarMenuProps {
+  // The button's words ("More"), also the menu's name.
+  label: string
+  groups: readonly ViewBarMenuGroup[]
+  // A choice: the group's key and the value. Never the value already checked, an unknown value, or a disabled group's.
+  onChoose(key: string, value: string): void
+}
+
+// The controls used less often, behind a menu button: each a labelled group of radio items in the kit's menu, which
+// stays open on a choice (the kit's radio items do).
+export function ViewBarMenu({ label, groups, onChoose }: ViewBarMenuProps): React.JSX.Element {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  // Ids by the group's place, never its key (a caller's key may hold a space, or match another id).
+  const labelId = (i: number) => `${id}-g${i}`
+  const whyId = (i: number) => `${id}-g${i}-why`
+  const why = (g: ViewBarMenuGroup) => g.disabled === true && g.reason !== undefined
+  // Every group disabled: the menu opens with focus left on its button (the kit focuses only an item that can be
+  // chosen), so the button itself is described by each group's name and reason.
+  const allOff = groups.length > 0 && groups.every((g) => g.disabled === true)
+  const described = allOff ? groups.flatMap((g, i) => (why(g) ? [labelId(i), whyId(i)] : [labelId(i)])).join(' ') : undefined
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      {/* ui-kit-gap: a menu whose every item is disabled (Scale where it does not apply) keeps focus on its trigger
+          when it opens, since the kit focuses the first item that can be chosen, and the kit closes a menu on Escape
+          and on Tab only from inside its panel: Escape on the trigger left it open, and Tab left it open behind the
+          focus. The trigger closes it on Escape (focus stays on it) and on Tab and Shift+Tab (focus moves on as
+          usual). explorer-options.mjs "bar" and "disabled" check both on the default view, where Scale is disabled. */}
+      <DropdownMenuTrigger
+        aria-describedby={described}
+        caret
+        className="ui-button"
+        data-size="default"
+        data-variant="outline"
+        onKeyDown={(event) => {
+          if (!open) return
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            setOpen(false)
+          } else if (event.key === 'Tab') setOpen(false)
+        }}
+      >
+        {label}
+      </DropdownMenuTrigger>
+      {/* ui-kit-gap: a press on what cannot be chosen in the panel (a disabled item, a group's name, a reason) moved
+          focus out of the menu to the page, where the kit's Escape no longer reaches it. Such a press keeps focus where
+          it is (the button, or the item it was on). */}
+      <DropdownMenuContent
+        align="start"
+        aria-label={label}
+        onMouseDown={(event) => {
+          if (!(event.target as Element).closest('[data-menu-item]:not([data-disabled])')) event.preventDefault()
+        }}
+      >
+        {groups.map((g, i) => {
+          const reasonId = why(g) ? whyId(i) : undefined
+          return (
+            <Fragment key={g.key}>
+              {i > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuLabel id={labelId(i)}>{g.label}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                aria-labelledby={labelId(i)}
+                value={g.value}
+                onValueChange={(value) => {
+                  if (g.disabled || value === g.value || !g.choices.some((c) => c.value === value)) return
+                  onChoose(g.key, value)
+                }}
+              >
+                {g.choices.map((c) => (
+                  <DropdownMenuRadioItem key={c.value} aria-describedby={reasonId} disabled={g.disabled} value={c.value}>
+                    {c.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              {reasonId !== undefined && (
+                <DropdownMenuLabel className="view-bar-why" id={reasonId}>
+                  {g.reason}
+                </DropdownMenuLabel>
+              )}
+            </Fragment>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

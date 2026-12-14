@@ -8,7 +8,8 @@
 //   menu      on the default view each of the four items works by pointer and by keyboard (Enter, the arrows), the
 //             menu is named "Export", and focus is back on the Export button after each; the button shows a ring
 //   svg       the SVG parses, its three lines are the screen's character for character, one curve per line drawn with
-//             the stroke its line has on the page, no var( or currentColor anywhere; drawn alone in a blank page
+//             the stroke its line has on the page, no var( or currentColor anywhere; drawn alone in a blank page. The
+//             chart bar above the title (chart controls placement, option A, 14 Dec) is not in it: none of its words
 //   png       the PNG is twice the picture's size each way, and not one flat colour; made also when the theme's font
 //             files are missing
 //   size      the picture has one size at 1440, 900 and 375 px windows, with and without the rack chart (Codex 12)
@@ -299,6 +300,11 @@ await run(async () => {
       verdict('svg one curve per line drawn, each with the stroke its line has on the page', r.curves.length === seen.curves.length && r.curves.length >= 2 && r.curves.every((c, i) => c === seen.curves[i]), { file: r.curves, screen: seen.curves })
       const paints = svg.match(/var\(|currentcolor/gi) ?? []
       verdict('svg no var( and no currentColor anywhere in the file', paints.length === 0, { found: paints.length })
+      // The exported block is the title, its lines, the curve and the rack chart: the bar above them stays out.
+      const words = [...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, '')).join('\n')
+      const barWords = ['Chart controls', 'Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'Export']
+      const inFile = barWords.filter((w) => words.includes(w))
+      verdict('svg the chart bar is not in the picture: none of its words in the file\'s text', words.length > 0 && inFile.length === 0, { inFile, words: words.split('\n').length })
       // Drawn alone in a blank page, for the builder to look at.
       const blank = await browser.newPage({ viewport: { width: 1000, height: 700 } })
       await blank.setContent(`<!doctype html><body style="margin:0;background:#fff">${svg.replace(/^<\?xml[^>]*>\s*/, '')}</body>`)

@@ -15,10 +15,21 @@
   min-block-size: 0;
   background-color: var(--ui-color-panel);
   border: 1px solid var(--ui-color-border-subtle);
+  /* The area is a container, so its body can tell how much room the scroll bar keeps (below). */
+  container-type: inline-size;
 }
-/* The panel's padding, inside the area, so the scrollbar sits at the panel's edge. As the pattern: 16px. */
+/* The panel's padding, inside the area, so the scrollbar sits at the panel's edge. As the pattern: 16px.
+ *
+ * Its sides give up the scroll bar's room (slice 5 task 2). The kit keeps that room whether or not the area overflows
+ * (scrollbar-gutter: stable). Overlay scroll bars (macOS with a trackpad) take none, and the sides stay 16px. Classic
+ * ones (Windows; macOS with a mouse) take it inside the area, 11px in Chrome: the body has that much less width, and the
+ * Task row, which does not wrap and runs about 9px into the side padding (K8), was cut by the scroll bar's edge and
+ * scrolled the column sideways. So each side gives up half the room: the content keeps the width it has under overlay
+ * scroll bars, and the row fits. The room is the area's width (100cqi) less the body's containing width (100%: the
+ * area's inside, less the scroll bar). Checked by explorer-layout.mjs's taskrow under both kinds of scroll bar. */
 .control-groups-body {
   padding: var(--ui-space-4);
+  padding-inline: max(0px, var(--ui-space-4) - (100cqi - 100%) / 2);
 }
 /* A plain section: under its fields, the room the Accordion leaves under an open row's content
  * (--ui-accordion-content-gap's fallback), so every section ends alike. */

@@ -1,0 +1,25 @@
+/* The view bar (view-bar.tsx): tokens only, and no rule aims at a kit class. */
+
+/* A control keeps its own width in the row: the row wraps between controls, never squeezes one. It is never wider
+ * than the bar: a chip row given a scrollLabel then scrolls inside it (ViewBarChips). */
+.view-bar-item {
+  flex: none;
+  max-inline-size: 100%;
+}
+/* The Select's trigger, in a row and not a column, takes its width from here (the kit: "a dropdown outside a Field
+ * gets its width from your own class on its SelectTrigger"; its Field here is as wide as its content). Wide enough for
+ * "Cost (TCO) or custom…". */
+.view-bar-select {
+  inline-size: calc(var(--ui-space-48) + var(--ui-space-4));
+}
+/* The actions at the far end: pushed there even when the row has wrapped and they start a line of their own. */
+.view-bar-end {
+  margin-inline-start: auto;
+}
+/* The line under a group of "More" that does not apply: a sentence, in the caption's type and the quieter colour, in
+ * sentence case, not the kit's capitals for a group's name (as the Export menu's line). */
+.view-bar-why {
+  font: var(--ui-text-caption);
+  text-transform: none;
+  color: var(--ui-color-foreground-muted);
+}

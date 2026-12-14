@@ -2,14 +2,14 @@
 // list, Shape beside SLO. It draws a resolved scenario and reports choices; ExplorerPage turns them into the address.
 import { Field, FieldLabel, Grid } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
-import { ChipRow } from '../../blocks/chip-row'
 import { ModelCombobox } from '../../blocks/model-combobox'
 import { EVERY_DIGIT } from '../../blocks/server-power-fields'
 import { ShapePicker } from '../../blocks/shape-picker'
+import { TaskChips } from '../../blocks/task-chips'
 import { TypedNumberField } from '../../blocks/typed-number-field'
 import type { ExplorerScenario } from '../../domain/explorer/state'
 import { shapeChoices } from '../../domain/run-method'
-import { TASKS, type TaskId } from '../../domain/scenario'
+import type { TaskId } from '../../domain/scenario'
 
 export interface ModelScenarioGroupProps {
   scenario: ExplorerScenario
@@ -23,22 +23,12 @@ export interface ModelScenarioGroupProps {
   at?: string
 }
 
-const taskLabel = (task: TaskId) => TASKS.find((t) => t.id === task)?.label ?? task
-
 export function ModelScenarioGroup({ scenario: s, onTask, onModel, onShape, onSlo, at }: ModelScenarioGroupProps): React.JSX.Element {
   const id = useId()
   return (
     <>
       {/* Every task with runs can be chosen; one not rebuilt yet says so in the main column (D13). */}
-      <ChipRow
-        label="Task"
-        options={s.tasks.map((t) => ({ value: t, label: taskLabel(t) }))}
-        value={s.task ?? ''}
-        onChange={(value) => {
-          const next = s.tasks.find((t) => t === value)
-          if (next !== undefined) onTask(next)
-        }}
-      />
+      <TaskChips tasks={s.tasks} value={s.task} onChange={onTask} />
       <Field>
         <FieldLabel htmlFor={`${id}-model`}>Model</FieldLabel>
         <ModelCombobox

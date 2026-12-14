@@ -1,0 +1,160 @@
+// RNGD vs GPU links (slice 5, task 1). One link per line: a name, then " | ", the old address, " | ", the new address.
+// Lines starting with // are notes. Every run these addresses reach is in the reference site, .local/site-old (the
+// fixtures plus tests/results-extra; the s5-* models come from make-slice-5-runs.mjs).
+//
+// Addresses are mostly written as the old page writes them (URLSearchParams: "|" as %7C, "/" as %2F, ":" as %3A, "#" as
+// %23), since that is what a shared old link holds; a few are written raw, as a person types them (D82, Codex #18).
+// The page keeps the old keys and values (D82), so both columns are the same address, except where a pair is marked:
+// "dev=best on Embedding/Rerank, against Same as RNGD" reads the old page at dev=match for the numbers the new page
+// must show, beside the same-address link that keeps the accepted difference in evidence (D90, D100 (5), Codex #9).
+//
+// A name holding {featured=<file>} is read with featured.json answered by tests/links/summary-featured/<file>
+// (Codex #17); the file must exist. scripts/summary-old.mjs reads the old column and checks the count of links.
+
+// The default, and every Text metric with every model shown.
+default | #summary | #summary
+text tpkw show=all | #summary?metric=tpkw&show=all | #summary?metric=tpkw&show=all
+text rack show=all | #summary?metric=rack&show=all | #summary?metric=rack&show=all
+text users show=all | #summary?metric=users&show=all | #summary?metric=users&show=all
+text tps show=all | #summary?metric=tps&show=all | #summary?metric=tps&show=all
+text total show=all | #summary?metric=total&show=all | #summary?metric=total&show=all
+text out show=all | #summary?metric=out&show=all | #summary?metric=out&show=all
+text tpw show=all | #summary?metric=tpw&show=all | #summary?metric=tpw&show=all
+text tpu show=all | #summary?metric=tpu&show=all | #summary?metric=tpu&show=all
+text tpot show=all | #summary?metric=tpot&show=all | #summary?metric=tpot&show=all
+text ttft show=all | #summary?metric=ttft&show=all | #summary?metric=ttft&show=all
+
+// Image + text: three metrics.
+image-text tpkw | #summary?task=image-text | #summary?task=image-text
+image-text tps | #summary?task=image-text&metric=tps | #summary?task=image-text&metric=tps
+image-text tpot | #summary?task=image-text&metric=tpot | #summary?task=image-text&metric=tpot
+
+// Embedding and Rerank: every metric.
+embedding default (etps) | #summary?task=embedding | #summary?task=embedding
+embedding erps | #summary?task=embedding&metric=erps | #summary?task=embedding&metric=erps
+embedding e2el | #summary?task=embedding&metric=e2el | #summary?task=embedding&metric=e2el
+embedding e2el99 | #summary?task=embedding&metric=e2el99 | #summary?task=embedding&metric=e2el99
+embedding epairs, a Rerank metric (falls back) | #summary?task=embedding&metric=epairs | #summary?task=embedding&metric=epairs
+rerank default (epairs) | #summary?task=rerank | #summary?task=rerank
+rerank etps | #summary?task=rerank&metric=etps | #summary?task=rerank&metric=etps
+rerank erps | #summary?task=rerank&metric=erps | #summary?task=rerank&metric=erps
+rerank e2el | #summary?task=rerank&metric=e2el | #summary?task=rerank&metric=e2el
+rerank e2el99 | #summary?task=rerank&metric=e2el99 | #summary?task=rerank&metric=e2el99
+
+// Compare with: each "newest per model" option, and each exact GPU platform at 1024/1024.
+gpu hw:H100 show=all (≥, ≤, both bounds, older-version notes) | #summary?gpu=hw%3AH100-80GB-HBM3&show=all | #summary?gpu=hw%3AH100-80GB-HBM3&show=all
+gpu hw:H200 show=all | #summary?gpu=hw%3AH200&show=all | #summary?gpu=hw%3AH200&show=all
+gpu hw:RTX-PRO-6000 show=all | #summary?gpu=hw%3ARTX-PRO-6000&show=all | #summary?gpu=hw%3ARTX-PRO-6000&show=all
+gpu hw:RTX-4090 show=all | #summary?gpu=hw%3ARTX-4090&show=all | #summary?gpu=hw%3ARTX-4090&show=all
+gpu hw:MI300X (no server power: nothing ranked) | #summary?gpu=hw%3AMI300X | #summary?gpu=hw%3AMI300X
+gpu H100 vllm 0.12.0 show=all | #summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.12.0&show=all | #summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.12.0&show=all
+gpu H100 vllm 0.11.0 show=all | #summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.11.0&show=all | #summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.11.0&show=all
+gpu H200 vllm 0.12.0 show=all | #summary?gpu=H200%7Cvllm%7C0.12.0&show=all | #summary?gpu=H200%7Cvllm%7C0.12.0&show=all
+gpu H200 vllm 0.11.0 show=all | #summary?gpu=H200%7Cvllm%7C0.11.0&show=all | #summary?gpu=H200%7Cvllm%7C0.11.0&show=all
+gpu RTX-PRO-6000 vllm 0.12.0 show=all | #summary?gpu=RTX-PRO-6000%7Cvllm%7C0.12.0&show=all | #summary?gpu=RTX-PRO-6000%7Cvllm%7C0.12.0&show=all
+gpu RTX-4090 vllm 0.11.0 show=all | #summary?gpu=RTX-4090%7Cvllm%7C0.11.0&show=all | #summary?gpu=RTX-4090%7Cvllm%7C0.11.0&show=all
+gpu MI300X vllm 0.12.0 on tps | #summary?gpu=MI300X%7Cvllm%7C0.12.0&metric=tps | #summary?gpu=MI300X%7Cvllm%7C0.12.0&metric=tps
+gpu H100 exact, written raw | #summary?gpu=H100-80GB-HBM3|vllm|0.12.0&show=all | #summary?gpu=H100-80GB-HBM3|vllm|0.12.0&show=all
+every multiple below 1 (H100 0.11.0, users) | #summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.11.0&metric=users&show=all | #summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.11.0&metric=users&show=all
+
+// Devices.
+dev=1 show=all | #summary?dev=1&show=all | #summary?dev=1&show=all
+dev=2 show=all | #summary?dev=2&show=all | #summary?dev=2&show=all
+dev=4 show=all | #summary?dev=4&show=all | #summary?dev=4&show=all
+dev=8 show=all | #summary?dev=8&show=all | #summary?dev=8&show=all
+dev=best show=all | #summary?dev=best&show=all | #summary?dev=best&show=all
+dev=match show=all | #summary?dev=match&show=all | #summary?dev=match&show=all
+dev=best on tps | #summary?dev=best&metric=tps&show=all | #summary?dev=best&metric=tps&show=all
+dev=best on tpot | #summary?dev=best&metric=tpot&show=all | #summary?dev=best&metric=tpot&show=all
+dev=04, a count written with a zero | #summary?dev=04&show=all | #summary?dev=04&show=all
+dev=4 on Embedding | #summary?task=embedding&dev=4 | #summary?task=embedding&dev=4
+dev=best on Embedding (same address) | #summary?task=embedding&dev=best | #summary?task=embedding&dev=best
+dev=best on Embedding, against Same as RNGD | #summary?task=embedding&dev=match | #summary?task=embedding&dev=best
+dev=best on Embedding e2el (same address) | #summary?task=embedding&dev=best&metric=e2el | #summary?task=embedding&dev=best&metric=e2el
+dev=best on Embedding e2el, against Same as RNGD | #summary?task=embedding&dev=match&metric=e2el | #summary?task=embedding&dev=best&metric=e2el
+dev=best on Rerank (same address) | #summary?task=rerank&dev=best | #summary?task=rerank&dev=best
+dev=best on Rerank, against Same as RNGD | #summary?task=rerank&dev=match | #summary?task=rerank&dev=best
+
+// SLO and rack power.
+slo=5 | #summary?slo=5&show=all | #summary?slo=5&show=all
+slo=15 | #summary?slo=15&show=all | #summary?slo=15&show=all
+slo=200 (no multiple on any row) | #summary?slo=200&show=all | #summary?slo=200&show=all
+slo=30 on rack | #summary?metric=rack&slo=30&show=all | #summary?metric=rack&slo=30&show=all
+rack=13 | #summary?metric=rack&rack=13&show=all | #summary?metric=rack&rack=13&show=all
+rack=20 | #summary?metric=rack&rack=20&show=all | #summary?metric=rack&rack=20&show=all
+
+// Server power.
+kw_rngd=4 | #summary?kw_rngd=4&show=all | #summary?kw_rngd=4&show=all
+kw_rtx=8 | #summary?kw_rtx=8&show=all | #summary?kw_rtx=8&show=all
+kw_rngd and kw_rtx on rack | #summary?metric=rack&kw_rngd=2.5&kw_rtx=5&show=all | #summary?metric=rack&kw_rngd=2.5&kw_rtx=5&show=all
+kw_h100 with H100 | #summary?gpu=hw%3AH100-80GB-HBM3&kw_h100=9&show=all | #summary?gpu=hw%3AH100-80GB-HBM3&kw_h100=9&show=all
+kw_rngd=0 (removed: the default) | #summary?kw_rngd=0 | #summary?kw_rngd=0
+MI300X with kw_other | #summary?gpu=hw%3AMI300X&kw_other=4&show=all | #summary?gpu=hw%3AMI300X&kw_other=4&show=all
+MI300X with kw_other on rack | #summary?gpu=hw%3AMI300X&kw_other=4&metric=rack | #summary?gpu=hw%3AMI300X&kw_other=4&metric=rack
+kw_rtx on a metric with no server power | #summary?metric=tps&kw_rtx=8 | #summary?metric=tps&kw_rtx=8
+
+// Show.
+show=featured | #summary?show=featured | #summary?show=featured
+show=10 (two rows at 88 %) | #summary?show=10 | #summary?show=10
+show=20 | #summary?show=20 | #summary?show=20
+show=50 (more than are ranked) | #summary?show=50 | #summary?show=50
+show=all | #summary?show=all | #summary?show=all
+show=010, a number written with a zero | #summary?show=010 | #summary?show=010
+show=10 on tps | #summary?metric=tps&show=10 | #summary?metric=tps&show=10
+show=all on Embedding (no featured list) | #summary?task=embedding&show=all | #summary?task=embedding&show=all
+featured, none ranked (MI300X, tps) | #summary?gpu=hw%3AMI300X&metric=tps | #summary?gpu=hw%3AMI300X&metric=tps
+an RNGD version's own list {featured=version-list.json} | #summary?show=featured | #summary?show=featured
+an explicit empty list {featured=empty-list.json} | #summary | #summary
+a version with no list of its own {featured=other-version.json} | #summary | #summary
+an older version's own list {featured=other-version.json} | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0 | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0
+
+// Pick.
+pick a featured model on tps | #summary?metric=tps&pick=Qwen3.6-27B-FP8 | #summary?metric=tps&pick=Qwen3.6-27B-FP8
+pick a model Show hides (the first tile) | #summary?metric=tps&pick=s5-tie-a | #summary?metric=tps&pick=s5-tie-a
+pick on TPOT, a nearest count | #summary?metric=tpot&show=all&pick=explorer-closest | #summary?metric=tpot&show=all&pick=explorer-closest
+pick on Embedding e2el | #summary?task=embedding&metric=e2el&pick=s5-embed | #summary?task=embedding&metric=e2el&pick=s5-embed
+
+// Each older RNGD version, and two other shapes.
+rngd 2026.3.0 show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0&show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0&show=all
+rngd 2026.3.0b3 show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0b3&show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0b3&show=all
+rngd 2026.3.0b1 show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0b1&show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0b1&show=all
+rngd 2026.2.0 show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.2.0&show=all | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.2.0&show=all
+rngd written raw | #summary?rngd=RNGD|furiosa-llm|2026.3.0&show=all | #summary?rngd=RNGD|furiosa-llm|2026.3.0&show=all
+shape 128/128 show=all | #summary?scen=128%2F128&show=all | #summary?scen=128%2F128&show=all
+shape 2048/128 show=all | #summary?scen=2048%2F128&show=all | #summary?scen=2048%2F128&show=all
+shape 2048/1024 on tps | #summary?scen=2048%2F1024&metric=tps&show=all | #summary?scen=2048%2F1024&metric=tps&show=all
+embedding shape 512/0#16 | #summary?task=embedding&scen=512%2F0%2316 | #summary?task=embedding&scen=512%2F0%2316
+rerank shape 1024/0#50, written raw | #summary?task=rerank&scen=1024/0#50 | #summary?task=rerank&scen=1024/0#50
+image-text shape 1024x1024 | #summary?task=image-text&scen=768%2F1024%401024x1024 | #summary?task=image-text&scen=768%2F1024%401024x1024
+
+// An unknown value for every key: the default, with no message.
+unknown task | #summary?task=nope | #summary?task=nope
+unknown shape | #summary?scen=9%2F9 | #summary?scen=9%2F9
+unknown rngd | #summary?rngd=RNGD%7Cfuriosa-llm%7C1999.1.0 | #summary?rngd=RNGD%7Cfuriosa-llm%7C1999.1.0
+unknown gpu | #summary?gpu=hw%3ANOPE | #summary?gpu=hw%3ANOPE
+unknown dev | #summary?dev=nope | #summary?dev=nope
+a count the task lacks | #summary?dev=3 | #summary?dev=3
+unknown metric | #summary?metric=nope | #summary?metric=nope
+a Text metric on Embedding | #summary?task=embedding&metric=tpkw | #summary?task=embedding&metric=tpkw
+unknown show | #summary?show=nope | #summary?show=nope
+unknown pick | #summary?metric=tps&pick=nope | #summary?metric=tps&pick=nope
+slo not a number | #summary?slo=abc | #summary?slo=abc
+slo below zero | #summary?slo=-5 | #summary?slo=-5
+rack not a number | #summary?metric=rack&rack=abc | #summary?metric=rack&rack=abc
+kw_rngd not a number | #summary?kw_rngd=abc | #summary?kw_rngd=abc
+a key the page does not know, kept | #summary?sentinel=1&kw_rngd=4 | #summary?sentinel=1&kw_rngd=4
+
+// The digest's section 7 cases not above, D104's fixtures and the Codex review's (14 Dec) cases.
+an RNGD version that did not measure the shape (the newest) | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0b1&scen=2048%2F1024 | #summary?rngd=RNGD%7Cfuriosa-llm%7C2026.3.0b1&scen=2048%2F1024
+dev=4 with H100 newest per model (s5-newest-ver drops) | #summary?gpu=hw%3AH100-80GB-HBM3&dev=4&show=all | #summary?gpu=hw%3AH100-80GB-HBM3&dev=4&show=all
+H100 newest per model at 128/128 (s5-newest-shape at 0.12.0) | #summary?gpu=hw%3AH100-80GB-HBM3&scen=128%2F128&show=all | #summary?gpu=hw%3AH100-80GB-HBM3&scen=128%2F128&show=all
+s5-other-shape at dev=4 (ranked) | #summary?dev=4&show=all&metric=users | #summary?dev=4&show=all&metric=users
+s5-no-shared-batch on tps (fallback ratio) | #summary?metric=tps&show=all&pick=s5-no-shared-batch | #summary?metric=tps&show=all&pick=s5-no-shared-batch
+s5-batch-pairs on tps (b8 measured twice) | #summary?metric=tps&show=all&pick=s5-batch-pairs | #summary?metric=tps&show=all&pick=s5-batch-pairs
+s5-batch-pairs on tpw (pairs not above zero) | #summary?metric=tpw&show=all&pick=s5-batch-pairs | #summary?metric=tpw&show=all&pick=s5-batch-pairs
+s5-no-pairs on tpw (no usable pair: fallback) | #summary?metric=tpw&show=all&pick=s5-no-pairs | #summary?metric=tpw&show=all&pick=s5-no-pairs
+s5-zero-last on tps (the later run's peak) | #summary?metric=tps&show=all&pick=s5-zero-last | #summary?metric=tps&show=all&pick=s5-zero-last
+s5-null-last on users | #summary?metric=users&show=all&dev=match | #summary?metric=users&show=all&dev=match
+Embedding at a shape only a GPU measured | #summary?task=embedding&scen=256%2F0%234 | #summary?task=embedding&scen=256%2F0%234
+Rerank with several counts, dev=2 | #summary?task=rerank&dev=2 | #summary?task=rerank&dev=2
+Embedding e2el99, pick s5-embed | #summary?task=embedding&metric=e2el99&pick=s5-embed | #summary?task=embedding&metric=e2el99&pick=s5-embed

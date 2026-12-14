@@ -11,7 +11,7 @@ import type { RunFile } from '../../data/types'
 import runsSample from '../../data/samples/explorer-runs.sample.json'
 import { createFakeWindow } from '../../settings/fake-window'
 import { createSettingsStore } from '../../settings/store'
-import { CHANGES, DRAWER, DRAWER_MARK, drawerOf, explorerLoads, ExplorerView, foldRows, GROUPS, isPlainClick, metricContext, POWER, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
+import { CHANGES, DRAWER, DRAWER_MARK, drawerOf, explorerLoads, ExplorerView, GROUPS, isPlainClick, metricContext, POWER, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
 import { createDataSource } from '../../data/source'
 import { I_INDEX, IMAGE_LINKS, imageCtx, imageLink, imageLoaded, imageRun, imageRunFile, imageScenario } from '../../domain/explorer-image.testing'
 import { textOnlyRuns, textOnlyToLoad } from '../../domain/explorer/image-text'
@@ -19,6 +19,8 @@ import { R_FEATURED, R_INDEX, R_LINKS, R_LOADED, releasesLink, settingsOf, CTX a
 import { P_LINKS, P_LOADED, picksLink } from '../../domain/explorer-picks.testing'
 import { goneTitle, rowNames } from '../../domain/explorer/run-list'
 import { shownChanges, shownPoints } from '../../domain/explorer/shown'
+import { barRows } from './chart-bar'
+import { textOnlyRow } from './text-only-run'
 
 const INDEX = sample.index as unknown as SiteIndex
 const FEATURED = sample.featured as Featured
@@ -81,26 +83,54 @@ describe('ExplorerView', () => {
     expect(main).not.toMatch(/Loading/)
   })
 
-  it('the control column holds the four groups, always, in order; Model and scenario holds its controls', () => {
+  // Chart controls placement, option A (designer, 14 Dec): the Chart group left the column for the chart bar.
+  it('the control column holds the three groups, always, in order; Model and scenario holds its controls', () => {
     const html = draw(scenario({}))
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     // Each title a level-2 heading; Power and cost's also holds its values while closed: its start is the title.
     const titles = [...column.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, ''))
-    expect(titles.slice(0, 3)).toEqual(['Model and scenario', 'Compare', 'Chart'])
-    expect(titles[3]).toMatch(/^Power and cost/)
-    expect(titles).toHaveLength(4)
-    expect([...GROUPS.map((g) => g.title), POWER.title]).toEqual([...titles.slice(0, 3), 'Power and cost'])
+    expect(titles.slice(0, 2)).toEqual(['Model and scenario', 'Compare'])
+    expect(titles[2]).toMatch(/^Power and cost/)
+    expect(titles).toHaveLength(3)
+    expect([...GROUPS.map((g) => g.title), POWER.title]).toEqual([...titles.slice(0, 2), 'Power and cost'])
     for (const label of ['>Task<', '>Model<', '>Shape · ISL / OSL<', '>SLO · tok/s per user<']) expect(column).toContain(label)
   })
 
-  it('Compare, Chart and Power and cost hold their controls', () => {
+  it('Compare and Power and cost hold their controls; no chart control is left in the column', () => {
     const html = draw(scenario({}))
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     for (const label of ['vs RTX PRO 6000', 'Across releases', 'Pick runs…', '>Device counts<', '>RNGD<', '>RTX PRO 6000<',
-      '>Y axis · metric<', '>X axis<', '>Server power · kW<', '>Rack power · kW<']) expect(column, label).toContain(label)
+      '>Server power · kW<', '>Rack power · kW<']) expect(column, label).toContain(label)
+    for (const label of ['>Y axis · metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', 'collapsible', '>Export<'])
+      expect(column, label).not.toContain(label)
+  })
+
+  it('the chart bar: first in the chart card, above its title, a rule under it; Y axis · metric, X axis, Y scale, Rack chart, More, then Export at its end', () => {
+    const html = draw(scenario({}))
+    const main = html.slice(html.indexOf('side-page-main'))
+    const from = main.indexOf('data-slot="card"')
+    // The chart's card alone, up to the next card (Batches).
+    const card = main.slice(from, main.indexOf('data-slot="card"', from + 1))
+    expect(card).toMatch(/^data-slot="card" class="ui-card" [^>]*><div [^>]*role="toolbar"/)
+    const bar = card.slice(0, card.indexOf('data-slot="separator"'))
+    expect(bar).toMatch(/aria-label="Chart controls"/)
+    expect(card.indexOf('data-slot="separator"')).toBeLessThan(card.indexOf('<h2'))
+    const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)</g)].map((m) => m[1] ?? m[2])
+    expect(along).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'Export'])
+    // Export is no longer at the right of the title's head.
+    expect(card).not.toContain('card-action')
+  })
+
+  it('the text-only run: in Compare after the views on Image + text, its value shown; on Text not drawn at all', () => {
+    const settings = { task: 'image-text', overlay: 'off' }
+    const html = draw(scenario(settings), NO_RUNS, settings)
+    const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     const at = (s: string) => column.indexOf(s)
-    expect(at('vs RTX PRO 6000')).toBeLessThan(at('>Y axis · metric<'))
-    expect(at('>Y axis · metric<')).toBeLessThan(at('>Server power · kW<'))
+    expect(at('>Text-only run<')).toBeGreaterThan(at('Pick runs…'))
+    expect(at('>Text-only run<')).toBeLessThan(at('Power and cost'))
+    expect(column).toMatch(/role="option"[^>]*aria-selected="true"[^>]*>(?:<[^>]+>)*Hide</)
+    expect(html.match(/>Text-only run</g)).toHaveLength(1)
+    expect(draw(scenario({}))).not.toContain('Text-only run')
   })
 
   it('closed, Power and cost shows its values under its title; open, it does not', () => {
@@ -162,6 +192,21 @@ describe('ExplorerView', () => {
       expect(main).toContain(words)
       expect(main).not.toMatch(/>Chart<\/h2>|>Batches<\/h2>/)
       expect(column).toContain('>Model and scenario<')
+    }
+  })
+
+  // Codex #15 on the slice 5 plan: the Task row is the shared TaskChips since slice 5 task 2, and the lift turns on no
+  // task Explorer has not rebuilt. Both pooling tasks still say so, still offer every chip, and load no run file.
+  it('after the Task row’s lift, Embedding and Rerank still say they are not rebuilt and load nothing', () => {
+    for (const [task, words] of [
+      ['embedding', 'Embedding is not rebuilt yet.'],
+      ['rerank', 'Rerank is not rebuilt yet.'],
+    ] as const) {
+      const s = scenario({ task })
+      const html = draw(s)
+      expect(html.split('side-page-main')[1] ?? '').toContain(words)
+      expect(html.match(/role="radio"[^>]*aria-checked="true"[^>]*>[^<]*</g)?.some((m) => m.includes(`>${words.split(' ')[0]}<`))).toBe(true)
+      expect(runsToLoad(s.state === 'ready' ? s.value : undefined, extras(s, { task }).shown)).toEqual([])
     }
   })
 
@@ -427,39 +472,31 @@ describe('CHANGES: the chart options (D52, D53)', () => {
   })
 })
 
-// Chart options on the page (slice 4 tasks 3 and 5, D54, D55): all four rows, the rack chart's since task 5; the
-// text-only run's row works on Image + text (slice 4 task 9) and is disabled with its reason elsewhere.
-describe('foldRows: the rows of the Chart options fold (tasks 3 and 5)', () => {
+// The chart's options on the page (slice 4 tasks 3 and 5, D54, D55): the bar's three rows, as options.ts gives them;
+// the text-only run's row, on Image + text, in Compare (chart controls placement, option A).
+describe('the chart options on the page', () => {
   const s = (settings: Record<string, string>) => (scenario(settings) as { value: ExplorerScenario }).value
-  it('Y scale, Rack capacity chart, Scale and Text-only run, in that order (D54)', () => {
-    expect(foldRows(s({})).map((r) => r.key)).toEqual(['yscale', 'rackview', 'scale', 'overlay'])
+  it('the bar: Y scale, Rack chart and Scale, in that order', () => {
+    expect(barRows(s({})).map((r) => r.key)).toEqual(['yscale', 'rackview', 'scale'])
   })
-  it('on Text: Y scale and the rack chart apply, Scale greyed on TPS per kW and live on Output TPS, the text-only run greyed with its reason', () => {
-    const [y, rack, scale, overlay] = foldRows(s({}))
-    expect([y!.applies, rack!.applies, rack!.value, scale!.applies, scale!.reason, overlay!.applies, overlay!.reason]).toEqual([
-      true, true, 'hide', false, 'Does not apply: used with Output TPS, Total TPS and Power', false, 'Does not apply: used with Image + text',
+  it('on Text: Y scale and the rack chart apply, Scale greyed on TPS per kW and live on Output TPS; no text-only run', () => {
+    const [y, rack, scale] = barRows(s({}))
+    expect([y!.applies, rack!.applies, rack!.value, scale!.applies, scale!.reason]).toEqual([
+      true, true, 'hide', false, 'Does not apply: used with Output TPS, Total TPS and Power',
     ])
-    expect(foldRows(s({ y: 'out' }))[2]).toMatchObject({ applies: true, reason: undefined })
-    expect(foldRows(s({ rackview: 'show', x: 'conc', y: 'ttft50' }))[1]).toMatchObject({ key: 'rackview', applies: true, value: 'show' })
+    expect(barRows(s({ y: 'out' }))[2]).toMatchObject({ applies: true, reason: undefined })
+    expect(barRows(s({ rackview: 'show', x: 'conc', y: 'ttft50' }))[1]).toMatchObject({ key: 'rackview', applies: true, value: 'show' })
+    expect(textOnlyRow(s({ overlay: 'text' }))).toBeUndefined()
   })
   // Slice 4 task 9 (Codex 1 on the build): Image + text is built, so its text-only run row works.
-  it('on Image + text the text-only run applies, with no reason, its asked value shown; a choice replaces the address, its default removes the key', () => {
-    const overlay = foldRows(s({ task: 'image-text', overlay: 'text' }))[3]
-    expect(overlay).toMatchObject({ key: 'overlay', applies: true, reason: undefined, value: 'text' })
-    expect(foldRows(s({ task: 'image-text' }))[3]).toMatchObject({ applies: true, value: 'total' })
+  it('on Image + text the text-only run applies, its asked value shown; a choice replaces the address, its default removes the key', () => {
+    expect(textOnlyRow(s({ task: 'image-text', overlay: 'text' }))).toMatchObject({ key: 'overlay', applies: true, reason: undefined, value: 'text' })
+    expect(textOnlyRow(s({ task: 'image-text' }))).toMatchObject({ applies: true, value: 'total' })
     expect(CHANGES.option('overlay', 'off', s({ task: 'image-text' }))).toEqual({ patch: { overlay: 'off' }, history: 'replace' })
     expect(CHANGES.option('overlay', 'total', s({ task: 'image-text', overlay: 'text' }))).toEqual({ patch: { overlay: null }, history: 'replace' })
-    // On Text and on a task not rebuilt, it does not apply: the reason is the option's own.
-    expect(foldRows(s({ task: 'embedding', overlay: 'text' }))[3]).toMatchObject({ applies: false, reason: 'Does not apply: used with Image + text', value: 'text' })
+    // On Text and on a task not rebuilt there is no row, and a choice writes nothing.
+    expect(textOnlyRow(s({ task: 'embedding', overlay: 'text' }))).toBeUndefined()
     expect(CHANGES.option('overlay', 'off', s({}))).toBeUndefined()
-  })
-  it('the fold is drawn under the X axis row, closed, its closed row naming what is inside', () => {
-    const html = draw(scenario({}))
-    const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    const fold = column.indexOf('data-slot="collapsible"')
-    expect(fold).toBeGreaterThan(column.indexOf('>X axis<'))
-    expect(fold).toBeLessThan(column.indexOf('Power and cost'))
-    expect(column.slice(fold)).toMatch(/data-slot="collapsible-trigger"[^>]*aria-expanded="false"[^>]*>.*?Chart options.*?Y scale, rack capacity chart, Scale, text-only run/)
   })
 })
 

@@ -1,25 +1,29 @@
 /// <reference lib="dom" />
-// Chart options in the browser (slice 4, plan tasks 3 and 5; D53-D62): the fold inside Chart, the Y scale, rack
-// capacity chart and Scale rows, the text-only run's row in place and disabled; the rack chart on the page and rack
-// power as a working field. Run by `npm run checks` against the assembled site; on its own, against
-// the Vite dev server on 5181 (harness.mjs explorerApp). Exit 1 on any FAIL.
+// Chart options in the browser (slice 4, plan tasks 3 and 5; D53-D62), and since 14 Dec the chart bar that holds them
+// (chart controls placement, option A): Y scale and the rack chart as chips on the bar, Scale in its "More" menu, the
+// text-only run in Compare on Image + text; the rack chart on the page and rack power as a working field. Run by
+// `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
+// explorerApp). Exit 1 on any FAIL.
 //
-//   fold      closed at first, its closed row reading "Chart options" and naming what is inside (question 7); pointer,
-//             Enter and Space open and close it; opening it writes nothing to the address; kept when the reader leaves
-//             for another page and comes back; a fresh visit starts it closed (kept for the visit, not in the address)
-//   fit       at 1440 every chip row of the fold fits the column (question 6); the text-only run is a Select
+//   bar       the chart bar is the chart card's first part, above its title with a rule under it, named "Chart
+//             controls": Y axis · metric, X axis, Y scale, Rack chart, "More", then Export at its end; the column holds
+//             no chart control; "More" opens by pointer, Enter and Space and closes with Esc, focus back on it, and
+//             opening it writes nothing to the address; the bar is not sticky (it moves with the page)
+//   fit       at 1440 the bar is one row, its items level on their bottom edge, nothing in it cut; on Image + text the
+//             text-only run's Select fits the column. Prints whether the bar is one row at 1280 too (not a check)
 //   address   Log, Linear, Per 8-card server and As measured each replace the address (no Back step), the default
 //             removes its key, and each survives a reload, drawn as chosen
-//   disabled  a row that does not apply (Scale on TPS per kW, the text-only run on Text): its controls disabled, its
-//             asked value still shown; a click changes nothing; Tab skips it; the accessibility tree gives it its
-//             reason as its description, and the reason is on the page as plain text
+//   disabled  Scale where it does not apply (TPS per kW): in "More", its items disabled, its asked value still checked,
+//             its reason under them as plain text; a click changes nothing and the arrows skip it; the accessibility
+//             tree gives each item the reason as its description. Tab along the bar goes Y scale, Rack chart, More,
+//             Export. The text-only run on Text: not drawn, its asked value kept in the address
 //   keep      with Output TPS per 8-card server, choosing TPS per kW greys Scale and keeps `scale=8card` in the address;
 //             choosing Output TPS again draws it per 8-card server
 //   log       Codex 11, read from the drawing: on TPS per kW and on TTFT p50, the y ticks are placed by their logarithm
 //             (and on linear by their value), the axis title ends with the kit's words; the blob's points, the
 //             multiple, the header's line 2 and the arrow's number equal the linear chart's; a point at zero is left
 //             off and the kit's note says how many
-//   narrow    at 375 px with the fold open, nothing is wider than the window
+//   narrow    at 375 px with "More" open, nothing is wider than the window
 //   rack      (task 5) one click on "On" switches the rack chart on with no Back step, and it survives a reload; the
 //             rack column beside the curve at 1440, its bars in the blob; changing the SLO and typing a rack power each
 //             change the bars and add no Back step, and the typed rack power shows in the closed Power and cost row;
@@ -49,11 +53,12 @@
 //   persist   (task 12) every option and field of this slice, set from the page in one visit (Y scale, the rack chart,
 //             Scale, the text-only run, rack power; then Name, Formula and a parameter): no Back step for any; after a
 //             reload each is shown as set and is in the address
-//   allnarrow (task 12) at 375 px with the fold open, the rack chart on, the formula panel shown and the Export menu
-//             open, all at once: nothing wider than the window
-//   keyorder  (task 12) Tab from the fold's button reaches, in this order and each with a visible ring: the fold, its
-//             rows that apply (a disabled one skipped), rack power, the Export button, the formula's Name, Formula and
-//             parameter fields, then "Export CSV"
+//   allnarrow (task 12) at 375 px with the rack chart on, the formula panel shown and the Export menu open, all at
+//             once: nothing wider than the window
+//   keyorder  (task 12; the chart bar, 14 Dec) Tab from the text-only run's Select reaches, in this order and each with
+//             a visible ring: that Select, rack power, the bar's Y axis · metric, X axis, Y scale, Rack chart, "More"
+//             and Export (Scale, inside "More", is no Tab stop), the formula's Name, Formula and parameter fields, then
+//             "Export CSV"
 //
 //   node scripts/explorer-options.mjs [--base <url>] [--only fold,log] [--shots dir]
 import { mkdirSync } from 'node:fs'
@@ -64,8 +69,6 @@ import { readLinks } from './explorer-old.mjs'
 /** @typedef {import('playwright-core').Page} Page */
 
 const SCALE_REASON = 'Does not apply: used with Output TPS, Total TPS and Power'
-const TEXT_ONLY_REASON = 'Does not apply: used with Image + text'
-const SUMMARY = 'Y scale, rack capacity chart, Scale, text-only run'
 const RACK_WHY = 'Used by the rack capacity chart.'
 const LOG_WORDS = ', LOG SCALE'
 const FORMULA_TITLE = 'Cost (TCO) or custom metric'
@@ -79,7 +82,7 @@ await run(async () => {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['fold', 'fit', 'address', 'disabled', 'keep', 'log', 'narrow', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'fit', 'address', 'disabled', 'keep', 'log', 'narrow', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -104,99 +107,161 @@ await run(async () => {
     await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))))
   }
   const settle = (/** @type {Page} */ page) => page.waitForTimeout(500)
-  const trigger = (/** @type {Page} */ page) => page.getByRole('button', { name: /^Chart options/ })
-  const openFold = async (/** @type {Page} */ page) => {
-    if ((await trigger(page).getAttribute('aria-expanded')) !== 'true') await trigger(page).click()
-    await settle(page)
-  }
   const query = (/** @type {Page} */ page) => page.evaluate(() => Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] ?? '')))
   const historyLength = (/** @type {Page} */ page) => page.evaluate(() => history.length)
-  /** What the fold shows: its trigger, and each row's label, pressed or chosen value, and whether it is disabled. */
-  const fold = (/** @type {Page} */ page) =>
+  // The chart bar (chart controls placement, option A) and its "More" menu.
+  const bar = (/** @type {Page} */ page) => page.getByRole('toolbar', { name: 'Chart controls' })
+  const moreButton = (/** @type {Page} */ page) => bar(page).getByRole('button', { name: 'More', exact: true })
+  const moreMenu = (/** @type {Page} */ page) => page.getByRole('menu', { name: 'More' })
+  const moreOpen = (/** @type {Page} */ page) => page.evaluate(() => !!document.querySelector('[role="menu"][aria-label="More"]')?.matches(':popover-open'))
+  const openMore = async (/** @type {Page} */ page) => {
+    if ((await moreButton(page).getAttribute('aria-expanded')) !== 'true') await moreButton(page).click()
+    await moreMenu(page).waitFor({ state: 'visible', timeout: 5000 })
+    await settle(page)
+  }
+  const closeMore = async (/** @type {Page} */ page) => {
+    if (await moreOpen(page)) await page.keyboard.press('Escape')
+    await settle(page)
+  }
+  // Scale, chosen in "More"; the menu is closed again after.
+  const pickScale = async (/** @type {Page} */ page, /** @type {string} */ name) => {
+    await openMore(page)
+    await moreMenu(page).getByRole('menuitemradio', { name, exact: true }).click()
+    await drawn(page)
+    await settle(page)
+    await closeMore(page)
+  }
+  /**
+   * What the chart's options show, wherever they are drawn: the bar's chip rows (Y scale, Rack chart), the groups of
+   * its "More" menu (Scale; read whether the menu is open or not), and the text-only run's Select in Compare. Each with
+   * its label, place, pressed or chosen value, whether it is disabled, and its reason.
+   */
+  const options = (/** @type {Page} */ page) =>
     page.evaluate(() => {
-      const root = document.querySelector('.side-page-column [data-slot="collapsible"]')
-      const t = root?.querySelector('[data-slot="collapsible-trigger"]')
-      const content = root?.querySelector('[data-slot="collapsible-content"], .ui-collapsible-content')
-      const shown = !!content && getComputedStyle(content).visibility === 'visible' && content.getBoundingClientRect().height > 20
-      const rows = [...(root?.querySelectorAll('[data-slot="field"]') ?? [])]
-        .filter((f) => f.querySelector(':scope > label'))
-        .map((f) => {
-          const radios = [...f.querySelectorAll('[role="radio"]')]
-          const select = f.querySelector('[data-slot="select-trigger"]')
-          return {
-            label: f.querySelector(':scope > label')?.textContent ?? '',
-            kind: select ? 'select' : 'chips',
-            value: select ? (select.querySelector('[data-slot="select-value"]')?.textContent ?? '') : radios.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? '',
-            disabled: select ? /** @type {HTMLButtonElement} */ (select).disabled : radios.length > 0 && radios.every((r) => /** @type {HTMLButtonElement} */ (r).disabled),
-            note: f.querySelector('[data-slot="field-description"]')?.textContent ?? null,
-          }
+      const toolbar = document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
+      const menu = toolbar?.querySelector('[role="menu"][aria-label="More"]')
+      /** @type {{ label: string, place: string, kind: string, value: string, disabled: boolean, note: string | null }[]} */
+      const rows = []
+      for (const f of toolbar?.querySelectorAll('[data-slot="field"]') ?? []) {
+        const label = f.querySelector(':scope > label')?.textContent ?? ''
+        const radios = [...f.querySelectorAll('[role="radio"]')]
+        if (!radios.length || label === 'X axis') continue
+        rows.push({
+          label,
+          place: 'bar',
+          kind: 'chips',
+          value: radios.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? '',
+          disabled: radios.every((r) => /** @type {HTMLButtonElement} */ (r).disabled),
+          note: f.querySelector('[data-slot="field-description"]')?.textContent ?? null,
         })
-      return { expanded: t?.getAttribute('aria-expanded'), trigger: t?.textContent ?? '', summary: t?.querySelector('.chart-options-summary')?.textContent ?? null, shown, rows }
+      }
+      for (const group of menu?.querySelectorAll('[role="group"]') ?? []) {
+        const items = [...group.querySelectorAll('[role="menuitemradio"]')]
+        const why = items[0]?.getAttribute('aria-describedby')
+        rows.push({
+          label: document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? '',
+          place: 'more',
+          kind: 'menu',
+          value: items.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? '',
+          disabled: items.length > 0 && items.every((r) => r.getAttribute('aria-disabled') === 'true'),
+          note: why ? (document.getElementById(why)?.textContent ?? null) : null,
+        })
+      }
+      const l = [...document.querySelectorAll('.side-page-column label')].find((x) => x.textContent === 'Text-only run')
+      const select = l ? /** @type {HTMLButtonElement | null} */ (document.getElementById(l.getAttribute('for') ?? '')) : null
+      if (l && select)
+        rows.push({ label: 'Text-only run', place: 'compare', kind: 'select', value: select.querySelector('[data-slot="select-value"]')?.textContent ?? '', disabled: select.disabled, note: null })
+      return { rows, menuOpen: !!menu?.matches(':popover-open') }
     })
-  const rowOf = async (/** @type {Page} */ page, /** @type {string} */ label) => (await fold(page)).rows.find((r) => r.label === label)
+  const rowOf = async (/** @type {Page} */ page, /** @type {string} */ label) => (await options(page)).rows.find((r) => r.label === label)
 
   try {
-    // ---- fold ------------------------------------------------------------------------------------------------------
-    if (parts.includes('fold')) {
+    // ---- bar -------------------------------------------------------------------------------------------------------
+    if (parts.includes('bar')) {
       const page = await open('#explorer')
+      const place = await page.evaluate(() => {
+        const t = /** @type {HTMLElement} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"]'))
+        const card = t.closest('[data-slot="card"]')
+        const h2 = card?.querySelector('h2')
+        const end = t.querySelector(':scope > .view-bar-end')
+        const column = document.querySelector('.side-page-column')
+        return {
+          inChartCard: !!card?.querySelector('[data-facts]'),
+          first: card?.firstElementChild === t,
+          ruleUnder: t.nextElementSibling?.getAttribute('data-slot') === 'separator',
+          aboveTitle: !!h2 && t.getBoundingClientRect().bottom <= h2.getBoundingClientRect().top,
+          along: [...t.querySelectorAll('label, [data-slot="dropdown-menu-trigger"]')].map((e) => (e.matches('label') ? e.textContent : `[${e.textContent}]`)),
+          endIsExport: end?.querySelector('[data-slot="dropdown-menu-trigger"]')?.textContent === 'Export' && t.lastElementChild === end,
+          columnHolds: ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Chart options', 'Scale', 'Export'].filter((w) =>
+            [...(column?.querySelectorAll('label, h2, button') ?? [])].some((e) => e.textContent?.trim() === w || e.textContent?.startsWith(`${w}`) && w === 'Chart options')),
+          position: [getComputedStyle(t).position, getComputedStyle(/** @type {Element} */ (card)).position],
+        }
+      })
       const before = { q: await query(page), h: await historyLength(page) }
-      const first = await fold(page)
-      await trigger(page).click()
+      await moreButton(page).click()
       await settle(page)
-      const clickOpen = await fold(page)
-      const afterOpen = { q: await query(page), h: await historyLength(page) }
-      await trigger(page).click()
+      const clickOpen = await moreOpen(page)
+      await page.keyboard.press('Escape')
       await settle(page)
-      const clickClosed = await fold(page)
-      await trigger(page).focus()
+      const escClosed = !(await moreOpen(page))
+      const focusBack = await page.evaluate(() => document.activeElement?.textContent === 'More')
+      await moreButton(page).focus()
       await page.keyboard.press('Enter')
       await settle(page)
-      const enterOpen = await fold(page)
+      const enterOpen = await moreOpen(page)
+      await page.keyboard.press('Escape')
+      await settle(page)
       await page.keyboard.press('Space')
       await settle(page)
-      const spaceClosed = await fold(page)
-      await page.keyboard.press('Space')
+      const spaceOpen = await moreOpen(page)
+      await page.keyboard.press('Escape')
       await settle(page)
-      const spaceOpen = await fold(page)
-      // Kept for the visit: another page and back.
-      await page.evaluate(() => { location.hash = '#summary' })
-      await page.waitForTimeout(400)
-      await page.evaluate(() => { location.hash = '#explorer' })
-      await drawn(page)
-      const back = await fold(page)
+      const after = { q: await query(page), h: await historyLength(page) }
+      // Not sticky: it moves with the page.
+      const top0 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
+      await page.evaluate(() => scrollBy(0, 300))
+      await page.waitForTimeout(300)
+      const top1 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
       await page.close()
-      // Not in the address: a fresh visit starts closed.
-      const fresh = await open('#explorer')
-      const again = await fold(fresh)
-      await fresh.close()
-      const closed = (/** @type {typeof first} */ f) => f.expanded === 'false' && !f.shown && f.summary === SUMMARY && f.trigger === `Chart options${SUMMARY}`
-      const opened = (/** @type {typeof first} */ f) => f.expanded === 'true' && f.shown && f.summary === null && f.trigger === 'Chart options' &&
-        f.rows.map((r) => r.label).join('|') === 'Y scale|Rack capacity chart|Scale|Text-only run'
-      verdict('Chart options: closed at first, its row naming what is inside; pointer, Enter and Space open and close it; opening writes nothing; kept when the reader comes back; closed on a fresh visit',
-        closed(first) && opened(clickOpen) && closed(clickClosed) && opened(enterOpen) && closed(spaceClosed) && opened(spaceOpen) && opened(back) && closed(again) &&
-          JSON.stringify(before) === JSON.stringify(afterOpen),
-        { first: first.trigger, clickOpen: clickOpen.rows.map((r) => r.label), states: [first, clickOpen, clickClosed, enterOpen, spaceClosed, spaceOpen, back, again].map((f) => f.expanded), address: [before, afterOpen] })
+      verdict('the chart bar: first in the chart card, above its title with a rule under it; Y axis · metric, X axis, Y scale, Rack chart, More, Export at its end; the column holds no chart control; not sticky',
+        place.inChartCard && place.first && place.ruleUnder && place.aboveTitle && place.endIsExport && place.columnHolds.length === 0 &&
+          place.along.join('|') === 'Y axis · metric|X axis|Y scale|Rack chart|[More]|[Export]' && Math.abs(top0 - top1 - 300) < 1,
+        { ...place, moved: top0 - top1 })
+      verdict('"More": pointer, Enter and Space open it, Esc closes it with focus back on its button; opening writes nothing to the address',
+        clickOpen && escClosed && focusBack && enterOpen && spaceOpen && JSON.stringify(before) === JSON.stringify(after),
+        { clickOpen, escClosed, focusBack, enterOpen, spaceOpen, address: [before, after] })
     }
 
     // ---- fit -------------------------------------------------------------------------------------------------------
     if (parts.includes('fit')) {
+      const measure = (/** @type {Page} */ page) =>
+        page.evaluate(() => {
+          const t = /** @type {HTMLElement} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"]'))
+          const items = [...t.children].filter((e) => !e.matches('[role="menu"]'))
+          const bottoms = items.map((e) => Math.round(e.getBoundingClientRect().bottom))
+          const cut = [...t.querySelectorAll('[data-slot="toggle-group"], [data-slot="select-trigger"], [data-slot="dropdown-menu-trigger"], [role="radio"], label')]
+            .filter((e) => e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > t.getBoundingClientRect().right + 0.5)
+            .map((e) => e.textContent)
+          return { rows: new Set(bottoms).size, bottoms, height: Math.round(t.getBoundingClientRect().height), cut }
+        })
       const page = await open('#explorer?y=out')
-      await openFold(page)
-      const m = await page.evaluate(() => {
-        const body = /** @type {HTMLElement} */ (document.querySelector('.control-groups-body'))
-        const b = body.getBoundingClientRect()
-        const right = b.right - parseFloat(getComputedStyle(body).paddingRight)
-        return [...document.querySelectorAll('.side-page-column [data-slot="collapsible"] [data-slot="toggle-group"], .side-page-column [data-slot="collapsible"] [data-slot="select-trigger"]')].map((g) => ({
-          label: g.closest('[data-slot="field"]')?.querySelector(':scope > label')?.textContent,
-          kind: g.matches('[data-slot="select-trigger"]') ? 'select' : 'chips',
-          fits: g.scrollWidth <= g.clientWidth + 0.5 && g.getBoundingClientRect().right <= right + 0.5 && [...g.querySelectorAll('button')].every((c) => c.scrollWidth <= c.clientWidth + 0.5),
-          width: Math.round(g.scrollWidth),
-          room: Math.round(right - g.getBoundingClientRect().left),
-        }))
-      })
+      const wide = await measure(page)
       await page.close()
-      verdict('at 1440 every row of the fold fits the column; Y scale, the rack chart and Scale are chips, the text-only run a Select (question 6)',
-        m.length === 4 && m.every((r) => r.fits) && m.map((r) => `${r.label}:${r.kind}`).join('|') === 'Y scale:chips|Rack capacity chart:chips|Scale:chips|Text-only run:select', m)
+      const narrower = await open('#explorer?y=out', 1280, 1000)
+      const at1280 = await measure(narrower)
+      await narrower.close()
+      verdict('at 1440 the chart bar is one row, its items level on their bottom edge, nothing in it cut', wide.rows === 1 && wide.cut.length === 0, wide)
+      console.log(`      (not a check) at 1280 the bar is ${at1280.rows} row${at1280.rows === 1 ? '' : 's'}, ${at1280.height} px tall: ${JSON.stringify(at1280)}`)
+      const image = await open('#explorer?task=image-text&model=s4-image')
+      const m = await image.evaluate(() => {
+        const body = /** @type {HTMLElement} */ (document.querySelector('.control-groups-body'))
+        const right = body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight)
+        const l = [...document.querySelectorAll('.side-page-column label')].find((x) => x.textContent === 'Text-only run')
+        const g = /** @type {HTMLElement | null} */ (l ? document.getElementById(l.getAttribute('for') ?? '') : null)
+        return g ? { fits: g.scrollWidth <= g.clientWidth + 0.5 && g.getBoundingClientRect().right <= right + 0.5, width: Math.round(g.scrollWidth), room: Math.round(right - g.getBoundingClientRect().left) } : null
+      })
+      await image.close()
+      verdict('on Image + text the text-only run is a Select in the column, and it fits the column', m?.fits === true, m)
     }
 
     // ---- address ---------------------------------------------------------------------------------------------------
@@ -209,24 +274,29 @@ await run(async () => {
         ['#explorer?y=out', 'Scale', 'Per 8-card server', 'scale', '8card', / · PER 8-CARD SERVER$/],
       ])) {
         const page = await open(start)
-        await openFold(page)
         const h0 = await historyLength(page)
-        await page.getByRole('radiogroup', { name: label }).getByRole('radio', { name: chip, exact: true }).click()
-        await drawn(page)
-        await settle(page)
+        // Y scale on the bar; Scale in its "More" menu.
+        if (label === 'Scale') await pickScale(page, chip)
+        else {
+          await page.getByRole('radiogroup', { name: label }).getByRole('radio', { name: chip, exact: true }).click()
+          await drawn(page)
+          await settle(page)
+        }
         const q1 = await query(page)
         const h1 = await historyLength(page)
         await page.reload()
         await drawn(page)
-        await openFold(page)
         const reloaded = await rowOf(page, label)
         const yTitle = await page.evaluate(() => document.querySelectorAll('[data-facts] .ui-pareto-chart-axis-title')[1]?.textContent ?? '')
         const blob = await page.evaluate(() => JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}'))
         // The default chosen again removes the key, and adds no Back step either.
         const other = label === 'Y scale' ? 'Linear' : 'As measured'
-        await page.getByRole('radiogroup', { name: label }).getByRole('radio', { name: other, exact: true }).click()
-        await drawn(page)
-        await settle(page)
+        if (label === 'Scale') await pickScale(page, other)
+        else {
+          await page.getByRole('radiogroup', { name: label }).getByRole('radio', { name: other, exact: true }).click()
+          await drawn(page)
+          await settle(page)
+        }
         const q2 = await query(page)
         const h2 = await historyLength(page)
         const one = q1[key] === value && h1 === h0 && reloaded?.value === chip && title.test(yTitle) &&
@@ -241,47 +311,73 @@ await run(async () => {
     // ---- disabled --------------------------------------------------------------------------------------------------
     if (parts.includes('disabled')) {
       const page = await open('#explorer?scale=8card&overlay=text')
-      await openFold(page)
-      const rows = (await fold(page)).rows
+      const { rows } = await options(page)
       const q0 = await query(page)
-      // A click on a disabled chip (forced past Playwright's own wait) and on the disabled Select changes nothing.
-      await page.getByRole('radiogroup', { name: 'Scale' }).getByRole('radio', { name: 'As measured', exact: true }).click({ force: true })
-      await page.getByRole('combobox', { name: 'Text-only run' }).click({ force: true })
-      await settle(page)
-      const listOpen = await page.evaluate(() => [...document.querySelectorAll('[role="listbox"]')].some((l) => l.matches(':popover-open')))
-      const q1 = await query(page)
-      // Tab from the pressed Y scale chip goes to the rack chart's row (it always applies, task 5), then skips both
-      // disabled rows and lands on Power and cost.
-      await page.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
-      await page.keyboard.press('Tab')
-      const rackStop = await page.evaluate(() => `${document.activeElement?.closest('[role="radiogroup"]')?.getAttribute('aria-label') ?? document.getElementById(document.activeElement?.closest('[role="radiogroup"]')?.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''}:${document.activeElement?.textContent ?? ''}`)
-      await page.keyboard.press('Tab')
-      const next = await page.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 14) ?? '')
-      // The accessibility tree: each disabled control's description is its reason.
+      await openMore(page)
+      const whyShown = await moreMenu(page).getByText(SCALE_REASON, { exact: true }).isVisible()
+      // The accessibility tree, the menu open: each disabled item's description is the reason.
       const cdp = await page.context().newCDPSession(page)
       const { nodes } = /** @type {{ nodes: any[] }} */ (await cdp.send('Accessibility.getFullAXTree'))
       const ax = (/** @type {string} */ role, /** @type {string} */ name) => {
         const n = nodes.find((x) => x.role?.value === role && x.name?.value === name)
         return n ? { description: n.description?.value ?? null, disabled: !!n.properties?.find((/** @type {any} */ p) => p.name === 'disabled')?.value?.value } : null
       }
-      const scaleAx = ax('radiogroup', 'Scale')
-      const radioAx = ax('radio', 'Per 8-card server')
-      const overlayAx = ax('combobox', 'Text-only run')
+      const itemsAx = [ax('menuitemradio', 'As measured'), ax('menuitemradio', 'Per 8-card server')]
+      // Every item disabled, focus stays on the button: the button is described by the group's name and reason
+      // (Codex code review of this change, finding 2).
+      const buttonAx = ax('button', 'More')
+      // A click on a disabled item (forced past Playwright's own wait) changes nothing; the arrows reach no item, and
+      // focus stays on the button with the menu still open. (The group's name is drawn in capitals, so the tree reads
+      // it so: compared without case.)
+      const where = () => page.evaluate(() => ({ active: `${document.activeElement?.getAttribute('role') ?? document.activeElement?.tagName}:${document.activeElement?.textContent}`, open: !!document.querySelector('[role="menu"][aria-label="More"]')?.matches(':popover-open') }))
+      await moreMenu(page).getByRole('menuitemradio', { name: 'As measured', exact: true }).click({ force: true })
+      await settle(page)
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowDown')
+      const afterArrows = await where()
+      // Escape closes it, focus on the button; opened again, Tab closes it and moves on to Export (finding 1).
+      await page.keyboard.press('Escape')
+      await settle(page)
+      const afterEscape = await where()
+      await page.keyboard.press('Enter')
+      await settle(page)
+      const reopened = await where()
+      await page.keyboard.press('Tab')
+      await settle(page)
+      const afterTab = await where()
+      const keys = { afterArrows, afterEscape, reopened, afterTab }
+      const keysOk = afterArrows.active === 'BUTTON:More' && afterArrows.open && afterEscape.active === 'BUTTON:More' && !afterEscape.open &&
+        reopened.open && afterTab.active === 'BUTTON:Export' && !afterTab.open
+      const q1 = await query(page)
+      // Tab along the bar: Y scale, Rack chart, More, Export.
+      await page.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
+      /** @type {string[]} */
+      const tabs = []
+      for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('Tab')
+        tabs.push(await page.evaluate(() => {
+          const a = document.activeElement
+          const group = a?.closest('[role="radiogroup"]')
+          const name = group ? document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? '' : ''
+          return `${name ? `${name}: ` : ''}${a?.textContent?.trim() ?? ''}`
+        }))
+      }
       await page.close()
       const scale = rows.find((r) => r.label === 'Scale')
-      const overlay = rows.find((r) => r.label === 'Text-only run')
-      verdict('a row that does not apply: disabled, its asked value shown, its reason under it; a click changes nothing; Tab skips it; its reason is its description in the accessibility tree',
-        scale?.disabled === true && scale.value === 'Per 8-card server' && scale.note === SCALE_REASON &&
-          overlay?.disabled === true && overlay.value === 'Same text length' && overlay.note === TEXT_ONLY_REASON &&
-          JSON.stringify(q0) === JSON.stringify(q1) && !listOpen && rackStop === 'Rack capacity chart:Off' && next.startsWith('Power and cost') &&
-          scaleAx?.description === SCALE_REASON && radioAx?.disabled === true && overlayAx?.description === TEXT_ONLY_REASON && overlayAx.disabled,
-        { scale, overlay, q0, q1, listOpen, rackStop, next, scaleAx, radioAx, overlayAx })
+      verdict('Scale where it does not apply: in "More", disabled, its asked value still checked, its reason under it; a click changes nothing; the reason is each item\'s description in the accessibility tree, and the button\'s with the group\'s name; Tab along the bar goes Rack chart, More, Export',
+        scale?.place === 'more' && scale.disabled === true && scale.value === 'Per 8-card server' && scale.note === SCALE_REASON && whyShown &&
+          itemsAx.every((a) => a?.description === SCALE_REASON && a.disabled) && buttonAx?.description?.toLowerCase() === `scale ${SCALE_REASON}`.toLowerCase() && JSON.stringify(q0) === JSON.stringify(q1) &&
+          tabs.join(' | ') === 'Rack chart: Off | More | Export',
+        { scale, whyShown, itemsAx, buttonAx, q0, q1, tabs })
+      verdict('"More" with every item disabled, from the keyboard: the arrows reach no item and focus stays on its button, the menu open; Escape closes it there; opened again, Tab closes it and moves on to Export',
+        keysOk, keys)
+      verdict('the text-only run on Text: not drawn anywhere, its asked value kept in the address',
+        !rows.some((r) => r.label === 'Text-only run') && q0.overlay === 'text' && q1.overlay === 'text', { rows: rows.map((r) => r.label), overlay: q1.overlay })
     }
 
     // ---- keep ------------------------------------------------------------------------------------------------------
     if (parts.includes('keep')) {
       const page = await open('#explorer?y=out&scale=8card')
-      await openFold(page)
       const pick = async (/** @type {string} */ name) => {
         await page.getByRole('combobox', { name: 'Y axis · metric' }).click()
         await page.getByRole('option', { name, exact: true }).click()
@@ -352,7 +448,9 @@ await run(async () => {
     // ---- narrow ----------------------------------------------------------------------------------------------------
     if (parts.includes('narrow')) {
       const page = await open('#explorer?y=out&scale=8card', 375, 800)
-      await openFold(page)
+      await bar(page).scrollIntoViewIfNeeded()
+      await openMore(page)
+      const menuShown = await moreOpen(page)
       const r = await page.evaluate(() => ({
         width: document.documentElement.scrollWidth,
         wide: [...document.querySelectorAll('body *')]
@@ -363,9 +461,9 @@ await run(async () => {
           })
           .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`),
       }))
-      if (shots) await page.screenshot({ path: join(shots, 'fold-open-375.png'), fullPage: true })
+      if (shots) await page.screenshot({ path: join(shots, 'more-open-375.png') })
       await page.close()
-      verdict('at 375 px with Chart options open, nothing is wider than the window', r.width <= 375 && r.wide.length === 0, r)
+      verdict('at 375 px with "More" open, nothing is wider than the window', menuShown && r.width <= 375 && r.wide.length === 0, { menuShown, ...r })
     }
 
     // ---- rack (task 5) -------------------------------------------------------------------------------------------
@@ -395,10 +493,9 @@ await run(async () => {
     if (parts.includes('rack')) {
       // One click switches it on, with no Back step; it survives a reload.
       const page = await open('#explorer')
-      await openFold(page)
       const off = await rackOf(page)
       const h0 = await historyLength(page)
-      await page.getByRole('radiogroup', { name: 'Rack capacity chart' }).getByRole('radio', { name: 'On', exact: true }).click()
+      await page.getByRole('radiogroup', { name: 'Rack chart' }).getByRole('radio', { name: 'On', exact: true }).click()
       await waitRack(page)
       await settle(page)
       const on = { q: await query(page), h: await historyLength(page), rack: await rackOf(page) }
@@ -480,7 +577,6 @@ await run(async () => {
       // Keyboard: Tab from Y scale reaches the rack row with a ring; the arrow and Space switch it on. In Power and cost,
       // Tab reaches rack power after the four server power fields; typing and Enter writes it.
       const kb = await open('#explorer')
-      await openFold(kb)
       await kb.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
       await kb.keyboard.press('Tab')
       // The ring is drawn after a short transition, as explorer-layout's keyboard part waits for it.
@@ -538,7 +634,6 @@ await run(async () => {
     if (parts.includes('racknarrow')) {
       const page = await open('#explorer?rackview=show', 375, 800)
       await waitRack(page)
-      await openFold(page)
       const r = await rackOf(page)
       const wide = await page.evaluate(() => ({
         width: document.documentElement.scrollWidth,
@@ -552,7 +647,7 @@ await run(async () => {
       }))
       if (shots) await page.screenshot({ path: join(shots, 'rack-375.png'), fullPage: true })
       await page.close()
-      verdict('at 375 px with the rack chart on and Chart options open: the rack column under the curve, nothing wider than the window',
+      verdict('at 375 px with the rack chart on: the rack column under the curve, nothing wider than the window',
         r.on && r.under && !r.beside && wide.width <= 375 && wide.wide.length === 0, { under: r.under, ...wide })
     }
 
@@ -871,14 +966,12 @@ await run(async () => {
     if (parts.includes('persist')) {
       // The options and rack power, on Image + text with Y as Output TPS (so Scale and the text-only run both apply).
       const page = await open('#explorer?task=image-text&model=s4-image&y=out')
-      await openFold(page)
       const h0 = await historyLength(page)
       await chip(page, 'Y scale', 'Log').click()
       await settle(page)
-      await chip(page, 'Rack capacity chart', 'On').click()
+      await chip(page, 'Rack chart', 'On').click()
       await settle(page)
-      await chip(page, 'Scale', 'Per 8-card server').click()
-      await settle(page)
+      await pickScale(page, 'Per 8-card server')
       // The kit's Select closes on a scroll that moves its trigger (K27): scrolled into view first, opened again if shut.
       const overlay = page.getByRole('combobox', { name: 'Text-only run' })
       const option = page.getByRole('listbox', { name: 'Text-only run' }).getByRole('option', { name: 'Same text length', exact: true })
@@ -903,8 +996,7 @@ await run(async () => {
       await page.reload()
       await drawn(page)
       await settle(page)
-      await openFold(page)
-      const rows = Object.fromEntries((await fold(page)).rows.map((r) => [r.label, r.value]))
+      const rows = Object.fromEntries((await options(page)).rows.map((r) => [r.label, r.value]))
       const after = { q: await query(page), rows, yScale: await page.evaluate(() => JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').yScale), rackShown: (await page.locator('[data-rack]').count()) === 1 }
       if ((await powerFold.getAttribute('aria-expanded')) !== 'true') await powerFold.click()
       await settle(page)
@@ -912,7 +1004,7 @@ await run(async () => {
       await page.close()
       const want = { yscale: 'log', rackview: 'show', scale: '8card', overlay: 'text', rack: '20' }
       const okOptions = h1 === h0 && Object.entries(want).every(([k, v]) => q1[k] === v && after.q[k] === v) &&
-        rows['Y scale'] === 'Log' && rows['Rack capacity chart'] === 'On' && rows['Scale'] === 'Per 8-card server' && rows['Text-only run'] === 'Same text length' &&
+        rows['Y scale'] === 'Log' && rows['Rack chart'] === 'On' && rows['Scale'] === 'Per 8-card server' && rows['Text-only run'] === 'Same text length' &&
         after.yScale === 'log' && after.rackShown && rackValue === '20'
       verdict('persist the four options and rack power, set from the page: no Back step; after a reload each shows as set and is in the address', okOptions, { history: [h0, h1], q: q1, after, rackValue })
 
@@ -948,26 +1040,25 @@ await run(async () => {
 
     if (parts.includes('allnarrow')) {
       const page = await open(ALL, 375, 800)
-      await openFold(page)
       const exportButton = page.getByRole('button', { name: 'Export', exact: true })
       await exportButton.scrollIntoViewIfNeeded()
       await exportButton.click()
       await page.getByRole('menu', { name: 'Export' }).waitFor({ state: 'visible' })
       await settle(page)
-      const seen = { ...(await tooWide(page, false)), cutInChart: (await tooWide(page, true)).wide.filter((x) => /legend|name/.test(x)), fold: (await fold(page)).shown, rack: (await page.locator('[data-rack]').count()) === 1, panel: (await page.locator('[data-formula-panel]').count()) === 1, menu: await page.getByRole('menu', { name: 'Export' }).isVisible() }
+      const seen = { ...(await tooWide(page, false)), cutInChart: (await tooWide(page, true)).wide.filter((x) => /legend|name/.test(x)), bar: (await bar(page).count()) === 1, rack: (await page.locator('[data-rack]').count()) === 1, panel: (await page.locator('[data-formula-panel]').count()) === 1, menu: await page.getByRole('menu', { name: 'Export' }).isVisible() }
       if (shots) await page.screenshot({ path: join(shots, 'all-open-375.png'), fullPage: true })
       await page.close()
-      verdict('allnarrow at 375 px with the fold open, the rack chart on, the formula panel shown and the Export menu open: nothing wider than the window (a legend name the kit runs past the edge inside its chart is K40, listed)', seen.fold && seen.rack && seen.panel && seen.menu && seen.width <= 375 && seen.wide.length === 0, seen)
+      verdict('allnarrow at 375 px with the rack chart on, the formula panel shown and the Export menu open: nothing wider than the window (a legend name the kit runs past the edge inside its chart is K40, listed)', seen.bar && seen.rack && seen.panel && seen.menu && seen.width <= 375 && seen.wide.length === 0, seen)
     }
 
     if (parts.includes('keyorder')) {
       const page = await open(ALL, 1440, 1000)
-      await openFold(page)
       const powerFold = page.getByRole('button', { name: /^Power and cost/ })
       if ((await powerFold.getAttribute('aria-expanded')) !== 'true') await powerFold.click()
       await settle(page)
-      // From the keyboard, so the ring is the one a keyboard reader sees: focus one stop before the fold, then Tab.
-      await trigger(page).focus()
+      // From the keyboard, so the ring is the one a keyboard reader sees: focus one stop before the text-only run's
+      // Select, then Tab.
+      await page.getByRole('combobox', { name: 'Text-only run' }).focus()
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
       /** @type {{ what: string, ring: boolean }[]} */
@@ -978,7 +1069,8 @@ await run(async () => {
           if (!a) return { what: '', ring: false }
           const cs = getComputedStyle(a)
           const label = a.getAttribute('aria-label') ?? (a.id ? document.querySelector(`label[for="${a.id}"]`)?.textContent : null) ?? (a.textContent ?? '').trim().slice(0, 40)
-          const group = a.closest('[role="radiogroup"]')?.getAttribute('aria-label') ?? ''
+          const g = a.closest('[role="radiogroup"]')
+          const group = g?.getAttribute('aria-label') ?? (document.getElementById(g?.getAttribute('aria-labelledby') ?? '')?.textContent || '')
           return { what: `${a.getAttribute('role') ?? a.tagName.toLowerCase()} ${group ? `${group}: ` : ''}${label}`, ring: (cs.outlineStyle !== 'none' && Number.parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== 'none' }
         })
       stops.push(await read())
@@ -990,7 +1082,7 @@ await run(async () => {
       }
       await page.close()
       // In this order, each with a ring.
-      const want = [/^button Chart options/, /^radio (Y scale: )?Linear$/, /^radio (Rack capacity chart: )?On$/, /^combobox Text-only run/, /Rack power · kW$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/, /^button Export CSV$/]
+      const want = [/^combobox Text-only run/, /Rack power · kW$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button More$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/, /^button Export CSV$/]
       let at = 0
       /** @type {string[]} */
       const reached = []
@@ -1002,21 +1094,21 @@ await run(async () => {
           at++
         }
       }
-      const scaleReached = stops.some((st) => /^radio (Scale: )?(As measured|Per 8-card server)$/.test(st.what))
-      verdict('keyorder Tab from the fold reaches the fold, its rows that apply (Scale, disabled, skipped), rack power, Export, the formula\'s Name, Formula and a parameter, then Export CSV, in order, each with a ring', at === want.length && !scaleReached, { reached, scaleReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
+      const scaleReached = stops.some((st) => /^(radio|menuitemradio) (Scale: )?(As measured|Per 8-card server)$/.test(st.what))
+      verdict('keyorder Tab from the text-only run reaches it, rack power, the bar\'s Y axis · metric, X axis, Y scale, Rack chart, More and Export (Scale, in "More", no Tab stop), the formula\'s Name, Formula and a parameter, then Export CSV, in order, each with a ring', at === want.length && !scaleReached, { reached, scaleReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
     }
 
     // ---- pictures (not checks) -------------------------------------------------------------------------------------
     if (shots) {
-      const column = async (/** @type {string} */ hash, /** @type {boolean} */ opened, /** @type {string} */ file) => {
-        const page = await open(hash, 1440, 2000, 2)
-        if (opened) await openFold(page)
-        await page.locator('.side-page-column').screenshot({ path: join(shots, file) })
+      // The chart card's head with "More" open, as the reader sees it.
+      const head = async (/** @type {string} */ hash, /** @type {string} */ file) => {
+        const page = await open(hash, 1440, 1000, 2)
+        await openMore(page)
+        await page.screenshot({ path: join(shots, file), clip: /** @type {any} */ (await page.locator('[data-facts]').locator('xpath=ancestor::*[@data-slot="card"][1]').boundingBox()) })
         await page.close()
       }
-      await column('#explorer', false, 'column-closed-1440.png')
-      await column('#explorer', true, 'column-open-tps-kw-1440.png')
-      await column('#explorer?y=out&scale=8card', true, 'column-open-out-scaled-1440.png')
+      await head('#explorer', 'more-open-tps-kw-1440.png')
+      await head('#explorer?y=out&scale=8card', 'more-open-out-scaled-1440.png')
       const page = await open('#explorer?yscale=log', 1440, 1000)
       await page.screenshot({ path: join(shots, 'page-log-tps-kw-1440.png') })
       await page.close()

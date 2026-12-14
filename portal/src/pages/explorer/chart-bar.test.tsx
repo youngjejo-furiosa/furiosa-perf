@@ -1,0 +1,160 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Featured, SiteIndex } from '../../data/types'
+import sample from '../../data/samples/explorer-scenario.sample.json'
+import { customMetric, readCustomY } from '../../domain/custom-y'
+import { chartOptions } from '../../domain/explorer/options'
+import { readExplorer, resolveScenario } from '../../domain/explorer/state'
+import { findMetric, type MetricDef } from '../../domain/metrics'
+import { ChartBar, barRows } from './chart-bar'
+
+// The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title, the
+// kit's Toolbar pattern holding "Y axis · metric" (the kit's Select with groups, "Cost (TCO) or custom…" last, slice 4
+// task 7), "X axis", "Y scale" and "Rack chart" as chips, and "More" holding Scale; the page's actions (Export) at its
+// end. Scale, where it does not apply, is disabled with its reason describing it (D55, as the Chart options fold did).
+// A choice is made by calling what the kit's control was given.
+
+const kit = vi.hoisted(() => ({ select: [] as ((v: string) => void)[], toggles: [] as ((v: string) => void)[], radios: [] as ((v: string) => void)[] }))
+vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@furiosa-ai/ui-kit/components')>()
+  return {
+    ...real,
+    Select: (props: Parameters<typeof real.Select>[0]) => {
+      if (props.onValueChange) kit.select.push(props.onValueChange)
+      return createElement(real.Select, props)
+    },
+    ToggleGroup: (props: Parameters<typeof real.ToggleGroup>[0]) => {
+      const f = (props as { onValueChange?: (v: string) => void }).onValueChange
+      if (f) kit.toggles.push(f)
+      return createElement(real.ToggleGroup, props)
+    },
+    DropdownMenuRadioGroup: (props: Parameters<typeof real.DropdownMenuRadioGroup>[0]) => {
+      if (props.onValueChange) kit.radios.push(props.onValueChange)
+      return createElement(real.DropdownMenuRadioGroup, props)
+    },
+  }
+})
+beforeEach(() => {
+  kit.select = []
+  kit.toggles = []
+  kit.radios = []
+})
+
+const INDEX = sample.index as unknown as SiteIndex
+const FEATURED = sample.featured as Featured
+const scenario = (settings: Record<string, string>) => resolveScenario(INDEX, FEATURED, readExplorer(settings))
+const y = (id: string) => findMetric(id) as MetricDef
+const noop = () => {}
+const draw = (settings: Record<string, string> = {}, handlers: { onY?(v: string): void; onX?(v: string): void; onOption?(k: string, v: string): void } = {}, metric?: MetricDef) => {
+  const s = scenario(settings)
+  return renderToStaticMarkup(
+    <ChartBar y={metric ?? s.y} x={s.x} rows={barRows(s)} onY={handlers.onY ?? noop} onX={handlers.onX ?? noop} onOption={handlers.onOption ?? noop} end={<span>EXPORT</span>} />,
+  )
+}
+const labelFor = (html: string, label: string) => new RegExp(`<label [^>]*for="([^"]+)"[^>]*>${label}</label>`).exec(html)?.[1]
+const chipsOf = (html: string, label: string) => {
+  const id = new RegExp(`<label [^>]*id="([^"]+)"[^>]*>${label}</label>`).exec(html)?.[1]
+  const group = new RegExp(`<div [^>]*aria-labelledby="${id}"[^>]*>(.*?)</div>`).exec(html)?.[0] ?? ''
+  return [...group.matchAll(/<button [^>]*role="radio"[^>]*>([^<]*)<\/button>/g)].map((m) => [m[1], /aria-checked="true"/.test(m[0]), /\sdisabled=""/.test(m[0])])
+}
+const menuItems = (h: string) =>
+  [...h.matchAll(/<div[^>]*role="menuitemradio"[^>]*>(?:<[^>]+>)*([^<]+)</g)].map((m) => ({
+    text: m[1],
+    checked: /aria-checked="true"/.test(m[0]),
+    disabled: /aria-disabled="true"/.test(m[0]),
+    describedBy: /aria-describedby="([^"]+)"/.exec(m[0])?.[1],
+  }))
+// What the reader meets along the bar, in order: each label, the "More" button and the actions.
+const along = (h: string) =>
+  [...h.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)<|<span>(EXPORT)<\/span>/g)].map((m) => m[1] ?? m[2] ?? m[3])
+
+describe('barRows', () => {
+  it('the bar’s options: Y scale, the rack chart and Scale, as options.ts gives them; the text-only run goes to Compare', () => {
+    const s = scenario({ task: 'image-text' })
+    expect(barRows(s).map((r) => r.key)).toEqual(['yscale', 'rackview', 'scale'])
+    expect(barRows(s)).toEqual(chartOptions(s).slice(0, 3))
+  })
+})
+
+describe('ChartBar', () => {
+  it('one toolbar, "Chart controls": Y axis · metric, X axis, Y scale, Rack chart, then "More", then the actions at its end', () => {
+    const h = draw()
+    expect(h).toMatch(/^<div [^>]*aria-label="Chart controls"[^>]*role="toolbar"|^<div [^>]*role="toolbar"[^>]*aria-label="Chart controls"/)
+    expect(along(h)).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'EXPORT'])
+  })
+
+  it('Y axis · metric: a labelled Select showing the metric drawn', () => {
+    const h = draw({}, {}, y('ttft99'))
+    const id = labelFor(h, 'Y axis · metric')
+    expect(id).toBeTruthy()
+    expect(h).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?TTFT p99`))
+  })
+
+  it('the Y list: Efficiency, Throughput, Latency with their headings; Power after a rule, with no heading over its one entry of the same name; then a rule and "Cost (TCO) or custom…"', () => {
+    const h = draw()
+    const list = h.slice(h.indexOf('role="listbox"'), h.indexOf('data-slot="dropdown-menu-trigger"'))
+    const parts = [...list.matchAll(/data-slot="select-label"[^>]*>([^<]+)<|role="option"([^>]*)>(?:<[^>]+>)*([^<]+)<|data-slot="select-separator"/g)].map((m) =>
+      m[1] !== undefined ? `# ${m[1]}` : m[3] !== undefined ? `${m[3]}${/aria-disabled="true"|data-disabled/.test(m[2] ?? '') ? ' (disabled)' : ''}` : '—',
+    )
+    expect(parts).toEqual([
+      '# Efficiency', 'TPS per kW', 'Output TPS / W',
+      '# Throughput', 'Output TPS', 'Total TPS',
+      '# Latency', 'TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99',
+      '—', 'Power',
+      '—', 'Cost (TCO) or custom…',
+    ])
+    expect(h).toMatch(/role="listbox"[^>]*aria-label="Y axis · metric"|aria-label="Y axis · metric"[^>]*role="listbox"/)
+  })
+
+  it('while Y is custom the trigger shows the entry chosen', () => {
+    const h = draw({}, {}, customMetric(readCustomY({ fname: 'Tokens per dollar' })))
+    const id = labelFor(h, 'Y axis · metric')
+    expect(h).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?Cost \\(TCO\\) or custom…`))
+  })
+
+  it('X axis, Y scale and Rack chart: chips, the value shown pressed, none disabled', () => {
+    const h = draw({ x: 'conc', yscale: 'log', rackview: 'show', y: 'ttft50' })
+    expect(chipsOf(h, 'X axis')).toEqual([['TPS / User', false, false], ['Concurrency', true, false]])
+    expect(chipsOf(h, 'Y scale')).toEqual([['Linear', false, false], ['Log', true, false]])
+    expect(chipsOf(h, 'Rack chart')).toEqual([['Off', false, false], ['On', true, false]])
+  })
+
+  it('"More" holds Scale; where Scale applies its value is checked and live', () => {
+    const h = draw({ y: 'out', scale: '8card' })
+    expect(h).toMatch(/role="menu"[^>]*aria-label="More"|aria-label="More"[^>]*role="menu"/)
+    expect(h).toMatch(/data-slot="dropdown-menu-label"[^>]*>Scale</)
+    expect(menuItems(h)).toEqual([
+      { text: 'As measured', checked: false, disabled: false, describedBy: undefined },
+      { text: 'Per 8-card server', checked: true, disabled: false, describedBy: undefined },
+    ])
+  })
+
+  it('where Scale does not apply: disabled, its asked value still checked, its reason under it describing each item (D55)', () => {
+    const h = draw({ scale: '8card' })
+    const items = menuItems(h)
+    expect(items.map((i) => [i.text, i.checked, i.disabled])).toEqual([['As measured', false, true], ['Per 8-card server', true, true]])
+    const id = items[0]!.describedBy
+    expect(items[1]!.describedBy).toBe(id)
+    expect(h).toMatch(new RegExp(`id="${id}"[^>]*>Does not apply: used with Output TPS, Total TPS and Power<`))
+  })
+
+  it('reports a metric ("Cost (TCO) or custom…" included), an axis and each option; never an unknown value, nor "" from the chips', () => {
+    const onY = vi.fn()
+    const onX = vi.fn()
+    const onOption = vi.fn()
+    draw({ y: 'out' }, { onY, onX, onOption })
+    kit.select[0]!('ttft50')
+    kit.select[0]!('custom')
+    kit.select[0]!('nope')
+    const [xChips, yScale, rack] = kit.toggles
+    xChips!('conc')
+    xChips!('')
+    yScale!('log')
+    rack!('show')
+    kit.radios[0]!('8card')
+    expect(onY.mock.calls).toEqual([['ttft50'], ['custom']])
+    expect(onX.mock.calls).toEqual([['conc']])
+    expect(onOption.mock.calls).toEqual([['yscale', 'log'], ['rackview', 'show'], ['scale', '8card']])
+  })
+})

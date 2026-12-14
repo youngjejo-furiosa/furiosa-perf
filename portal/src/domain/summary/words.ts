@@ -1,0 +1,84 @@
+// RNGD vs GPU's panel words (slice 5, plan task 5; D96 to D98, D101): the title, the caption, the lines of "How this is
+// calculated", the two-colour key and the empty lines, the old texts word for word (summary.js:130-144,
+// common.js:419-438) with the shared hardware names (D87) and the listed changes (D100 (3), (7), (8)). Pure.
+import { shapeLabel } from '../../data/shapes'
+import { family, hardwareLabel, platformLabel } from '../platforms'
+import { TASKS } from '../scenario'
+import { FAMILY_NAME, type PowerFamily } from '../server-power'
+import type { Ranking, RankedRow, RowNote } from './rank'
+import type { SummaryScenario } from './state'
+
+export interface PanelWords {
+  title: string
+  caption: string
+  /** "How this is calculated": the old how-line, then one sentence per hover hint the rows shown need (D97). */
+  method: readonly string[]
+  /** The two-colour key: RNGD's platform, then the GPU compared. */
+  key: readonly [string, string]
+  /** "No RNGD results for this task." or "No RNGD points for this task and ISL/OSL."; none while something is ranked. */
+  empty: string | undefined
+}
+
+const NO_RESULTS = 'No RNGD results for this task.'
+const NOTHING_RANKED = 'No RNGD points for this task and ISL/OSL.'
+
+// The old hover hints of a row's notes (summary.js:123-124), said once in the method note so nothing depends on hover.
+const HINTS: Readonly<Record<RowNote['kind'], string>> = {
+  nearest: "the GPU was not measured at RNGD's device count",
+  older: 'not measured on the newest version',
+}
+
+// The server power named in the caption, for a metric that divides by it (summary.js:132): RNGD's, then the GPU's where
+// it has one, named by its power family, or, for hardware of no known family given a power by kw_other, by its own name
+// (D98, D100 (8); the old page left that out).
+function servers(s: SummaryScenario): string {
+  if (!s.metric.uses.serverPower) return ''
+  const gpu = s.gpuHardware
+  const kw = gpu === undefined ? undefined : s.power(gpu)
+  const f = gpu === undefined ? undefined : family(gpu)
+  const name = f === undefined ? '' : f === 'other' ? hardwareLabel(gpu as string) : FAMILY_NAME[f as PowerFamily]
+  return ` 8-card server power: RNGD ${s.power('RNGD')} kW${kw === undefined ? '' : `, ${name} ${kw} kW`}.`
+}
+
+// How the counts were chosen (summary.js:133-134).
+function devices(s: SummaryScenario): string {
+  const dev = s.dev.applied
+  if (dev === 'match') return " Both sides at RNGD's device count (the GPU at its nearest measured count where it lacks it, marked)."
+  if (dev === 'best') return ' Each side at its best device count by TPS per kW at the SLO, the same for every metric.'
+  return ` ×${dev} on both sides.`
+}
+
+// One sentence per hint the rows shown carry, the count note first: the notes' texts in quotes, then the hint.
+function hintLines(rows: readonly RankedRow[]): string[] {
+  return (['nearest', 'older'] as const).flatMap((kind) => {
+    const texts = [...new Set(rows.flatMap((r) => r.notes.filter((n) => n.kind === kind).map((n) => n.text)))]
+    return texts.length ? [`${texts.map((t) => `“${t.replace(/^· /, '')}”`).join(', ')} after a name: ${HINTS[kind]}.`] : []
+  })
+}
+
+// The panel's words for the scenario and its ranking (undefined while run files load).
+export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): PanelWords {
+  const m = s.metric
+  const { title, how } = m.words(s.slo, s.rackKw)
+  const pooling = s.task === 'embedding' || s.task === 'rerank'
+  const taskLabel = TASKS.find((t) => t.id === s.task)?.label ?? ''
+  const caption =
+    s.shape === undefined
+      ? ''
+      : `${taskLabel}, ${shapeLabel(s.shape, s.task ?? '')}${pooling ? '.' : ' ISL/OSL.'}${servers(s)}${devices(s)}` +
+        (m.uses.slo ? ' ≥ = lower bound.' : '') +
+        // D96: "lower is better" in the caption, where the old page had it in the per-batch chart's legend (Codex #21).
+        (m.higher ? '' : ' Lower is better.')
+  const rankedAt = m.perBatch ? ` Ranked at ${m.perBatch.read}; pick a model to see every batch.` : ''
+  const bound = m.uses.slo ? ` ≥: still above ${s.slo} tok/s per user at the largest batch measured.` : ''
+  // The notes are drawn on the ranked bars only; a tile says the same in its line.
+  const hints = ranking && !m.perBatch ? hintLines(ranking.rows) : []
+  const gpu = s.gpu === undefined ? '—' : s.gpuHw !== undefined ? `${hardwareLabel(s.gpuHw)} · newest version per model` : platformLabel(s.gpu)
+  return {
+    title,
+    caption,
+    method: [how + rankedAt + bound, ...hints],
+    key: [s.rngd === undefined ? '' : platformLabel(s.rngd), gpu],
+    empty: s.noResults ? NO_RESULTS : ranking && !ranking.rows.length ? NOTHING_RANKED : undefined,
+  }
+}

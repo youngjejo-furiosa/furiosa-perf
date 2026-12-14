@@ -4,11 +4,9 @@
 import type { ParetoChartCallout, ParetoChartSeries } from '@furiosa-ai/ui-kit/components'
 import type { Point, RunSummary } from '../../data/types'
 import type { AxisId, MetricContext, MetricDef, Scale } from '../metrics'
-import { backendLabel, family } from '../platforms'
-import { FAMILY_NAME } from '../server-power'
+import { backendLabel, family, hardwareLabel } from '../platforms'
 import { curveOf, type CurvePoint, type Multiple } from '../slo'
 import { cmpVer } from '../versions'
-import { sideOf } from './compare'
 import type { TextOnly } from './image-text'
 import type { ViewId, YScale } from './state'
 
@@ -50,12 +48,9 @@ export function slotOf(hw: string): number {
 
 // Hardware named as written (D48): RNGD as "RNGD", RTX PRO 6000 as "RTX PRO 6000", any other hardware as the data has
 // it, its dashes as spaces ("H100 80GB HBM3", "RTX 4090", "MI300X"). Until slice 3 any RTX card read "RTX PRO 6000".
-// Server power keeps its family names (FAMILY_NAME), as Power and cost does.
-export function hardwareLabel(hw: string): string {
-  if (family(hw) === 'rngd') return FAMILY_NAME.rngd
-  if (sideOf(hw) === 'rtx') return FAMILY_NAME.rtx
-  return hw.replace(/-/g, ' ')
-}
+// Server power keeps its family names (FAMILY_NAME), as Power and cost does. Lifted to platforms.ts (slice 5 task 2),
+// with the naming rule written there; still exported from here.
+export { hardwareLabel }
 
 // "RNGD ×4", "RNGD ×4 tp2-dp2": a run's hardware, device count and layout, as the old legend named it (explorer.js:430);
 // the chart's short name, and the basis lines' name for the run (answer 6: a layout run is named with its layout).

@@ -5,9 +5,10 @@
 //
 //   click     from a fresh #explorer one click on "Image + text" draws its default pair, each run with its text-only
 //             line after the runs, the line about them under the chart, the image tokens in line 3; no Back step
-//   modes     the Text-only run select works: "Same text length", "Hide" and "Same total length" each chosen by
-//             pointer replace the address (no Back step; the default removes the key), survive a reload and draw as
-//             chosen (the shapes the lines are drawn at, none with Hide); reached and chosen by keyboard, with a ring
+//   modes     the Text-only run select, in Compare since 14 Dec (chart controls placement, option A), works: "Same
+//             text length", "Hide" and "Same total length" each chosen by pointer replace the address (no Back step;
+//             the default removes the key), survive a reload and draw as chosen (the shapes the lines are drawn at,
+//             none with Hide); reached by Tab from the last count row and chosen by keyboard, with a ring
 //   views     slice 3's own gate on Image + text: Across releases draws every release with its text-only line; Pick
 //             runs… ticks a run (a history entry, Back undoes it); a selected batch writes `b`; the drawer opens from
 //             a Batches head on the image run (never a Text run), and Esc closes it
@@ -19,7 +20,7 @@
 //   keep      task 8's list: in Pick runs…, a tick of a run whose Text file is held back, beside a run with none: the
 //             line already drawn stays (the chart busy, never the placeholder); then the new run and its paler line
 //             join. And a tick beside runs that have Text files: their paler lines stay while the new one loads
-//   narrow    at 375 px, the default and the fold open on the text-only row: nothing wider than the window
+//   narrow    at 375 px, the default and the text-only run's list open: nothing wider than the window
 //
 //   node scripts/explorer-image.mjs [--base <url>] [--only click,modes] [--shots dir]
 //   --shots also takes task 9's pictures (1440 and 375), and, with --old, the old page on the default (served on 5183).
@@ -110,11 +111,6 @@ await run(async () => {
         main: document.querySelector('main')?.textContent ?? '',
       }
     }))
-  const fold = (/** @type {Page} */ page) => page.getByRole('button', { name: /^Chart options/ })
-  const openFold = async (/** @type {Page} */ page) => {
-    if ((await fold(page).getAttribute('aria-expanded')) !== 'true') await fold(page).click()
-    await page.waitForTimeout(400)
-  }
   const select = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Text-only run' })
   // The kit's Select closes on a scroll that moves its trigger, even one under way at the click (K27): the trigger is
   // scrolled into view first and the list opened again if it closed before an option could be picked.
@@ -168,7 +164,6 @@ await run(async () => {
     // ---- modes -------------------------------------------------------------------------------------------------
     if (parts.includes('modes')) {
       const page = await open(S4)
-      await openFold(page)
       const start = await read(page)
       /** @type {Record<string, unknown>} */
       const seen = { start: { q: start.q, lines: start.lines.map((l) => l.shape) } }
@@ -183,7 +178,6 @@ await run(async () => {
         await page.reload()
         await settle(page)
         const back = await read(page)
-        await openFold(page)
         const shown = (await select(page).textContent()) ?? ''
         const good = r.q.overlay === value && r.length === start.length && r.lines.length === shapes && back.q.overlay === value && JSON.stringify(back.lines) === JSON.stringify(r.lines) && shown === label &&
           (value === 'off' ? r.notes.every((n) => n.kind !== 'text-only') : PALER.test(r.notes[0]?.text ?? ''))
@@ -192,9 +186,9 @@ await run(async () => {
       }
       // "Same text length" draws the Text run at the text length; "Same total length" at text + image tokens.
       verdict('modes: each of the three choices replaces the address (the default removes the key), survives a reload and draws as chosen', ok, seen)
-      // Keyboard: Tab from the rack row reaches the select (Scale, which does not apply on TPS per kW, is skipped),
-      // with a ring; Enter opens it, the arrows move, Enter chooses.
-      await page.getByRole('radiogroup', { name: 'Rack capacity chart' }).getByRole('radio', { checked: true }).focus()
+      // Keyboard: Tab from the last count row (RTX PRO 6000's) reaches the select, the next control in Compare, with a
+      // ring; Enter opens it, the arrows move, Enter chooses.
+      await page.getByRole('radiogroup', { name: 'RTX PRO 6000' }).getByRole('radio', { checked: true }).focus()
       await page.keyboard.press('Tab')
       await page.waitForTimeout(400)
       const ring = await page.evaluate(() => {
@@ -358,18 +352,27 @@ await run(async () => {
       if (shots) await shot(page, 'image-text-default-375')
       await page.goto(app.base + S4)
       await settle(page)
-      await openFold(page)
-      seen.push({ what: 'fold open, text-only lines on', width: await wide(page) })
       if (shots) await shot(page, 'image-text-lines-on-375')
-      verdict('narrow: at 375 px nothing is wider than the window on Image + text, default and with the fold open', seen.every((x) => x.width <= 375), seen)
+      // The text-only run's list open (it is drawn by the kit, over the page).
+      await select(page).scrollIntoViewIfNeeded()
+      await select(page).click()
+      const listOpen = await page.getByRole('listbox', { name: 'Text-only run' }).waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)
+      // The list is a popover over the page: it adds no scroll width, so its own box and its options are measured.
+      const list = await page.getByRole('listbox', { name: 'Text-only run' }).evaluate((l) => {
+        const r = l.getBoundingClientRect()
+        const cut = [...l.querySelectorAll('[role="option"]')].filter((o) => o.scrollWidth > o.clientWidth + 0.5 || o.getBoundingClientRect().right > innerWidth + 0.5).map((o) => o.textContent)
+        return { left: Math.round(r.left), right: Math.round(r.right), inside: r.left >= -0.5 && r.right <= innerWidth + 0.5, cut }
+      }).catch(() => null)
+      seen.push({ what: 'text-only lines on, its list open', listOpen, list, width: list?.inside && list.cut.length === 0 ? await wide(page) : 9999 })
+      await page.keyboard.press('Escape')
+      verdict('narrow: at 375 px nothing is wider than the window on Image + text, default and with the text-only run\'s list open', seen.every((x) => x.width <= 375) && listOpen, seen)
       await page.close()
     }
 
     // ---- the pictures of task 9 (with --shots) -------------------------------------------------------------------
     if (shots && !only) {
-      // The text-only lines on, with the fold open on the row that draws them.
+      // The text-only lines on, the row that draws them in Compare.
       const on = await open(S4)
-      await openFold(on)
       await shot(on, 'image-text-lines-on-1440')
       // The column scrolls by itself at 1440: its own picture, scrolled to the Text-only run row.
       await on.evaluate(() => {

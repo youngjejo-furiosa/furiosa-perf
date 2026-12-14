@@ -25,9 +25,11 @@ const CASES = [
   { slo: 15, kw: {} },
   { slo: 20, kw: { kw_rngd: '6', kw_rtx: '1' } },
 ]
-// Models whose candidates may differ between the two pages, by name, each with its reason. None on the reference site.
+// Models whose candidates may differ between the two pages, by name, each with its reason.
+// Slice 5 task 1 (D91): two hand-made models whose RNGD ×n run measured only another shape. RNGD vs GPU collects
+// counts from every run of the RNGD platform, whatever its shape (summary.js:59); Explorer only from runs at the shape.
 /** @type {ReadonlySet<string>} */
-const POOLS_MAY_DIFFER = new Set([])
+const POOLS_MAY_DIFFER = new Set(['s5-null-last', 's5-other-shape'])
 
 async function main() {
   const vite = await createServer({

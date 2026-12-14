@@ -1,0 +1,31 @@
+{
+  "model": "extra/s5-dedup",
+  "hardware_product": "RNGD",
+  "backend_version": "2026.4.0",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 32,
+    "num-prompts": 128
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s5-dedup --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 32 --num-prompts 128 --save-result --result-dir /home/bench/results/baseline/RNGD_4_furiosa-llm_2026.4.0/text/extra--s5-dedup--variant/i1024-o1024-c32",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 32,
+    "Output Throughput(tok/s)": 554.24,
+    "Total Throughput(tok/s)": 1108.48,
+    "Request Throughput(req/s)": 0.5413,
+    "Median TTFT(s)": 0.1389,
+    "P99 TTFT(s)": 0.25,
+    "Median TPOT(ms)": 57.737,
+    "P99 TPOT(ms)": 75.058,
+    "Median E2EL(s)": 59.261,
+    "P99 E2EL(s)": 88.892,
+    "mean_power": 500,
+    "active_s": 76,
+    "completed": 136,
+    "ok": true
+  }
+}

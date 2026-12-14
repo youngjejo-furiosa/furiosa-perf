@@ -15,12 +15,16 @@
 //   npm run parity                         Run details, then Explorer
 //   npm run parity -- rerank               only links whose name or address contains "rerank" (both lists)
 //   npm run parity -- --only explorer      only Explorer (or --only run-details); a filter may follow
+//   npm run parity -- --only summary       only RNGD vs GPU (scripts/summary-parity.mjs, slice 5); it fails while it
+//                                          compares no fact, and joins the full run in slice 5 task 9. Any other
+//                                          --only value fails the run (slice 5 task 1, Codex #12)
 //   npm run parity -- --only explorer --part slice3,drawer   only those Explorer parts (slice2, slice3, drawer, slice4)
 //   PARITY_SHOW=1 npm run parity           also print every Run details fact read
 //   PARITY_ALL=1 npm run parity            print every Explorer difference, not the first 12 of each link
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { explorerParity } from './explorer-parity.mjs'
+import { SUMMARY_IN_FULL_RUN, summaryParity } from './summary-parity.mjs'
 import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
 
 const PORT_OLD = 5183
@@ -300,13 +304,19 @@ function readLinks() {
 await run(async () => {
   needSites()
   const args = process.argv.slice(2)
-  const part = args.indexOf('--only') >= 0 ? args.splice(args.indexOf('--only'), 2)[1] : undefined
+  // Slice 5 task 1 (Codex #12): an --only that names no suite (or none at all) would compare nothing, or everything,
+  // and pass; it fails instead.
+  const SUITES = ['run-details', 'explorer', 'summary']
+  const onlyAt = args.indexOf('--only')
+  const part = onlyAt >= 0 ? args.splice(onlyAt, 2)[1] : undefined
+  if ((onlyAt >= 0 && (part === undefined || !SUITES.includes(part))) || args.includes('--only')) throw new Error(`--only takes one of ${SUITES.join(', ')}; got ${JSON.stringify(part ?? null)}`)
   // Explorer's parts (slice 3 task 10): slice2 (its links, the fresh default, Best per side), slice3 (slice 3's links),
   // drawer (the drawer links), slice4 (slice 4's links as their tasks switch them on: Scale from task 2). All by default.
   const explorerParts = args.indexOf('--part') >= 0 ? (args.splice(args.indexOf('--part'), 2)[1] ?? '').split(',') : undefined
   const only = args[0]
   const runDetails = part === undefined || part === 'run-details'
   const explorer = part === undefined || part === 'explorer'
+  const summary = part === 'summary' || (part === undefined && SUMMARY_IN_FULL_RUN)
   const links = runDetails ? readLinks().filter((l) => !only || l.name.includes(only) || l.hash.includes(only)) : []
   if (runDetails && links.length === 0 && !explorer) throw new Error('no link to compare')
 
@@ -372,7 +382,9 @@ await run(async () => {
   await oldPage.close()
   await newPage.close()
   const explorerBad = explorer ? await explorerParity({ browser, oldBase: OLD, newBase: NEW, filter: only, parts: explorerParts }) : 0
-  const bad = unexpected + pageErrors.length + explorerBad
-  console.log(bad ? `\nFAIL: ${bad} unexpected differences or page errors` : `\nPASS: no unexpected difference${runDetails ? ` on ${links.length} Run details links` : ''}${explorer ? `${runDetails ? ' and' : ''} on Explorer` : ''}`)
+  const summaryBad = summary ? await summaryParity({ browser, oldBase: OLD, newBase: NEW, filter: only }) : 0
+  const bad = unexpected + pageErrors.length + explorerBad + summaryBad
+  const passed = [runDetails ? `${links.length} Run details links` : '', explorer ? 'Explorer' : '', summary ? 'RNGD vs GPU' : ''].filter(Boolean).join(', ')
+  console.log(bad ? `\nFAIL: ${bad} unexpected differences or page errors` : `\nPASS: no unexpected difference on ${passed}`)
   return bad ? 1 : 0
 })

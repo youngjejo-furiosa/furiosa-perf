@@ -21,7 +21,7 @@ import { imageTokenMap, textOnlyNote, textOnlyRuns } from '../../domain/explorer
 import { exactLink, newestPatch, referencePatch, tickPatch, type RunPick } from '../../domain/explorer/run-list'
 import { buildRunDrawer, drawerRunNames, type RunDrawerModel } from '../../domain/explorer/run-drawer'
 import { resolveShown, shownChanges, shownMultiple, shownPoints, viewPatch, type ShownRuns } from '../../domain/explorer/shown'
-import { chartOptions, optionPatch, type OptionKey, type OptionRow } from '../../domain/explorer/options'
+import { optionPatch, type OptionKey } from '../../domain/explorer/options'
 import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
 import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
@@ -31,7 +31,7 @@ import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type Pow
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, PageEmpty, PageFailed, PageHead, PageLoading, Panel, SidePage, useFoldOpen } from '../../shell'
 import { BatchesPanel } from './batches-panel'
-import { ChartGroup } from './chart-group'
+import { ChartBar, barRows } from './chart-bar'
 import { ChartPanel, type ChartPanelProps } from './chart-panel'
 type ChartPanelStage = ChartPanelProps['stage']
 import { ExportMenu } from './export-menu'
@@ -41,6 +41,7 @@ import { CompareGroup } from './compare-group'
 import { ModelScenarioGroup } from './model-scenario-group'
 import { PowerCostGroup, PowerCostSummary } from './power-cost-group'
 import { RunDrawer } from './run-drawer'
+import { TextOnlyRun, textOnlyRow } from './text-only-run'
 import { GoneRuns, RunList } from './run-list'
 import { useSelectedBatch } from './use-selected-batch'
 
@@ -56,13 +57,6 @@ const NO_MULTIPLE: Multiple = { state: 'none' }
 function notRebuilt(s: ExplorerScenario): string | undefined {
   if (s.task !== undefined && !taskBuilt(s.task)) return `${taskLabel(s.task)} is not rebuilt yet.`
   return undefined
-}
-
-// The rows of the Chart options fold (D54, D55): all four, Y scale, Rack capacity chart (task 5), Scale and the
-// text-only run, in that order, each as options.ts gives it. The text-only run applies on Image + text, rebuilt in
-// task 9; on any other task it does not, with its own reason.
-export function foldRows(s: ExplorerScenario): OptionRow[] {
-  return [...chartOptions(s)]
 }
 
 // The run files the page loads (D29): the resolver's (shown.ts): for "vs RTX PRO 6000" the pair, or, for Best per
@@ -145,12 +139,12 @@ function facts(s: ExplorerScenario, shown: ShownRuns | undefined) {
   }
 }
 
-// The four groups of the control column, always, in this order (structure doc). The first three are always open;
-// Power and cost is the one that folds (designer, 12 Dec), closed at first, showing its values while closed.
+// The three groups of the control column, always, in this order (structure doc; the Chart group became the chart
+// bar, chart controls placement, option A, 14 Dec). The first two are always open; Power and cost is the one that
+// folds (designer, 12 Dec), closed at first, showing its values while closed.
 export const GROUPS = [
   { id: 'model', title: 'Model and scenario' },
   { id: 'compare', title: 'Compare' },
-  { id: 'chart', title: 'Chart' },
 ] as const
 export const POWER = { id: 'power', title: 'Power and cost' } as const
 
@@ -309,9 +303,7 @@ export interface ExplorerViewProps {
   // Whether Power and cost is open; closed by default.
   powerOpen?: boolean
   onPowerOpenChange?(open: boolean): void
-  // Whether Chart options is open, closed by default; and a choice in it (D53: it replaces the address).
-  optionsOpen?: boolean
-  onOptionsOpenChange?(open: boolean): void
+  // A chart option, on the chart bar or (the text-only run) in Compare (D53: it replaces the address).
   onOption?(key: OptionKey, value: string): void
   onTask(task: TaskId): void
   onModel(model: string): void
@@ -394,8 +386,6 @@ function Resolved({
   onDrawerClosed,
   powerOpen = false,
   onPowerOpenChange = () => {},
-  optionsOpen = false,
-  onOptionsOpenChange = NOTHING_TO_DO,
   onOption = NOTHING_TO_DO,
   onTask,
   onModel,
@@ -492,6 +482,10 @@ function Resolved({
       onCopyLink={() => void exporting.copyLink()}
     />
   )
+  // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title; the
+  // Export menu at its end (D71).
+  const chartBar = (end?: React.ReactNode) => <ChartBar y={s.y} x={s.x} onY={onY} onX={onX} rows={barRows(s)} onOption={onOption} end={end} />
+  const textOnly = textOnlyRow(s)
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
   )
@@ -504,14 +498,15 @@ function Resolved({
         ...g,
         children: {
           model: <ModelScenarioGroup scenario={s} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />,
-          compare: <CompareGroup view={s.view} compare={compare} onView={onView} onShortcut={onShortcut} onCount={onCount} runList={runList} />,
-          chart: (
-            <ChartGroup
-              y={s.y}
-              x={s.x}
-              onY={onY}
-              onX={onX}
-              options={{ rows: foldRows(s), open: optionsOpen, onOpenChange: onOptionsOpenChange, onOption }}
+          compare: (
+            <CompareGroup
+              view={s.view}
+              compare={compare}
+              onView={onView}
+              onShortcut={onShortcut}
+              onCount={onCount}
+              runList={runList}
+              after={textOnly && <TextOnlyRun row={textOnly} onOption={onOption} />}
             />
           ),
         }[g.id],
@@ -528,7 +523,7 @@ function Resolved({
           <>
             {pick && <GoneRuns asked={pick.ticked.length + pick.gone.length} gone={pick.gone} />}
             {runs.state === 'failed' ? (
-              <Panel title="Chart">
+              <Panel title="Chart" bar={chartBar()}>
                 <PageFailed message={runs.message} />
               </Panel>
             ) : (
@@ -542,7 +537,7 @@ function Resolved({
                 params={params}
                 runHref={runHref}
                 onRunOpen={onRunOpen}
-                action={menu}
+                bar={chartBar(menu)}
                 stage={exporting.stage}
               />
             )}
@@ -756,7 +751,7 @@ function ShownChart({
   params,
   runHref,
   onRunOpen,
-  action,
+  bar,
   stage,
 }: {
   scenario: ExplorerScenario
@@ -769,8 +764,8 @@ function ShownChart({
   refreshing: boolean
   runHref(runId: string, shape: string | undefined): string
   onRunOpen?: ExplorerViewProps['onRunOpen']
-  // The Export menu, and while a picture is made the box off the screen (use-export.tsx).
-  action: React.ReactNode
+  // The chart bar with the Export menu at its end, and while a picture is made the box off the screen (use-export.tsx).
+  bar: React.ReactNode
   stage: ChartPanelStage
 }) {
   const changes = useMemo(() => changeFacts(chart.figures?.changes), [chart])
@@ -797,7 +792,7 @@ function ShownChart({
       changes={changes}
       rack={chart.rack}
       empty={s.custom && customEmpty(s.custom, params)}
-      action={action}
+      bar={bar}
       stage={stage}
     />
   )
@@ -881,8 +876,6 @@ export function ExplorerPage(): React.JSX.Element {
   const leave = useLeave()
   const { toast } = useToast()
   const [powerOpen, setPowerOpen] = useFoldOpen('explorer')
-  // Chart options, kept for the visit as Power and cost is (D54).
-  const [optionsOpen, setOptionsOpen] = useFoldOpen('explorer-chart-options')
   const [selected, setSelected] = useSelectedBatch()
   const state = useMemo<Loadable<ExplorerScenario>>(() => {
     if (index.state !== 'ready') return index
@@ -972,8 +965,6 @@ export function ExplorerPage(): React.JSX.Element {
       swapped={swapped}
       powerOpen={powerOpen}
       onPowerOpenChange={setPowerOpen}
-      optionsOpen={optionsOpen}
-      onOptionsOpenChange={setOptionsOpen}
       onOption={(key, value) => {
         if (state.state === 'ready') apply(CHANGES.option(key, value, state.value))
       }}

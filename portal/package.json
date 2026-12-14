@@ -14,7 +14,8 @@
     "site": "node scripts/site.mjs",
     "parity": "npm run build && npm run site && node scripts/parity.mjs",
     "checks": "npm run build && npm run site && node scripts/browser-checks.mjs",
-    "shots": "npm run build && npm run site && node scripts/shots.mjs"
+    "shots": "npm run build && npm run site && node scripts/shots.mjs",
+    "measure": "npm run build && npm run site && node scripts/measure.mjs"
   },
   "dependencies": {
     "@furiosa-ai/ui-kit": "0.1.0",

@@ -1,0 +1,15 @@
+/* MethodNote (method-note.tsx): tokens only, and no rule aims at a kit class. */
+
+/* In a panel's head (Panel's `note`), under the description lines: the head is a grid whose second column holds the
+ * panel's action, so the note keeps to the first column, as the description lines do. */
+.method-note {
+  grid-column-start: 1;
+}
+/* The method's lines: the size and colour of the caption above, a small gap between them. */
+.method-note-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}

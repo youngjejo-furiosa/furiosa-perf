@@ -54,4 +54,19 @@ describe('ControlGroups', () => {
     expect(h2s(draw(false))[3]).toContain('RNGD 3 kW')
     expect(draw(true)).not.toContain('RNGD 3 kW')
   })
+
+  // Slice 5 task 2 (D99): `folded` is optional, so RNGD vs GPU's column is three plain groups and nothing folds.
+  it('with no folded group: the plain groups alone, in order, and no fold anywhere', () => {
+    const html = renderToStaticMarkup(<ControlGroups label="Controls" groups={groups} />)
+    expect(html).toMatch(/class="ui-scroll-area[^"]*control-groups/)
+    expect(h2s(html).map((h) => text(h))).toEqual(['Model and scenario', 'Compare', 'Chart'])
+    expect(html).not.toMatch(/<button\b|ui-accordion|aria-expanded/)
+    expect(html).toMatch(/data-slot="field-group"[^>]*><p>views<\/p>/)
+  })
+
+  it('a folded group with no open state given starts closed', () => {
+    const html = renderToStaticMarkup(<ControlGroups label="Controls" groups={groups} folded={folded} />)
+    expect(/class="ui-accordion-item"[^>]*data-state="(open|closed)"/.exec(html)?.[1]).toBe('closed')
+    expect(h2s(html)[3]).toContain('RNGD 3 kW')
+  })
 })

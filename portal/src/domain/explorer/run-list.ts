@@ -5,7 +5,7 @@
 import type { RunSummary, SiteIndex } from '../../data/types'
 import type { Patch, RawSettings } from '../../settings/types'
 import { readCustomY } from '../custom-y'
-import { family } from '../platforms'
+import { family, famOrder } from '../platforms'
 import { powerFigures } from '../server-power'
 import { cmpVer, generationRuns, latestRuns, measurementKey } from '../versions'
 import { sideOf } from './compare'
@@ -60,9 +60,8 @@ export interface RunPick {
   newestOnly: boolean
 }
 
-// The old list's family order (common.js:127-130): RNGD, H100, H200, RTX, then any other hardware.
-const FAMILY_ORDER: Readonly<Record<string, number>> = { rngd: 0, h100: 1, h200: 2, rtx: 3, other: 4 }
-const famOrder = (hw: string) => FAMILY_ORDER[family(hw)] ?? 4
+// The old list's family order (common.js:127-130): RNGD, H100, H200, RTX, then any other hardware: platforms.ts's
+// famOrder (lifted there in slice 5 task 2).
 
 // The old list's order (explorer.js:271-276): hardware family, count, newest version first; ties as the old page's
 // list had them before its sort, which is stable: the task's pool first (generationRuns, the newest of each identical

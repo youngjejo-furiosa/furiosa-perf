@@ -5,7 +5,7 @@ import { pointsAt } from '../../data/shapes'
 import type { LoadedRun, RunSummary, SiteIndex } from '../../data/types'
 import type { Patch } from '../../settings/types'
 import type { MetricContext } from '../metrics'
-import { family } from '../platforms'
+import { family, isRtxPro6000 } from '../platforms'
 import { FAMILY_NAME } from '../server-power'
 import { tpsPerKwAtSlo } from '../slo'
 import { cmpVer, generationRuns } from '../versions'
@@ -51,11 +51,11 @@ const countsOf = (runs: readonly RunSummary[]) => [...new Set(runs.map((r) => r.
 // (common.js:136-140, explorer.js:278). Plain and layout runs both stay: Best per side scores each (Codex 5).
 // Which side a run's hardware is on, if either. The "rtx" family holds every RTX product (as server power does,
 // common.js:122-128), but this view compares with RTX PRO 6000 alone: another RTX card must not stand in for it, as
-// the old page kept the newest version per exact hardware (common.js:136-139; Codex, task 11).
+// the old page kept the newest version per exact hardware (common.js:136-139; Codex, task 11). The test is
+// platforms.ts's isRtxPro6000 (lifted there in slice 5 task 2).
 export function sideOf(hw: string): Side | undefined {
-  const f = family(hw)
-  if (f === 'rngd') return 'rngd'
-  if (f === 'rtx' && hw.toUpperCase().replace(/[^A-Z0-9]/g, '').includes('RTXPRO6000')) return 'rtx'
+  if (family(hw) === 'rngd') return 'rngd'
+  if (isRtxPro6000(hw)) return 'rtx'
   return undefined
 }
 

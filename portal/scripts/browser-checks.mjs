@@ -29,8 +29,9 @@
 //               the resolved facts, the fields); then Back undoes the five steps one at a time, in reverse order
 //   explorer-one-multiple  on every address of tests/links/explorer.txt, the arrow's number and the header's multiple
 //               are the same text wherever both show (and on SLO changes made from the field)
-//   explorer-keyboard-main  from the header's first run link, Tab reaches the run links, the Export menu's button and
-//               "Export CSV" (slice 4 task 11), the Batches metric chips, the
+//   explorer-keyboard-main  from the chart bar's first control, Tab reaches the bar's controls (Y axis · metric, X
+//               axis, Y scale, Rack chart, "More") and its Export menu's button (chart controls placement, option A,
+//               14 Dec), the header's run links, "Export CSV" (slice 4 task 11), the Batches metric chips, the
 //               "More" menu, the column heads' run links and every batch row in document order, each with a visible
 //               ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
 //               and picks from the keyboard
@@ -576,22 +577,23 @@ await run(async () => {
   if (wanted('explorer-keyboard-main')) {
     const page = await explorer('#explorer')
     try {
-      // What Tab must reach, in document order, from the header's first run link.
-      // The metric chips are one tab stop: the pressed chip.
+      // What Tab must reach, in document order, from the chart bar's first control (chart controls placement, option
+      // A, 14 Dec: the bar sits above the chart's title, Export at its end).
+      // The metric chips are one tab stop: the pressed chip; so is each chip row of the bar.
       const chip = await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).evaluate((e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`)
       const want = await page.evaluate((pressed) => {
         const name = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
+        // The bar's stops: the Y list's button, each chip row's pressed chip, "More", and Export at its end.
+        const bar = [...(document.querySelector('[role="toolbar"][aria-label="Chart controls"]')?.querySelectorAll('[data-slot="select-trigger"], [role="radio"][aria-checked="true"], [data-slot="dropdown-menu-trigger"]') ?? [])].map(name)
         const head = [...document.querySelectorAll('[data-basis="2"] a')].map(name)
-        // Slice 4 task 11: the Export menu's button at the right of the chart's head, and "Export CSV" in Batches'
-        // head, each after its panel's lines in document order.
-        const exportMenu = [...document.querySelectorAll('[data-slot="dropdown-menu-trigger"]')].filter((b) => b.textContent === 'Export').map(name)
+        // Slice 4 task 11: "Export CSV" in Batches' head, after its panel's lines in document order.
         const exportCsv = [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Export CSV').map(name)
         const more = [...document.querySelectorAll('.batches-more')].map(name)
         const cols = [...document.querySelectorAll('table.batches-table thead th[data-run] a')].map(name)
         const rows = [...document.querySelectorAll('table.batches-table tbody th button')].map(name)
-        return [...head, ...exportMenu, ...exportCsv, pressed, ...more, ...cols, ...rows]
+        return [...bar, ...head, ...exportCsv, pressed, ...more, ...cols, ...rows]
       }, chip)
-      await page.locator('[data-basis="2"] a').first().focus()
+      await page.getByRole('combobox', { name: 'Y axis · metric' }).focus()
       await page.keyboard.press('Shift+Tab')
       /** @type {{ name: string, ring: boolean }[]} */
       const reached = []
@@ -637,7 +639,7 @@ await run(async () => {
       await page.waitForFunction(() => /[?&]table=/.test(location.hash), null, { timeout: 3000 })
       const picked = new URLSearchParams(page.url().split('?')[1] ?? '').get('table')
       const ok = inOrder && rings && selected === 'selected' && copy.name === 'Copy all metrics' && copy.ring && copied === 1 && !!picked
-      verdict('explorer-keyboard-main Tab reaches the run links, Export, Export CSV, the Batches chips, More, the column links and every batch row in order, each with a ring; a row selects and copies from the keyboard; More picks',
+      verdict('explorer-keyboard-main Tab reaches the chart bar\'s controls and Export, the run links, Export CSV, the Batches chips, More, the column links and every batch row in order, each with a ring; a row selects and copies from the keyboard; More picks',
         ok, { inOrder, want, reached: inOrder ? `${reached.length} in order` : reached, rings: rings ? 'all' : reached.filter((r) => !r.ring).map((r) => r.name), selected, copy, copied, picked })
     } catch (e) {
       verdict('explorer-keyboard-main', false, { threw: e instanceof Error ? e.message.split('\n')[0] : String(e) })

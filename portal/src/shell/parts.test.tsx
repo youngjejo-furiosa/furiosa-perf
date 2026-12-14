@@ -26,6 +26,16 @@ describe('the shell parts', () => {
     )
   })
 
+  it('Panel with a bar (chart controls placement, option A): the bar first in the card, a rule under it, then the head', () => {
+    const html = renderToStaticMarkup(
+      <Panel title="Chart" bar={<div>BAR</div>}>
+        body
+      </Panel>,
+    )
+    expect(html).toMatch(/^<div data-slot="card" class="ui-card" [^>]*data-variant="plain"[^>]*><div>BAR<\/div><div [^>]*data-slot="separator"[^>]*><\/div><div data-slot="card-header"/)
+    expect(renderToStaticMarkup(<Panel title="Chart">body</Panel>)).not.toContain('separator')
+  })
+
   it('Panel without a description or an action draws neither', () => {
     const html = renderToStaticMarkup(<Panel title="Server">body</Panel>)
     expect(html).not.toContain('card-description')

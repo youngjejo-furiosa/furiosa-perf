@@ -3,7 +3,7 @@ import type { Featured, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/explorer-scenario.sample.json'
 import { hashCodec } from '../../settings/codec'
 import { readOldLink } from '../../settings/old-links'
-import { chartOptions, optionPatch, optionsSummary } from './options'
+import { chartOptions, optionPatch } from './options'
 import { readExplorer, resolveScenario } from './state'
 
 // Chart options (D54, D55; slice 4 task 2): the four rows, always in this order, each with its choices, the value the
@@ -22,7 +22,7 @@ describe('chartOptions', () => {
     const rows = chartOptions(resolve('#explorer'))
     expect(rows.map((r) => [r.key, r.label])).toEqual([
       ['yscale', 'Y scale'],
-      ['rackview', 'Rack capacity chart'],
+      ['rackview', 'Rack chart'],
       ['scale', 'Scale'],
       ['overlay', 'Text-only run'],
     ])
@@ -101,21 +101,5 @@ describe('optionPatch (D52, D53)', () => {
     const kw = resolve('#explorer?scale=8card')
     expect(optionPatch(kw, 'scale', 'measured')).toBeUndefined()
     expect(optionPatch(resolve('#explorer'), 'overlay', 'text')).toBeUndefined()
-  })
-})
-
-// The closed fold's row (D54, question 7): it names what is inside, as the wireframe draws it, from the rows given, so
-// it never names a row that is not there (the rack row comes in task 5).
-describe('optionsSummary (D54, question 7)', () => {
-  it('names the rows inside in order, in the wireframe’s words', () => {
-    const rows = chartOptions(resolve('#explorer'))
-    expect(optionsSummary(rows)).toBe('Y scale, rack capacity chart, Scale, text-only run')
-    expect(optionsSummary(rows.filter((r) => r.key !== 'rackview'))).toBe('Y scale, Scale, text-only run')
-    expect(optionsSummary([])).toBe('')
-  })
-  it('names the rows, not their values: the same words whatever the address asks', () => {
-    expect(optionsSummary(chartOptions(resolve('#explorer?y=out&yscale=log&scale=8card&rackview=show')))).toBe(
-      'Y scale, rack capacity chart, Scale, text-only run',
-    )
   })
 })

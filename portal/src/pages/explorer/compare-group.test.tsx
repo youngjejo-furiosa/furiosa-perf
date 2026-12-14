@@ -171,4 +171,16 @@ describe('CompareGroup', () => {
     rtx!('')
     expect(onCount.mock.calls).toEqual([['rngd', '8'], ['rtx', '1']])
   })
+
+  // Chart controls placement, option A (14 Dec): the text-only run moved into Compare, on Image + text.
+  it('`after` (the text-only run on Image + text): drawn after the views and their counts, outside the views\' group; none, nothing', () => {
+    const h = renderToStaticMarkup(<CompareGroup view="vs" compare={compareFor({})} {...NOOP} after={<p>AFTER</p>} />)
+    const group = h.lastIndexOf('</div>', h.indexOf('<p>AFTER</p>'))
+    expect(h.indexOf('<p>AFTER</p>')).toBeGreaterThan(h.indexOf('Pick runs…'))
+    expect(h.indexOf('<p>AFTER</p>')).toBeGreaterThan(h.lastIndexOf('role="radiogroup"'))
+    // The views' RadioGroup closes before it: the select is no radio row's sibling inside the group.
+    expect(h.slice(0, h.indexOf('<p>AFTER</p>'))).toMatch(/<\/div>$/)
+    expect(group).toBeGreaterThan(0)
+    expect(draw('vs', compareFor({}))).not.toContain('AFTER')
+  })
 })

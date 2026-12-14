@@ -101,9 +101,21 @@ export async function serve(folder, port, options = {}) {
   return `http://127.0.0.1:${port}/`
 }
 
-/** One headless Chrome (the installed one, as every earlier check used), closed by `stop`. */
-export async function launch() {
-  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+/**
+ * One headless Chrome (the installed one, as every earlier check used), closed by `stop`.
+ *
+ * `classicScrollbars`: scroll bars as Windows draws them, and macOS with a mouse: always shown, taking room beside
+ * the content. Playwright starts headless Chrome with `--hide-scrollbars`; without it this Chrome draws classic ones.
+ * (Overlay scroll bars, which take no room, are a page's `isMobile` context.) A check that relies on either says so
+ * by measuring a scrolling box's gutter (slice 5 task 2).
+ * @param {{ classicScrollbars?: boolean }} [options]
+ */
+export async function launch(options = {}) {
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    ...(options.classicScrollbars ? { ignoreDefaultArgs: ['--hide-scrollbars'] } : {}),
+  })
   stops.push(() => browser.close())
   return browser
 }

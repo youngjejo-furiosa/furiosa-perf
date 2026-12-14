@@ -81,9 +81,10 @@
 //
 // Accepted differences are listed one by one in ACCEPTED, each holding only for the exact case named; differences
 // that are by design and not compared are listed in NOT_COMPARED. Anything else fails the run.
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SITE_OLD, sourceModules } from './harness.mjs'
+import { PORTAL, SITE_OLD, sourceModules } from './harness.mjs'
 import { expectedPair, expectedReleases, formatOld, oldPage, parseAddress, readAtSloTpsUser, readDrawerLinks, readLinks, readOld, readOld4, readReleases, readRunOld, readSummaryBest, releasesComparable } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -96,6 +97,65 @@ import { expectedPair, expectedReleases, formatOld, oldPage, parseAddress, readA
 // Both pages compute each value with the same JavaScript arithmetic, so equality is expected; the tolerance only
 // absorbs a different order of operations: 1e-9 of the value (absolute under 1).
 export const TOLERANCE = 1e-9
+
+// ---- the fact record (slice 5 task 1; the plan's Codex review, #14) -------------------------------------------------
+// A count can stay the same while one fact is dropped and another added, so a full, unfiltered run also writes every
+// fact it compared, one line each, in the order compared: the comparison it belongs to, the fact, its outcome (same,
+// accepted:<id>, or DIFFERENT), and a short digest of the old and the new value. Plus one line per comparison with its
+// count. The run is sequential, so the order is fixed; values are digested, not written, to keep the file small.
+// The latest record is RECORD_LATEST. Once RECORD_BASE exists (slice 5 task 1 saved it, with PARITY_RECORD_SAVE=1),
+// every full run diffs the two line for line and fails on any difference: Explorer's facts stay those of task 1.
+export const RECORD_DIR = join(PORTAL, '.local', 'parity')
+export const RECORD_BASE = join(RECORD_DIR, 'explorer-facts.txt')
+export const RECORD_LATEST = join(RECORD_DIR, 'explorer-facts.latest.txt')
+/** @type {{ lines: string[], pending: string[] }} */
+const RECORD = { lines: [], pending: [] }
+// The day the reference site was built ("data as of", and the file's lines that repeat it) changes with every
+// `npm run site:old`; it is written as "<site day>" before digesting, so a rebuild on another day keeps the record.
+/** @type {{ siteDay: string | null }} */
+const MASK = { siteDay: null }
+const digest = (/** @type {unknown} */ v) => {
+  const text = JSON.stringify(v) ?? 'undefined'
+  return createHash('sha1').update(MASK.siteDay ? text.split(MASK.siteDay).join('<site day>') : text).digest('hex').slice(0, 12)
+}
+const oneLine = (/** @type {unknown} */ s) => String(s).replace(/[\t\n]+/g, ' ')
+/** One fact compared, held until its comparison is reported. @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted} [accepted] */
+function noteFact(fact, o, n, same, accepted) {
+  RECORD.pending.push(`${oneLine(fact)}\t${same ? 'same' : accepted ? `accepted:${accepted.id}` : 'DIFFERENT'}\t${digest(o)}\t${digest(n)}`)
+}
+/** The facts held so far, under the comparison's name, with its count. @param {string} name @param {number} counted @param {Found[]} found */
+function flushFacts(name, counted, found) {
+  const head = oneLine(name)
+  // A comparison that counts its facts without the per-fact helper (checks listed by hand): its differences.
+  const extra = RECORD.pending.length === counted ? [] : found.map((x) => `${oneLine(x.fact)}\t${x.accepted ? `accepted:${x.accepted.id}` : 'DIFFERENT'}\t${digest(x.old)}\t${digest(x.new)}`)
+  RECORD.lines.push(`${head}\t# ${counted} facts, ${found.filter((x) => x.accepted).length} accepted, ${found.filter((x) => !x.accepted).length} different`)
+  for (const l of [...RECORD.pending, ...extra]) RECORD.lines.push(`${head}\t${l}`)
+  RECORD.pending = []
+}
+/**
+ * Writes the latest record and diffs it with the saved one, line for line: the differing lines (none without a saved
+ * record). PARITY_RECORD_SAVE=1 makes the latest record the saved one.
+ * @returns {{ saved: boolean, base: boolean, lines: number, diff: string[] }}
+ */
+function writeRecord() {
+  mkdirSync(RECORD_DIR, { recursive: true })
+  if (RECORD.pending.length) flushFacts('(facts with no comparison named)', RECORD.pending.length, [])
+  const text = RECORD.lines.join('\n') + '\n'
+  writeFileSync(RECORD_LATEST, text)
+  if (process.env.PARITY_RECORD_SAVE) {
+    writeFileSync(RECORD_BASE, text)
+    return { saved: true, base: true, lines: RECORD.lines.length, diff: [] }
+  }
+  if (!existsSync(RECORD_BASE)) return { saved: false, base: false, lines: RECORD.lines.length, diff: [] }
+  const base = readFileSync(RECORD_BASE, 'utf8').split('\n')
+  const now = text.split('\n')
+  /** @type {string[]} */
+  const diff = []
+  for (let i = 0; i < Math.max(base.length, now.length); i++) {
+    if (base[i] !== now[i]) diff.push(`line ${i + 1}\n     saved:  ${base[i] ?? '(none)'}\n     latest: ${now[i] ?? '(none)'}`)
+  }
+  return { saved: false, base: true, lines: RECORD.lines.length, diff }
+}
 const close = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= TOLERANCE * Math.max(1, Math.abs(b))
 
 // The fresh default on this reference site, as decisions 1 and 6 give it: the first featured model, 1024/1024, RNGD at
@@ -419,6 +479,7 @@ function compareImage(old4, now) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted} [accepted] */
   const fact = (fact, o, n, same, accepted) => {
     counted++
+    noteFact(fact, o, n, same, accepted)
     if (!same) found.push({ fact, old: o, new: n, accepted })
   }
   const f = now.chart?.facts
@@ -768,6 +829,7 @@ function compareExplorer(old, now, ctx) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted | undefined} [accepted] */
   const fact = (fact, o, n, same, accepted) => {
     counted++
+    noteFact(fact, o, n, same, accepted)
     if (!same) found.push({ fact, old: o, new: n, accepted })
   }
   const r = now.resolved
@@ -1065,6 +1127,7 @@ function compareSlice3(old, now, c) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted | undefined} [accepted] */
   const fact = (fact, o, n, same, accepted) => {
     counted++
+    noteFact(fact, o, n, same, accepted)
     if (!same) found.push({ fact, old: o, new: n, accepted })
   }
   // The warning for ticked IDs that cannot be drawn (D43): every ID of `on` that is not on the site is named, and no
@@ -1200,6 +1263,7 @@ function compareOldAddress(/** @type {Facts} */ old, /** @type {Facts} */ now, /
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted} [accepted] */
   const fact = (fact, o, n, same, accepted) => {
     counted++
+    noteFact(fact, o, n, same, accepted)
     if (!same) found.push({ fact: `old address: ${fact}`, old: o, new: n, accepted })
   }
   if (!r) return { found: [{ fact: 'old address: resolved', old: 'the old page', new: 'nothing', accepted: undefined }], counted: 1 }
@@ -1232,6 +1296,7 @@ function compareScale(old4, oldFacts, now) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same */
   const fact = (fact, o, n, same) => {
     counted++
+    noteFact(fact, o, n, same)
     if (!same) found.push({ fact, old: o, new: n })
   }
   const r = now.resolved ?? {}
@@ -1304,6 +1369,7 @@ function compareYScale(old4, now) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same */
   const fact = (fact, o, n, same) => {
     counted++
+    noteFact(fact, o, n, same)
     if (!same) found.push({ fact, old: o, new: n })
   }
   const oldScale = old4.controls?.yscale ?? 'linear'
@@ -1357,6 +1423,7 @@ function compareRack(old4, now) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted} [accepted] */
   const fact = (fact, o, n, same, accepted) => {
     counted++
+    noteFact(fact, o, n, same, accepted)
     if (!same) found.push({ fact, old: o, new: n, accepted })
   }
   const o = old4.rack ?? {}
@@ -1462,6 +1529,7 @@ function compareCustom(old4, oldFacts, now) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted} [accepted] */
   const fact = (fact, o, n, same, accepted) => {
     counted++
+    noteFact(fact, o, n, same, accepted)
     if (!same) found.push({ fact, old: o, new: n, accepted })
   }
   const o = old4.formula
@@ -1529,37 +1597,69 @@ export const CUSTOM_LINK_COUNT = 14
 // ---- slice 4 (task 12): the four options as the old controls show them, and the picture's file ----------------------
 
 /**
- * Opens the address fresh and reads what a reader of it sees: the Chart options fold opened (each row's value as shown,
- * and whether it is disabled), then, closed again, the picture saved by Export → "Chart as SVG": its file name and every
- * word it holds, its three lines beside the screen's. Where the item is disabled, the menu's reason instead.
+ * Opens the address fresh and reads what a reader of it sees: the four chart options wherever they are drawn (each
+ * one's value as shown, and whether it is disabled), then the picture saved by Export → "Chart as SVG": its file name
+ * and every word it holds, its three lines beside the screen's. Where the item is disabled, the menu's reason instead.
+ *
+ * The options moved on 14 Dec (chart controls placement, option A): they were the four rows of the Chart options
+ * fold in the column; now Y scale and the rack chart are chips on the chart bar, Scale is a group in the bar's "More"
+ * menu, and the text-only run is a Select in Compare, drawn on Image + text only. Where a control is changed, not what
+ * it holds, so the reader changed and the facts did not: it reads the bar's chip rows in the bar's order, opens "More"
+ * by its button and reads its groups, then the text-only run, and gives them the fold's names ("Rack chart" is read
+ * as "Rack capacity chart"); a text-only run that is not drawn is read as the fold's disabled row (it applied nowhere
+ * else). The fact record is identical line for line (portal/.local/parity/explorer-facts.txt).
  * @param {Page} page @param {string} base @param {string} hash
  */
 async function readOptionsAndFile(page, base, hash) {
   await openNew(page, base + hash)
-  const trigger = page.getByRole('button', { name: /^Chart options/ })
-  /** @type {{ label: string, value: string, disabled: boolean }[]} */
-  let rows = []
-  if ((await trigger.count()) === 1) {
-    if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
-    await page.waitForFunction(() => document.querySelectorAll('.chart-options [data-slot="field"] > label').length >= 4, null, { timeout: 5000 }).catch(() => {})
-    rows = await page.evaluate(() =>
-      [...document.querySelectorAll('.chart-options [data-slot="field"]')]
-        .filter((f) => f.querySelector(':scope > label'))
-        .map((f) => {
-          const radios = [...f.querySelectorAll('[role="radio"]')]
-          const select = f.querySelector('[data-slot="select-trigger"]')
-          return {
-            label: f.querySelector(':scope > label')?.textContent ?? '',
-            value: select ? (select.querySelector('[data-slot="select-value"]')?.textContent ?? '') : (radios.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? ''),
-            disabled: select ? /** @type {HTMLButtonElement} */ (select).disabled : radios.length > 0 && radios.every((r) => /** @type {HTMLButtonElement} */ (r).disabled),
-          }
-        }),
-    )
-    // Closed again, so the fold is as the next link's fresh visit expects it (it is kept for the visit); its glide
-    // and the chart's new layout are let finish before the menu is opened.
-    await trigger.click()
-    await page.waitForTimeout(500)
+  await page.waitForFunction(() => !!document.querySelector('[role="toolbar"][aria-label="Chart controls"]'), null, { timeout: 5000 }).catch(() => {})
+  // "More" opened through its button, as a reader opens it, so a menu that cannot be opened reads as no Scale.
+  const more = page.getByRole('toolbar', { name: 'Chart controls' }).getByRole('button', { name: 'More', exact: true })
+  let menuShown = false
+  if ((await more.count()) === 1) {
+    await more.click()
+    menuShown = await page.getByRole('menu', { name: 'More' }).waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)
   }
+  /** @type {{ label: string, value: string, disabled: boolean }[]} */
+  const rows = await page.evaluate((shown) => {
+    const bar = document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
+    if (!bar) return []
+    // The fold's names for the controls as the bar names them now.
+    const OLD = /** @type {Record<string, string>} */ ({ 'Y scale': 'Y scale', 'Rack chart': 'Rack capacity chart' })
+    /** @type {{ label: string, value: string, disabled: boolean }[]} */
+    const out = []
+    // The bar's chip rows, in the order the bar draws them; Y axis · metric and X axis are not chart options. A row
+    // the fold had not is kept under its own name, so the order fact then differs.
+    for (const field of bar.querySelectorAll('[data-slot="field"]')) {
+      const label = field.querySelector(':scope > label')?.textContent ?? ''
+      const radios = [...field.querySelectorAll('[role="radio"]')]
+      if (!radios.length || label === 'X axis') continue
+      out.push({
+        label: OLD[label] ?? label,
+        value: radios.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? '',
+        disabled: radios.every((r) => /** @type {HTMLButtonElement} */ (r).disabled),
+      })
+    }
+    // The open "More" menu's groups, in its order.
+    const menu = bar.querySelector('[role="menu"][aria-label="More"]')
+    if (shown && menu?.matches(':popover-open'))
+      for (const group of menu.querySelectorAll('[role="group"]')) {
+        const items = [...group.querySelectorAll('[role="menuitemradio"]')]
+        out.push({
+          label: document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? '',
+          value: items.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? '',
+          disabled: items.length > 0 && items.every((r) => r.getAttribute('aria-disabled') === 'true'),
+        })
+      }
+    // The text-only run's Select in the column; not drawn (any task but Image + text): the fold's disabled row.
+    const l = [...document.querySelectorAll('.side-page-column label')].find((x) => x.textContent === 'Text-only run')
+    const trigger = l ? /** @type {HTMLButtonElement | null} */ (document.getElementById(l.getAttribute('for') ?? '')) : null
+    out.push(trigger ? { label: 'Text-only run', value: trigger.querySelector('[data-slot="select-value"]')?.textContent ?? '', disabled: trigger.disabled } : { label: 'Text-only run', value: '', disabled: true })
+    return out
+  }, menuShown)
+  if (menuShown) await page.keyboard.press('Escape')
+  // As before the move, the chart's late layout is let finish before the menu is opened.
+  await page.waitForTimeout(500)
   const screen = await page.evaluate(() => {
     const card = document.querySelector('[data-facts]')?.closest('[data-slot="card"]')
     return [card?.querySelector('h2')?.textContent ?? '', card?.querySelector('[data-basis="2"]')?.textContent ?? '', card?.querySelector('[data-basis="3"]')?.textContent ?? '']
@@ -1632,8 +1732,8 @@ async function readCsv(page) {
 const OVERLAY_WORDS = /** @type {Record<string, string>} */ ({ total: 'Same total length', text: 'Same text length', off: 'Hide' })
 
 /**
- * The four chart options as the old controls show them (D52-D55), against the new fold's rows as the reader sees
- * them: Y scale and the rack chart always; Scale and the text-only run applied exactly where the old page showed the
+ * The four chart options as the old controls show them (D52-D55), against the rows readOptionsAndFile gathers from
+ * where the new page draws them (the chart bar, its "More" menu, Compare; the fold's rows until 14 Dec): Y scale and the rack chart always; Scale and the text-only run applied exactly where the old page showed the
  * control, each with the value it showed; rack power where the old field showed (slice 4 task 12).
  * @param {Facts} old4 @param {Awaited<ReturnType<typeof readOptionsAndFile>>} seen @param {Facts} now
  */
@@ -1644,6 +1744,7 @@ function compareOptions(old4, seen, now) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same */
   const fact = (fact, o, n, same) => {
     counted++
+    noteFact(fact, o, n, same)
     if (!same) found.push({ fact, old: o, new: n })
   }
   const c = old4.controls ?? {}
@@ -1684,6 +1785,7 @@ function compareExport(old4, seen, now) {
   /** @param {string} fact @param {unknown} o @param {unknown} n @param {boolean} same @param {Accepted} [accepted] */
   const fact = (fact, o, n, same, accepted) => {
     counted++
+    noteFact(fact, o, n, same, accepted)
     if (!same || accepted) found.push({ fact, old: o, new: n, accepted })
   }
   const e = old4.exports ?? {}
@@ -1783,6 +1885,7 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
   /** @type {{ id: string, label: string }[]} */
   const metrics = METRICS.filter((/** @type {{ built: boolean }} */ m) => m.built).map((/** @type {{ id: string, label: string }} */ m) => ({ id: m.id, label: m.label }))
   const index = JSON.parse(readFileSync(join(SITE_OLD, 'data', 'index.json'), 'utf8'))
+  MASK.siteDay = ukDay(index.generated)
   const match = (/** @type {Link} */ l) => !filter || `${l.name} ${l.old} ${l.new}`.includes(filter)
   const links = parts.includes('slice2') ? readLinks().filter(match) : []
   const links3 = parts.includes('slice3') ? readLinks(undefined, { slice: 3 }).filter(match) : []
@@ -1821,6 +1924,7 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
   /** @param {string} name @param {Found[]} found @param {number} counted @param {string[]} notes @param {string[]} [heads] */
   const report = (name, found, counted, notes, heads = []) => {
     compared += counted
+    flushFacts(name, counted, found)
     const bad = found.filter((x) => !x.accepted)
     for (const x of found) if (x.accepted) acceptedCount.set(x.accepted, (acceptedCount.get(x.accepted) ?? 0) + 1)
     console.log(`${bad.length ? 'DIFFERENT' : 'same     '}  ${name}  (${counted} facts${found.length - bad.length ? `, ${found.length - bad.length} accepted` : ''})`)
@@ -2113,6 +2217,7 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
     /** @param {string} name @param {unknown} a @param {unknown} b @param {boolean} same @param {Accepted} [accepted] */
     const fact = (name, a, b, same, accepted) => {
       counted++
+      noteFact(name, a, b, same, accepted)
       if (!same) found.push({ fact: name, old: a, new: b, accepted })
     }
     const open = await page.evaluate(() => !!document.querySelector('dialog.run-drawer[open]'))
@@ -2288,7 +2393,14 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
         const sum = summaries.get(key)
         const theirs = [...(sum.pools[model] ?? [])].sort()
         const row = sum.rows.find((/** @type {{ model: string }} */ x) => x.model === model)
-        if (theirs.join('~') !== ids.join('~')) own.push({ fact: 'the runs both pages choose from', old: theirs, new: ids })
+        // Slice 5 task 1 (D91): RNGD vs GPU collects RNGD's counts from every run of the RNGD platform, whatever its
+        // shape (summary.js:59); Explorer only from runs at the shape. Where the old pool is Explorer's plus such runs
+        // alone, the two pages do not choose from the same runs, so the counts are listed, not compared (Codex 4).
+        const runOf = (/** @type {string} */ id) => /** @type {any} */ (index.runs.find((/** @type {{ id: string }} */ x) => x.id === id))
+        const unshaped = theirs.filter((id) => !ids.includes(id))
+        const d91 = unshaped.length > 0 && ids.every((id) => theirs.includes(id)) && unshaped.every((id) => { const r = runOf(id); return r && `${r.hw}|${r.backend}|${r.ver}` === platform && !(r.shapes ?? []).includes(shape) })
+        if (d91) listed.push(`${where}: RNGD vs GPU also counts RNGD runs that did not measure this shape (D91, summary.js:59), not compared: ${unshaped.join(', ')}`)
+        else if (theirs.join('~') !== ids.join('~')) own.push({ fact: 'the runs both pages choose from', old: theirs, new: ids })
         else if (!row) listed.push(`${where}: left out by RNGD vs GPU (${c.rtx.length ? 'no value on a side' : 'no RTX PRO 6000 run'})`)
         else {
           const counts = [row.rngd, row.gpu]
@@ -2299,6 +2411,10 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
         }
         compared += 2
         if (own.length) report(where, own, 2, [])
+        else {
+          flushFacts(where, 2, [])
+          RECORD.lines.push(`${oneLine(where)}\tcounts and their runs\tsame\t${digest([theirs, row ? [row.rngd, row.gpu] : null])}\t${digest(ids)}`)
+        }
       }
     }
     console.log(`  ${same} counts equal the old page's; listed, not compared:\n    ${listed.join('\n    ') || 'none'}`)
@@ -2307,6 +2423,20 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
   await old.close()
   await neu.close()
   console.log(`\nExplorer: ${compared} facts compared`)
+  // Slice 5 task 1 (Codex #14): a full run writes its fact record and diffs it with the saved one, line for line.
+  const full = !filter && ['slice2', 'slice3', 'drawer', 'slice4'].every((p) => parts.includes(p))
+  if (full) {
+    const r = writeRecord()
+    console.log(`Explorer fact record: ${r.lines} lines -> ${RECORD_LATEST}`)
+    if (r.saved) console.log(`  saved as the record later runs must equal: ${RECORD_BASE}`)
+    else if (!r.base) console.log(`  no saved record at ${RECORD_BASE} to diff with`)
+    else if (r.diff.length) {
+      console.log(`DIFFERENT  Explorer's fact record equals the saved one line for line (${RECORD_BASE})\n   ${r.diff.length} lines differ:`)
+      for (const d of r.diff.slice(0, process.env.PARITY_ALL ? r.diff.length : 20)) console.log(`   ${d}`)
+      unexpected++
+      failedLinks++
+    } else console.log(`  equal line for line to the saved record (${RECORD_BASE})`)
+  }
   // Task 12: the whole comparison does not shrink (a filtered or partial run is not held to it).
   if (!filter && ['slice2', 'slice3', 'drawer', 'slice4'].every((p) => parts.includes(p)) && compared < EXPLORER_FACTS_MIN) {
     console.log(`DIFFERENT  Explorer compares at least ${EXPLORER_FACTS_MIN} facts (task 12's count)\n   facts compared\n     old: ${EXPLORER_FACTS_MIN}\n     new: ${compared}`)

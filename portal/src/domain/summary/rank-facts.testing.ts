@@ -1,0 +1,344 @@
+// For tests and parity only (slice 5, plan task 5): what RNGD vs GPU ranks, draws and writes, as facts in one shape for
+// the old page and the new modules, and their comparison: the ranked list with its ratios, Show and "more", the bar
+// scale and lengths, each row's notes, values, multiple, bound and colour, the tiles, the picked model and its per-batch
+// chart, the title, caption, method and key, and the empty lines (plan section 3). The old facts come from task 1's
+// reader (scripts/summary-old.page.js), live in `npm run parity -- --only summary` or through the committed sample in the
+// unit tests; the new ones from rank.ts, batches.ts and words.ts. scripts/summary-parity.mjs loads this module through
+// Vite.
+//
+// A fact the new page states otherwise on purpose is compared with the old one after that change, and the difference is
+// reported as accepted with its reason from the plan's D100 list; any other difference is unexpected. The hardware's
+// shared names (D87, D100 (1)) are applied to the old text before comparing, silently, as task 4 does.
+import type { Featured, LoadedRun, RunSummary, SiteIndex } from '../../data/types'
+import type { RawSettings } from '../../settings/types'
+import { family, hardwareLabel, backendLabel } from '../platforms'
+import { SERVER_KW } from '../server-power'
+import { batchBars, modelTiles } from './batches'
+import { renamedOld } from './pick-facts.testing'
+import { rank } from './rank'
+import { readSummary, resolveSummary } from './state'
+import { panelWords } from './words'
+
+export interface SideFact {
+  run: string
+  n: number
+  v: number | null
+  ge: boolean
+}
+export interface RowFact {
+  model: string
+  notes: readonly { text: string; hint: string | null }[]
+  values: readonly [string, string]
+  multiple: string | null
+  bound: string | null
+  /** The multiple at 1× and above: the old page's accent colour, the new page's text colour (below 1×, dimmed). */
+  fromOne: boolean | null
+  bars: readonly [number, number]
+  tile: string
+}
+export interface GroupFact {
+  conc: number
+  rngd: number | null
+  gpu: number | null
+  ratio: number | null
+  multiple: string | null
+  /** The batch's label under its group: the old page wrote "b<conc>" there and the multiple above the bars. */
+  label: string
+}
+export interface RankFacts {
+  /** What the expectations of the listed differences read: the old page's settings for the address. */
+  context: {
+    task: string | null
+    higher: boolean
+    point: boolean
+    serverPower: boolean
+    dev: string | number | null
+    devShown: string | null
+    gpuHardware: string | null
+    gpuPower: number | null
+    servers: string
+  }
+  empty: string | null
+  noResults: boolean
+  ranked: readonly { model: string; rngd: SideFact; gpu: SideFact; perBatch: number | null; single: number | null; ratio: number | null }[]
+  total: number | null
+  more: { text: string; value: string } | null
+  scale: readonly [number, number] | null
+  rows: readonly RowFact[]
+  words: { title: string; caption: string; method: readonly string[]; key: readonly string[] } | null
+  perBatch: {
+    pick: string
+    heading: readonly [string, string]
+    series: readonly { name: string; run: string }[]
+    groups: readonly GroupFact[]
+    legend: readonly string[]
+    axis: readonly string[]
+    empty: string | null
+  } | null
+}
+
+const NO_RESULTS = 'No RNGD results for this task.'
+
+// D90, D100 (5), Codex #9: an address asking Best per side on Embedding or Rerank, where the new page applies Same as
+// RNGD. Its facts are compared with the old page's at dev=match (the address's pair); the old page at the address itself
+// may differ only where it applied Best per side while its control read "Same as RNGD".
+export const asksPoolingBest = (settings: RawSettings, now: RankFacts) => settings.dev === 'best' && (now.context.task === 'embedding' || now.context.task === 'rerank')
+export const poolingBestApplied = (old: RankFacts) => old.context.dev === 'best' && old.context.devShown === 'match'
+
+// The old page's facts, from what task 1's reader returns for a link (summary-old.page.js `facts()`), or the sample's
+// case expanded to that shape.
+export function oldRankFacts(f: any): RankFacts {
+  const s = f.settings
+  const side = (x: any): SideFact => ({ run: x.run, n: x.n, v: x.v, ge: x.ge })
+  const gpuHardware: string | null = s.gpuHw ?? (s.gpu && !String(s.gpu).startsWith('hw:') ? String(s.gpu).split('|')[0] : null)
+  return {
+    context: {
+      task: s.task ?? null,
+      higher: !!s.higher,
+      point: !!s.point,
+      serverPower: !!s.uses?.kw,
+      dev: s.dev ?? null,
+      devShown: s.devShown ?? null,
+      gpuHardware,
+      gpuPower: s.serverKw?.gpu ?? null,
+      servers: f.words?.parts?.servers ?? '',
+    },
+    empty: f.empty ?? null,
+    noResults: f.empty === NO_RESULTS,
+    ranked: (f.ranked ?? []).map((x: any) => ({ model: x.model, rngd: side(x.rngd), gpu: side(x.gpu), perBatch: x.perBatch, single: x.single, ratio: x.ratio })),
+    total: f.total ?? null,
+    more: f.more ?? null,
+    scale: f.scale ? [f.scale.maxRatio, f.scale.gpuLen] : null,
+    rows: (f.rows ?? []).map((r: any) => ({
+      model: r.model,
+      notes: r.notes.map((n: any) => ({ text: n.text, hint: n.hint })),
+      values: [r.rngd.text, r.gpu.text],
+      multiple: r.multiple,
+      bound: r.bound,
+      fromOne: r.accent,
+      bars: [r.bars.rngd, r.bars.gpu],
+      tile: r.tile,
+    })),
+    words: f.words ? { title: f.words.title, caption: f.words.caption, method: [f.words.how], key: f.words.key } : null,
+    perBatch: f.perBatch
+      ? {
+          pick: f.perBatch.pick,
+          heading: [f.perBatch.heading.name, f.perBatch.heading.sub],
+          series: f.perBatch.series.map((x: any) => ({ name: x.name, run: x.run })),
+          groups: f.perBatch.groups.map((g: any) => ({ conc: g.conc, rngd: g.rngd, gpu: g.gpu, ratio: g.ratio, multiple: g.multiple, label: `b${g.conc}` })),
+          legend: f.perBatch.legend,
+          axis: f.perBatch.axis,
+          empty: f.perBatch.empty,
+        }
+      : null,
+  }
+}
+
+// The new modules' facts for an address's settings, every run file the scenario asks for given (the page draws only
+// then). The chart's axis titles are as the kit writes them, in capitals.
+export function newRankFacts(index: SiteIndex, featured: Featured, settings: RawSettings, file: (id: string) => LoadedRun): RankFacts {
+  const s = resolveSummary(index, featured, readSummary(settings), settings)
+  const loaded = new Map(s.toLoad.map((id) => [id, file(id)]))
+  const ranking = rank(s, loaded)
+  if (!ranking) throw new Error('rank gave nothing with every run loaded')
+  const words = panelWords(s, ranking)
+  const side = (x: { run: RunSummary; n: number; v: number | null; ge: boolean }): SideFact => ({ run: x.run.id, n: x.n, v: x.v, ge: x.ge })
+  let perBatch: RankFacts['perBatch'] = null
+  if (s.metric.perBatch && ranking.rows.length) {
+    const tiles = modelTiles(ranking.rows, s.pick)
+    const row = ranking.rows.find((r) => r.model === tiles.pick)
+    if (!row) throw new Error(`no row for the picked model ${tiles.pick}`)
+    const b = batchBars(s, row, loaded)
+    perBatch = {
+      pick: tiles.pick as string,
+      heading: [b.heading.model, b.heading.comparison],
+      series: b.series.map((x) => ({ name: x.name, run: x.id === 'rngd' ? row.rngd.run.id : row.gpu.run.id })),
+      groups: b.groups.map((g) => ({ conc: g.conc, rngd: g.rngd, gpu: g.gpu, ratio: g.ratio, multiple: g.multiple ?? null, label: g.label })),
+      legend: b.series.map((x) => x.name),
+      axis: [b.valueTitle.toUpperCase(), b.categoryTitle.toUpperCase()],
+      empty: b.empty ?? null,
+    }
+  }
+  return {
+    context: {
+      task: s.task ?? null,
+      higher: s.metric.higher,
+      point: !!s.metric.perBatch,
+      serverPower: s.metric.uses.serverPower,
+      dev: s.dev.applied,
+      devShown: s.dev.shown,
+      gpuHardware: s.gpuHardware ?? null,
+      gpuPower: s.gpuHardware === undefined ? null : (s.power(s.gpuHardware) ?? null),
+      servers: '',
+    },
+    empty: words.empty ?? null,
+    noResults: s.noResults,
+    ranked: ranking.ranked.map((x) => ({ model: x.model, rngd: side(x.rngd), gpu: side(x.gpu), perBatch: x.perBatch, single: x.single, ratio: x.ratio })),
+    total: ranking.total,
+    more: ranking.more ?? null,
+    scale: [ranking.scale.maxRatio, ranking.scale.gpuLen],
+    rows: ranking.rows.map((r) => ({
+      model: r.model,
+      notes: r.notes.map((n) => ({ text: n.text, hint: null })),
+      values: [r.values.rngd, r.values.gpu],
+      multiple: r.multiple,
+      bound: r.bound === 'at-least' ? '≥' : r.bound === 'at-most' ? '≤' : r.ratio === null ? null : '',
+      fromOne: r.ratio === null ? null : !r.dimmed,
+      bars: [r.bars.rngd, r.bars.gpu],
+      tile: r.tile,
+    })),
+    words: { title: words.title, caption: words.caption, method: words.method, key: words.key },
+    perBatch,
+  }
+}
+
+// ---- the comparison --------------------------------------------------------------------------------------------------
+
+// The listed differences (plan D100), by the reason printed with each.
+export const REASONS = {
+  space: 'D100 (10): one space, not two, between a value and its count',
+  dash: 'D100 (9): a dash where a row has no multiple (question 13)',
+  hints: 'D100 (7): the hover hints are sentences in "How this is calculated" (D97)',
+  kwOther: "D100 (8): the GPU's server power named in the caption when kw_other gives one (D98)",
+  lower: 'D100 (3), D96: "lower is better" moves from the chart\'s legend to the caption (Codex #21)',
+  series: "D100 (3), D96: the chart's series are named with their platform and version, the chart's legend being the body's key",
+  legend: 'D100 (3), (4), D96: the legend is the two series; the "× = A vs B" item goes and "lower is better" moves to the caption',
+  label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 · 2.30×")',
+} as const
+
+// The old hover hints (summary.js:123-124) said once in the method note, as words.ts writes them: the notes' texts
+// without their leading "· ", each in quotes, then the hint.
+export function hintSentence(texts: readonly string[], hint: string): string {
+  return `${texts.map((t) => `“${t.replace(/^· /, '')}”`).join(', ')} after a name: ${hint}.`
+}
+// The method's sentences for the old rows' notes: one per hint, in the order the hints first appear on the rows shown,
+// the nearest-count note first.
+function oldHintLines(rows: readonly RowFact[]): string[] {
+  const byHint = new Map<string, string[]>()
+  for (const r of rows) for (const n of r.notes) {
+    if (!n.hint) continue
+    const texts = byHint.get(n.hint) ?? []
+    if (!texts.includes(n.text)) texts.push(n.text)
+    byHint.set(n.hint, texts)
+  }
+  const order = (h: string) => (/device count/.test(h) ? 0 : 1)
+  return [...byHint].sort(([a], [b]) => order(a) - order(b)).map(([hint, texts]) => hintSentence(texts, hint))
+}
+
+// The series name D96 gives a run: "RNGD ×8 · furiosa-llm 2026.4.0", "RTX PRO 6000 ×2 · vLLM 0.12.0".
+export const seriesName = (run: Pick<RunSummary, 'hw' | 'n' | 'backend' | 'ver'>) => `${hardwareLabel(run.hw)} ×${run.n} · ${backendLabel(run.backend)} ${run.ver}`
+
+// Two numbers alike: equal, or within 1e-9 relative (Chrome and Node differ in the last digit of geometric means, and
+// the sample keeps 12 significant digits).
+const near = (a: unknown, b: unknown) =>
+  a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)))
+const alike = (a: unknown, b: unknown): boolean => {
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => alike(x, b[i]))
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a)
+    return ka.length === Object.keys(b).length && ka.every((k) => alike((a as any)[k], (b as any)[k]))
+  }
+  return near(a, b)
+}
+
+export interface RankDifference {
+  fact: string
+  old: unknown
+  new: unknown
+  accepted?: string
+}
+
+// Every fact of the two compared: the number of facts and the differences, each accepted with its reason where the new
+// value is the old one after a listed change. `runOf` gives a run of the index by ID (the series' names); `hardware`
+// every hardware of the index (D87's renaming).
+export function compareRankFacts(
+  old: RankFacts,
+  now: RankFacts,
+  hardware: readonly string[],
+  runOf: (id: string) => RunSummary,
+): { counted: number; found: RankDifference[] } {
+  const found: RankDifference[] = []
+  let counted = 0
+  const rn = (t: string) => renamedOld(t, hardware)
+  // A fact: equal to the old value, or, where a listed change applies, to the old value after it (accepted).
+  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }) => {
+    counted++
+    if (alike(was, is)) return
+    if (changed && alike(changed.to, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
+    else found.push({ fact: name, old: changed ? changed.to : was, new: is })
+  }
+  fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.")', old.empty, now.empty)
+  if (old.noResults || now.noResults) {
+    fact('"No RNGD results for this task."', old.noResults, now.noResults)
+    return { counted, found }
+  }
+
+  // The ranking (summary.js:89-99): the order, each model's two sides and its ratios, Show and "more".
+  fact('the ranked list before Show: the models in order (ratio, highest first; none last; then by name)', old.ranked.map((x) => x.model), now.ranked.map((x) => x.model))
+  for (const o of old.ranked) {
+    const n = now.ranked.find((x) => x.model === o.model)
+    fact(`ranked ${o.model}: each side's run, count, value and bound`, [o.rngd, o.gpu], n && [n.rngd, n.gpu])
+    fact(`ranked ${o.model}: the per-batch, single-value and ranking ratios (within 1e-9)`, [o.perBatch, o.single, o.ratio], n && [n.perBatch, n.single, n.ratio])
+  }
+  fact('the ranked total', old.total, now.total)
+  fact('the models shown after Show', old.rows.map((r) => r.model), now.rows.map((r) => r.model))
+  fact('the "more" step', old.more, now.more)
+  fact('the bar scale over the rows shown: the largest multiple and the GPU bar (within 1e-9)', old.scale, now.scale)
+
+  // Each row shown (summary.js:105-127), in order.
+  for (const [i, o] of old.rows.entries()) {
+    const n = now.rows[i]
+    const at = `row ${i + 1} (${o.model})`
+    fact(`${at}: the notes after the name`, o.notes.map((x) => x.text), n?.notes.map((x) => x.text))
+    fact(`${at}: both values with their "≥" and count`, o.values, n?.values, { to: o.values.map((v) => v.replace('  ×', ' ×')), reason: REASONS.space })
+    fact(`${at}: the multiple with its mark`, o.multiple, n?.multiple, o.multiple === null ? { to: '—', reason: REASONS.dash } : undefined)
+    fact(`${at}: the bound ("≥", "≤" or none; none on both sides' bounds, question 1)`, o.bound, n?.bound)
+    fact(`${at}: the multiple at 1× and above (old accent, new text colour; below 1× dimmed, D100 (2))`, o.fromOne, n?.fromOne)
+    fact(`${at}: both bars' lengths (within 1e-9)`, o.bars, n?.bars)
+    fact(`${at}: the tile line`, rn(o.tile), n?.tile)
+  }
+
+  // The panel's words (summary.js:131-138, common.js:419-438).
+  if (old.words || now.words) {
+    const o = old.words
+    const n = now.words
+    fact('the title', o?.title, n?.title)
+    let caption = o?.caption
+    const reasons: string[] = []
+    const c = old.context
+    if (caption !== undefined && c.serverPower && c.gpuHardware && !Object.hasOwn(SERVER_KW, family(c.gpuHardware)) && c.gpuPower !== null && c.servers) {
+      caption = caption.replace(c.servers, c.servers.replace(/\.$/, `, ${hardwareLabel(c.gpuHardware)} ${c.gpuPower} kW.`))
+      reasons.push(REASONS.kwOther)
+    }
+    if (caption !== undefined && !c.higher) {
+      caption += ' Lower is better.'
+      reasons.push(REASONS.lower)
+    }
+    fact('the caption', o && rn(o.caption), n?.caption, reasons.length ? { to: caption && rn(caption), reason: reasons.join('; ') } : undefined)
+    fact('"How this is calculated": the old how-line', o?.method[0], n?.method[0])
+    const hints = oldHintLines(c.point ? [] : old.rows)
+    fact('"How this is calculated": the hover hints said once', [], n?.method.slice(1), hints.length ? { to: hints.map(rn), reason: REASONS.hints } : undefined)
+    fact('the key: RNGD and the GPU compared', o?.key.map(rn), n?.key)
+  }
+
+  // The tiles, the picked model and its per-batch chart (summary.js:106-112, common.js:336-368).
+  if (old.perBatch || now.perBatch) {
+    const o = old.perBatch
+    const n = now.perBatch
+    fact('the picked model', o?.pick, n?.pick)
+    fact('the picked heading: the model and its comparison line (Codex #21)', o && [o.heading[0], rn(o.heading[1])], n?.heading)
+    fact("the chart's two runs", o?.series.map((x) => x.run), n?.series.map((x) => x.run))
+    const names = o?.series.map((x) => seriesName(runOf(x.run)))
+    fact("the chart's series names", o?.series.map((x) => x.name), n?.series.map((x) => x.name), { to: names, reason: REASONS.series })
+    fact('the batches drawn', o?.groups.map((g) => g.conc), n?.groups.map((g) => g.conc))
+    for (const g of o?.groups ?? []) {
+      const ng = n?.groups.find((x) => x.conc === g.conc)
+      fact(`b${g.conc}: both values and the multiple's ratio (within 1e-9; a gap is null)`, [g.rngd, g.gpu, g.ratio], ng && [ng.rngd, ng.gpu, ng.ratio])
+      fact(`b${g.conc}: the label and its multiple`, g.label, ng?.label, g.multiple === null ? undefined : { to: `${g.label} · ${g.multiple}`, reason: REASONS.label })
+    }
+    fact('the legend', o?.legend, n?.legend, { to: names, reason: REASONS.legend })
+    fact('the axis titles, in capitals', o?.axis, n?.axis)
+    fact('"No measured batches."', o?.empty, n?.empty)
+  }
+  return { counted, found }
+}

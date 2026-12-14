@@ -1,0 +1,29 @@
+{
+  "model": "extra/s5-embed",
+  "hardware_product": "RNGD",
+  "backend_version": "2026.4.0",
+  "point": {
+    "random-input-len": 512,
+    "random-batch-size": 1,
+    "max-concurrency": 64,
+    "num-prompts": 256
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model extra/s5-embed --dataset-name random --random-input-len 512 --random-batch-size 1 --max-concurrency 64 --num-prompts 256 --save-result --result-dir /home/bench/results/baseline/RNGD_2_furiosa-llm_2026.4.0/embedding/extra--s5-embed/i512-b1-c64",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 512,
+    "Output Tokens": 0,
+    "Concurrent": 64,
+    "Inputs per Request": 1,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 570000,
+    "Sequence Throughput(seq/s)": 1113.281,
+    "Request Throughput(req/s)": 1113.281,
+    "Median E2EL(s)": 0.0076,
+    "P99 E2EL(s)": 0.0129,
+    "active_s": 30,
+    "completed": 100,
+    "ok": true,
+    "mean_power": 240
+  }
+}

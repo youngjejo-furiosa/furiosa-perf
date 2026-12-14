@@ -87,8 +87,10 @@ await run(async () => {
     made.push(name)
     console.log(`  ${name}`)
   }
+  // Since 14 Dec (chart controls placement, option A) the options are on the chart bar: "unfolding" opens its "More".
   const openFold = async (/** @type {Page} */ page) => {
-    const t = page.getByRole('button', { name: /^Chart options/ })
+    const t = page.getByRole('toolbar', { name: 'Chart controls' }).getByRole('button', { name: 'More', exact: true })
+    await t.scrollIntoViewIfNeeded()
     if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click()
     await page.waitForTimeout(500)
   }
@@ -108,7 +110,6 @@ await run(async () => {
 
   for (const width of [1440, 375]) {
     const w = String(width)
-    const col = width === 1440 ? 'column' : 'page'
     const scale = width === 1440 ? 2 : 1
 
     if (parts.includes('options')) {
@@ -117,11 +118,10 @@ await run(async () => {
         ['options-open', '#explorer?task=image-text&model=s4-image&y=out', true],
         ['options-open-disabled-rows', '#explorer', true],
       ])) {
-        // The column scrolls by itself within the window: a window tall enough to hold it whole.
-        const page = await open(hash, width, col === 'column' ? { scale, height: 2400 } : {})
+        // The options are on the chart bar since 14 Dec: the window, with "More" open where asked.
+        const page = await open(hash, width, width === 1440 ? { scale } : {})
         if (unfold) await openFold(page)
-        if (width === 375 && unfold) await page.getByRole('button', { name: /^Chart options/ }).scrollIntoViewIfNeeded()
-        await shot(page, `${name}-${w}.png`, col)
+        await shot(page, `${name}-${w}.png`, unfold && width === 375 ? 'window' : 'page')
         await close(page)
       }
     }

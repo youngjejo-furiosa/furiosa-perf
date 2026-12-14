@@ -1,0 +1,664 @@
+/// <reference lib="dom" />
+// `npm run measure -- --job <name> --page '<hash>' [--width 1440[,375]] [--regions column,bar,…]`: the measurement sheet
+// and the 2× crops of a design review (orchestration brief `design-review.md`, "What the builder prepares"), from the
+// built site (`npm run measure` builds and assembles it first), into .local/review/<job>/:
+//   - measurements.md: per width and region, the type styles with counts, the gaps between siblings and inside rows,
+//     every padding and margin, the x of each left edge with near misses, every border and rule with its element, and
+//     each value checked against the kit's scale, read from the kit's token CSS at run time (scripts/measure-lib.mjs);
+//   - <region>-<width>.png (or <region>-<n>-<width>.png when a region is cut in parts): cut from a capture at device
+//     scale 2, not scaled up;
+//   - page-<width>.png (the first screen) and page-<width>-full.png (the whole page), at scale 1.
+//
+// Regions (Explorer's; a region not on the page is noted, not an error):
+//   column   the control column, top to bottom (in parts when it scrolls)
+//   bar      the chart card's bar, down to the rule under it
+//   head     the chart card's head: title and basis lines
+//   batches  the Batches card's head, down to its table's header row
+//   power    the Power and cost group, opened (measured last: opening it moves the column)
+//   formula  the formula panel under the chart (only when named in --regions; it is there only with Y on a formula)
+//
+// Options:
+//   --height <px>          window height (default 1000 at 1280 px and wider, 900 below)
+//   --ready <selector>     what to wait for (default: a drawn chart)
+//   --base <url>           measure a site already served there, rather than serving .local/site-new on 5184
+//   --plant-gap <selector> a planted fault: sets `gap: 13px` on the elements chosen, to show the off-scale check works
+//   --strict               exit 1 when a value set by the portal's own classes is off the scale
+//
+// Servers and browser are closed on every exit (harness.mjs).
+import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
+import { customProps, gapsBetween, kitScale, kitTokenCss, offScale, regionSection, sheetHead } from './measure-lib.mjs'
+
+/** @typedef {import('playwright-core').Page} Page */
+/** @typedef {import('./measure-lib.mjs').Region} Region */
+
+const PORT = 5184
+const ALL = ['column', 'bar', 'head', 'batches', 'power', 'formula']
+// Measured unless --regions names others; `formula` is there only with Y on a formula.
+const DEFAULT = ['column', 'bar', 'head', 'batches', 'power']
+const LABELS = /** @type {Record<string, string>} */ ({
+  column: 'Control column',
+  bar: 'Chart bar',
+  head: 'Chart card head',
+  batches: 'Batches head',
+  power: 'Power and cost, open',
+  formula: 'Formula panel',
+})
+const READY = '[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'
+// Room around a crop, so its edges show what is next to it.
+const MARGIN = 12
+const PLANT_PX = 13
+
+/** @param {string[]} argv */
+function readArgs(argv) {
+  /** @type {Record<string, string | boolean>} */
+  const a = {}
+  for (let i = 0; i < argv.length; i++) {
+    const k = /** @type {string} */ (argv[i])
+    if (!k.startsWith('--')) throw new Error(`unexpected argument ${k}`)
+    const flag = k.slice(2)
+    if (flag === 'strict') a[flag] = true
+    else {
+      const v = argv[++i]
+      if (v === undefined) throw new Error(`${k} needs a value`)
+      a[flag] = v
+    }
+  }
+  const job = a.job
+  const pageHash = a.page
+  if (typeof job !== 'string' || !/^[\w.-]+(\/[\w.-]+)?$/.test(job) || job.split('/').some((p) => /^\.+$/.test(p))) {
+    throw new Error('--job <name> is needed (letters, digits, . _ -; one level of folder allowed, e.g. review/state)')
+  }
+  if (typeof pageHash !== 'string') throw new Error("--page '<hash>' is needed, e.g. '#explorer'")
+  const widths = String(a.width ?? '1440')
+    .split(',')
+    .map((w) => Number(w))
+  if (widths.some((w) => !Number.isInteger(w) || w < 320)) throw new Error('--width takes widths in px, e.g. 1440,375')
+  const regions = String(a.regions ?? DEFAULT.join(',')).split(',')
+  for (const r of regions) if (!ALL.includes(r)) throw new Error(`unknown region ${r}; known: ${ALL.join(', ')}`)
+  return {
+    job,
+    pageHash,
+    widths,
+    regions,
+    height: a.height === undefined ? undefined : Number(a.height),
+    ready: typeof a.ready === 'string' ? a.ready : READY,
+    base: typeof a.base === 'string' ? a.base : undefined,
+    plant: typeof a['plant-gap'] === 'string' ? a['plant-gap'] : undefined,
+    strict: a.strict === true,
+  }
+}
+
+// In the page: finds a region. Installed once per page as globalThis.__measure.
+function install() {
+  /** @param {Element | null | undefined} el */
+  const box = (el) => el?.getBoundingClientRect()
+  const cards = () => [...document.querySelectorAll('[data-slot="card"]')]
+  const bar = () => document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
+  /**
+   * @param {string} name
+   * @returns {{ root: Element, top: number, bottom: number, scroller?: Element, content?: Element } | null}
+   */
+  function find(name) {
+    if (name === 'column' || name === 'power') {
+      const area = document.querySelector('.side-page-column .control-groups')
+      if (!area) return null
+      const scroller = area.querySelector('[data-slot="scroll-area-viewport"]') ?? undefined
+      const content = area.querySelector('.control-groups-body') ?? undefined
+      if (name === 'column') {
+        const r = /** @type {DOMRect} */ (box(area))
+        return { root: area, top: r.top, bottom: r.bottom, scroller, content }
+      }
+      const item = area.querySelector('[data-slot="accordion-item"]')
+      if (!item) return null
+      const r = /** @type {DOMRect} */ (box(item))
+      return { root: item, top: r.top, bottom: r.bottom, scroller }
+    }
+    const tb = bar()
+    const chart = tb ? cards().find((c) => c.contains(tb)) : undefined
+    if (name === 'bar') {
+      if (!chart || !tb) return null
+      // The bar and the rule drawn under it (Panel's Separator), with the card's edge above.
+      const rule = tb.nextElementSibling?.getAttribute('data-slot') === 'separator' ? tb.nextElementSibling : tb
+      return { root: chart, top: /** @type {DOMRect} */ (box(chart)).top, bottom: /** @type {DOMRect} */ (box(rule)).bottom }
+    }
+    if (name === 'head') {
+      const card = chart ?? cards().find((c) => c.querySelector('[data-facts]'))
+      const head = card?.querySelector(':scope > [data-slot="card-header"]')
+      if (!card || !head) return null
+      const r = /** @type {DOMRect} */ (box(head))
+      return { root: card, top: r.top, bottom: r.bottom }
+    }
+    if (name === 'formula') {
+      // The panel under the chart while Y is a formula: the card whose title names the custom metric.
+      const card = cards().find((c) => [...c.querySelectorAll('h2')].some((h) => /custom metric/i.test(h.textContent ?? '')))
+      if (!card) return null
+      const r = /** @type {DOMRect} */ (box(card))
+      return { root: card, top: r.top, bottom: r.bottom }
+    }
+    if (name === 'batches') {
+      const card = cards().find((c) => [...c.querySelectorAll('h2')].some((h) => h.textContent?.trim() === 'Batches'))
+      if (!card) return null
+      const end = card.querySelector('thead') ?? card.querySelector(':scope > [data-slot="card-header"]')
+      return { root: card, top: /** @type {DOMRect} */ (box(card)).top, bottom: /** @type {DOMRect} */ (box(end)).bottom }
+    }
+    return null
+  }
+  /** @type {any} */ (globalThis).__measure = { find }
+}
+
+/**
+ * In the page: everything the sheet lists for one region. Boxes are in page coordinates.
+ * @param {{ name: string, colors: string[] }} arg
+ */
+function collect({ name, colors }) {
+  const found = /** @type {any} */ (globalThis).__measure.find(name)
+  if (!found) return null
+  const { root, scroller, content } = /** @type {{ root: Element, scroller?: Element, content?: Element }} */ (found)
+  // The region's window, in the page's coordinates, so it does not move as the page or the column scrolls.
+  const sy = scrollY
+  const sx = scrollX
+  const rootBox = root.getBoundingClientRect()
+  // A region measured inside a scrolling column: its window is the whole content, not the part in view.
+  const top = found.top + sy
+  const bottom = (content && name === 'column' ? content.getBoundingClientRect().bottom : found.bottom) + sy
+  const left = rootBox.left + sx
+
+  // Colour roles: what each kit colour token computes to here.
+  /** @type {Map<string, string[]>} */
+  const roleOf = new Map()
+  const probe = document.createElement('div')
+  document.body.append(probe)
+  for (const c of colors) {
+    probe.style.color = `var(${c})`
+    const v = getComputedStyle(probe).color
+    const list = roleOf.get(v) ?? []
+    list.push(c.slice('--ui-color-'.length))
+    roleOf.set(v, list)
+  }
+  probe.remove()
+  // Several tokens share a value; the role names come first, state and palette names last.
+  const quiet = /hover|pressed|active|scrollbar|thumb|ink-|field|focus|accent|decorative|scrim|primary/
+  /** @param {string} c */
+  const colourName = (c) => {
+    const roles = roleOf.get(c)
+    if (!roles) return c
+    return [...roles]
+      .sort((a, b) => (quiet.test(a) ? 1 : 0) - (quiet.test(b) ? 1 : 0))
+      .slice(0, 2)
+      .join(' = ')
+  }
+  /** @param {string} c */
+  const transparent = (c) => c === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(c) || / \/ 0\)$/.test(c)
+
+  // Who sets a value: the stylesheet rules that match the element and set the property. Every kit selector is wrapped
+  // in :where() (the kit's RULES, 6), so a rule whose selector is not is the portal's own. A rule inside a media
+  // query counts only while the query holds.
+  /** @type {{ part: string, kit: boolean, style: CSSStyleDeclaration }[]} */
+  const rules = []
+  /** @param {string} sel */
+  const split = (sel) => {
+    const out = []
+    let depth = 0
+    let cur = ''
+    for (const ch of sel) {
+      if (ch === '(' || ch === '[') depth++
+      else if (ch === ')' || ch === ']') depth--
+      if (ch === ',' && depth === 0) {
+        out.push(cur.trim())
+        cur = ''
+      } else cur += ch
+    }
+    if (cur.trim()) out.push(cur.trim())
+    return out
+  }
+  /** @param {CSSRuleList} list */
+  const walk = (list) => {
+    for (const r of list) {
+      if (r instanceof CSSStyleRule) for (const part of split(r.selectorText)) rules.push({ part, kit: part.startsWith(':where('), style: r.style })
+      else if (r instanceof CSSMediaRule) {
+        if (matchMedia(r.media.mediaText).matches) walk(r.cssRules)
+      } else if ('cssRules' in r && r.cssRules) walk(/** @type {CSSRuleList} */ (r.cssRules))
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      walk(sheet.cssRules)
+    } catch {
+      // A sheet from another origin cannot be read; the portal has none.
+    }
+  }
+  /** @type {Map<Element, Map<string, typeof rules>>} */
+  const matchedCache = new Map()
+  /**
+   * @param {Element} el
+   * @param {string | null} pseudo
+   * @returns {typeof rules}
+   */
+  const matched = (el, pseudo) => {
+    const byPseudo = matchedCache.get(el) ?? new Map()
+    matchedCache.set(el, byPseudo)
+    const key = pseudo ?? ''
+    const hit = byPseudo.get(key)
+    if (hit) return hit
+    const list = rules.filter(({ part }) => {
+      const has = /::?(before|after)\b/.test(part)
+      if (pseudo ? !part.includes(pseudo) && !part.includes(pseudo.slice(1)) : has) return false
+      if (!pseudo && part.includes('::')) return false
+      try {
+        return el.matches(part.replace(/::?(before|after)\b/g, '') || '*')
+      } catch {
+        return false
+      }
+    })
+    byPseudo.set(key, list)
+    return list
+  }
+  /**
+   * @param {Element} el
+   * @param {string | null} pseudo
+   * @param {string[]} props
+   * @returns {'portal' | 'kit' | 'inline' | 'default'}
+   */
+  const setBy = (el, pseudo, props) => {
+    if (!pseudo && el instanceof HTMLElement && props.some((p) => el.style.getPropertyValue(p))) return 'inline'
+    const list = matched(el, pseudo).filter((r) => props.some((p) => r.style.getPropertyValue(p)))
+    if (list.some((r) => !r.kit)) return 'portal'
+    return list.length ? 'kit' : 'default'
+  }
+  const sides4 = (/** @type {string} */ p) => [p, `${p}-top`, `${p}-right`, `${p}-bottom`, `${p}-left`, `${p}-block`, `${p}-inline`, `${p}-block-start`, `${p}-block-end`, `${p}-inline-start`, `${p}-inline-end`]
+  const GAP = ['gap', 'row-gap', 'column-gap', 'grid-gap']
+  const PAD = sides4('padding')
+  const MAR = sides4('margin')
+  const BORDER = [...sides4('border'), ...['width', 'color', 'style'].flatMap((k) => ['top', 'right', 'bottom', 'left', 'block-start', 'block-end', 'inline-start', 'inline-end'].map((s) => `border-${s}-${k}`)), 'border-width', 'border-color', 'border-style']
+  const BG = ['background', 'background-color']
+  const TYPE = ['font', 'font-size', 'line-height', 'font-weight', 'font-family']
+  /** Type is inherited: the nearest element, itself or an ancestor, whose rules set it. @param {Element} el */
+  const typeSetBy = (el) => {
+    for (let e = /** @type {Element | null} */ (el); e && e !== document.documentElement; e = e.parentElement) {
+      const who = setBy(e, null, TYPE)
+      if (who !== 'default') return who
+    }
+    return 'default'
+  }
+  /** @param {Element} el */
+  const ownText = (el) =>
+    [...el.childNodes]
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent ?? '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  /** @param {Element} el */
+  const desc = (el) => {
+    const cls = [...el.classList]
+    let d = el.tagName.toLowerCase() + (cls.length ? `.${cls.join('.')}` : '')
+    if (!cls.length) {
+      const slot = el.getAttribute('data-slot')
+      const role = el.getAttribute('role')
+      if (slot) d += `[${slot}]`
+      else if (role) d += `[role=${role}]`
+    }
+    const label = el.getAttribute('aria-label')
+    if (label) d += `[${label}]`
+    const t = ownText(el) || (el.children.length <= 2 ? (el.textContent ?? '').replace(/\s+/g, ' ').trim() : '')
+    if (t) d += ` "${t.slice(0, 28)}${t.length > 28 ? '…' : ''}"`
+    return d
+  }
+  /** @param {Element} el */
+  const visible = (el) => {
+    if (el.closest('svg') && el.tagName.toLowerCase() !== 'svg') return false
+    const r = el.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0 || (r.width <= 1 && r.height <= 1)) return false
+    return el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  }
+  /** @param {DOMRect} r */
+  const page = (r) => ({ left: r.left + sx, top: r.top + sy, right: r.right + sx, bottom: r.bottom + sy })
+  /** @param {Element} el */
+  const inside = (el) => {
+    const r = page(el.getBoundingClientRect())
+    return r.top >= top - 0.5 && r.bottom <= bottom + 0.5
+  }
+  /** @param {Element} el */
+  const touches = (el) => {
+    const r = page(el.getBoundingClientRect())
+    return r.bottom > top + 0.5 && r.top < bottom - 0.5
+  }
+  const px = (/** @type {string} */ v) => (v === 'normal' || v === '' ? null : parseFloat(v))
+
+  const all = [root, ...root.querySelectorAll('*')].filter((el) => visible(el) && touches(el))
+  const within = all.filter((el) => el === root || inside(el))
+
+  // Text: each element's own words, with its type style, and where its first glyph starts.
+  const texts = []
+  const edges = []
+  for (const el of within) {
+    const cs = getComputedStyle(el)
+    const tag = el.tagName.toLowerCase()
+    let text = ownText(el)
+    let x = null
+    /** @type {{ top: number, bottom: number } | null} */
+    let span = null
+    const own = page(el.getBoundingClientRect())
+    if (text) {
+      const node = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim())
+      if (node) {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const rect = [...range.getClientRects()].find((r) => r.width > 0)
+        if (rect) {
+          x = rect.left + sx
+          span = { top: rect.top + sy, bottom: rect.bottom + sy }
+        }
+      }
+    } else if ((tag === 'input' || tag === 'textarea') && el instanceof HTMLInputElement && el.type !== 'radio' && el.type !== 'checkbox') {
+      text = el.value || el.placeholder
+      if (text) {
+        x = own.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth)
+        span = { top: own.top, bottom: own.bottom }
+      }
+    }
+    if (text) {
+      texts.push({
+        text,
+        size: parseFloat(cs.fontSize),
+        lineHeight: px(cs.lineHeight),
+        weight: Number(cs.fontWeight),
+        family: (cs.fontFamily.split(',')[0] ?? '').trim().replace(/^['"]|['"]$/g, ''),
+        color: colourName(cs.color),
+        transform: cs.textTransform,
+        tracking: cs.letterSpacing,
+        owner: typeSetBy(el),
+      })
+      if (x !== null) edges.push({ x: x - left, label: `"${text.slice(0, 24)}"`, ...(span ?? { top: own.top, bottom: own.bottom }) })
+    }
+    // A control's box counts as an edge only where it is drawn: a left border or a fill. A borderless button's hit
+    // area (an accordion's row) is not a line a reader sees.
+    const interactive = /^(button|input|select|textarea|a)$/.test(tag) || /^(combobox|radiogroup|spinbutton|toolbar|group)$/.test(el.getAttribute('role') ?? '')
+    const drawn = (parseFloat(cs.borderLeftWidth) > 0 && !transparent(cs.borderLeftColor)) || !transparent(cs.backgroundColor)
+    if (interactive && drawn && !(el instanceof HTMLInputElement && (el.type === 'radio' || el.type === 'checkbox') && el.closest('label') === null)) {
+      edges.push({ x: own.left - left, label: `${tag}${el.getAttribute('role') ? `[${el.getAttribute('role')}]` : ''} box`, top: own.top, bottom: own.bottom })
+    }
+  }
+
+  // Gaps: each container's children drawn (display: contents flattened), in order.
+  /** @param {Element} el @returns {Element[]} */
+  const kids = (el) =>
+    [...el.children].flatMap((c) => {
+      const cs = getComputedStyle(c)
+      if (cs.display === 'contents') return kids(c)
+      if (cs.position === 'absolute' || cs.position === 'fixed') return []
+      return visible(c) && touches(c) ? [c] : []
+    })
+  const containers = []
+  for (const el of all) {
+    const cs = getComputedStyle(el)
+    // Words and links inside a sentence are not laid out by spacing.
+    if (el.tagName.toLowerCase() === 'svg' || cs.display === 'inline') continue
+    const children = kids(el)
+    if (children.length < 2) continue
+    const flexOrGrid = /flex|grid/.test(cs.display)
+    containers.push({
+      desc: desc(el),
+      owner: setBy(el, null, GAP),
+      display: cs.display + (cs.display.includes('flex') ? ` ${cs.flexDirection}${cs.flexWrap === 'wrap' ? ' wrap' : ''}` : ''),
+      // A row that spreads its children (justify-content: space-between and the like): the space between is left over.
+      spread: cs.display.includes('flex') && cs.flexDirection.startsWith('row') && /space-(between|around|evenly)/.test(cs.justifyContent),
+      cssGap: flexOrGrid ? { row: cs.rowGap === 'normal' ? 0 : parseFloat(cs.rowGap), column: cs.columnGap === 'normal' ? 0 : parseFloat(cs.columnGap) } : null,
+      // A child pushed along by an auto margin: the space before it is what is left over, not a gap.
+      boxes: children.map((c) => {
+        const map = 'computedStyleMap' in c ? c.computedStyleMap() : null
+        const auto = ['margin-left', 'margin-top'].some((m) => map?.get(m)?.toString() === 'auto')
+        return { ...page(c.getBoundingClientRect()), auto }
+      }),
+    })
+  }
+
+  // Padding and margins (an auto margin is space left over, not a value: it is left out).
+  const boxes = []
+  for (const el of within) {
+    const cs = getComputedStyle(el)
+    const sides = ['top', 'right', 'bottom', 'left']
+    const padding = sides.map((s) => parseFloat(cs.getPropertyValue(`padding-${s}`)) || 0)
+    const map = 'computedStyleMap' in el ? el.computedStyleMap() : null
+    const margin = sides.map((s) => {
+      const spec = map?.get(`margin-${s}`)
+      if (spec && spec.toString() === 'auto') return 0
+      return parseFloat(cs.getPropertyValue(`margin-${s}`)) || 0
+    })
+    if (padding.some((v) => v) || margin.some((v) => v)) boxes.push({ desc: desc(el), owner: setBy(el, null, PAD), marginOwner: setBy(el, null, MAR), padding, margin })
+  }
+
+  // Borders and rules, pseudo-elements included.
+  const lines = []
+  for (const el of within) {
+    const r = el.getBoundingClientRect()
+    for (const pseudo of [null, '::before', '::after']) {
+      const cs = getComputedStyle(el, pseudo)
+      if (pseudo && (cs.content === 'none' || cs.content === 'normal' || cs.display === 'none')) continue
+      const name = desc(el) + (pseudo ?? '')
+      const w = pseudo ? parseFloat(cs.width) || 0 : r.width
+      const h = pseudo ? parseFloat(cs.height) || 0 : r.height
+      const sides = ['top', 'right', 'bottom', 'left'].filter(
+        (s) => parseFloat(cs.getPropertyValue(`border-${s}-width`)) > 0 && !/none|hidden/.test(cs.getPropertyValue(`border-${s}-style`)) && !transparent(cs.getPropertyValue(`border-${s}-color`)),
+      )
+      if (sides.length) {
+        const first = /** @type {string} */ (sides[0])
+        lines.push({
+          desc: name,
+          owner: setBy(el, pseudo, BORDER),
+          kind: sides.length === 4 ? 'box' : 'rule',
+          sides: sides.length === 4 ? 'all' : sides.join(' '),
+          width: parseFloat(cs.getPropertyValue(`border-${first}-width`)),
+          color: colourName(cs.getPropertyValue(`border-${first}-color`)),
+          length: first === 'top' || first === 'bottom' ? w : h,
+        })
+      }
+      const separator = !pseudo && (el.getAttribute('data-slot') === 'separator' || el.getAttribute('role') === 'separator' || el.tagName.toLowerCase() === 'hr')
+      const thin = Math.min(w, h) > 0 && Math.min(w, h) <= 2 && Math.max(w, h) >= 24
+      if ((separator || thin) && !transparent(cs.backgroundColor)) {
+        lines.push({ desc: name, owner: setBy(el, pseudo, BG), kind: separator ? 'separator' : 'rule (filled)', sides: w >= h ? 'across' : 'down', width: Math.min(w, h), color: colourName(cs.backgroundColor), length: Math.max(w, h) })
+      }
+      if (cs.boxShadow && cs.boxShadow !== 'none') lines.push({ desc: name, owner: setBy(el, pseudo, ['box-shadow']), kind: 'shadow', sides: cs.boxShadow.slice(0, 60), width: 0, color: '', length: 0 })
+    }
+  }
+
+  const notes = []
+  if (scroller && scroller.scrollHeight > scroller.clientHeight + 1) notes.push(`The region scrolls: content ${Math.round(scroller.scrollHeight)} px in a ${Math.round(scroller.clientHeight)} px area (${Math.round(scroller.scrollHeight - scroller.clientHeight)} px hidden).`)
+  return {
+    box: { x: left, y: top, width: rootBox.width, height: bottom - top },
+    texts,
+    edges,
+    containers,
+    boxes,
+    lines,
+    notes,
+  }
+}
+
+/**
+ * In the page: where the next part of a region's crop is, after scrolling it into view from `seen` (px of the
+ * region already captured). Scrolls the window first, then the column's own scroll area.
+ * @param {{ name: string, seen: number, margin: number }} arg
+ */
+async function placePart({ name, seen, margin }) {
+  const found = /** @type {any} */ (globalThis).__measure.find(name)
+  if (!found) return null
+  const nav = () => {
+    const n = document.querySelector('[data-slot="navbar"], header')
+    const r = n?.getBoundingClientRect()
+    return r && r.bottom > 0 && getComputedStyle(/** @type {Element} */ (n)).position.match(/fixed|sticky/) ? r.bottom : 0
+  }
+  /** The target: the region's window; for the column, its content (which moves inside the scroll area). */
+  const target = () => {
+    const f = /** @type {any} */ (globalThis).__measure.find(name)
+    const rootBox = f.root.getBoundingClientRect()
+    if (name === 'column' && f.content) {
+      const c = f.content.getBoundingClientRect()
+      return { left: rootBox.left, right: rootBox.right, top: c.top, bottom: c.bottom }
+    }
+    return { left: rootBox.left, right: rootBox.right, top: f.top, bottom: f.bottom }
+  }
+  const settle = () => new Promise((done) => setTimeout(done, 350))
+  let t = target()
+  const want = t.top + seen - margin
+  window.scrollBy(0, want - nav() - 4)
+  await settle()
+  t = target()
+  const rest = t.top + seen - margin - nav() - 4
+  if (found.scroller && Math.abs(rest) > 1) {
+    found.scroller.scrollTop += rest
+    await settle()
+    t = target()
+  }
+  let top = Math.max(nav(), 0)
+  let bottom = innerHeight
+  if (found.scroller) {
+    const s = found.scroller.getBoundingClientRect()
+    top = Math.max(top, s.top - 2)
+    bottom = Math.min(bottom, s.bottom + 2)
+  }
+  const clipTop = Math.max(top, t.top - margin)
+  const clipBottom = Math.min(bottom, t.bottom + margin)
+  const clipLeft = Math.max(0, t.left - margin)
+  const clipRight = Math.min(document.documentElement.clientWidth, t.right + margin)
+  return {
+    clip: { x: clipLeft, y: clipTop, width: clipRight - clipLeft, height: clipBottom - clipTop },
+    seenAfter: clipBottom - t.top,
+    total: t.bottom - t.top,
+  }
+}
+
+/**
+ * The crops of one region at scale 2, in parts when it is taller than what is in view: each part is shot as soon as
+ * it is placed, and a region that fits in one is renamed to its plain name.
+ * @param {Page} page
+ * @param {string} name
+ * @param {number} width
+ * @param {string} out
+ */
+async function crop(page, name, width, out) {
+  const files = []
+  let seen = 0
+  for (let i = 0; i < 8; i++) {
+    const p = await page.evaluate(placePart, { name, seen, margin: MARGIN })
+    if (!p || p.clip.height < 8) break
+    const file = `${name}-${i + 1}-${width}.png`
+    await page.screenshot({ path: join(out, file), clip: p.clip })
+    files.push(file)
+    if (p.seenAfter >= p.total - 1) break
+    // The next part starts a little above where this one ended, so nothing falls between two.
+    const next = p.seenAfter - 24
+    if (next <= seen) break
+    seen = next
+  }
+  if (files.length === 1) {
+    const plain = `${name}-${width}.png`
+    renameSync(join(out, /** @type {string} */ (files[0])), join(out, plain))
+    return [plain]
+  }
+  return files
+}
+
+/**
+ * Opens the page at a width and scale and waits for it to settle.
+ * @param {import('playwright-core').Browser} browser
+ * @param {string} url
+ * @param {number} width
+ * @param {number} height
+ * @param {number} scale
+ * @param {ReturnType<typeof readArgs>} args
+ */
+async function open(browser, url, width, height, scale, args) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
+  const page = await context.newPage()
+  await page.goto(url)
+  await page.waitForSelector(args.ready, { timeout: 20000 })
+  await page.evaluate(() => document.fonts.ready)
+  if (args.plant) {
+    await page.addStyleTag({ content: `${args.plant} { gap: ${PLANT_PX}px !important; row-gap: ${PLANT_PX}px !important; column-gap: ${PLANT_PX}px !important; }` })
+  }
+  await page.mouse.move(width - 2, height - 2)
+  await page.waitForTimeout(800)
+  return { context, page }
+}
+
+await run(async () => {
+  const args = readArgs(process.argv.slice(2))
+  const out = join(PORTAL, '.local', 'review', args.job)
+  mkdirSync(out, { recursive: true })
+  // This script's own files from an earlier run, so no stale part is left over; anything else there stays.
+  for (const f of readdirSync(out)) if (f === 'measurements.md' || new RegExp(`^(${ALL.join('|')}|page)(-\\d+)?-\\d+(-full)?\\.png$`).test(f)) rmSync(join(out, f))
+
+  const css = kitTokenCss()
+  const scale = kitScale(css)
+  const colors = [...customProps(css).keys()].filter((k) => k.startsWith('--ui-color-') && !k.startsWith('--ui-color-chart-'))
+  const base = args.base ?? (await serve(SITE_NEW, PORT))
+  const url = new URL(args.pageHash, base).href
+  const browser = await launch()
+
+  const sections = []
+  let offenders = 0
+  for (const width of args.widths) {
+    const height = args.height ?? (width >= 1280 ? 1000 : 900)
+    sections.push(`## ${width} px (window ${width} × ${height})`, '')
+    const { context, page } = await open(browser, url, width, height, 2, args)
+    await page.evaluate(install)
+    // Power and cost last: opening it moves the column.
+    const order = [...args.regions].sort((a, b) => (a === 'power' ? 1 : 0) - (b === 'power' ? 1 : 0))
+    for (const name of order) {
+      if (name === 'power') {
+        const trigger = page.locator('.side-page-column [data-slot="accordion-trigger"]').first()
+        if ((await trigger.count()) && (await trigger.getAttribute('aria-expanded')) !== 'true') {
+          await trigger.click()
+          await page.waitForTimeout(700)
+          await page.mouse.move(width - 2, height - 2)
+        }
+      }
+      const data = await page.evaluate(collect, { name, colors })
+      if (!data) {
+        sections.push(`### ${LABELS[name]} (\`${name}\`)`, '', 'Not on the page in this state.', '')
+        console.log(`${width} ${name}: not on the page`)
+        continue
+      }
+      const crops = await crop(page, name, width, out)
+      /** @type {Region} */
+      const region = {
+        name,
+        label: /** @type {string} */ (LABELS[name]),
+        box: data.box,
+        crops,
+        texts: data.texts,
+        edges: data.edges,
+        boxes: data.boxes,
+        lines: data.lines,
+        notes: data.notes,
+        containers: data.containers.map((c) => ({ desc: c.desc, owner: c.owner, display: c.display, cssGap: c.cssGap, gaps: gapsBetween(c.boxes, { spread: c.spread, gap: c.cssGap?.column ?? 0 }) })),
+      }
+      sections.push(regionSection(region, scale))
+      const counts = offScale(region, scale)
+      offenders += counts.portal.length
+      console.log(
+        `${width} ${name}: off scale: css gaps ${counts.cssGaps.join('/')}, box gaps ${counts.boxGaps.join('/')}, padding ${counts.padding.join('/')}, types ${counts.types[0]} off ${counts.types[1]} near of ${counts.types[2]}; portal-set off scale: ${counts.portal.length ? counts.portal.join('; ') : 'none'}; crops ${crops.join(', ')}`,
+      )
+    }
+    await context.close()
+
+    // The whole page, at scale 1: the first screen and the full length.
+    const whole = await open(browser, url, width, height, 1, args)
+    await whole.page.screenshot({ path: join(out, `page-${width}.png`) })
+    await whole.page.screenshot({ path: join(out, `page-${width}-full.png`), fullPage: true })
+    await whole.context.close()
+  }
+
+  const planted = args.plant ? `\`gap: ${PLANT_PX}px\` set on \`${args.plant}\` (--plant-gap)` : undefined
+  const when = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  writeFileSync(join(out, 'measurements.md'), sheetHead({ job: args.job, page: args.pageHash, widths: args.widths, when, planted }, scale) + '\n' + sections.join('\n'))
+  console.log(`wrote .local/review/${args.job}/measurements.md`)
+  if (args.strict && offenders) {
+    console.error(`--strict: ${offenders} value(s) set by the portal's own classes are off the kit's scale`)
+    return 1
+  }
+  return 0
+})

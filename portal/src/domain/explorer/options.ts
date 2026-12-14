@@ -1,7 +1,9 @@
-// Chart options (D54, D55; slice 4 task 2): the four rows of the fold inside Chart, always all four and in this order,
-// each a chip row of the old page's choices (explorer.js:506-510) in the wireframe's words. A row that does not apply
-// stays, greyed, with its reason, and still shows the value the address asks (Codex 7): that key stays in the address
-// untouched, so it works again once it applies. Pure: the fold only draws what this returns.
+// Chart options (D54, D55; slice 4 task 2): the four options, always all four and in this order, each with the old
+// page's choices (explorer.js:506-510) in the wireframe's words. A row that does not apply stays, greyed, with its
+// reason, and still shows the value the address asks (Codex 7): that key stays in the address untouched, so it works
+// again once it applies. Since the chart controls placement (option A, 14 Dec) the first three are on the chart bar
+// (chart-bar.tsx; Scale under "More") and the text-only run is in Compare on Image + text (text-only-run.tsx). "Rack
+// chart" is the bar's shorter name for the rack capacity chart. Pure: those parts only draw what this returns.
 import type { Patch } from '../../settings/types'
 import { OVERLAYS, RACKVIEWS, SCALES, YSCALES, type ExplorerScenario } from './state'
 
@@ -27,7 +29,7 @@ const CHOICES: Readonly<Record<OptionKey, readonly { value: string; label: strin
 }
 const LABEL: Readonly<Record<OptionKey, string>> = {
   yscale: 'Y scale',
-  rackview: 'Rack capacity chart',
+  rackview: 'Rack chart',
   scale: 'Scale',
   overlay: 'Text-only run',
 }
@@ -58,16 +60,4 @@ export function optionPatch(s: ExplorerScenario, key: OptionKey, value: string):
   const r = row(key, s)
   if (!r.applies || value === r.value || !r.choices.some((c) => c.value === value)) return undefined
   return { [key]: value === r.choices[0]?.value ? null : value }
-}
-
-// The closed fold's row (D54, question 7): what is inside, named as the wireframe names it, in order. Built from the
-// rows given, so it names only the rows the fold holds.
-const SUMMARY: Readonly<Record<OptionKey, string>> = {
-  yscale: 'Y scale',
-  rackview: 'rack capacity chart',
-  scale: 'Scale',
-  overlay: 'text-only run',
-}
-export function optionsSummary(rows: readonly OptionRow[]): string {
-  return rows.map((r) => SUMMARY[r.key]).join(', ')
 }
