@@ -5,9 +5,10 @@ import { ModelTiles } from './model-tiles'
 // RNGD vs GPU's model tiles (D96; slice 5 task 8; Codex #23): a kit Grid of kit Item buttons, one per ranked model
 // shown, each with the model's name and its comparison line; the picked one drawn selected and said pressed.
 
+// RNGD vs GPU passes the model as both the tile's id and its title (slice 6 D146).
 const TILES = [
-  { model: 'a', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0 · 3.00×', pressed: false },
-  { model: 'b', line: 'RNGD ×8 · RTX PRO 6000 ×2 · vLLM 0.12.0 · 2.47× faster', pressed: true },
+  { id: 'a', title: 'a', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0 · 3.00×', pressed: false },
+  { id: 'b', title: 'b', line: 'RNGD ×8 · RTX PRO 6000 ×2 · vLLM 0.12.0 · 2.47× faster', pressed: true },
 ]
 const html = renderToStaticMarkup(<ModelTiles tiles={TILES} label="Models" onPick={() => {}} />)
 const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
@@ -24,7 +25,7 @@ describe('ModelTiles', () => {
     for (const [i, b] of buttons.entries()) {
       expect(b[1]).toMatch(/type="button"/)
       expect(b[1]).toMatch(/class="ui-item model-tiles-tile"/)
-      expect(b[2]).toContain(`>${TILES[i]?.model}<`)
+      expect(b[2]).toContain(`>${TILES[i]?.title}<`)
       expect(b[2]).toContain(`>${TILES[i]?.line}<`)
     }
   })
@@ -34,5 +35,36 @@ describe('ModelTiles', () => {
   })
   it('each tile is marked with its model as a row shown, so focus can be sent to one after "more" (portal-orch, task 8)', () => {
     expect(buttons.map((b) => /data-shown-row="([^"]*)"/.exec(b[1] ?? '')?.[1])).toEqual(['a', 'b'])
+  })
+})
+
+// Slice 6 D146 (Codex #15 on its plan): a tile is picked by an id of its own, apart from its title. Releases' tiles are a
+// model and a count (`model|n`), so one model can have two tiles. This fixture's ids differ from its titles.
+describe('ModelTiles, picked by id', () => {
+  const PICKS = [
+    { id: 'qwen|4', title: 'qwen', line: 'RNGD ×4 · 2026.4.0, 2026.5.0b0 · 1.10×', pressed: false },
+    { id: 'qwen|8', title: 'qwen', line: 'RNGD ×8 · 2026.4.0, 2026.5.0b0 · 1.20×', pressed: true },
+  ]
+  const picked: string[] = []
+  const el = ModelTiles({ tiles: PICKS, label: 'Models', onPick: (id) => picked.push(id) })
+  const html = renderToStaticMarkup(el)
+  const tiles = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
+  // The kit Grid's children, as React elements: one Item per tile.
+  const items = ([] as React.ReactElement<{ onClick(): void }>[]).concat((el.props as { children: React.ReactElement<{ onClick(): void }>[] }).children)
+  it('each tile shows its title and its line; two tiles of one model are both drawn', () => {
+    expect(tiles).toHaveLength(2)
+    expect(tiles.map((b) => /data-slot="item-title"[^>]*>([^<]*)</.exec(b[2] ?? '')?.[1])).toEqual(['qwen', 'qwen'])
+    expect(tiles.map((b) => b[2])).toEqual([expect.stringContaining(PICKS[0]!.line), expect.stringContaining(PICKS[1]!.line)])
+  })
+  it('each tile is keyed and marked as a row shown by its id, not its title', () => {
+    expect(tiles.map((b) => /data-shown-row="([^"]*)"/.exec(b[1] ?? '')?.[1])).toEqual(['qwen|4', 'qwen|8'])
+    expect(items.map((x) => x.key)).toEqual(['qwen|4', 'qwen|8'])
+  })
+  it('a click reports the tile\'s id', () => {
+    for (const x of items) x.props.onClick()
+    expect(picked).toEqual(['qwen|4', 'qwen|8'])
+  })
+  it('the picked tile is the one pressed, by id', () => {
+    expect(tiles.map((b) => /aria-pressed="(true|false)"/.exec(b[1] ?? '')?.[1])).toEqual(['false', 'true'])
   })
 })

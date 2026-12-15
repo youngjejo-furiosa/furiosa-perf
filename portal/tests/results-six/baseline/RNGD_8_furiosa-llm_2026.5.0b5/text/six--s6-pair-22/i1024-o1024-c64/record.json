@@ -1,0 +1,31 @@
+{
+  "model": "six/s6-pair-22",
+  "hardware_product": "RNGD",
+  "backend_version": "2026.5.0b5",
+  "point": {
+    "random-input-len": 1024,
+    "random-output-len": 1024,
+    "max-concurrency": 64,
+    "num-prompts": 256
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model six/s6-pair-22 --dataset-name random --random-input-len 1024 --random-output-len 1024 --max-concurrency 64 --num-prompts 256 --save-result --result-dir /home/bench/results/baseline/RNGD_8_furiosa-llm_2026.5.0b5/text/six--s6-pair-22/i1024-o1024-c64",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 1024,
+    "Concurrent": 64,
+    "Output Throughput(tok/s)": 924.16,
+    "Total Throughput(tok/s)": 1848.32,
+    "Request Throughput(req/s)": 0.9025,
+    "Median TTFT(s)": 0.2776,
+    "P99 TTFT(s)": 0.4996,
+    "Median TPOT(ms)": 69.252,
+    "P99 TPOT(ms)": 90.028,
+    "Median E2EL(s)": 71.192,
+    "P99 E2EL(s)": 106.788,
+    "mean_power": 1200,
+    "active_s": 92,
+    "completed": 264,
+    "ok": true
+  }
+}

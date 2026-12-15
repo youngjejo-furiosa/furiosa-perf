@@ -100,3 +100,45 @@ export function rackPatch(settings: RawSettings, kw: number | null): Patch | und
   if (valid ? kw === rackPower(settings) : !Object.hasOwn(settings, 'rack')) return undefined
   return { rack: valid ? kw : null }
 }
+
+// ---- the folded "Server power" card (RNGD vs GPU, D99; lifted for Releases, slice 6 D146) ---------------------------
+
+export interface PowerField {
+  family: PowerFamily
+  name: string
+  kw: number
+  /** H100 and H200: placeholder figures (common.js:144). */
+  placeholder: boolean
+  /** Differs from its default (the old familyKw !== SERVER_KW). */
+  changed: boolean
+}
+export interface PowerFold {
+  title: string
+  /** Closed, one line of the figures, each with its unit as Explorer's Power and cost line writes them: "RNGD 3 kW ·
+   *  RTX PRO 6000 6.5 kW" (D99; summary.js:49, common.js:159; portal-orch's call for slice 5 task 7). */
+  line: string
+  fields: readonly PowerField[]
+  /** A figure differs from its default: the fold opens by itself (common.js:156). */
+  changed: boolean
+}
+
+// The server power fold, for a metric that divides by server power: a field for each family the caller names, in its
+// order, with the figure the page computes with. The caller resolves which families are in use (Codex #16 on the
+// slice 6 plan): RNGD vs GPU names RNGD and the compared GPU's family where that has a default figure (summary.js:49),
+// so none, one or two; Releases names RNGD alone. No family, no fold.
+export function powerFold(families: readonly PowerFamily[], settings: RawSettings): PowerFold | undefined {
+  if (!families.length) return undefined
+  const figures = powerFigures(settings).server
+  const fields = families.map((f): PowerField => {
+    const fig = figures.find((x) => x.family === f)
+    const kw = fig?.kw ?? SERVER_KW[f]
+    return { family: f, name: FAMILY_NAME[f], kw, placeholder: fig?.placeholder ?? false, changed: kw !== SERVER_KW[f] }
+  })
+  return {
+    // portal-orch's call for slice 5 task 8: no "· kW" in the title, since the closed line says kW on each figure.
+    title: 'Server power',
+    line: fields.map((f) => `${f.name} ${f.kw} kW`).join(' · '),
+    fields,
+    changed: fields.some((f) => f.changed),
+  }
+}

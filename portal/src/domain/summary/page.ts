@@ -5,12 +5,14 @@
 // The controls are the old page's (summary.js:43-51) with the shared names and labels (D87): Compare (RNGD, Compare
 // with, Devices) and Scenario (Task, Shape, SLO, Rack power, server power) in the column; Metric on the result panel's
 // bar (chart controls placement, option A; layout B2), and Show beside it (task 7).
-import type { SelectControl as SharedSelectControl } from '../controls'
-import { formatNumber, joinUnits } from '../format'
+import { batchLine } from '../batch-chart'
+import type { NumberControl, SelectControl as SharedSelectControl } from '../controls'
+import { formatNumber } from '../format'
 import { shapeChoices } from '../run-method'
 import { showChoices } from '../show'
 import { taskName } from '../scenario'
-import { FAMILY_NAME, powerFigures, SERVER_KW, type PowerFamily } from '../server-power'
+import { powerFold, type PowerFold } from '../server-power'
+import type { PickTile } from '../tiles'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { LoadedRun } from '../../data/types'
 import { batchBars, modelTiles, type BatchBars, type BatchGroup, type ModelTile } from './batches'
@@ -23,58 +25,19 @@ export type SelectKey = 'rngd' | 'gpu' | 'dev' | 'task' | 'scen' | 'metric' | 's
 // The shared select control (domain/controls.ts, slice 7 D122) over this page's keys. The value shown is '' where there
 // is nothing to choose (no RNGD platform at the shape).
 export type SelectControl = SharedSelectControl<SelectKey>
-export interface NumberControl {
-  key: 'slo' | 'rack'
-  label: string
-  value: number
-}
-export interface PowerField {
-  family: PowerFamily
-  name: string
-  kw: number
-  /** H100 and H200: placeholder figures (common.js:144). */
-  placeholder: boolean
-  /** Differs from its default (the old familyKw !== SERVER_KW). */
-  changed: boolean
-}
-export interface PowerFold {
-  title: string
-  /** Closed, one line of the figures, each with its unit as Explorer's Power and cost line writes them: "RNGD 3 kW ·
-   *  RTX PRO 6000 6.5 kW" (D99; summary.js:49, common.js:159; portal-orch's call for task 7). */
-  line: string
-  fields: readonly PowerField[]
-  /** A figure differs from its default: the fold opens by itself (common.js:156). */
-  changed: boolean
-}
+// SLO and Rack power: the shared number control (domain/controls.ts, slice 6 D146) over this page's two keys.
+export type NumberKey = 'slo' | 'rack'
 export interface SummaryControls {
   compare: readonly [SelectControl, SelectControl, SelectControl]
   task: SelectControl
   shape: SelectControl
-  slo: NumberControl | undefined
-  rack: NumberControl | undefined
+  slo: NumberControl<NumberKey> | undefined
+  rack: NumberControl<NumberKey> | undefined
+  /** Server power, folded (D99): the shared fold (server-power.ts) over the families in use. */
   power: PowerFold | undefined
   metric: SelectControl
   /** Show, beside Metric on the result panel's bar (D94; task 7). */
   show: SelectControl
-}
-
-// The server power fold, for a metric that divides by server power: the families in use (RNGD, and the compared GPU's
-// where it has a default figure; summary.js:49), each with the figure the page computes with.
-export function powerFold(s: SummaryScenario, settings: RawSettings): PowerFold | undefined {
-  if (!s.powerFamilies.length) return undefined
-  const figures = powerFigures(settings).server
-  const fields = s.powerFamilies.map((f): PowerField => {
-    const fig = figures.find((x) => x.family === f)
-    const kw = fig?.kw ?? SERVER_KW[f]
-    return { family: f, name: FAMILY_NAME[f], kw, placeholder: fig?.placeholder ?? false, changed: kw !== SERVER_KW[f] }
-  })
-  return {
-    // portal-orch's call for task 8: no "· kW" in the title, since the closed line says kW on each figure.
-    title: 'Server power',
-    line: fields.map((f) => `${f.name} ${f.kw} kW`).join(' · '),
-    fields,
-    changed: fields.some((f) => f.changed),
-  }
 }
 
 export function summaryControls(s: SummaryScenario, settings: RawSettings): SummaryControls {
@@ -96,7 +59,8 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
     },
     slo: s.metric.uses.slo ? { key: 'slo', label: 'SLO · tok/s per user', value: s.slo } : undefined,
     rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power · kW', value: s.rackKw } : undefined,
-    power: powerFold(s, settings),
+    // The families in use as the scenario resolved them (state.ts): none, one or two (Codex #16 on the slice 6 plan).
+    power: powerFold(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
     show: { key: 'show', label: 'Show', value: String(s.show), options: showChoices(s.featured) },
   }
@@ -108,18 +72,6 @@ export function selectPatch(s: SummaryScenario, key: SelectKey, value: string): 
   const c = summaryControls(s, {})
   const control = key === 'task' ? c.task : key === 'scen' ? c.shape : key === 'metric' ? c.metric : key === 'show' ? c.show : c.compare.find((x) => x.key === key)
   return control?.options.some((o) => o.value === value) ? { [key]: value } : undefined
-}
-
-// A number field (D83; common.js:466): a value above zero, else the key goes and the default shows.
-export function numberPatch(key: 'slo' | 'rack', value: number | null): Patch {
-  return { [key]: value !== null && value > 0 ? value : null }
-}
-
-// The panel's title as drawn: numbers joined to their units (joinUnits), and the bound, its figure and its unit held
-// together, so "≥ 20 tok/s" never breaks after "≥" (portal-orch's call for task 7: it did at 375 px). A no-break space
-// after the mark; the figure and the unit are already joined by joinUnits' narrow one.
-export function panelTitle(title: string): string {
-  return joinUnits(title).replace(/([≥≤]) (?=\d)/g, '$1\u00A0')
 }
 
 // A ranked-bars row as the table draws it (D95), with what a screen reader says for the two cells whose marks and
@@ -187,26 +139,11 @@ export function pickPatch(body: PerBatchBody | undefined, model: string): Patch 
   return body?.tiles.some((t) => t.model === model) ? { pick: model } : undefined
 }
 
-// The per-batch line (Codex #5, #6; portal-orch's call: desktop first): every batch drawn, as its label reads, in a
-// sentence under the chart, shown when the chart does not draw every label in full (thinned or cut short at a narrow
-// width, or a chart of one batch, where the kit names the bars by their series).
-export function batchLine(groups: readonly BatchGroup[]): string {
-  return groups.length ? `Per batch: ${groups.map((g) => g.label).join('; ')}.` : ''
-}
-
-// Whether the chart drew every label in full: the label lines it drew, each with its x (a band's lines share it), joined
-// band by band, are the labels in order. Read from the drawing, since the kit does not say which names it thinned or
-// cut (ui-kit-gap, K13).
-export function labelsInFull(drawn: readonly { x: string; text: string }[], labels: readonly string[]): boolean {
-  const bands: string[][] = []
-  let at: string | undefined
-  for (const d of drawn) {
-    if (d.x !== at || !bands.length) bands.push([])
-    at = d.x
-    bands[bands.length - 1]?.push(d.text)
-  }
-  const joined = bands.map((b) => b.join(' '))
-  return joined.length === labels.length && joined.every((t, i) => t === labels[i])
+// The tiles as the shared ModelTiles draws them (slice 6 D146): the model is both the id a tile is picked and found by,
+// and its title. Only the drawing takes this shape; the body, pickPatch and the facts blob keep the model (Codex #15 on
+// the slice 6 plan: RNGD vs GPU's saved record stays as it is).
+export function pickTiles(tiles: readonly PerBatchTile[]): PickTile[] {
+  return tiles.map((t) => ({ id: t.model, title: t.model, line: t.line, pressed: t.pressed }))
 }
 
 // ---- the facts blob (D105) ------------------------------------------------------------------------------------------

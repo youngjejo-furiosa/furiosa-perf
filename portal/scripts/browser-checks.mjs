@@ -18,7 +18,8 @@
 // The page tabs in the bar (bar v2):
 //   tabs-reach  with no page current (Run details) the tabs are still one tab stop, at 1440 and at 375 px
 //   tabs-fit    nothing is wider than the window at 375 px, on a page and on Run details
-//   tabs-open   picking a tab goes to its page with a new history entry, keeping kw_ keys, and Back returns
+//   tabs-open   picking a tab goes to its page with a new history entry, keeping kw_ keys, and Back returns; Releases
+//               (slice 6 task 6) drawn under the one title "Releases", at #releases?kw_rngd=15 with no rewrite
 //   tabs-keys   the arrow keys and End open pages along the list, and only the selected tab is a tab stop after; End
 //               lands on Data, its title "Data" and its filter card drawn (slice 7 task 5)
 //   tabs-once   one set of tabs reaches assistive technology at each width
@@ -98,6 +99,13 @@
 //               tiles (task 7): their names and Tab order, each tile asking only for its runs' files on a cold visit,
 //               a held file (busy, announced, exactly once, the file of the click), a refused one (the toast naming the
 //               run, the retry), and leaving the page during a build
+//
+// Releases (slice 6 task 6), on the same assembled site (the main reference set):
+//   releases-checks   scripts/releases-checks.mjs: every select's list against the page's blob, Sort by fixed in the
+//               arrows view; each control through a reload with no Back step, writing exactly its key; every main-set
+//               old link arriving unchanged; arrival writing nothing; SLO, Rack power, the fold and the view switch only
+//               for their metrics; the fold; carried power on Back and pending edits (Codex #13); the index and run files
+//               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px
 //
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
@@ -354,14 +362,25 @@ await run(async () => {
       await page.waitForSelector('main h1')
       const before = await page.evaluate(() => history.length)
       await page.getByRole('tab', { name: 'Releases' }).click()
-      await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Releases')
-      const there = await page.evaluate(() => ({ hash: location.hash, entries: history.length }))
+      // Releases is rebuilt (slice 6 task 6): the page drawn once its run files are in, not only its title; the address
+      // read then, so a rewrite after the data arrived would be seen (D129: arriving writes nothing).
+      await page.waitForFunction(() => {
+        const f = document.querySelector('[data-releases][data-facts]')?.getAttribute('data-facts')
+        return !!f && JSON.parse(f).state !== 'loading'
+      }, null, { timeout: 15000 })
+      await page.waitForTimeout(300)
+      const there = await page.evaluate(() => ({
+        hash: location.hash,
+        entries: history.length,
+        h1: [...document.querySelectorAll('main h1')].map((h) => h.textContent),
+        placeholder: /is not rebuilt yet/.test(document.querySelector('main')?.textContent ?? ''),
+      }))
       const selected = await page.getByRole('tab', { selected: true }).textContent()
       await page.goBack()
       await page.waitForFunction(() => location.hash.startsWith('#run'))
       const back = await page.evaluate(() => location.hash)
-      const ok = there.hash === '#releases?kw_rngd=15' && there.entries === before + 1 && selected === 'Releases' && back.startsWith('#run?id=')
-      verdict(`tabs-open picking a tab opens its page with a new entry, and Back returns, at ${width} px`, ok, { there, selected, back })
+      const ok = there.hash === '#releases?kw_rngd=15' && there.entries === before + 1 && JSON.stringify(there.h1) === '["Releases"]' && !there.placeholder && selected === 'Releases' && back.startsWith('#run?id=')
+      verdict(`tabs-open picking a tab opens its page (Releases, drawn, its address as the tab wrote it) with a new entry, and Back returns, at ${width} px`, ok, { there, selected, back })
       await page.context().close()
     }
   }
@@ -933,6 +952,7 @@ await run(async () => {
     ['explorer-export', 'explorer-export.mjs', []],
     ['summary-checks', 'summary-checks.mjs', []],
     ['data-checks', 'data-checks.mjs', []],
+    ['releases-checks', 'releases-checks.mjs', []],
   ]
   for (const [name, file, defaults] of scripts) {
     if (!wanted(name)) continue

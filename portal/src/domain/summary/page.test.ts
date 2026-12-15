@@ -6,9 +6,12 @@ import { readSummary, resolveSummary } from './state'
 import { HARDWARE, INDEX, LINKS, SITE_FEATURED, sampleFile, settingsOf } from './summary.testing'
 import { rank } from './rank'
 import { panelWords } from './words'
-import { batchLine, labelsInFull, numberPatch, pageFacts, panelTitle, perBatchBody, pickPatch, powerFold, rankedBarRows, selectPatch, summaryControls } from './page'
+import { pageFacts, perBatchBody, pickPatch, pickTiles, rankedBarRows, selectPatch, summaryControls } from './page'
+import { batchLine, labelsInFull } from '../batch-chart'
+import { numberPatch } from '../controls'
+import { powerFold } from '../server-power'
 import { batchBars, modelTiles } from './batches'
-import { NARROW_NBSP } from '../format'
+import { NARROW_NBSP, panelTitle } from '../format'
 
 const resolve = (settings: Record<string, string>, featured = SITE_FEATURED) => resolveSummary(INDEX, featured, readSummary(settings), settings)
 
@@ -78,7 +81,7 @@ describe('server power (D99): the two families in use, folded, one line closed, 
   // Portal-orch's call for task 7: the fold is Explorer's (ControlGroups' folded card), its closed line with "kW" on
   // each item, as Explorer's Power and cost line writes it.
   it('RNGD and the compared GPU\'s family, their figures on one line, each with its unit', () => {
-    const f = powerFold(resolve({}), {})
+    const f = powerFold(resolve({}).powerFamilies, {})
     expect(f?.fields.map((x) => [x.family, x.name, x.kw, x.changed])).toEqual([
       ['rngd', 'RNGD', 3, false],
       ['rtx', 'RTX PRO 6000', 6.5, false],
@@ -88,28 +91,28 @@ describe('server power (D99): the two families in use, folded, one line closed, 
   })
   it('a figure that differs from its default is changed, and the fold opens by itself', () => {
     const settings = { kw_rtx: '8' }
-    const f = powerFold(resolve(settings), settings)
+    const f = powerFold(resolve(settings).powerFamilies, settings)
     expect(f?.line).toBe('RNGD 3 kW · RTX PRO 6000 8 kW')
     expect(f?.fields.find((x) => x.family === 'rtx')?.changed).toBe(true)
     expect(f?.changed).toBe(true)
   })
   it('a typed figure equal to the default is not a change (the old familyKw !== SERVER_KW)', () => {
     const settings = { kw_rngd: '3' }
-    expect(powerFold(resolve(settings), settings)?.changed).toBe(false)
+    expect(powerFold(resolve(settings).powerFamilies, settings)?.changed).toBe(false)
   })
   it('RNGD alone where the GPU has no default power (MI300X), even with kw_other', () => {
     const settings = { gpu: 'hw:MI300X', kw_other: '7' }
-    expect(powerFold(resolve(settings), settings)?.fields.map((x) => x.family)).toEqual(['rngd'])
+    expect(powerFold(resolve(settings).powerFamilies, settings)?.fields.map((x) => x.family)).toEqual(['rngd'])
   })
   it('H100 is a placeholder figure', () => {
     const settings = { gpu: 'hw:H100-80GB-HBM3' }
-    expect(powerFold(resolve(settings), settings)?.fields.map((x) => [x.name, x.placeholder])).toEqual([
+    expect(powerFold(resolve(settings).powerFamilies, settings)?.fields.map((x) => [x.name, x.placeholder])).toEqual([
       ['RNGD', false],
       ['H100', true],
     ])
   })
   it('none for a metric that does not divide by server power', () => {
-    expect(powerFold(resolve({ metric: 'tps' }), {})).toBeUndefined()
+    expect(powerFold(resolve({ metric: 'tps' }).powerFamilies, {})).toBeUndefined()
   })
 })
 
@@ -267,6 +270,12 @@ describe('the per-batch body (D96; slice 5 task 8): the tiles, the picked model 
     const lm = new Map(mi.toLoad.map((id) => [id, sampleFile(id)]))
     expect(rank(mi, lm)?.rows).toEqual([])
     expect(perBatchBody(mi, rank(mi, lm), lm)).toBeUndefined()
+  })
+  it('the tiles as the shared part draws them (slice 6 D146; Codex #15): the model is the id and the title; the body keeps the model', () => {
+    expect(pickTiles(body!.tiles)).toEqual(body!.tiles.map((t) => ({ id: t.model, title: t.model, line: t.line, pressed: t.pressed })))
+    expect(body!.tiles.every((t) => Object.keys(t).join() === 'model,line,pressed')).toBe(true)
+    // The id a tile reports is what pickPatch takes.
+    for (const t of pickTiles(body!.tiles)) expect(pickPatch(body, t.id)).toEqual({ pick: t.title })
   })
   it('a tile writes `pick` every time, its value one of the tiles shown (D83); any other value writes nothing', () => {
     expect(pickPatch(body, 's5-batch-pairs')).toEqual({ pick: 's5-batch-pairs' })

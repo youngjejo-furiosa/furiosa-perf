@@ -1,0 +1,134 @@
+// The Releases page's links (slice 6 plan, task 1; D147, D148): "set | name | old address | new address".
+// The set is the reference data the link is read on: main (.local/site-old and site-new, every suite's) or six
+// (.local/site-six-old and site-six-new, tests/results-six, read only by this suite). Names are unique across sets.
+// Tags (scripts/releases-old.mjs): {old-fails} the old page fails here; {fallback} the old page at the fallback
+// beside the new page at the asked address; {arrows} the new page's arrows beside the old page by Total, no view.
+//
+// ---- main: the default, Sort by, Show
+main | default | #releases | #releases
+main | sort latest | #releases?sort=latest | #releases?sort=latest
+main | sort abs | #releases?sort=abs | #releases?sort=abs
+main | sort total, asked | #releases?sort=total | #releases?sort=total
+main | show featured, asked | #releases?show=featured | #releases?show=featured
+main | show 10 | #releases?show=10 | #releases?show=10
+main | show 20 | #releases?show=20 | #releases?show=20
+main | show 50 | #releases?show=50 | #releases?show=50
+main | show all | #releases?show=all | #releases?show=all
+main | sort latest, show all | #releases?sort=latest&show=all | #releases?sort=latest&show=all
+main | sort abs, show all | #releases?sort=abs&show=all | #releases?sort=abs&show=all
+main | sort abs, show 10 | #releases?sort=abs&show=10 | #releases?sort=abs&show=10
+main | show unknown | #releases?show=nope | #releases?show=nope
+// ---- main: Devices
+main | dev 2 | #releases?dev=2 | #releases?dev=2
+main | dev 4 | #releases?dev=4 | #releases?dev=4
+main | dev 4, show all | #releases?dev=4&show=all | #releases?dev=4&show=all
+main | dev 8 | #releases?dev=8 | #releases?dev=8
+main | dev 8, show all | #releases?dev=8&show=all | #releases?dev=8&show=all
+main | dev all, asked | #releases?dev=all | #releases?dev=all
+main | dev 16, not measured | #releases?dev=16 | #releases?dev=16
+main | dev 04 | #releases?dev=04 | #releases?dev=04
+main | dev 04 {fallback} | #releases?dev=4 | #releases?dev=04
+// ---- main: Task and shape
+main | task text, asked | #releases?task=text | #releases?task=text
+main | task image-text | #releases?task=image-text | #releases?task=image-text
+main | task image-text, show all | #releases?task=image-text&show=all | #releases?task=image-text&show=all
+main | task image-text, 1024 image | #releases?task=image-text&scen=768/1024@1024x1024&show=all | #releases?task=image-text&scen=768/1024@1024x1024&show=all
+main | task embedding | #releases?task=embedding | #releases?task=embedding
+main | shape 128/128 | #releases?scen=128/128&show=all | #releases?scen=128/128&show=all
+main | shape 2048/128 | #releases?scen=2048/128&show=all | #releases?scen=2048/128&show=all
+main | shape 2048/1024 | #releases?scen=2048/1024&show=all | #releases?scen=2048/1024&show=all
+main | shape 1024/1024, asked | #releases?scen=1024/1024 | #releases?scen=1024/1024
+main | shape unknown | #releases?scen=999/1 | #releases?scen=999/1
+main | shape 128/128, dev 8 | #releases?scen=128/128&dev=8&show=all | #releases?scen=128/128&dev=8&show=all
+main | shape 128/128, sort latest | #releases?scen=128/128&sort=latest&show=all | #releases?scen=128/128&sort=latest&show=all
+// ---- main: every metric
+main | metric tpkw, asked | #releases?metric=tpkw | #releases?metric=tpkw
+main | metric rack | #releases?metric=rack | #releases?metric=rack
+main | metric rack, show all | #releases?metric=rack&show=all | #releases?metric=rack&show=all
+main | metric users, show all | #releases?metric=users&show=all | #releases?metric=users&show=all
+main | metric tps | #releases?metric=tps | #releases?metric=tps
+main | metric total | #releases?metric=total | #releases?metric=total
+main | metric out | #releases?metric=out | #releases?metric=out
+main | metric tpw | #releases?metric=tpw | #releases?metric=tpw
+main | metric tpu | #releases?metric=tpu | #releases?metric=tpu
+main | metric tpot | #releases?metric=tpot | #releases?metric=tpot
+main | metric ttft | #releases?metric=ttft | #releases?metric=ttft
+main | metric tps, show all | #releases?metric=tps&show=all | #releases?metric=tps&show=all
+main | metric tps, sort latest | #releases?metric=tps&sort=latest&show=all | #releases?metric=tps&sort=latest&show=all
+main | metric tpot, show all | #releases?metric=tpot&show=all | #releases?metric=tpot&show=all
+main | metric ttft, show all | #releases?metric=ttft&show=all | #releases?metric=ttft&show=all
+main | metric tps, 128/128 | #releases?metric=tps&scen=128/128&show=all | #releases?metric=tps&scen=128/128&show=all
+main | metric tps, image-text | #releases?metric=tps&task=image-text | #releases?metric=tps&task=image-text
+main | metric unknown | #releases?metric=nope | #releases?metric=nope
+// ---- main: SLO, rack power, server power
+main | slo 1 | #releases?slo=1 | #releases?slo=1
+main | slo 1, show all | #releases?slo=1&show=all | #releases?slo=1&show=all
+main | slo 1, sort latest | #releases?slo=1&sort=latest&show=all | #releases?slo=1&sort=latest&show=all
+main | slo 200, image-text | #releases?task=image-text&scen=2048/1024&slo=200 | #releases?task=image-text&scen=2048/1024&slo=200
+main | slo 200 | #releases?slo=200 | #releases?slo=200
+main | slo 30, rack | #releases?metric=rack&slo=30&show=all | #releases?metric=rack&slo=30&show=all
+main | slo 020 and an unknown key | #releases?slo=020&x=1 | #releases?slo=020&x=1
+main | slo not a number | #releases?slo=abc | #releases?slo=abc
+main | rack 30 | #releases?metric=rack&rack=30 | #releases?metric=rack&rack=30
+main | kw_rngd 5 and an unknown key | #releases?kw_rngd=5&zz=1 | #releases?kw_rngd=5&zz=1
+main | kw_rngd 5, rack | #releases?metric=rack&kw_rngd=5&show=all | #releases?metric=rack&kw_rngd=5&show=all
+main | kw_rngd 5, tps | #releases?metric=tps&kw_rngd=5 | #releases?metric=tps&kw_rngd=5
+// ---- main: tiles and the pick
+main | pick a tile | #releases?metric=tps&pick=gemma-4-31B-it-FP8-block%7C4 | #releases?metric=tps&pick=gemma-4-31B-it-FP8-block%7C4
+main | pick nope | #releases?metric=tps&pick=nope | #releases?metric=tps&pick=nope
+main | pick raw bar | #releases?metric=tps&pick=gemma-4-31B-it-FP8-block|4 | #releases?metric=tps&pick=gemma-4-31B-it-FP8-block|4
+main | pick five series | #releases?metric=tpot&show=all&pick=s3-releases%7C4 | #releases?metric=tpot&show=all&pick=s3-releases%7C4
+main | pick a multiple on one batch | #releases?metric=tps&show=all&pick=s3-releases-one-point%7C4 | #releases?metric=tps&show=all&pick=s3-releases-one-point%7C4
+main | pick layout model | #releases?metric=tps&show=all&pick=s3-releases-layout%7C4 | #releases?metric=tps&show=all&pick=s3-releases-layout%7C4
+main | pick hidden by featured | #releases?metric=tps&pick=s3-releases-two%7C4 | #releases?metric=tps&pick=s3-releases-two%7C4
+main | pick image-text | #releases?metric=tpot&task=image-text&pick=s4-image%7C4 | #releases?metric=tpot&task=image-text&pick=s4-image%7C4
+// ---- main: the layout rows, inherited names
+main | layout rows, dev 4 | #releases?dev=4&show=all&sort=abs | #releases?dev=4&show=all&sort=abs
+main | metric constructor {old-fails} | #releases?metric=constructor | #releases?metric=constructor
+main | metric constructor {fallback} | #releases | #releases?metric=constructor
+main | sort toString | #releases?sort=toString | #releases?sort=toString
+main | sort toString {fallback} | #releases | #releases?sort=toString
+// ---- main: the view switch (the old page has none and ignores `view`)
+main | view table | #releases?view=table | #releases?view=table
+main | view unknown | #releases?view=nope | #releases?view=nope
+main | arrows {arrows} | #releases | #releases?view=arrows
+main | arrows, show all {arrows} | #releases?show=all | #releases?show=all&view=arrows
+main | arrows, sort abs, show 10 {arrows} | #releases?show=10 | #releases?sort=abs&show=10&view=arrows
+main | arrows, sort latest, show all {arrows} | #releases?show=all | #releases?sort=latest&show=all&view=arrows
+main | arrows, slo 1, show all {arrows} | #releases?slo=1&show=all | #releases?slo=1&show=all&view=arrows
+main | arrows on a per-batch metric {arrows} | #releases?metric=tps | #releases?metric=tps&view=arrows
+//
+// ---- six: the grid
+six | six: default | #releases | #releases
+six | six: show all | #releases?show=all | #releases?show=all
+six | six: show 10 | #releases?show=10 | #releases?show=10
+six | six: show 20 | #releases?show=20 | #releases?show=20
+six | six: show 50 | #releases?show=50 | #releases?show=50
+six | six: sort latest, show all | #releases?sort=latest&show=all | #releases?sort=latest&show=all
+six | six: sort abs, show all | #releases?sort=abs&show=all | #releases?sort=abs&show=all
+six | six: dev 4, show all | #releases?dev=4&show=all | #releases?dev=4&show=all
+six | six: dev 8 | #releases?dev=8 | #releases?dev=8
+six | six: dev 8, show all | #releases?dev=8&show=all | #releases?dev=8&show=all
+six | six: users, show all | #releases?metric=users&show=all | #releases?metric=users&show=all
+six | six: rack, show all | #releases?metric=rack&show=all | #releases?metric=rack&show=all
+six | six: slo 30, show all | #releases?slo=30&show=all | #releases?slo=30&show=all
+six | six: kw_rngd 5, show all | #releases?kw_rngd=5&show=all | #releases?kw_rngd=5&show=all
+// ---- six: tiles and the per-batch chart
+six | six: tps | #releases?metric=tps | #releases?metric=tps
+six | six: tps, six series | #releases?metric=tps&pick=s6-six%7C8 | #releases?metric=tps&pick=s6-six%7C8
+six | six: tpot, six series | #releases?metric=tpot&show=all&pick=s6-six%7C8 | #releases?metric=tpot&show=all&pick=s6-six%7C8
+six | six: tps, two counts x4 | #releases?metric=tps&show=all&pick=s6-two-counts%7C4 | #releases?metric=tps&show=all&pick=s6-two-counts%7C4
+six | six: tps, two counts x8 | #releases?metric=tps&show=all&pick=s6-two-counts%7C8 | #releases?metric=tps&show=all&pick=s6-two-counts%7C8
+six | six: tps, pick nope | #releases?metric=tps&pick=nope | #releases?metric=tps&pick=nope
+six | six: tps, batches | #releases?metric=tps&show=all&pick=s6-batches%7C8 | #releases?metric=tps&show=all&pick=s6-batches%7C8
+six | six: tpw, batches | #releases?metric=tpw&show=all&pick=s6-batches%7C8 | #releases?metric=tpw&show=all&pick=s6-batches%7C8
+six | six: tps, one batch | #releases?metric=tps&show=all&pick=s6-one-batch%7C8 | #releases?metric=tps&show=all&pick=s6-one-batch%7C8
+six | six: tps, disjoint | #releases?metric=tps&show=all&pick=s6-disjoint%7C8 | #releases?metric=tps&show=all&pick=s6-disjoint%7C8
+six | six: ttft, show all | #releases?metric=ttft&show=all | #releases?metric=ttft&show=all
+six | six: out, dev 4 | #releases?metric=out&dev=4&show=all | #releases?metric=out&dev=4&show=all
+// ---- six: the arrows
+six | six: arrows {arrows} | #releases | #releases?view=arrows
+six | six: arrows, show all {arrows} | #releases?show=all | #releases?show=all&view=arrows
+six | six: arrows, sort abs, show 10 {arrows} | #releases?show=10 | #releases?sort=abs&show=10&view=arrows
+six | six: arrows, sort latest, show all {arrows} | #releases?show=all | #releases?sort=latest&show=all&view=arrows
+six | six: arrows, dev 8, show all {arrows} | #releases?dev=8&show=all | #releases?dev=8&show=all&view=arrows

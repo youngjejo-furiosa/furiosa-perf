@@ -12,26 +12,27 @@
 // writes nothing (D82). A result is drawn only once every run file of the current scenario is in, so nothing worked out
 // for other controls is ever shown (D101).
 import { Button, Stack } from '@furiosa-ai/ui-kit/components'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { PowerLine } from '../../blocks/power-line'
 import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ControlSelect } from '../../blocks/control-select'
 import { ModelTiles } from '../../blocks/model-tiles'
 import { RankedBars } from '../../blocks/ranked-bars'
+import { ScenarioGroup } from '../../blocks/scenario-group'
 import { ServerPowerFields } from '../../blocks/server-power-fields'
 import { typedHere } from '../../blocks/typed-number-field'
 import { ViewBar, ViewBarControl } from '../../blocks/view-bar'
-import { joinUnits } from '../../domain/format'
+import { batchLine } from '../../domain/batch-chart'
+import { numberPatch } from '../../domain/controls'
+import { joinUnits, panelTitle } from '../../domain/format'
 import { hardwareLabel } from '../../domain/platforms'
 import { powerPatch, rackPatch, type PowerFamily } from '../../domain/server-power'
 import {
-  batchLine,
-  numberPatch,
   pageFacts,
-  panelTitle,
   perBatchBody,
   pickPatch,
+  pickTiles,
   rankedBarRows,
   selectPatch,
   summaryControls,
@@ -42,8 +43,7 @@ import { rank } from '../../domain/summary/rank'
 import { readSummary, resolveSummary, type SummaryScenario } from '../../domain/summary/state'
 import { panelWords } from '../../domain/summary/words'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
-import { ControlGroups, MethodNote, PageFailed, PageHead, PageLoading, Panel, PanelCaption, SidePage } from '../../shell'
-import { ScenarioGroup } from './scenario-group'
+import { ControlGroups, MethodNote, PageFailed, PageHead, PageLoading, Panel, PanelCaption, SidePage, useFocusAfterMore } from '../../shell'
 import './summary-page.css'
 
 export const TITLE = 'RNGD vs GPU'
@@ -83,23 +83,13 @@ export function SummaryView({
 }: SummaryViewProps): React.JSX.Element {
   // Names the server power fields: the fold's trigger (one shared part with Explorer's fold).
   const powerTriggerId = `${useId()}-power`
-  // "more" pressed with these rows or tiles shown: once the step is drawn and its button gone, focus goes to the first
-  // row or tile it showed, the first one not shown before (portal-orch's call for task 8; from featured, the rows are
-  // reordered, so it is not the one at the old count). While the button stays, it keeps focus.
-  const moreFrom = useRef<ReadonlySet<string> | undefined>(undefined)
   const panel = useRef<HTMLDivElement>(null)
   // The ranking once every run file is in; none while they load, when one failed, or with no RNGD platform.
   const ranking = state.state === 'ready' && !state.value.noResults && runs.state === 'ready' ? rank(state.value, runs.value) : undefined
-  const shownNow = ranking?.rows.length
-  const moreNow = !!ranking?.more
-  useEffect(() => {
-    const before = moreFrom.current
-    if (before === undefined || shownNow === undefined || shownNow <= before.size) return
-    moreFrom.current = undefined
-    if (moreNow) return
-    const rows = [...(panel.current?.querySelectorAll<HTMLElement>('[data-shown-row]') ?? [])]
-    rows.find((r) => !before.has(r.dataset.shownRow ?? ''))?.focus()
-  })
+  // "more" pressed with these rows or tiles shown: once the step is drawn and its button gone, focus goes to the first
+  // row or tile it showed, the first one not shown before (portal-orch's call for task 8; the shared hook). While the
+  // button stays, it keeps focus. Rows and tiles are keyed by model.
+  const morePressed = useFocusAfterMore(panel, ranking?.rows.length, !!ranking?.more)
   if (state.state !== 'ready') {
     return (
       <Stack gap="xl">
@@ -169,7 +159,7 @@ export function SummaryView({
       className="summary-more"
       variant="outline"
       onClick={() => {
-        moreFrom.current = new Set(ranking.rows.map((r) => r.model))
+        morePressed(ranking.rows.map((r) => r.model))
         onSelect('show', (ranking.more as { value: string }).value)
       }}
     >
@@ -203,7 +193,8 @@ export function SummaryView({
     ) : perBatch ? (
       // The tiles, the picked model's chart, then "more" (summary.js:110-112, :146: the old page's order).
       <Stack align="stretch" gap="xl">
-        <ModelTiles tiles={perBatch.tiles} label="Models" onPick={(model) => onPick(perBatch, model)} />
+        {/* A tile's id is its model (pickTiles), so the id picked is the model. */}
+        <ModelTiles tiles={pickTiles(perBatch.tiles)} label="Models" onPick={(id) => onPick(perBatch, id)} />
         <BatchBarsChart bars={perBatch.bars} line={batchLine(perBatch.bars.groups)} />
         {more && <div>{more}</div>}
       </Stack>

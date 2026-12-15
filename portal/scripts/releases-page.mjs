@@ -1,0 +1,156 @@
+/// <reference lib="dom" />
+// The new Releases page as drawn (slice 6 task 6): what `npm run parity -- --only releases` compares with the old page,
+// and what scripts/releases-checks.mjs reads. Two sources, read together:
+//   blob   the page's `data-facts` (D148): the state, the body, the view, the controls with their option lists, the
+//          words, and (once tasks 7 to 9 draw them) the rows, the arrows and the per-batch body;
+//   drawn  the page itself: the level-1 titles; each card's title; each control of the column with its label and the
+//          value its trigger, chip or field shows; the server power fold (its trigger, whether it is open, its closed
+//          line and its field); the bar's selects (label, value shown, whether it can be chosen, and what describes it)
+//          and the view switch at its end (its label, chips and the pressed one); the panel's title, the method note's
+//          lines, the caption's lines, the body line, the empty line, the "more" button, a failure alert and a spinner.
+// The kit's Select draws its list only once opened, so the option lists come from the blob; releases-checks.mjs opens
+// every select and holds the drawn lists to the blob.
+
+/** @typedef {{ label: string, key: string | null, shown: string, kind: 'select' | 'chips' | 'number', options?: string[], disabled?: boolean, described?: string | null }} DrawnControl */
+/**
+ * @typedef {{
+ *   blob: Record<string, any>,
+ *   h1: string[],
+ *   cards: string[],
+ *   controls: DrawnControl[],
+ *   power: { title: string, open: boolean, line: string | null, fields: { label: string, value: string }[] } | null,
+ *   bar: DrawnControl[],
+ *   view: { label: string, options: string[], pressed: string[] } | null,
+ *   panel: { title: string, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean } | null,
+ *   more: string | null,
+ *   failed: string | null,
+ * }} DrawnReleases
+ */
+
+/** Whether the new page is drawn for its address: the blob is there and no run file is on its way, or it failed. */
+export const NEW_READY = () => {
+  const el = document.querySelector('[data-releases][data-facts]')
+  if (!el) return /Could not load the data/.test(document.querySelector('main')?.textContent ?? '')
+  return JSON.parse(el.getAttribute('data-facts') ?? '{}').state !== 'loading'
+}
+
+/** Opens an address on the new site in a fresh document and waits for the page to be drawn. */
+export async function openReleasesNew(/** @type {import('playwright-core').Page} */ page, /** @type {string} */ base, /** @type {string} */ hash) {
+  await page.goto('about:blank')
+  await page.goto(base + hash)
+  await page.waitForFunction(NEW_READY, null, { timeout: 15000 })
+}
+
+/**
+ * Opens an address on the new site and reads the page once two reads 150 ms apart agree (at most 2 s; as RNGD vs GPU's
+ * reader, slice 7 task 5): a page whose reads never agree fails here.
+ * @param {import('playwright-core').Page} page @param {string} base @param {string} hash
+ * @returns {Promise<DrawnReleases>}
+ */
+export async function readReleasesNew(page, base, hash) {
+  await openReleasesNew(page, base, hash)
+  let drawn = await page.evaluate(drawnReleases)
+  let settled = false
+  for (let i = 0; i < 13 && !settled; i++) {
+    await page.waitForTimeout(150)
+    const again = await page.evaluate(drawnReleases)
+    settled = JSON.stringify(again) === JSON.stringify(drawn)
+    drawn = again
+  }
+  if (!settled) throw new Error(`${hash}: the page never settled (no two reads 150 ms apart agreed in 2 s)`)
+  return drawn
+}
+
+/** In the page: what it draws. @returns {DrawnReleases} */
+export function drawnReleases() {
+  const main = document.querySelector('main')
+  const host = document.querySelector('[data-releases][data-facts]')
+  const blob = JSON.parse(host?.getAttribute('data-facts') ?? '{}')
+  // Text as read: the narrow no-break space joining a number and its unit, and the no-break space after "≥", read as
+  // a space (the checks hold the joins).
+  const t = (/** @type {Element | null | undefined} */ e) => (e?.textContent ?? '').replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim()
+  const h1 = [...(main?.querySelectorAll('h1') ?? [])].map((h) => h.textContent ?? '')
+  const alertOf = (/** @type {Element | null | undefined} */ e) => (e?.querySelector('[role="alert"], [data-slot="alert"]') ? t(e.querySelector('[role="alert"], [data-slot="alert"]')) : null)
+  const column = host?.querySelector('.side-page-column')
+  const side = host?.querySelector('.side-page-main')
+  const cards = [...(column?.querySelectorAll('.control-groups-card:not(.control-groups-fold)') ?? [])]
+  /** @param {Element} field @returns {DrawnControl | null} */
+  const control = (field) => {
+    const trigger = field.querySelector('[data-slot="select-trigger"], button[aria-haspopup="listbox"]')
+    if (trigger) {
+      const ids = (trigger.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+      return {
+        label: t(field.querySelector(':scope > label')),
+        key: trigger.getAttribute('data-control'),
+        shown: t(trigger),
+        kind: 'select',
+        disabled: trigger.hasAttribute('disabled'),
+        described: ids.length ? ids.map((id) => t(document.getElementById(id))).join(' ') : null,
+      }
+    }
+    const chips = field.querySelectorAll('[role="radio"]')
+    if (chips.length) {
+      const name = field.querySelector('label, [id$="-label"]')
+      return { label: t(name), key: null, shown: t([...chips].find((c) => c.getAttribute('aria-checked') === 'true')), kind: 'chips', options: [...chips].map((c) => t(c)) }
+    }
+    const input = field.querySelector('input')
+    if (input) return { label: t(field.querySelector(':scope > label')), key: null, shown: input.value, kind: 'number' }
+    return null
+  }
+  // The column's controls in order: the fields of each card, outside the server power fold.
+  const controls = cards.flatMap((card) =>
+    [...card.querySelectorAll('.ui-field, .chip-row')].filter((f) => !f.closest('.control-groups-fold') && !f.parentElement?.closest('.ui-field, .chip-row')).flatMap((f) => {
+      const c = control(f)
+      return c ? [c] : []
+    }),
+  )
+  const fold = column?.querySelector('.control-groups-fold')
+  const foldTrigger = fold?.querySelector('[data-slot="collapsible-trigger"]')
+  const power = fold
+    ? {
+        title: t(foldTrigger),
+        open: foldTrigger?.getAttribute('aria-expanded') === 'true',
+        line: fold.querySelector('.control-groups-summary') ? t(fold.querySelector('.control-groups-summary')) : null,
+        fields: [...fold.querySelectorAll('.ui-field')].map((f) => ({ label: t(f.querySelector('label')), value: /** @type {HTMLInputElement} */ (f.querySelector('input'))?.value ?? '' })),
+      }
+    : null
+  const card = side?.querySelector('.ui-card')
+  const toolbar = card?.querySelector('[role="toolbar"]')
+  const end = toolbar?.querySelector('.view-bar-end')
+  // The bar's selects, in order (the view switch at its end is read on its own).
+  const bar = [...(toolbar?.querySelectorAll('.ui-field') ?? [])].filter((f) => !f.closest('.view-bar-end')).flatMap((f) => {
+    const c = control(f)
+    return c ? [c] : []
+  })
+  const chips = [...(end?.querySelectorAll('[role="radio"]') ?? [])]
+  const view = end
+    ? { label: t(end.querySelector('label, [id$="-label"]')), options: chips.map((c) => t(c)), pressed: chips.filter((c) => c.getAttribute('aria-checked') === 'true').map((c) => t(c)) }
+    : null
+  const body = card?.querySelector('[data-view]')
+  const panel = card
+    ? {
+        title: t(card.querySelector('h2')),
+        method: [...card.querySelectorAll('.method-note-body > *')].map((e) => t(e)),
+        caption: [...card.querySelectorAll('[data-releases-caption] p')].map((p) => t(p)),
+        body: card.querySelector('[data-releases-body]') ? t(card.querySelector('[data-releases-body]')) : null,
+        empty: card.querySelector('[data-releases-empty]') ? t(card.querySelector('[data-releases-empty]')) : null,
+        view: body?.getAttribute('data-view') ?? null,
+        failed: alertOf(body),
+        spinner: !!body?.querySelector('[data-slot="spinner"], .ui-spinner'),
+      }
+    : null
+  const moreButton = card?.querySelector('.releases-more')
+  return {
+    blob,
+    h1,
+    cards: cards.map((c) => t(c.querySelector('h2'))),
+    controls,
+    power,
+    bar,
+    view,
+    panel,
+    more: moreButton ? t(moreButton) : null,
+    // The page's failure line where no page is drawn (the index failed).
+    failed: host ? null : alertOf(main),
+  }
+}

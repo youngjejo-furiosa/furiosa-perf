@@ -1,0 +1,9 @@
+/* Releases' page (releases-page.tsx): tokens only, and no rule aims at a kit class. */
+
+/* The panel's one line of body until tasks 7 to 9 (how many rows are ranked), and the empty lines: body text on the
+ * card, no margin of its own (the card spaces its parts), as RNGD vs GPU's. */
+.releases-line {
+  margin: 0;
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground);
+}

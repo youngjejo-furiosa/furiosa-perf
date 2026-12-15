@@ -1,0 +1,18 @@
+{
+  "2026.5.0b5": [
+    "s6-six",
+    "s6-two-counts",
+    "s6-excursion",
+    "s6-up",
+    "s6-down",
+    "s6-round-trip",
+    "s6-tie-a"
+  ],
+  "default": [
+    "gemma-4-31B-it-FP8-block",
+    "Qwen3.6-35B-A3B-FP8",
+    "Qwen3.6-27B-FP8",
+    "solar-mini4-35B-FP8",
+    "gpt-oss-120b"
+  ]
+}

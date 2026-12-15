@@ -1,0 +1,256 @@
+// The Releases grid (slice 6, plan task 4): one row per model and RNGD count, one column per release, each cell the
+// release's value with its step over the previous release that measured the row; Total from the first measured release
+// to the last; the order, Show and "more"; the counts row; the heads. The old page's rules (releases.js:41-109) on the
+// runs state.ts selected, with the band of D134 read as D135-D138 say. The per-batch body orders its tiles by the same
+// rows (batches.ts). Pure: the page passes in the loaded run files.
+import { pointsAt } from '../../data/shapes'
+import type { LoadedRun, RunSummary } from '../../data/types'
+import { formatNumber } from '../format'
+import { comparisonMultipleText } from '../multiple'
+import { batchRatio, type RunValue } from '../run-metrics'
+import { applyShow, moreStep } from '../show'
+import { cmpVer } from '../versions'
+import { changeOf, glyphOf, wordOf, type Change } from './band'
+import type { ReleaseSort, ReleasesScenario } from './state'
+
+// A multiple of one release over another, oriented so above 1 is better: unrounded, its class in the band, the glyph
+// that marks it (▲ better, ▼ worse, none inside, for every metric), its text ("1.13×", "1.12× faster") and what a screen
+// reader says ("1.13×, better than 5.0b1"). Bounds play no part (D133).
+export interface Multiple {
+  k: number
+  change: Change
+  glyph: '▲' | '▼' | ''
+  text: string
+  said: string
+}
+/** A release's step: the multiple over `previous`, the previous release that measured the row (plan review Codex #2). */
+export interface ReleaseStep extends Multiple {
+  previous: string
+}
+export interface ReleaseCell {
+  version: string
+  /** The run that fills the cell: the last in index order of the row's runs on this release (D132). */
+  run: string
+  v: number
+  ge: boolean
+  /** "≥1,912" and "at least 1,912". */
+  text: string
+  said: string
+  /** None on the row's first measured release. */
+  step?: ReleaseStep
+}
+/** Total: the last measured release over the first (D136), with "4.0 → 5.0b5" under it. */
+export interface ReleaseTotal extends Multiple {
+  first: string
+  last: string
+  span: string
+}
+export interface ReleaseRow {
+  /** `model|n`, the old page's row key and the `pick` value (releases.js:48). */
+  key: string
+  model: string
+  n: number
+  /** The row's name with its count, for a screen reader: "Qwen, RNGD ×4" (plan review Codex #17). */
+  said: string
+  /** The releases that measured the row, oldest first. */
+  measured: readonly string[]
+  cells: ReadonlyMap<string, ReleaseCell>
+  total: ReleaseTotal
+}
+export interface ReleaseHead {
+  version: string
+  /** "5.0b3"; the full name where the columns span two calendar years (D138). */
+  short: string
+  /** The month of the release's earliest valued run: "2026-07". */
+  month: string
+  /** The server flags the release turned on against the column before it: "+overlap" (releases.js:89-91). */
+  added: readonly string[]
+}
+/** "This release vs last" (D137): the steps of a release's column over every row before Show. */
+export interface ReleaseCount {
+  version: string
+  up: number
+  down: number
+  compared: number
+  /** "5.0b3: 7 better, 2 worse, of 12 compared"; empty where no step was compared. */
+  said: string
+}
+export interface ReleaseGrid {
+  heads: readonly ReleaseHead[]
+  /** Every row with two or more measured releases, in order, before Show. */
+  ranked: readonly ReleaseRow[]
+  /** The rows Show keeps. */
+  rows: readonly ReleaseRow[]
+  /** The keys of rows measured on one release only, left out (releases.js:72). */
+  dropped: readonly string[]
+  counts: readonly ReleaseCount[]
+  /**
+   * What the order follows (plan review Codex #17): the sort, the column whose shown figure is in that order (Total
+   * under Total; none under Latest release, whose column shows values, not the steps rows are ordered by, or under
+   * Biggest change), and the words that say the key.
+   */
+  order: { sort: ReleaseSort; column: 'total' | undefined; words: string }
+  more?: { value: string; text: string }
+  empty?: string
+  /** Every loaded run's value at the shape, null where it gives none (releases.js:45), for the page's facts. */
+  values: ReadonlyMap<string, RunValue | null>
+}
+
+// Flag labels in the heads (releases.js:4); any other flag is shown as it is.
+const FLAG_LABEL: Readonly<Record<string, string>> = { 'enable-overlap-scheduling': 'overlap', 'experimental-enable-npu-sampling': 'npu-sampling' }
+
+/** A release's short name: the year dropped, "2026.5.0b3" → "5.0b3" (releases.js:84). */
+export const shortRelease = (version: string): string => version.replace(/^\d{4}\./, '')
+
+export const NO_RESULTS = 'No RNGD results.'
+export const NONE_RANKED = 'No RNGD model was measured on two or more releases for this selection.'
+export const NONE_FEATURED = 'No featured model was measured on two or more releases for this selection.'
+
+export function multipleOf(k: number, higher: boolean, against: string, name: (v: string) => string): Multiple {
+  const change = changeOf(k)
+  const text = comparisonMultipleText(k, higher)
+  return { k, change, glyph: glyphOf(change), text, said: `${text}, ${wordOf(change)} ${name(against)}` }
+}
+
+const valueText = (v: number, ge: boolean) => ({ text: (ge ? '≥' : '') + formatNumber(v), said: (ge ? 'at least ' : '') + formatNumber(v) })
+
+// A release's value in a row, and the run it came from.
+interface Valued {
+  value: RunValue & { v: number }
+  run: RunSummary
+}
+interface Building {
+  model: string
+  n: number
+  values: Map<string, Valued>
+}
+
+export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, LoadedRun>): ReleaseGrid {
+  const M = s.metric
+  const shape = s.shape
+  const ctx = { slo: s.slo, rackKw: s.rackKw, power: s.power }
+  const values = new Map<string, RunValue | null>()
+  const sorted = (column: 'total' | undefined, words: string) => ({ sort: s.sort.applied, column, words })
+  const base = { heads: [], ranked: [], rows: [], dropped: [], counts: [], values }
+  if (shape === undefined) return { ...base, order: sorted(undefined, ''), empty: NO_RESULTS }
+
+  // One row per model and count, one column per release (releases.js:42-55). A run with no value above zero leaves its
+  // release out of the row; the last run in index order fills a cell; a release's flags and date come from every
+  // valued run of it.
+  const points = new Map<string, ReturnType<typeof pointsAt>>()
+  const pointsOf = (run: RunSummary) => {
+    let p = points.get(run.id)
+    if (!p) {
+      p = pointsAt(loaded.get(run.id)?.points ?? [], shape)
+      points.set(run.id, p)
+    }
+    return p
+  }
+  const vers: string[] = []
+  const rowsByKey = new Map<string, Building>()
+  const flags = new Map<string, Set<string>>()
+  const dates = new Map<string, string>()
+  for (const r of s.runs) {
+    if (!loaded.has(r.id)) continue
+    const pts = pointsOf(r)
+    const m = pts.length ? M.value(pts, r, ctx) : null
+    values.set(r.id, m)
+    if (!m || m.v === null || !(m.v > 0)) continue
+    if (!vers.includes(r.ver)) vers.push(r.ver)
+    const key = `${r.model}|${r.n}`
+    const row = rowsByKey.get(key) ?? { model: r.model, n: r.n, values: new Map() }
+    row.values.set(r.ver, { value: { v: m.v, ge: m.ge }, run: r })
+    rowsByKey.set(key, row)
+    const f = flags.get(r.ver) ?? new Set<string>()
+    for (const x of r.flags || []) f.add(x)
+    flags.set(r.ver, f)
+    if (r.date && (!dates.has(r.ver) || r.date < (dates.get(r.ver) as string))) dates.set(r.ver, r.date)
+  }
+  vers.sort(cmpVer)
+
+  // Short names, unless the columns span two calendar years (D138).
+  const years = new Set(vers.map((v) => /^(\d{4})\./.exec(v)?.[1]))
+  const name = years.size > 1 ? (v: string) => v : shortRelease
+
+  // The newer release over the older, oriented so above 1 is better: on a per-batch metric the geometric mean over the
+  // batches both measured, read at each batch's last OK record, else the two values (releases.js:58-61).
+  const better = (row: Building, older: string, newer: string): number => {
+    const a = row.values.get(older) as Valued
+    const b = row.values.get(newer) as Valued
+    const x = M.perBatch ? batchRatio(M, pointsOf(a.run), a.run, pointsOf(b.run), b.run) : null
+    return x !== null ? x : M.higher ? b.value.v / a.value.v : a.value.v / b.value.v
+  }
+
+  const ranked: (ReleaseRow & { steps: Map<string, number> })[] = []
+  const dropped: string[] = []
+  for (const [key, row] of rowsByKey) {
+    const measured = vers.filter((v) => row.values.has(v))
+    if (measured.length < 2) {
+      dropped.push(key)
+      continue
+    }
+    const cells = new Map<string, ReleaseCell>()
+    const steps = new Map<string, number>()
+    let previous: string | undefined
+    for (const v of measured) {
+      const { value, run } = row.values.get(v) as Valued
+      const cell: ReleaseCell = { version: v, run: run.id, v: value.v, ge: value.ge, ...valueText(value.v, value.ge) }
+      if (previous !== undefined) {
+        const k = better(row, previous, v)
+        steps.set(v, k)
+        cell.step = { ...multipleOf(k, M.higher, previous, name), previous }
+      }
+      cells.set(v, cell)
+      previous = v
+    }
+    const first = measured[0] as string
+    const last = measured[measured.length - 1] as string
+    const total = { ...multipleOf(better(row, first, last), M.higher, first, name), first, last, span: `${name(first)} → ${name(last)}` }
+    ranked.push({ key, model: row.model, n: row.n, said: `${row.model}, RNGD ×${row.n}`, measured, cells, total, steps })
+  }
+
+  // Order (releases.js:76-79): by Total, by the newest release's step (rows without one last), or by |ln Total|,
+  // highest first; ties by model name, in English order, then index order.
+  const latest = vers[vers.length - 1] as string
+  const sort = s.sort.applied
+  const keyOf = (r: (typeof ranked)[number]) =>
+    sort === 'latest' ? (r.steps.get(latest) ?? -Infinity) : sort === 'abs' ? Math.abs(Math.log(r.total.k)) : r.total.k
+  ranked.sort((a, b) => keyOf(b) - keyOf(a) || a.model.localeCompare(b.model, 'en'))
+  const rankedRows: ReleaseRow[] = ranked.map(({ steps: _steps, ...r }) => r)
+
+  const rows = applyShow(rankedRows, s.show, s.featured)
+  const more = moreStep(rows.length, rankedRows.length, s.show)
+
+  // Heads (releases.js:84-97): the flags a release turned on against the column before it; the first counts every one.
+  const heads: ReleaseHead[] = vers.map((v, j) => {
+    const before = j ? (flags.get(vers[j - 1] as string) ?? new Set<string>()) : new Set<string>()
+    const added = [...(flags.get(v) ?? [])].sort().filter((f) => !before.has(f)).map((f) => `+${FLAG_LABEL[f] ?? f}`)
+    return { version: v, short: name(v), month: (dates.get(v) ?? '').slice(0, 7), added }
+  })
+
+  // The counts row (D137): every step of each column over every row before Show.
+  const counts: ReleaseCount[] = vers.map((v) => {
+    const marks = rankedRows.map((r) => r.cells.get(v)?.step?.change).filter((c): c is Change => c !== undefined)
+    const up = marks.filter((c) => c === 'up').length
+    const down = marks.filter((c) => c === 'down').length
+    return { version: v, up, down, compared: marks.length, said: marks.length ? `${name(v)}: ${up} better, ${down} worse, of ${marks.length} compared` : '' }
+  })
+
+  const words =
+    sort === 'latest'
+      ? `Rows are ordered by the step on ${name(latest)}, highest first; rows with no step there come last.`
+      : sort === 'abs'
+        ? 'Rows are ordered by the size of Total either way, largest first.'
+        : 'Rows are ordered by Total, highest first.'
+  return {
+    heads,
+    ranked: rankedRows,
+    rows,
+    dropped,
+    counts,
+    order: sorted(sort === 'total' ? 'total' : undefined, words),
+    ...(more ? { more } : {}),
+    ...(!rankedRows.length ? { empty: NONE_RANKED } : !rows.length ? { empty: NONE_FEATURED } : {}),
+    values,
+  }
+}

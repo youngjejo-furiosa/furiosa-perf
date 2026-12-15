@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OLD } from './explorer-samples.testing'
 import { oldViewer } from './old-viewer.testing'
-import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerFigures, powerLine, powerPatch, rackPatch, rackPower, serverPower } from './server-power'
+import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerFigures, powerFold, powerLine, powerPatch, rackPatch, rackPower, serverPower } from './server-power'
 
 const OLDV = oldViewer()
 const HW = ['RNGD', 'RTX-PRO-6000', 'H100-80GB-HBM3', 'H200', 'MI300X', '']
@@ -125,5 +125,41 @@ describe('what the rack power field writes (D62; common.js:464-467)', () => {
     expect(rackPatch({}, 15)).toBeUndefined()
     expect(rackPatch({ rack: '20' }, 20)).toBeUndefined()
     expect(rackPatch({}, null)).toBeUndefined()
+  })
+})
+
+// The folded "Server power" card (lifted from RNGD vs GPU's page.ts for Releases, slice 6 D146; Codex #16 on its plan):
+// the caller names the families in use, as it resolved them: none, one or two. RNGD vs GPU passes RNGD and the
+// compared GPU's family where that has a default figure; Releases passes RNGD alone.
+describe('powerFold: the server power fold over the families the caller names', () => {
+  it('no family: no fold (a metric that does not divide by server power)', () => {
+    expect(powerFold([], {})).toBeUndefined()
+    expect(powerFold([], { kw_rngd: '5' })).toBeUndefined()
+  })
+  it('one family: one field, and only that one, whatever else the address names', () => {
+    const settings = { kw_rngd: '5', kw_rtx: '8', kw_h100: '9', kw_other: '7' }
+    const f = powerFold(['rngd'], settings)
+    expect(f?.fields).toEqual([{ family: 'rngd', name: 'RNGD', kw: 5, placeholder: false, changed: true }])
+    expect(f?.line).toBe('RNGD 5 kW')
+    expect(f?.title).toBe('Server power')
+    expect(f?.changed).toBe(true)
+  })
+  it('two families, in the order given, each with its figure, placeholder and change', () => {
+    const f = powerFold(['rngd', 'h100'], { kw_h100: '10.2' })
+    expect(f?.fields.map((x) => [x.family, x.name, x.kw, x.placeholder, x.changed])).toEqual([
+      ['rngd', 'RNGD', 3, false, false],
+      ['h100', 'H100', 10.2, true, false],
+    ])
+    expect(f?.line).toBe('RNGD 3 kW · H100 10.2 kW')
+    expect(f?.changed).toBe(false)
+    expect(powerFold(['rtx', 'rngd'], {})?.fields.map((x) => x.family)).toEqual(['rtx', 'rngd'])
+  })
+  it('a figure that differs from its default opens the fold; one typed as the default does not (the old familyKw !== SERVER_KW)', () => {
+    expect(powerFold(['rngd', 'rtx'], { kw_rtx: '8' })?.changed).toBe(true)
+    expect(powerFold(['rngd', 'rtx'], { kw_rngd: '3' })?.changed).toBe(false)
+    expect(powerFold(['rngd'], { kw_rtx: '8' })?.changed).toBe(false)
+  })
+  it('each figure is the one the page computes with (powerFigures): zero, text or below zero keep the default', () => {
+    for (const v of ['0', '-1', 'abc', '']) expect(powerFold(['rngd'], { kw_rngd: v })?.fields[0]?.kw).toBe(3)
   })
 })

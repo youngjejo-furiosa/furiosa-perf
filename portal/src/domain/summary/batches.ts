@@ -1,9 +1,9 @@
 // RNGD vs GPU's per-batch body (slice 5, plan task 5; D96): for a metric with no single value, a tile per ranked model,
 // the picked model, and its chart of both sides at every batch with each batch's multiple in its label, by the old
 // page's rules (summary.js:106-112, common.js:336-368, :453). Pure.
-import type { BarChartSeries } from '@furiosa-ai/ui-kit/components'
 import { pointsAt } from '../../data/shapes'
 import type { LoadedRun, Point, RunSummary } from '../../data/types'
+import type { BatchChartGroup, BatchChartInput } from '../batch-chart'
 import { comparisonMultipleText } from '../multiple'
 import { backendLabel, hardwareLabel } from '../platforms'
 import type { RankedRow } from './rank'
@@ -21,10 +21,9 @@ export function modelTiles(rows: readonly RankedRow[], asked: string | undefined
   return { items, pick: items.some((x) => x.model === asked) ? asked : items[0]?.model }
 }
 
-export interface BatchGroup {
-  conc: number
-  /** "b64 · 2.30×": the batch, and its multiple where both sides have a reading above zero (question 10, until K13). */
-  label: string
+// A batch of the chart; its label is "b64 · 2.30×", the batch, and its multiple where both sides have a reading above
+// zero (question 10, until K13).
+export interface BatchGroup extends BatchChartGroup {
   rngd: number | null
   gpu: number | null
   /** Oriented so above 1 is RNGD better; none unless both readings are above zero. */
@@ -32,18 +31,13 @@ export interface BatchGroup {
   multiple: string | undefined
 }
 
-export interface BatchBars {
-  /** The picked heading: the model and its whole comparison line (Codex #21). */
-  heading: { model: string; comparison: string }
+// What the shared chart is given (batch-chart.ts), for two sides. heading: the model and its whole comparison line
+// (Codex #21); series: RNGD as the brand series, the GPU second, each named with its count, platform and version
+// (D96); empty: "No measured batches." when no batch has a reading on either side.
+export interface BatchBars extends BatchChartInput {
   groups: readonly BatchGroup[]
-  /** RNGD as the brand series, the GPU second, each named with its count, platform and version (D96). */
-  series: BarChartSeries[]
   /** The two runs drawn, RNGD's and the GPU's (the facts blob, D105). */
   runs: { rngd: string; gpu: string }
-  valueTitle: string
-  categoryTitle: string
-  /** "No measured batches." when no batch has a reading on either side. */
-  empty: string | undefined
 }
 
 // The name D96 gives a side's series: "RNGD ×8 · furiosa-llm 2026.4.0", "RTX PRO 6000 ×2 · vLLM 0.12.0".

@@ -111,7 +111,8 @@ describe('the shell', () => {
   it('shows the page title in capitals as the one level-1 heading, and the line saying it is not rebuilt', () => {
     for (const [hash, title, rebuilt] of [
       ['#summary', 'RNGD vs GPU', true],
-      ['#releases', 'Releases', false],
+      ['#releases', 'Releases', true],
+      ['#releases?kw_rngd=15', 'Releases', true],
       ['#embed', 'Explorer', true],
       ['#run?id=r', 'Run details', true],
       ['#data', 'Data', true],
@@ -122,7 +123,8 @@ describe('the shell', () => {
       const h1 = all(main, /<h1\b([^>]*)>([^<]*)<\/h1>/)
       expect(h1.map((m) => m[2])).toEqual([title])
       expect(h1[0]?.[1]).toContain('data-uppercase="true"')
-      // Run details (slice 1), Explorer (slice 2), RNGD vs GPU (slice 5) and Data (slice 7) are rebuilt: no placeholder line.
+      // Run details (slice 1), Explorer (slice 2), RNGD vs GPU (slice 5), Releases (slice 6) and Data (slice 7) are rebuilt:
+      // no placeholder line.
       expect(main.includes('<p class="page-head-description">This page is not rebuilt yet.</p>')).toBe(!rebuilt)
     }
   })

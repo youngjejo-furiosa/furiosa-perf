@@ -1,0 +1,102 @@
+// The arrows view (slice 6 D141; plan review Codex #8, #9, #18): one arrow per row from the first release that measured
+// it to the newest, with a tick for each release between and a light strip around 1×, on one shared log axis. Every
+// place is a share of the track, 0 to 100, worked out here; the renderer (blocks/arrow-rows.tsx, task 8) only draws
+// them. The rows come in the order given: the grid's rows, which in this view are always ranked by Total (state.ts,
+// Codex #8). A row's marks are its values over its first measured release, oriented so above 1 is better; bounds play
+// no part, as for the steps (D133). Pure.
+import { comparisonMultipleText } from '../multiple'
+import { CHANGE_BAND, changeOf, type Change } from './band'
+import type { ReleaseGrid } from './grid'
+
+/** A release between the first and the newest: its multiple over the first, its place, and how it reads ("1.53×"). */
+export interface ArrowTick {
+  version: string
+  /** Its name as the heads write it: "5.0b0", or in full where the columns span two years (D138). */
+  short: string
+  k: number
+  at: number
+  text: string
+}
+export interface ArrowRow {
+  key: string
+  /** 1×, the dot: always the middle of the track. */
+  one: number
+  /** The newest release that measured the row: Total's place. */
+  head: number
+  /** Which way the head points: the way Total moved, none at exactly 1× (equal endpoints). */
+  direction: 'right' | 'left' | 'none'
+  /** Total's class: the text colour past the band, muted inside it (D141). */
+  change: Change
+  /** The releases between, oldest first. A tick may sit past the head, where a release dipped or rose and came back. */
+  ticks: readonly ArrowTick[]
+  /** The row's releases as text (Codex #18): "Each release over 4.0: 5.0b0 1.53×, 5.0b1 1.10×." */
+  said: string
+}
+export interface ArrowAxis {
+  /** The furthest multiple either way: the track runs from 1/reach to reach, 1× in the middle. */
+  reach: number
+  /** 1×, and the largest round multiple within reach on each side, labelled ("0.8×", "1×", "1.25×"). */
+  ticks: readonly { k: number; at: number; label: string }[]
+  /** The strip from 1 - band to 1 + band (0.98× to 1.02×). */
+  band: { from: number; to: number }
+}
+export interface Arrows {
+  axis: ArrowAxis
+  rows: readonly ArrowRow[]
+}
+
+// The axis always covers 0.9× to 1/0.9× (1.11×), so a row of small changes is not drawn as if it were large (D141).
+export const LEAST_REACH = 1 / 0.9
+
+/** A multiple's place on a track reaching from 1/reach to reach: the log scale, symmetric in multiples. */
+export function trackPlace(k: number, reach: number): number {
+  return 50 + (50 * Math.log(k)) / Math.log(reach)
+}
+
+// The round multiples the axis may label above 1×: 1.1, 1.25, 1.5, 2, 3, 5, 10, then 20, 50, 100 and on; below 1×,
+// their inverses.
+function roundMultiples(upTo: number): number[] {
+  const list = [1.1, 1.25, 1.5, 2, 3, 5, 10]
+  for (let d = 10; (list[list.length - 1] as number) <= upTo; d *= 10) list.push(2 * d, 5 * d, 10 * d)
+  return list
+}
+// Two decimals above 1× ("1.25×"), two figures below it ("0.8×", "0.67×", "0.05×").
+const label = (k: number) => `${Number(k >= 1 ? k.toFixed(2) : k.toPrecision(2))}×`
+
+export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'heads'>, higher: boolean, band: number = CHANGE_BAND): Arrows {
+  const name = (v: string) => grid.heads.find((h) => h.version === v)?.short ?? v
+  // Each row's multiples over its first measured release, from the values themselves (not from the rounded steps).
+  const marks = grid.rows.map((r) => {
+    const base = r.cells.get(r.measured[0] as string)?.v as number
+    return r.measured.map((version) => {
+      const v = r.cells.get(version)?.v as number
+      return { version, k: higher ? v / base : base / v }
+    })
+  })
+  let reach = LEAST_REACH
+  for (const list of marks) for (const m of list) reach = Math.max(reach, m.k, 1 / m.k)
+  const at = (k: number) => trackPlace(k, reach)
+
+  const step = roundMultiples(reach).filter((m) => m <= reach).pop() as number
+  const axis: ArrowAxis = {
+    reach,
+    ticks: [1 / step, 1, step].map((k) => ({ k, at: at(k), label: label(k) })),
+    band: { from: at(1 - band), to: at(1 + band) },
+  }
+
+  const rows = grid.rows.map((r, i): ArrowRow => {
+    const list = marks[i] as { version: string; k: number }[]
+    const total = r.total.k
+    const later = list.slice(1).map((m) => ({ version: m.version, short: name(m.version), k: m.k, at: at(m.k), text: comparisonMultipleText(m.k, higher) }))
+    return {
+      key: r.key,
+      one: at(1),
+      head: at(total),
+      direction: total > 1 ? 'right' : total < 1 ? 'left' : 'none',
+      change: changeOf(total, band),
+      ticks: later.slice(0, -1),
+      said: `Each release over ${name(r.measured[0] as string)}: ${later.map((m) => `${m.short} ${m.text}`).join(', ')}.`,
+    }
+  })
+  return { axis, rows }
+}

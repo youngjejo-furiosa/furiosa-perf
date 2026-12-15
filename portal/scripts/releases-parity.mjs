@@ -1,0 +1,379 @@
+/// <reference lib="dom" />
+// Releases in the new app against the old page (slice 6, from task 6): the part of `npm run parity -- --only releases`.
+//
+// Two reference sets (scripts/site-sets.mjs), each compared in a process of its own (plan review Codex #5, as task 1's
+// reader): `main` serves .local/site-old on 5183 and .local/site-new on 5184; `six` serves .local/site-six-old and
+// .local/site-six-new on the same two ports, only once the first pass has closed them. Each folder must hold its own
+// set's data, and the six set's its sentinel (Codex #6). parity.mjs runs this script after its other suites, with its
+// own servers stopped.
+//
+// For every link of tests/links/releases.txt (a fixed count per set, RELEASES_LINK_COUNT), the old page is read live at
+// the old address with task 1's reader (its own checks must hold, or the run fails) and the new page at the new address
+// (scripts/releases-page.mjs: the blob and the page as drawn), and compareReleasesPage holds them together. Task 6
+// compares the page's controls, head, words and states (the plan's task 6 gate):
+//   - the one title, the state (ready, no RNGD results), no failure and no spinner left;
+//   - the column's cards; which controls show, in order (SLO, Rack power and server power with their metric, the view
+//     switch with the at-SLO metrics); each select's label, the value it shows, its value and its options (the lists
+//     from the blob, which releases-checks.mjs holds to the lists the kit draws), whether it can be chosen and what
+//     describes it; the Task chips; the number fields' figures; the server power fold's title, open state, closed line
+//     and field; the view switch;
+//   - the panel's title, the caption's first line, the old method sentences, and the lines the portal adds after them;
+//   - the empty lines (D143), the "more" button and the Show it writes, and the body's one line until tasks 7 to 9.
+// Tags (task 1): a {fallback} link holds the new page at the asked address to the old page at the fallback; an
+// {old-fails} link's old page failed, and the new page falls back (D149 (14)); an {arrows} link holds the arrows view
+// to the old page at the address without `view` and `sort`.
+//
+// DIFFERENCES is the one list of accepted differences: a difference a comparison accepts must carry a reason on it,
+// and each is printed under its link and again at the end, with the links it was seen on. A run of every link of both
+// sets must see each entry at least once. The other suites' saved records are untouched: this suite reads only its own
+// links, and the six set only its own sites.
+//
+//   node scripts/releases-parity.mjs              both sets, each in its own process (the worst exit code wins)
+//   node scripts/releases-parity.mjs --set six    one set, in this process
+//   node scripts/releases-parity.mjs abs          only links whose name or addresses contain "abs" (both sets)
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { launch, PORTAL, run, serve } from './harness.mjs'
+import { oldSite, readReleasesLinks, readReleasesOld, RELEASES_LINK_COUNT, releasesOldPage } from './releases-old.mjs'
+import { readReleasesNew } from './releases-page.mjs'
+import { SETS, sentinelHolds, setOfIndex } from './site-sets.mjs'
+
+/** @typedef {import('./releases-old.mjs').ReleasesLink} ReleasesLink */
+/** @typedef {import('./site-sets.mjs').SetName} SetName */
+/** @typedef {{ fact: string, old: unknown, new: unknown, accepted?: string }} Found */
+
+const PORT_OLD = 5183
+const PORT_NEW = 5184
+
+// ---- the accepted differences (D149, as task 6 meets them) -----------------------------------------------------------
+export const REASONS = {
+  view: 'D129, D140, D149 (4): the view switch "View" (Table, Arrows) at the bar\'s end for the three at-SLO metrics, and `view` in the address; in the arrows view Sort by is fixed on Total, drawn disabled, its reason describing it (portal-orch\'s call on plan review Codex #8). The old page had one view',
+  dev04: 'D131, D149 (7): `dev=04` reads as ×4 everywhere: Devices shows "RNGD ×4" and the caption says "RNGD ×4."; the old page filtered to ×4 while its select said "All device counts" and its caption "RNGD ×04."',
+  featured: 'D143, D149 (8): Featured hiding every ranked row says "No featured model was measured on two or more releases for this selection."; the old page said no model was',
+  names: 'D149 (11): the shared names and labels: Task as chips; "Shape · ISL / OSL"; "SLO · tok/s per user"; the fold titled "Server power", its closed line with "kW" and no "✎ Edit"',
+  b2: 'D128, D149 (12): layout B2: the column holds what is compared (RNGD, Scenario); the old View group\'s Metric, Sort by and Show sit on the result panel\'s bar',
+  sentences: 'D144, D149 (13): the portal\'s added sentences: the caption\'s second line; in the method note, after the old "≥" sentence on an SLO metric, "A figure between two ≥ values compares the two lower bounds.", and each body\'s own lines after the old ones; in the arrows view the old table sentences give way to "Total = first measured → latest." and the arrows\' own',
+  inherited: 'D129, D149 (14): an inherited name falls back: at metric=constructor the old page failed ("M.f is not a function"); the new page shows TPS per kW, as the old page at the fallback address does',
+  body: 'Plan task 6: until tasks 7 to 9 draw the table, the arrows and the tiles, the body is one line, the rows ranked before Show ("13 rows ranked.")',
+}
+/** @type {{ id: string, reason: string, decided: string }[]} */
+export const DIFFERENCES = [
+  { id: 'D149 (4) view', reason: REASONS.view, decided: 'D129, D140; plan review Codex #8 (portal-orch)' },
+  { id: 'D149 (7) dev=04', reason: REASONS.dev04, decided: 'D131' },
+  { id: 'D149 (8) featured hides all', reason: REASONS.featured, decided: 'D143; plan question 10' },
+  { id: 'D149 (11) names', reason: REASONS.names, decided: 'D149 (11); slice 5 D87, D99' },
+  { id: 'D149 (12) B2', reason: REASONS.b2, decided: 'D128; decisions.md 14 Dec (layout B2, option A)' },
+  { id: 'D149 (13) sentences', reason: REASONS.sentences, decided: 'D144' },
+  { id: 'D149 (14) inherited names', reason: REASONS.inherited, decided: 'D129; plan review Codex #12' },
+  { id: 'T6 body line', reason: REASONS.body, decided: 'plan task 6 ("the body, for now, a count of rows")' },
+]
+
+// D149 (11): the old labels and the shared ones.
+const SHARED_LABEL = /** @type {Record<string, string>} */ ({ 'ISL / OSL': 'Shape · ISL / OSL', 'ISL · request': 'Shape · ISL · request', 'SLO · tok/s/user': 'SLO · tok/s per user', '8-card server power · kW': 'Server power' })
+const NONE_RANKED = 'No RNGD model was measured on two or more releases for this selection.'
+const NONE_FEATURED = 'No featured model was measured on two or more releases for this selection.'
+// Text as read on the new page: a narrow no-break space and a no-break space read as a space.
+const norm = (/** @type {string} */ x) => x.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim()
+/** The decoded query of an address. @param {string} address */
+const queryOf = (address) => Object.fromEntries(new URLSearchParams(address.split('?').slice(1).join('?')))
+
+/**
+ * The page as drawn against the old page as drawn, for one link (the plan's task 6 gate). `old` is task 1's reader's
+ * facts at the link's old address; `now` the new page at its new address (releases-page.mjs).
+ * @param {Record<string, any>} old @param {import('./releases-page.mjs').DrawnReleases} now @param {ReleasesLink} link
+ * @param {{ bounds: string, sortFixed: string }} h the bounds sentence (words.ts) and Sort by's reason (page.ts)
+ * @returns {{ counted: number, found: Found[] }}
+ */
+export function compareReleasesPage(old, now, link, h) {
+  /** @type {Found[]} */
+  const found = []
+  let counted = 0
+  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b)
+  // A fact the page must show as the old page did; or, where a listed difference applies (`changed`), as that entry
+  // says, and only so: the old page's way is then a difference too, so a change the page is meant to make cannot go
+  // back to the old way and pass.
+  /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} */
+  const fact = (name, was, is, changed) => {
+    counted++
+    const want = changed ? changed.to : was
+    if (!same(want, is)) found.push({ fact: name, old: want, new: is })
+    else if (changed && !same(was, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
+  }
+  const blob = now.blob ?? {}
+  fact('the page\'s one level-1 title', ['Releases'], now.h1)
+  fact('no page failure', null, now.failed)
+
+  // An inherited metric name: the old page failed; the new page falls back to TPS per kW (D149 (14)).
+  if (old.failure) {
+    fact(
+      'the old page failed; the new page draws TPS per kW, ready',
+      { failure: old.failure },
+      { state: blob.state ?? null, metric: blob.controls?.metric?.value ?? null, failed: now.panel?.failed ?? null },
+      link.oldFails ? { to: { state: 'ready', metric: 'tpkw', failed: null }, reason: REASONS.inherited } : undefined,
+    )
+    return { counted, found }
+  }
+
+  const asked = queryOf(link.new)
+  const settings = old.settings ?? {}
+  const offered = !settings.point
+  const arrows = offered && asked.view === 'arrows'
+  const groups = /** @type {any[]} */ (old.shown?.groups ?? [])
+  const oldControls = groups.flatMap((g) => g.controls)
+  const label = (/** @type {string} */ l) => (Object.hasOwn(SHARED_LABEL, l) ? { to: SHARED_LABEL[l], reason: REASONS.names } : undefined)
+
+  // ---- the state ---------------------------------------------------------------------------------------------------
+  const noResults = old.shown?.status === 'No RNGD results.'
+  fact('the state (D145)', noResults ? 'no-results' : 'ready', blob.state)
+  fact('nothing failed and nothing still loading in the panel', { failed: null, spinner: false }, { failed: now.panel?.failed ?? null, spinner: now.panel?.spinner ?? false })
+  fact('the body stands for its view (D140)', settings.point ? 'per-batch' : arrows ? 'arrows' : 'table', now.panel?.view ?? null)
+
+  // ---- the column and the bar --------------------------------------------------------------------------------------
+  const titles = groups.map((g) => g.title)
+  fact("the column's cards", titles, now.cards, { to: titles.filter((t) => t !== 'View'), reason: REASONS.b2 })
+  const keyOf = (/** @type {import('./releases-page.mjs').DrawnControl} */ c) =>
+    c.kind === 'chips' ? 'task' : c.label === 'Devices' ? 'dev' : c.label.startsWith('Shape') ? 'scen' : c.label.startsWith('SLO') ? 'slo' : c.label.startsWith('Rack power') ? 'rack' : c.label === 'Metric' ? 'metric' : c.label === 'Sort by' ? 'sort' : c.label === 'Show' ? 'show' : c.label
+  const oldKeys = oldControls.map((c) => (c.kind === 'server power' ? 'server power' : c.key))
+  const newKeys = [...now.controls.map(keyOf), ...(now.power ? ['server power'] : []), ...now.bar.map(keyOf), ...(now.view ? ['view'] : [])]
+  fact('the controls shown, in order: SLO, Rack power and server power only for their metrics (releases.js:34-37); the view switch only for the at-SLO metrics', oldKeys, newKeys, offered ? { to: [...oldKeys, 'view'], reason: REASONS.view } : undefined)
+  const drawnOf = (/** @type {string} */ key) => [...now.controls, ...now.bar].find((c) => keyOf(c) === key)
+  const blobOf = (/** @type {string} */ key) => (key === 'scen' ? blob.controls?.shape : blob.controls?.[key])
+  // dev=04 (D131): the old page at an address asking a count by another spelling showed "All device counts".
+  const devOld = oldControls.find((c) => c.key === 'dev')
+  const askedDev = settings.asked?.dev
+  const devValues = (devOld?.options ?? []).map((/** @type {any} */ o) => o.value)
+  const dev04 = askedDev !== undefined && !devValues.includes(askedDev) && devValues.includes(String(Number(askedDev))) ? String(Number(askedDev)) : undefined
+  for (const c of oldControls) {
+    if (c.kind === 'select') {
+      const d = drawnOf(c.key)
+      const b = blobOf(c.key)
+      fact(`${c.key}: the label`, c.label, d?.label, label(c.label))
+      const shownChange = c.key === 'dev' && dev04 ? { to: c.options.find((/** @type {any} */ o) => o.value === dev04)?.label, reason: REASONS.dev04 } : undefined
+      fact(`${c.key}: the value shown`, c.selected, d?.shown ?? null, shownChange)
+      fact(`${c.key}: the value`, c.value, b?.value ?? null, c.key === 'dev' && dev04 ? { to: dev04, reason: REASONS.dev04 } : undefined)
+      fact(`${c.key}: the options, values and words`, c.options.map((/** @type {any} */ o) => [o.value, o.label]), (b?.options ?? []).map((/** @type {any} */ o) => [o.value, o.label]))
+      if (c.key === 'task') {
+        fact('task: drawn as chips (D149 (11))', 'select', d?.kind ?? null, { to: 'chips', reason: REASONS.names })
+        fact('task: the chips drawn, in order', c.options.map((/** @type {any} */ o) => o.label), d?.options ?? null)
+      } else {
+        // Every select can be chosen, but Sort by in the arrows view: fixed on Total, its reason describing it.
+        const fixed = c.key === 'sort' && arrows
+        fact(`${c.key}: can be chosen, and what describes it`, { enabled: true, described: null }, { enabled: !d?.disabled, described: d?.described ?? null }, fixed ? { to: { enabled: false, described: h.sortFixed }, reason: REASONS.view } : undefined)
+      }
+    } else if (c.kind === 'number') {
+      const d = drawnOf(c.key)
+      fact(`${c.key}: the label`, c.label, d?.label, label(c.label))
+      fact(`${c.key}: the figure`, c.value, d?.shown ?? null)
+    } else if (c.kind === 'server power') {
+      const p = now.power
+      fact('server power: the title', c.title, p?.title ?? null, label(c.title))
+      fact('server power: open by itself when the figure differs from its default (common.js:156)', c.open, p?.open ?? null)
+      if (!c.open) fact('server power: the closed line', c.line, p?.line ?? null, { to: c.line.replace(/ ✎ Edit$/, '').split(' · ').map((/** @type {string} */ x) => `${x} kW`).join(' · '), reason: REASONS.names })
+      fact("server power: the field's name and figure", c.fields.map((/** @type {any} */ f) => [f.label, f.value]), (p?.fields ?? []).map((f) => [f.label, f.value]))
+    }
+  }
+  const wantView = offered ? { label: 'View', options: ['Table', 'Arrows'], pressed: [arrows ? 'Arrows' : 'Table'] } : null
+  fact("the view switch at the bar's end, pressed on the view the address asks (D129, D140)", null, now.view, wantView ? { to: wantView, reason: REASONS.view } : undefined)
+
+  // ---- the head, the caption and the method ------------------------------------------------------------------------
+  const words = old.words
+  const panel = now.panel
+  if (!words) {
+    // No RNGD results: the old page drew no panel; the new panel keeps its bar and title, with no method and no caption.
+    fact('with no RNGD results, no method and no caption', { method: [], caption: [] }, { method: panel?.method ?? [], caption: panel?.caption ?? [] })
+  } else {
+    fact('the title', words.title, panel ? norm(panel.title) : null)
+    fact("the caption's first line", words.caption, panel?.caption[0] ?? null, dev04 ? { to: words.caption.replace(/RNGD ×[^ ]+\./, `RNGD ×${dev04}.`), reason: REASONS.dev04 } : undefined)
+    const added = (/** @type {string[] | undefined} */ lines) => (lines ?? []).slice(1).map(norm)
+    const captionAdded = added(blob.words?.caption)
+    fact("the caption's lines after the first (D144)", [], (panel?.caption ?? []).slice(1), captionAdded.length ? { to: captionAdded, reason: REASONS.sentences } : undefined)
+    // The old sentences, word for word: the metric's, the table's or per-batch's, the "≥" one; the portal's bounds
+    // sentence after it on an SLO metric; in the arrows view the table's give way to the arrows' (D144).
+    const slo = !!settings.uses?.slo
+    const bounds = slo ? ` ${h.bounds}` : ''
+    const p = words.parts ?? {}
+    const first = arrows ? `${p.metricHow} Total = first measured → latest.${p.bound}${bounds}` : `${words.how}${bounds}`
+    fact('the method\'s first line: the old sentences', words.how, panel?.method[0] ?? null, first !== words.how ? { to: first, reason: REASONS.sentences } : undefined)
+    const methodAdded = added(blob.words?.method)
+    fact("the method's lines after the first (D144)", [], (panel?.method ?? []).slice(1), methodAdded.length ? { to: methodAdded, reason: REASONS.sentences } : undefined)
+  }
+
+  // ---- the empty lines, "more", the body line ----------------------------------------------------------------------
+  const oldEmpty = old.empty ?? null
+  const hidesAll = oldEmpty === NONE_RANKED && old.total > 0 && old.shownCount === 0
+  fact('the empty line ("No RNGD results.", "No RNGD model was measured…"; D143)', oldEmpty, panel?.empty ?? null, hidesAll ? { to: NONE_FEATURED, reason: REASONS.featured } : undefined)
+  fact('the "more" button\'s words (releases.js, common.js:413-417)', old.more?.text ?? null, now.more)
+  fact('the Show the "more" button writes', old.more?.value ?? null, blob.more?.value ?? null)
+  const ranked = oldEmpty === null ? `${old.total} ${old.total === 1 ? 'row' : 'rows'} ranked.` : null
+  fact('the body line until tasks 7 to 9: the rows ranked, before Show', null, panel?.body ?? null, ranked ? { to: ranked, reason: REASONS.body } : undefined)
+  return { counted, found }
+}
+
+// ---- one set, in this process ----------------------------------------------------------------------------------------
+/** Where a set's pass leaves what its parent prints and checks. @param {SetName} set */
+const tallyFile = (set) => join(PORTAL, '.local', 'parity', `releases-parity.${set}.json`)
+
+/** The folder of a set's new site, checked to hold that set's data (and the six set's sentinel). @param {SetName} set */
+export function newSite(set) {
+  const folder = join(PORTAL, SETS[set].new)
+  const index = join(folder, 'data', 'index.json')
+  if (!existsSync(join(folder, 'index.html')) || !existsSync(index)) throw new Error(`no ${set} new site at ${folder}; run \`npm run ${set === 'six' ? 'site:six' : 'site'}\``)
+  const runs = JSON.parse(readFileSync(index, 'utf8')).runs ?? []
+  const found = setOfIndex(runs)
+  if (found !== set) throw new Error(`${folder} holds the ${found} set's data, not the ${set} set's`)
+  if (set === 'six' && !sentinelHolds(runs)) throw new Error(`${folder} lacks the six set's sentinel (s6-six at ×8 on six releases)`)
+  return folder
+}
+
+/**
+ * Compares one set's links. Prints as it goes; returns the number of unexpected differences, failed reader checks,
+ * page errors and wrong counts.
+ * @param {SetName} set @param {{ filter?: string }} o
+ */
+async function compareSet(set, o) {
+  const all = readReleasesLinks().filter((l) => l.set === set)
+  const links = all.filter((l) => !o.filter || `${l.name} ${l.old} ${l.new}`.includes(o.filter))
+  let bad = 0
+  console.log(`\nReleases, the ${set} set: ${links.length} of ${all.length} links from tests/links/releases.txt`)
+  if (all.length !== RELEASES_LINK_COUNT[set]) {
+    console.log(`DIFFERENT  the ${set} set holds its fixed count of links\n     old: ${RELEASES_LINK_COUNT[set]}\n     new: ${all.length}`)
+    bad++
+  }
+  if (!links.length) {
+    // A filter that keeps none of this set's links: nothing served, nothing compared here (the parent fails when no
+    // set compared a link).
+    mkdirSync(join(PORTAL, '.local', 'parity'), { recursive: true })
+    writeFileSync(tallyFile(set), JSON.stringify({ set, filter: o.filter ?? null, links: 0, facts: 0, bad, seen: {} }, null, 1))
+    console.log(`(the ${set} set: no link to compare)`)
+    return bad
+  }
+  const oldBase = await serve(oldSite(set), PORT_OLD)
+  const newBase = await serve(newSite(set), PORT_NEW)
+  console.log(`old page ${oldBase} (${SETS[set].old})\nnew page ${newBase} (${SETS[set].new})`)
+  const { createServer } = await import('vite')
+  const vite = await createServer({ configFile: false, root: PORTAL, logLevel: 'warn', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } })
+  const browser = await launch()
+  /** @type {string[]} */
+  const errors = []
+  let compared = 0
+  let linksCompared = 0
+  /** @type {Record<string, { facts: number, links: string[] }>} by id */
+  const seen = {}
+  try {
+    const { BOUNDS_COMPARED } = await vite.ssrLoadModule('/src/domain/releases/words.ts')
+    const { SORT_FIXED } = await vite.ssrLoadModule('/src/domain/releases/page.ts')
+    const h = { bounds: BOUNDS_COMPARED, sortFixed: SORT_FIXED }
+    const reasons = DIFFERENCES.map((d) => d.reason)
+    const idOf = new Map(DIFFERENCES.map((d) => [d.reason, d.id]))
+    const oldPage = await releasesOldPage(browser)
+    const newPage = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    oldPage.on('pageerror', (e) => errors.push(`old page: ${e.message}`))
+    newPage.on('pageerror', (e) => errors.push(`new page: ${e.message}`))
+    for (const link of links) {
+      const old = await readReleasesOld(oldPage, oldBase, link.old)
+      const failedChecks = (old.checks ?? []).filter((/** @type {any} */ c) => !c.ok)
+      const now = await readReleasesNew(newPage, newBase, link.new)
+      const { counted, found } = compareReleasesPage(old, now, link, h)
+      compared += counted
+      linksCompared++
+      const offList = found.filter((f) => f.accepted && !reasons.includes(f.accepted))
+      const unexpected = found.filter((f) => !f.accepted || offList.includes(f))
+      console.log(`${unexpected.length || failedChecks.length || !counted ? 'DIFFERENT' : 'same     '}  ${link.name}  (${counted} facts${found.length > unexpected.length ? `, ${found.length - unexpected.length} accepted` : ''})`)
+      for (const f of found) {
+        const id = f.accepted ? idOf.get(f.accepted) : undefined
+        console.log(`   ${id ? `accepted [${id}]: ` : f.accepted ? 'DIFFERENT, accepted with a reason not on the list: ' : ''}${f.fact}\n     old: ${JSON.stringify(f.old)?.slice(0, 500)}\n     new: ${JSON.stringify(f.new)?.slice(0, 500)}`)
+        if (id) {
+          const e = (seen[id] ??= { facts: 0, links: [] })
+          e.facts++
+          if (!e.links.includes(link.name)) e.links.push(link.name)
+        }
+      }
+      for (const c of failedChecks) console.log(`   DIFFERENT  the old reader's check holds on the old page: ${c.fact}\n     worked: ${JSON.stringify(c.worked)?.slice(0, 300)}\n     page:   ${JSON.stringify(c.other)?.slice(0, 300)}`)
+      if (!counted) console.log('   DIFFERENT  the link compares at least one fact')
+      bad += unexpected.length + failedChecks.length + (counted ? 0 : 1)
+    }
+    await oldPage.close()
+    await newPage.close()
+  } finally {
+    await vite.close()
+  }
+  // The old page throws on an {old-fails} link, once each; anything else thrown fails.
+  const expectedThrows = links.filter((l) => l.oldFails).length
+  const thrown = errors.filter((e) => !/^old page: M\.f is not a function/.test(e))
+  if (errors.length - thrown.length > expectedThrows) thrown.push(`${errors.length - thrown.length} "M.f is not a function" for ${expectedThrows} {old-fails} links`)
+  if (thrown.length) console.log(`\nErrors thrown by the old or the new page:\n  ${thrown.join('\n  ')}`)
+  bad += thrown.length
+  if (!o.filter && linksCompared !== RELEASES_LINK_COUNT[set]) {
+    console.log(`DIFFERENT  a run of every link compares every ${set} link\n     old: ${RELEASES_LINK_COUNT[set]}\n     new: ${linksCompared}`)
+    bad++
+  }
+  if (compared === 0) {
+    console.log(`DIFFERENT  the ${set} set compares at least one fact`)
+    bad++
+  }
+  mkdirSync(join(PORTAL, '.local', 'parity'), { recursive: true })
+  writeFileSync(tallyFile(set), JSON.stringify({ set, filter: o.filter ?? null, links: linksCompared, facts: compared, bad, seen }, null, 1))
+  console.log(`\nReleases, the ${set} set: ${compared} facts compared on ${linksCompared} links${bad ? `; ${bad} unexpected differences, failed checks or wrong counts` : ''}`)
+  return bad
+}
+
+// ---- both sets, each in a process of its own --------------------------------------------------------------------------
+/**
+ * Runs both sets' passes, each in a child process with its own servers and browser, one after the other, the ports free
+ * between them (Codex #5). Prints the accepted differences of both, entry by entry; on a run of every link, each entry
+ * must have been seen, and each set must have compared its fixed count. Returns the number of problems.
+ * @param {{ filter?: string }} [o]
+ */
+export function releasesParity(o = {}) {
+  let bad = 0
+  /** @type {{ set: SetName, links: number, facts: number, bad: number, seen: Record<string, { facts: number, links: string[] }> }[]} */
+  const tallies = []
+  for (const set of /** @type {SetName[]} */ (['main', 'six'])) {
+    rmSync(tallyFile(set), { force: true })
+    const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--set', set, ...(o.filter ? [o.filter] : [])], { stdio: 'inherit', cwd: PORTAL })
+    const code = child.status ?? 1
+    if (code) {
+      console.log(`\nDIFFERENT  the ${set} set's pass passes\n     old: exit 0\n     new: exit ${code}${child.signal ? ` (${child.signal})` : ''}`)
+      bad++
+    }
+    if (existsSync(tallyFile(set))) tallies.push(JSON.parse(readFileSync(tallyFile(set), 'utf8')))
+    else {
+      console.log(`DIFFERENT  the ${set} set's pass leaves its tally\n     new: none at ${tallyFile(set)}`)
+      bad++
+    }
+  }
+  console.log('\nReleases, accepted differences one by one (each with its reason, where it was decided, and the links it is seen on):')
+  for (const d of DIFFERENCES) {
+    const links = tallies.flatMap((t) => (t.seen[d.id]?.links ?? []).map((l) => `${t.set}: ${l}`))
+    const facts = tallies.reduce((n, t) => n + (t.seen[d.id]?.facts ?? 0), 0)
+    console.log(`  ${String(facts).padStart(5)} × ${d.id}: ${d.reason}\n          decided: ${d.decided}`)
+    for (const l of links) console.log(`          link: ${l}`)
+    if (!o.filter && facts === 0) {
+      console.log(`DIFFERENT  an accepted difference is seen on some link\n     old: ${d.id}\n     new: on no link`)
+      bad++
+    }
+  }
+  const facts = tallies.reduce((n, t) => n + t.facts, 0)
+  const links = tallies.reduce((n, t) => n + t.links, 0)
+  if (facts === 0) {
+    console.log(`DIFFERENT  Releases compares at least one fact\n     ${o.filter ? `no link matched "${o.filter}"` : 'none compared'}`)
+    bad++
+  }
+  console.log(`\nReleases: ${facts} facts compared on ${links} links (${tallies.map((t) => `${t.set} ${t.links} of ${RELEASES_LINK_COUNT[t.set]}`).join(', ')})`)
+  console.log(bad ? `\nReleases FAIL: ${bad} problems, see above` : '\nReleases PASS: no unexpected difference')
+  return { bad, facts, links }
+}
+
+if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2)
+  const at = args.indexOf('--set')
+  const set = at >= 0 ? args.splice(at, 2)[1] : undefined
+  if (set === undefined) process.exit(releasesParity({ filter: args[0] }).bad ? 1 : 0)
+  if (set !== 'main' && set !== 'six') {
+    console.error(`--set is "main" or "six", not "${set}"`)
+    process.exit(1)
+  }
+  await run(async () => ((await compareSet(set, { filter: args[0] })) ? 1 : 0))
+}

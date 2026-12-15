@@ -1,0 +1,184 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { Loadable, LoadedRun } from '../../data/types'
+import { arrowRows } from '../../domain/releases/arrows'
+import { releasePerBatch } from '../../domain/releases/batches'
+import { NONE_FEATURED, NONE_RANKED, NO_RESULTS, releaseGrid } from '../../domain/releases/grid'
+import { pageFacts, releaseBody, rowsLine, SORT_FIXED } from '../../domain/releases/page'
+import { SETS } from '../../domain/releases/releases.testing'
+import { readReleases, resolveReleases, type ReleasesScenario } from '../../domain/releases/state'
+import { releaseWords } from '../../domain/releases/words'
+import { joinUnits, panelTitle } from '../../domain/format'
+import { ReleasesView } from './releases-page'
+
+// Releases (slice 6 task 6), in layout B2 (D128): the column's raised cards (RNGD with Devices, Scenario), the server
+// power fold for a metric that divides by it; one raised panel, its bar holding Metric, Sort by and Show, the view
+// switch at the bar's end for the at-SLO metrics (D140); its head the metric's title and "How this is calculated"; the
+// caption under the body. D145's states and D143's empty lines. The body is one line until tasks 7 to 9: the rows
+// ranked, then "more". The facts blob (D148) is pageFacts of what the page drew from.
+
+const MAIN = SETS.main
+const scenario = (settings: Record<string, string> = {}): ReleasesScenario => resolveReleases(MAIN.index, MAIN.featured, readReleases(settings), settings)
+const filesOf = (s: ReleasesScenario): Loadable<ReadonlyMap<string, LoadedRun>> => ({ state: 'ready', value: new Map(s.toLoad.map((id) => [id, MAIN.file(id)])) })
+const draw = (settings: Record<string, string> = {}, runs?: Loadable<ReadonlyMap<string, LoadedRun>>, powerChoice?: boolean) => {
+  const s = scenario(settings)
+  return renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={runs ?? filesOf(s)} settings={settings} powerChoice={powerChoice} />)
+}
+// What the domain works out for an address with every file at hand: what the page must draw from.
+function worked(settings: Record<string, string> = {}) {
+  const s = scenario(settings)
+  const loaded = new Map(s.toLoad.map((id) => [id, MAIN.file(id)]))
+  const grid = releaseGrid(s, loaded)
+  const body = releaseBody(s)
+  const perBatch = body === 'per-batch' ? releasePerBatch(s, grid, loaded) : undefined
+  const arrows = body === 'arrows' ? arrowRows(grid, s.metric.higher) : undefined
+  const words = releaseWords(s, grid, perBatch)
+  return { s, grid, perBatch, arrows, words, facts: pageFacts(s, settings, { state: 'ready', grid, arrows, perBatch, words }) }
+}
+const unHtml = (x: string) => x.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const text = (html: string) => unHtml(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+const facts = (html: string) => JSON.parse(unHtml(/data-facts="([^"]*)"/.exec(html)?.[1] ?? 'null'))
+const h2s = (html: string) => [...html.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].map((m) => text(m[1] ?? ''))
+const labels = (html: string) => [...html.matchAll(/<label\b[^>]*>(.*?)<\/label>/g)].map((m) => text(m[1] ?? ''))
+const column = (html: string) => html.split('<div class="side-page-main">')[0] ?? ''
+const main = (html: string) => /<div class="side-page-main">([\s\S]*)$/.exec(html)?.[1] ?? ''
+const bar = (html: string) => /<div class="panel-bar">([\s\S]*?)<\/div><div[^>]*class="ui-card-header/.exec(main(html))?.[1] ?? ''
+const caption = (html: string) => /<div class="panel-caption"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
+const captionLines = (html: string) => [...caption(html).matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => text(m[1] ?? ''))
+const LOADING: Loadable<never> = { state: 'loading' }
+
+describe('ReleasesView: the page in layout B2 (D128)', () => {
+  const html = draw()
+  const { words, grid, facts: want } = worked()
+
+  it('one level-1 title "Releases", the column cards (RNGD, Scenario, server power folded), then the panel titled by the metric', () => {
+    expect([...html.matchAll(/<h1\b[^>]*>([^<]*)<\/h1>/g)].map((m) => m[1])).toEqual(['Releases'])
+    expect(h2s(html)).toEqual(['RNGD', 'Scenario', 'Server power', text(joinUnits(panelTitle(words.title)))])
+    expect(html).not.toContain('ui-separator')
+  })
+  it('the column holds what is compared: Devices; Task, Shape, the SLO; then server power with RNGD\'s field alone', () => {
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD'])
+  })
+  it('the bar: Metric, Sort by and Show, then the view switch "View" (Table, Arrows) at its end, Table pressed (D140)', () => {
+    const b = bar(html)
+    expect(b).toMatch(/role="toolbar"/)
+    expect(b).toMatch(/aria-label="View controls"/)
+    expect(labels(b)).toEqual(['Metric', 'Sort by', 'Show', 'View'])
+    const end = /<div class="view-bar-end">([\s\S]*)$/.exec(b)?.[1] ?? ''
+    expect(labels(end)).toEqual(['View'])
+    expect([...end.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)].map((m) => [m[1], /aria-checked="true"|data-state="on"/.test(m[0])])).toEqual([
+      ['Table', true],
+      ['Arrows', false],
+    ])
+    // Sort by can be chosen in the table.
+    expect(b).not.toMatch(/disabled=""/)
+  })
+  it('the head: the title and "How this is calculated", closed, with the method\'s lines; the caption under the body, each line its own', () => {
+    expect(text(main(html))).toContain('How this is calculated')
+    for (const line of words.method) expect(text(main(html))).toContain(text(joinUnits(line)))
+    expect(captionLines(html)).toEqual(words.caption.map((l) => text(joinUnits(l))))
+    expect(words.caption.length).toBe(2)
+    expect(caption(html)).toContain('3 kW')
+  })
+  it('the body, until tasks 7 to 9: the rows ranked, then the "more" button; the body says which view it stands for', () => {
+    expect(text(main(html))).toContain(rowsLine(grid))
+    expect(main(html)).toMatch(/data-view="table"/)
+    expect(text(main(html))).toContain(grid.more?.text)
+    expect(main(html)).toMatch(/<button[^>]*class="[^"]*releases-more/)
+  })
+  it('the blob is what the domain worked out, ready (D148)', () => {
+    expect(facts(html)).toEqual(JSON.parse(JSON.stringify(want)))
+    expect(facts(html).state).toBe('ready')
+  })
+})
+
+describe('the bar follows the metric and the view (D140; plan review Codex #8)', () => {
+  it('the arrows view: Sort by fixed on Total, disabled, its reason describing it; Arrows pressed', () => {
+    const html = draw({ sort: 'abs', view: 'arrows' })
+    const b = bar(html)
+    const sort = b.split('<div data-slot="field"').find((f) => />Sort by<\/label>/.test(f)) ?? ''
+    expect(sort).toMatch(/<button [^>]*disabled=""/)
+    const id = /aria-describedby="([^"]+)"/.exec(sort)?.[1]
+    expect(unHtml(sort)).toContain(`id="${id}">${SORT_FIXED}</span>`)
+    expect(sort).toMatch(/data-value="total"[^>]*>|aria-selected="true"[^>]*data-value="total"/)
+    expect(facts(html).controls.sort.value).toBe('total')
+    expect(main(html)).toMatch(/data-view="arrows"/)
+    expect(/<button\b[^>]*>Arrows<\/button>/.exec(b)?.[0]).toMatch(/aria-checked="true"|data-state="on"/)
+    expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the first release/)
+  })
+  it('a per-batch metric: no view switch, `view` kept in the address and ignored; no SLO, no fold for Output TPS', () => {
+    const html = draw({ metric: 'tps', view: 'arrows' })
+    expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Show'])
+    expect(bar(html)).not.toContain('view-bar-end')
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL'])
+    expect(h2s(html).slice(0, 2)).toEqual(['RNGD', 'Scenario'])
+    expect(h2s(html)).not.toContain('Server power')
+    expect(main(html)).toMatch(/data-view="per-batch"/)
+    expect(facts(html).view).toEqual({ asked: 'arrows', applied: undefined, offered: false })
+  })
+  it('Users per rack: SLO and Rack power, and the fold', () => {
+    const html = draw({ metric: 'rack' })
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'Rack power · kW', 'RNGD'])
+  })
+})
+
+describe('the server power fold (D128)', () => {
+  const trigger = (html: string) => /<button[^>]*data-slot="collapsible-trigger"[^>]*>/.exec(column(html))?.[0] ?? ''
+  it('closed at first, one line "RNGD 3 kW"; open by itself when the figure differs from 3 kW; the reader\'s choice wins', () => {
+    expect(trigger(draw())).toMatch(/aria-expanded="false"/)
+    expect(text(column(draw()))).toContain('RNGD 3 kW')
+    expect(trigger(draw({ kw_rngd: '5' }))).toMatch(/aria-expanded="true"/)
+    expect(trigger(draw({ kw_rngd: '5' }, undefined, false))).toMatch(/aria-expanded="false"/)
+    expect(trigger(draw({}, undefined, true))).toMatch(/aria-expanded="true"/)
+  })
+})
+
+describe('the states (D145) and the empty lines (D143)', () => {
+  it('index loading or failed: the title and the shared line, no column', () => {
+    const loading = renderToStaticMarkup(<ReleasesView state={LOADING} runs={LOADING} settings={{}} />)
+    expect(text(loading)).toBe('Releases Loading…')
+    expect(loading).not.toContain('side-page')
+    const failed = renderToStaticMarkup(<ReleasesView state={{ state: 'failed', message: 'HTTP 404' }} runs={LOADING} settings={{}} />)
+    expect(text(failed)).toBe('Releases Could not load the data: HTTP 404')
+    expect(failed).not.toContain('side-page')
+  })
+  it('run files loading: the column, the panel with its bar, title, note and caption line one, and the kit\'s spinner; no result drawn', () => {
+    const html = draw({}, LOADING)
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD'])
+    expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Show', 'View'])
+    expect(main(html)).toMatch(/data-slot="spinner"|ui-spinner/)
+    expect(text(main(html))).not.toMatch(/ranked\.|Show all/)
+    expect(captionLines(html)).toHaveLength(1)
+    const f = facts(html)
+    expect([f.state, f.total, f.rows, f.more]).toEqual(['loading', null, [], null])
+  })
+  it('a run file failed: the shared failure line in the panel, nothing else in the body', () => {
+    const html = draw({}, { state: 'failed', message: 'HTTP 404 for RNGD_8' })
+    expect(text(main(html))).toContain('Could not load the data: HTTP 404 for RNGD_8')
+    expect(text(main(html))).not.toMatch(/ranked\./)
+    expect(facts(html).state).toBe('failed')
+  })
+  it('nothing ranked: "No RNGD model was measured…", no "more", the caption\'s first line only', () => {
+    const html = draw({ dev: '2' })
+    expect(text(main(html))).toContain(NONE_RANKED)
+    expect(main(html)).toMatch(/data-releases-empty=""/)
+    expect(main(html)).not.toContain('releases-more')
+    expect(captionLines(html)).toHaveLength(1)
+  })
+  it('featured, none of them ranked: the true line, and the "more" button under it (D143)', () => {
+    const { grid } = worked({ task: 'image-text' })
+    const html = draw({ task: 'image-text' })
+    expect(text(main(html))).toContain(NONE_FEATURED)
+    expect(text(main(html))).toContain(grid.more?.text)
+    expect(grid.more).toBeDefined()
+  })
+  it('no shape at the count: "No RNGD results."; the column stays; no method and no caption', () => {
+    const s = resolveReleases({ generated: '', runs: [] }, {}, {}, {})
+    const html = renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={{ state: 'ready', value: new Map() }} settings={{}} />)
+    expect(text(main(html))).toContain(NO_RESULTS)
+    expect(html).toContain('side-page-column')
+    expect(text(main(html))).not.toContain('How this is calculated')
+    expect(caption(html)).toBe('')
+    expect(facts(html).state).toBe('no-results')
+  })
+})

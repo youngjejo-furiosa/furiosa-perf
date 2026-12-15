@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import type { BatchChartInput } from '../domain/batch-chart'
+import { batchLine } from '../domain/batch-chart'
 import type { BatchBars as Bars } from '../domain/summary/batches'
 import { BatchBarsChart, BatchLine } from './batch-bars'
 
@@ -62,5 +64,43 @@ describe('BatchLine', () => {
     expect(html.replace(/<[^>]+>/g, '')).toBe('Per batch: b1 · 2.50× faster; b4.')
     expect([...html.matchAll(/<span class="batch-bars-item">([^<]*)<\/span>/g)].map((m) => m[1])).toEqual(['b1 · 2.50× faster', 'b4'])
     expect(html).toContain('data-batch-line=""')
+  })
+})
+
+// Slice 6 D146: the chart takes any number of series (Releases draws one per release), its groups only a batch and a
+// label. RNGD vs GPU's BatchBars is one such input.
+describe('BatchBarsChart, any number of series', () => {
+  const g3 = [
+    { conc: 1, label: 'b1 · 1.20×' },
+    { conc: 16, label: 'b16' },
+  ]
+  const THREE: BatchChartInput = {
+    heading: { model: 's6-six', comparison: 'RNGD ×8 · 2026.4.0 → 2026.5.0b5' },
+    groups: g3,
+    series: [
+      { id: 'c', name: 'furiosa-llm 2026.5.0b5', brand: true, points: [['b1 · 1.20×', 12], ['b16', 30]] },
+      { id: 'b', name: 'furiosa-llm 2026.5.0b0', points: [['b1 · 1.20×', 11], ['b16', null]] },
+      { id: 'a', name: 'furiosa-llm 2026.4.0', points: [['b1 · 1.20×', 10], ['b16', 28]] },
+    ],
+    valueTitle: 'Output TPS',
+    categoryTitle: 'Batch (concurrency)',
+    empty: undefined,
+  }
+  const html = renderToStaticMarkup(<BatchBarsChart bars={THREE} line={batchLine(g3)} />)
+  it('every series is drawn and named, in the order given', () => {
+    const label = /<svg [^>]*aria-label="([^"]*)"/.exec(html)?.[1] ?? ''
+    expect(label).toContain('b1 · 1.20×: furiosa-llm 2026.5.0b5 12, furiosa-llm 2026.5.0b0 11, furiosa-llm 2026.4.0 10.')
+    expect(label).toContain('b16: furiosa-llm 2026.5.0b5 30, furiosa-llm 2026.5.0b0 no value, furiosa-llm 2026.4.0 28.')
+  })
+  it('the heading is the input\'s', () => {
+    expect(text(html)).toContain('s6-six RNGD ×8 · 2026.4.0 → 2026.5.0b5')
+  })
+  it('RNGD vs GPU\'s BatchBars is a BatchChartInput (typecheck), and draws the same through it', () => {
+    const asInput: BatchChartInput = BARS
+    expect(renderToStaticMarkup(<BatchBarsChart bars={asInput} line="" />)).toBe(renderToStaticMarkup(<BatchBarsChart bars={BARS} line="" />))
+  })
+  it('the per-batch line of groups that carry only a batch and a label', () => {
+    expect(batchLine(g3)).toBe('Per batch: b1 · 1.20×; b16.')
+    expect(renderToStaticMarkup(<BatchLine groups={g3} />).replace(/<[^>]+>/g, '')).toBe('Per batch: b1 · 1.20×; b16.')
   })
 })

@@ -34,3 +34,11 @@ const UNIT_GAP = /(\d)[ \u00A0\u202F]+(kW|W|ms|s|tok\/s|TPS\/kW|TPS\/W|TPS)(?![\
 export function joinUnits(text: string): string {
   return text.replace(UNIT_GAP, `$1${NARROW_NBSP}$2`)
 }
+
+// A result panel's title as drawn (slice 5, portal-orch's call for task 7; lifted for Releases, slice 6 D146): numbers
+// joined to their units (joinUnits), and the bound, its figure and its unit held together, so "≥ 20 tok/s" never
+// breaks after "≥" (it did at 375 px). A no-break space after the mark; the figure and the unit are already joined by
+// joinUnits' narrow one.
+export function panelTitle(title: string): string {
+  return joinUnits(title).replace(/([≥≤]) (?=\d)/g, '$1\u00A0')
+}

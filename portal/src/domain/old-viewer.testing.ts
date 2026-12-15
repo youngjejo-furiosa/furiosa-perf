@@ -6,9 +6,12 @@
 // router's location and history, stood in for). Nothing of this reaches the app. When the old viewer leaves the
 // repository, these comparisons go with it; the expected values taken from the old page (samples/*.sample.json) stay.
 // Slice 5 task 4: summary.js joins them, and `summary(st)` runs the old RNGD vs GPU page on the index and points set.
+// Slice 6 task 4: releases.js joins them too, and `releases(st)` runs the old Releases page likewise (builder question
+// 4: it runs in Node beside common.js, and its markup is read here); `setMetrics` adds a made-up metric to its list.
 import common from '../../../furiosa_perf/reporting/viewer/common.js?raw'
 import explorer from '../../../furiosa_perf/reporting/viewer/explorer.js?raw'
 import summary from '../../../furiosa_perf/reporting/viewer/summary.js?raw'
+import releases from '../../../furiosa_perf/reporting/viewer/releases.js?raw'
 import data from '../../../furiosa_perf/reporting/viewer/data.js?raw'
 
 type Fn = (...args: any[]) => any
@@ -84,6 +87,42 @@ export interface OldViewer {
   // count, value and bound (applyShow), and each select of its column as drawn (value and option values; a value with
   // no option leaves the first, as the browser shows it).
   summary: (st: Record<string, unknown>) => Promise<OldSummary>
+  // Slice 6 task 4: the old Releases page (releases.js) run for a state, as summary above: the runs it loaded
+  // (loadPoints), the ranked rows before Show and those Show kept (applyShow), each with its key, model and count as
+  // the old page split them, each release's value and bound, each step and Total with its first and last; and what it
+  // drew, read from its markup: the heads, the shown rows' cells, "more", the empty or status line and the selects.
+  releases: (st: Record<string, unknown>) => Promise<OldReleases>
+  // Made-up metrics added to the old list (METRICS), for cases no metric of the list reaches (a lower-is-better grid).
+  setMetrics: (extra: Record<string, { label: string; higher: boolean; f: Fn; point?: unknown; slo?: boolean; rack?: boolean; kw?: boolean }>) => void
+}
+
+export interface OldReleasesRow {
+  key: string
+  model: string
+  n: number
+  vals: Record<string, { v: number; ge: boolean }>
+  steps: Record<string, number>
+  total: number
+  first: string
+  last: string
+}
+export interface OldReleasesHead {
+  text: string
+  sub: string
+}
+export interface OldReleases {
+  loaded: string[] | null
+  ranked: OldReleasesRow[] | null
+  shown: OldReleasesRow[] | null
+  /** The release heads as drawn: the name (with " ▼" on the sorted one) and the line under it. */
+  heads: OldReleasesHead[]
+  /** Each shown row's cells as drawn: the model, "×n", each release's value and step texts, Total and its span. */
+  cells: { main: string; sub: string }[][]
+  more: string | null
+  empty: string | null
+  status: string | null
+  selects: Record<string, { value: string; options: string[] }>
+  html: string
 }
 
 export interface OldSummarySide {
@@ -110,7 +149,7 @@ export function oldViewer(): OldViewer {
     'setPoints: (byRun) => { DATA.points = byRun }, setFeatured: (f) => { DATA.featured = f }, ' +
     'getState: () => STATE, setHash: (h) => { location.hash = h }, written: () => history.urls.slice(), ' +
     'writeState: (patch) => { const keep = render; render = () => {}; try { setState(patch) } finally { render = keep } }, ' +
-    SUMMARY
+    SUMMARY + ', ' + RELEASES + ', setMetrics: (extra) => { Object.assign(METRICS, extra) }'
   // The router's two globals, per viewer: location.hash as the test sets it, history keeping what was written.
   const location = { hash: '' }
   const history = {
@@ -119,7 +158,7 @@ export function oldViewer(): OldViewer {
       history.urls.push(url)
     },
   }
-  return new Function('location', 'history', `${common}\n${explorer}\n${summary}\nreturn { ${names}, ${setters} }`)(location, history) as OldViewer
+  return new Function('location', 'history', `${common}\n${explorer}\n${summary}\n${releases}\nreturn { ${names}, ${setters} }`)(location, history) as OldViewer
 }
 
 // The old RNGD vs GPU page for a state, its helpers wrapped for one render and restored after (summary-old.page.js).
@@ -143,6 +182,42 @@ const SUMMARY = `summary: async (st) => {
     selects[m[1]] = { value: on ? unesc(on[1]) : '', options: opts.map((o) => unesc(o[1])) }
   }
   return { loaded: cap.loaded, ranked: cap.ranked, selects, html }
+}`
+
+// The old Releases page for a state, its helpers wrapped for one render and restored after (releases-old.page.js).
+const RELEASES = `releases: async (st) => {
+  const cap = { loaded: null, ranked: null, shown: null }
+  const row = (r) => ({ key: r.key, model: r.model, n: r.n, vals: Object.fromEntries(Object.entries(r.vals).map(([v, m]) => [v, { v: m.v, ge: !!m.ge }])), steps: { ...r.steps }, total: r.total, first: r.first, last: r.last })
+  const keep = { loadPoints, applyShow }
+  loadPoints = (runs) => { cap.loaded = runs.map((r) => r.id); return keep.loadPoints(runs) }
+  applyShow = (list, show, featured) => {
+    cap.ranked = list.map(row)
+    const out = keep.applyShow(list, show, featured)
+    cap.shown = list.map(row)
+    return out
+  }
+  STATE = st
+  let html
+  try { html = await PAGES.releases(st) } finally { loadPoints = keep.loadPoints; applyShow = keep.applyShow }
+  const unesc = (t) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  const selects = {}
+  for (const m of html.matchAll(/<select data-k="([^"]+)"[^>]*>(.*?)<\\/select>/g)) {
+    const opts = [...m[2].matchAll(/<option value="([^"]*)"( selected)?>/g)]
+    const on = opts.find((o) => o[2]) || opts[0]
+    selects[m[1]] = { value: on ? unesc(on[1]) : '', options: opts.map((o) => unesc(o[1])) }
+  }
+  const cell = /<div class="([^"]*)" style="[^"]*"><span>(.*?)<\\/span>(?:<span class="sub" style="[^"]*">(.*?)<\\/span>)?<\\/div>/g
+  const all = [...(/<div class="heat"[^>]*>(.*?)<\\/div><\\/div>/.exec(html) || [, ''])[1].matchAll(cell)].map((m) => ({ cls: m[1], main: unesc(m[2]), sub: unesc(m[3] || '') }))
+  const hdr = all.filter((c) => c.cls.startsWith('hdr'))
+  const heads = hdr.slice(2, -1).map((c) => ({ text: c.main, sub: c.sub }))
+  const body = all.filter((c) => !c.cls.startsWith('hdr')).map(({ main, sub }) => ({ main, sub }))
+  const width = hdr.length
+  const cells = []
+  for (let i = 0; width && i < body.length; i += width) cells.push(body.slice(i, i + width))
+  const more = (/<button class="button show-more"[^>]*>(.*?)<\\/button>/.exec(html) || [])[1]
+  const empty = (/<div class="empty">(.*?)<\\/div>/.exec(html) || [])[1]
+  const status = (/<div class="status">(.*?)<\\/div>/.exec(html) || [])[1]
+  return { loaded: cap.loaded, ranked: cap.ranked, shown: cap.shown, heads, cells, more: more ? unesc(more) : null, empty: empty ? unesc(empty) : null, status: status ? unesc(status) : null, selects, html }
 }`
 
 // Slice 7 tasks 3 and 4: the old Data page (data.js) beside common.js, in a scope of its own (the slice 7 plan's Codex

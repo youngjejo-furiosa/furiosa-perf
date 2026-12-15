@@ -18,8 +18,13 @@
 // Then Data (slice 7, from task 5): every link of tests/links/data.txt against the old page (scripts/data-parity.mjs,
 // which lists what is compared, task by task, and the one list of accepted differences).
 //
-//   npm run parity                         Run details, Explorer, RNGD vs GPU, then Data
+// Then Releases (slice 6, from task 6): every link of tests/links/releases.txt against the old page, on both reference
+// sets (scripts/releases-parity.mjs). Each set runs in a process of its own with its own servers on the same two ports,
+// so this process closes its servers and browser first (plan review Codex #5). The npm script assembles both new sites.
+//
+//   npm run parity                         Run details, Explorer, RNGD vs GPU, Data, then Releases
 //   npm run parity -- --only data          only Data; it fails as --only summary does
+//   npm run parity -- --only releases      only Releases, both sets; it fails as --only summary does
 //   npm run parity -- rerank               only links whose name or address contains "rerank" (every list)
 //   npm run parity -- --only explorer      only Explorer (or --only run-details); a filter may follow
 //   npm run parity -- --only summary       only RNGD vs GPU; it fails when it compares no fact, when the link list is
@@ -34,7 +39,8 @@ import { explorerParity } from './explorer-parity.mjs'
 import { dataParity } from './data-parity.mjs'
 import { summaryParity } from './summary-parity.mjs'
 import { DATA_LINK_COUNT } from './data-old.mjs'
-import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
+import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD, stop } from './harness.mjs'
+import { releasesParity } from './releases-parity.mjs'
 
 const PORT_OLD = 5183
 const PORT_NEW = 5184
@@ -315,7 +321,7 @@ await run(async () => {
   const args = process.argv.slice(2)
   // Slice 5 task 1 (Codex #12): an --only that names no suite (or none at all) would compare nothing, or everything,
   // and pass; it fails instead.
-  const SUITES = ['run-details', 'explorer', 'summary', 'data']
+  const SUITES = ['run-details', 'explorer', 'summary', 'data', 'releases']
   const onlyAt = args.indexOf('--only')
   const part = onlyAt >= 0 ? args.splice(onlyAt, 2)[1] : undefined
   if ((onlyAt >= 0 && (part === undefined || !SUITES.includes(part))) || args.includes('--only')) throw new Error(`--only takes one of ${SUITES.join(', ')}; got ${JSON.stringify(part ?? null)}`)
@@ -327,6 +333,13 @@ await run(async () => {
   const explorer = part === undefined || part === 'explorer'
   const summary = part === undefined || part === 'summary'
   const data = part === undefined || part === 'data'
+  const releases = part === undefined || part === 'releases'
+  // Releases alone: its sets' passes serve their own sites; nothing is served here.
+  if (part === 'releases') {
+    const r = releasesParity({ filter: only })
+    console.log(r.bad ? `\nFAIL: ${r.bad} unexpected differences or problems` : `\nPASS: no unexpected difference on ${r.links} Releases links (${r.facts} facts)`)
+    return r.bad ? 1 : 0
+  }
   const links = runDetails ? readLinks().filter((l) => !only || l.name.includes(only) || l.hash.includes(only)) : []
   if (runDetails && links.length === 0 && !explorer) throw new Error('no link to compare')
 
@@ -400,12 +413,20 @@ await run(async () => {
   // Slice 7 task 8: a run of every Data link names the count it compared, and it must be the fixed count.
   const dataShort = data && !only && dataTally.links !== DATA_LINK_COUNT ? 1 : 0
   if (dataShort) console.log(`\nDIFFERENT  a run of every link compares every Data link\n     old: ${DATA_LINK_COUNT}\n     new: ${dataTally.links ?? 0}`)
+  // Slice 6 task 6: Releases, each set in a process of its own on the same two ports, so this process's servers and
+  // browser are closed first.
+  /** @type {{ bad: number, facts: number, links: number } | undefined} */
+  let releasesTally
+  if (releases) {
+    await stop()
+    releasesTally = releasesParity({ filter: only })
+  }
   // Slice 5 task 9: a full run (no --only) runs every suite; one left out fails it, whatever the condition above says.
-  const ran = [runDetails && 'run-details', explorer && 'explorer', summary && 'summary', data && 'data'].filter(Boolean)
+  const ran = [runDetails && 'run-details', explorer && 'explorer', summary && 'summary', data && 'data', releasesTally && 'releases'].filter(Boolean)
   const left = part === undefined ? SUITES.filter((x) => !ran.includes(x)) : []
   if (left.length) console.log(`\nDIFFERENT  a full run runs every suite\n     old: ${SUITES.join(', ')}\n     new: ${ran.join(', ')}`)
-  const bad = unexpected + pageErrors.length + explorerBad + summaryBad + dataBad + dataShort + left.length
-  const passed = [runDetails ? `${links.length} Run details links` : '', explorer ? 'Explorer' : '', summary ? 'RNGD vs GPU' : '', data ? `${dataTally.links ?? 0} of ${dataTally.of ?? DATA_LINK_COUNT} Data links (${dataTally.facts ?? 0} facts)` : ''].filter(Boolean).join(', ')
+  const bad = unexpected + pageErrors.length + explorerBad + summaryBad + dataBad + dataShort + left.length + (releasesTally?.bad ?? 0)
+  const passed = [runDetails ? `${links.length} Run details links` : '', explorer ? 'Explorer' : '', summary ? 'RNGD vs GPU' : '', data ? `${dataTally.links ?? 0} of ${dataTally.of ?? DATA_LINK_COUNT} Data links (${dataTally.facts ?? 0} facts)` : '', releasesTally ? `${releasesTally.links} Releases links (${releasesTally.facts} facts)` : ''].filter(Boolean).join(', ')
   console.log(bad ? `\nFAIL: ${bad} unexpected differences or page errors` : `\nPASS: no unexpected difference on ${passed}`)
   return bad ? 1 : 0
 })

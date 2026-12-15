@@ -657,3 +657,72 @@ describe('hrefWith', () => {
     expect(store.hrefWith({ task: 'text' })).toBe('#explorer?model=m&task=text')
   })
 })
+
+// Slice 6 plan, Codex #13: a server power typed on another page reaches the page Back returns to (the old rule,
+// common.js:297-308: kw_ keys the arriving address lacks are added from the one left), and only kw_ keys do. Releases
+// joins the pages that carry them; these hold the rule it relies on, through Forward, clearing and retyping.
+describe('carried kw_ keys across Back and Forward (Codex #13 on the slice 6 plan)', () => {
+  // Explorer, then the Releases tab (a new entry, its kw_ keys carried), then a server power typed there (a replace).
+  function fromExplorer(start: string) {
+    const s = setup(start)
+    s.store.open('releases')
+    return s
+  }
+  it('Explorer with no override: a figure set on Releases is on Explorer after Back', () => {
+    const { store, window } = fromExplorer('#explorer?model=m&slo=20')
+    store.set({ kw_rngd: 5 })
+    expect(window.entries).toEqual(['#explorer?model=m&slo=20', '#releases?kw_rngd=5'])
+    window.back()
+    expect(store.getRoute().settings).toEqual({ model: 'm', slo: '20', kw_rngd: '5' })
+    expect(window.location.hash).toBe('#explorer?model=m&slo=20&kw_rngd=5')
+    // Added with a replace: Back did not add an entry.
+    expect(window.entries).toEqual(['#explorer?model=m&slo=20&kw_rngd=5', '#releases?kw_rngd=5'])
+  })
+  it('only kw_ keys come back: a Releases SLO, rack or view is not carried to Explorer', () => {
+    const { store, window } = fromExplorer('#explorer?model=m&slo=20')
+    store.set({ slo: 30, rack: 12, view: 'arrows', kw_rngd: 5 })
+    window.back()
+    expect(store.getRoute().settings).toEqual({ model: 'm', slo: '20', kw_rngd: '5' })
+  })
+  it('an override Explorer already names wins over the one set on Releases', () => {
+    const { store, window } = fromExplorer('#explorer?kw_rngd=4')
+    expect(window.location.hash).toBe('#releases?kw_rngd=4')
+    store.set({ kw_rngd: 5 })
+    window.back()
+    expect(store.getRoute().settings).toEqual({ kw_rngd: '4' })
+    expect(window.location.hash).toBe('#explorer?kw_rngd=4')
+  })
+  it('unrelated kw_ keys: each is carried on its own, Explorer\'s own kept', () => {
+    const { store, window } = fromExplorer('#explorer?kw_rtx=8')
+    store.set({ kw_h100: 11, kw_other: 7 })
+    window.back()
+    expect(store.getRoute().settings).toEqual({ kw_rtx: '8', kw_h100: '11', kw_other: '7' })
+  })
+  it('Forward returns to Releases as it was left; Explorer\'s kw_ keys it lacks are added to it', () => {
+    const { store, window } = fromExplorer('#explorer?model=m')
+    store.set({ kw_rngd: 5 })
+    window.back()
+    store.set({ kw_rtx: 9 })
+    window.forward()
+    expect(store.getRoute()).toEqual({ page: 'releases', settings: { kw_rngd: '5', kw_rtx: '9' }, addressPage: 'releases' })
+  })
+  it('a figure cleared on Releases takes nothing from Explorer: Explorer keeps its own, or has none', () => {
+    const own = fromExplorer('#explorer?kw_rngd=4')
+    own.store.set({ kw_rngd: null })
+    expect(own.window.location.hash).toBe('#releases')
+    own.window.back()
+    expect(own.store.getRoute().settings).toEqual({ kw_rngd: '4' })
+    const none = fromExplorer('#explorer?model=m')
+    none.store.set({ kw_rngd: 5 })
+    none.store.set({ kw_rngd: null })
+    none.window.back()
+    expect(none.store.getRoute().settings).toEqual({ model: 'm' })
+  })
+  it('a figure retyped on Releases: the last one comes back', () => {
+    const { store, window } = fromExplorer('#explorer')
+    store.set({ kw_rngd: 5 })
+    store.set({ kw_rngd: 6 })
+    window.back()
+    expect(store.getRoute().settings).toEqual({ kw_rngd: '6' })
+  })
+})

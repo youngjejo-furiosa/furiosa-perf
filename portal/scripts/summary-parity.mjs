@@ -138,7 +138,7 @@ export const COMPARISONS = [
     async compare({ link, ctx }) {
       const { oldRankFacts, comparePanelWords, seriesName, REASONS } = await ctx.load('/src/domain/summary/rank-facts.testing.ts')
       const { renamedOld } = await ctx.load('/src/domain/summary/pick-facts.testing.ts')
-      const { labelsInFull } = await ctx.load('/src/domain/summary/page.ts')
+      const { labelsInFull } = await ctx.load('/src/domain/batch-chart.ts')
       const { formatNumber } = await ctx.load('/src/domain/format.ts')
       const old = await ctx.oldFacts(link.old, link.featured)
       const drawn = await ctx.newFacts(link.new, link.featured)

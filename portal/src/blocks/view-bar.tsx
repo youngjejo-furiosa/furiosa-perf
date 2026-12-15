@@ -97,20 +97,30 @@ export interface ViewBarSelectProps {
   // Nothing to choose: the trigger disabled, and `placeholder` shown where no option has the value.
   disabled?: boolean
   placeholder?: string
+  // Why the trigger is disabled on its value, describing it for assistive technology (Releases' Sort by in the arrows
+  // view); the page says it in words a reader sees elsewhere (its method note). None by default: no description.
+  reason?: string
 }
 
 // A choice among many: the kit's Select, its label above it naming the trigger and the list it opens.
-export function ViewBarSelect({ label, value, onValueChange, children, marker, disabled, placeholder }: ViewBarSelectProps): React.JSX.Element {
+export function ViewBarSelect({ label, value, onValueChange, children, marker, disabled, placeholder, reason }: ViewBarSelectProps): React.JSX.Element {
   const id = useId()
+  const why = reason === undefined ? undefined : `${id}-why`
   return (
     <Field className="view-bar-item">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Select disabled={disabled} value={value} onValueChange={onValueChange}>
-        <SelectTrigger className="view-bar-select" data-control={marker} id={id}>
+        <SelectTrigger aria-describedby={why} className="view-bar-select" data-control={marker} id={id}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent aria-label={label}>{children}</SelectContent>
       </Select>
+      {/* ui-kit-gap: words for assistive technology only; the kit exports no visually hidden part (as data-hidden). */}
+      {why !== undefined && (
+        <span className="view-bar-hidden" id={why}>
+          {reason}
+        </span>
+      )}
     </Field>
   )
 }
@@ -121,13 +131,16 @@ export interface ViewBarControlProps<K extends string> {
   // The trigger carries the key in `data-control` (Data's filters, for the checks). Off by default, so RNGD vs GPU's
   // Metric and Show keep the markup they had (Codex #7 on the slice 7 plan: its reader finds them by label).
   marked?: boolean
+  // The control is fixed on its value here, for this reason (Releases' Sort by in the arrows view, plan review Codex
+  // #8): drawn disabled, showing the value, the reason describing it. None by default.
+  fixed?: string | undefined
 }
 
 // A select control on a bar (slice 7 D122: RNGD vs GPU's Metric and Show, Data's filters, Releases' bar): ViewBarSelect
 // with one option per choice, in order, a choice reported with the control's key as the kit reported it. As
 // ControlSelect, its form in a column: an option whose value is '' is an option like any other, and a control with no
 // options is disabled, reading "None".
-export function ViewBarControl<K extends string>({ control: c, onChange, marked = false }: ViewBarControlProps<K>): React.JSX.Element {
+export function ViewBarControl<K extends string>({ control: c, onChange, marked = false, fixed }: ViewBarControlProps<K>): React.JSX.Element {
   const empty = c.options.length === 0
   return (
     <ViewBarSelect
@@ -135,8 +148,9 @@ export function ViewBarControl<K extends string>({ control: c, onChange, marked 
       value={c.value}
       onValueChange={(v) => onChange(c.key, v)}
       marker={marked ? c.key : undefined}
-      disabled={empty || undefined}
+      disabled={empty || fixed !== undefined || undefined}
       placeholder={empty ? NO_CHOICE : undefined}
+      reason={fixed}
     >
       {c.options.map((o) => (
         <SelectItem key={o.value} value={o.value}>

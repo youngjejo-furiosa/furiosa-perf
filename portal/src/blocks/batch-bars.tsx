@@ -1,8 +1,10 @@
-// RNGD vs GPU's per-batch chart (D96; slice 5 task 8): the picked model at every batch, both sides.
+// The per-batch chart (D96; slice 5 task 8; lifted for Releases, slice 6 D146): the picked model at every batch, one
+// series per side or release, as the input gives them (domain/batch-chart.ts).
 //   - A level-3 heading with the model, and its comparison line under it (Codex #21: the old heading's whole line).
-//   - The kit BarChart: RNGD the brand series (red), the GPU the second (the first grey), one group per batch in
-//     numeric order; a batch one side did not measure is a null point, left empty. Each group's label carries its
-//     multiple ("b64 · 2.47× faster", question 10) until K13. The chart's own legend is the body's key (question 11).
+//   - The kit BarChart with the series given, one group per batch in numeric order; a batch a series did not measure
+//     is a null point, left empty. On RNGD vs GPU: RNGD the brand series (red), the GPU the second (the first grey).
+//     Each group's label carries its multiple ("b64 · 2.47× faster", question 10) until K13. The chart's own legend
+//     is the body's key (question 11).
 //     Values are written in the old page's format (formatNumber, common.js:258; Codex #7), not the kit's default.
 //   - The per-batch line ("Per batch: b1 · 2.47× faster; b4; …"), under the chart only when the chart does not draw
 //     every label in full: the kit thins the labels at a narrow width, cuts a long one short, and in a chart of one
@@ -12,12 +14,11 @@
 import { BarChart, Heading } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatNumber } from '../domain/format'
-import type { BatchBars, BatchGroup } from '../domain/summary/batches'
-import { labelsInFull } from '../domain/summary/page'
+import { labelsInFull, type BatchChartGroup, type BatchChartInput } from '../domain/batch-chart'
 import './batch-bars.css'
 
 export interface BatchBarsChartProps {
-  bars: BatchBars
+  bars: BatchChartInput
   // The per-batch line (batchLine), drawn when the chart does not show every label in full.
   line: string
 }
@@ -79,7 +80,7 @@ export function BatchBarsChart({ bars, line }: BatchBarsChartProps): React.JSX.E
 }
 
 // The per-batch line as drawn: batchLine's text, each batch's label kept whole, so it wraps only between batches.
-export function BatchLine({ groups }: { groups: readonly BatchGroup[] }): React.JSX.Element {
+export function BatchLine({ groups }: { groups: readonly BatchChartGroup[] }): React.JSX.Element {
   return (
     <p className="batch-bars-batches" data-batch-line="">
       Per batch:{' '}
