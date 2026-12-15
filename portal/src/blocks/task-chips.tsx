@@ -2,7 +2,7 @@
 // group (slice 5 task 2) for RNGD vs GPU and Releases. It draws and reports a task, nothing more: whether a page has
 // rebuilt a task is the page's own (Explorer's TASKS[].built, D13; Codex #15 on the slice 5 plan), so every task given
 // can be chosen here.
-import { TASKS, type TaskId } from '../domain/scenario'
+import { taskName, type TaskId } from '../domain/scenario'
 import { ChipRow } from './chip-row'
 
 export interface TaskChipsProps {
@@ -13,13 +13,11 @@ export interface TaskChipsProps {
   onChange(task: TaskId): void
 }
 
-const taskLabel = (task: TaskId) => TASKS.find((t) => t.id === task)?.label ?? task
-
 export function TaskChips({ tasks, value, onChange }: TaskChipsProps): React.JSX.Element {
   return (
     <ChipRow
       label="Task"
-      options={tasks.map((t) => ({ value: t, label: taskLabel(t) }))}
+      options={tasks.map((t) => ({ value: t, label: taskName(t) }))}
       value={value ?? ''}
       onChange={(next) => {
         const task = tasks.find((t) => t === next)

@@ -13,6 +13,22 @@ export const TASKS: readonly { id: TaskId; label: string; built: boolean }[] = [
   { id: 'rerank', label: 'Rerank', built: false },
 ]
 
+// A task's name (slice 7 D112): the portal's where it has one ("Image + text"); every other task by its raw id, as
+// written ("chat", "rag-chat"), since no page has named those yet and a name made up here would be a naming call no
+// one made. Matched exactly. The address, a CSV cell and a file name keep the raw id.
+export function taskName(task: string): string {
+  return TASKS.find((t) => t.id === task)?.label ?? task
+}
+
+// Tasks in the portal's order (slice 7 D111): its four first, in TASKS' order, then any other by raw id in code-unit
+// order (as the old lists sorted, data.js:38), each once.
+export function tasksInOrder(tasks: readonly string[]): string[] {
+  const given = new Set(tasks)
+  const known: string[] = TASKS.map((t) => t.id).filter((id) => given.has(id))
+  const others = [...given].filter((t) => !known.includes(t)).sort()
+  return [...known, ...others]
+}
+
 // Pixels of a shape's image, 1 when it names none ('512x512' -> 262144).
 const imagePixels = (s: Shape) => s.img.split('x').reduce((a, b) => a * (Number(b) || 1), 1)
 

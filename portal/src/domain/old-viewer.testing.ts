@@ -9,6 +9,7 @@
 import common from '../../../furiosa_perf/reporting/viewer/common.js?raw'
 import explorer from '../../../furiosa_perf/reporting/viewer/explorer.js?raw'
 import summary from '../../../furiosa_perf/reporting/viewer/summary.js?raw'
+import data from '../../../furiosa_perf/reporting/viewer/data.js?raw'
 
 type Fn = (...args: any[]) => any
 
@@ -143,3 +144,163 @@ const SUMMARY = `summary: async (st) => {
   }
   return { loaded: cap.loaded, ranked: cap.ranked, selects, html }
 }`
+
+// Slice 7 tasks 3 and 4: the old Data page (data.js) beside common.js, in a scope of its own (the slice 7 plan's Codex
+// review, #12). data.js adds a click listener to `document` when it is loaded (data.js:76), which the shared scope above
+// has no document for, so it is kept apart, with a stand-in document that keeps the listener, a stand-in fetch that
+// serves the index and run files the test sets (so the old loadIndex and loadPoints run as they are, and record what
+// they asked for), and its `save` replaced to keep each file it would save. Nothing of the page is drawn: `page(st)`
+// is PAGES.data's HTML for a state, read back into what it shows, and `click(st, target)` runs the old click handler
+// itself on STATE = st, as a click on "Download CSV" or on a tile does.
+export type OldDataTarget = { csv: true } | { model: string } | { platform: string }
+export interface OldDataTile {
+  kind: 'platform' | 'model'
+  key: string
+  name: string
+  line: string
+}
+export interface OldDataRow {
+  id: string
+  cells: string[]
+  failedColor: string
+  details: string
+  json: string
+}
+export interface OldDataPage {
+  selects: { key: string; label: string; value: string; options: { value: string; label: string }[] }[]
+  search: string
+  totals: { label: string; value: string; color: string | null }[]
+  panels: { title: string; line: string; tiles: OldDataTile[] }[]
+  heads: string[]
+  rows: OldDataRow[]
+  caption: string
+}
+export interface OldData {
+  RUN_COLUMNS: string[]
+  POINT_RUN_COLUMNS: string[]
+  csvCell: (v: unknown) => string
+  filteredRuns: (runs: readonly object[], st: Record<string, unknown>) => any[]
+  csvOf: (runs: readonly object[]) => string
+  modelCsv: (runs: readonly object[]) => Promise<string>
+  setIndex: (runs: readonly object[]) => void
+  /** The run files fetch serves, as written: { cols, rows }. A run not set answers HTTP 404. */
+  setFiles: (files: Readonly<Record<string, { cols: readonly string[]; rows: readonly unknown[][] }>>) => void
+  /** The run files asked for, in order. */
+  fetched: () => string[]
+  page: (st: Record<string, unknown>) => Promise<OldDataPage>
+  /** The files the old click handler saves for a click on the target at STATE = st: name and text. */
+  click: (st: Record<string, unknown>, target: OldDataTarget) => Promise<{ name: string; text: string }[]>
+}
+
+const unescHtml = (t: string) =>
+  t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
+function readDataHtml(html: string): OldDataPage {
+  const selects = [...html.matchAll(/<label class="ctl">([^<]*)<select data-k="([^"]+)"[^>]*>(.*?)<\/select><\/label>/g)].map((m) => {
+    const opts = [...(m[3] as string).matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)]
+    const on = opts.find((o) => o[2]) ?? opts[0]
+    return {
+      key: m[2] as string,
+      label: unescHtml(m[1] as string),
+      value: on ? unescHtml(on[1] as string) : '',
+      options: opts.map((o) => ({ value: unescHtml(o[1] as string), label: unescHtml(o[3] as string) })),
+    }
+  })
+  const search = unescHtml(/<input type="search" data-k="q" value="([^"]*)"/.exec(html)?.[1] ?? '')
+  const totals = [...html.matchAll(/<div class="kpi"><div class="label">([^<]*)<\/div><div class="value"(?: style="color:([^"]*)")?>([^<]*)<\/div><\/div>/g)].map(
+    (m) => ({ label: unescHtml(m[1] as string), value: m[3] as string, color: m[2] ?? null }),
+  )
+  const panels = [...html.matchAll(/<section class="panel"><div class="panel-head"><h2>([^<]*)<\/h2><span class="muted">([^<]*)<\/span><\/div><div class="tiles">(.*?)<\/div><\/section>/g)].map((m) => ({
+    title: unescHtml(m[1] as string),
+    line: unescHtml(m[2] as string),
+    tiles: [...(m[3] as string).matchAll(/<button class="tile" data-(platform|model)-csv="([^"]*)"><span class="name">([^<]*)<\/span><span class="sub">([^<]*)<\/span><\/button>/g)].map((t) => ({
+      kind: t[1] as 'platform' | 'model',
+      key: unescHtml(t[2] as string),
+      name: unescHtml(t[3] as string),
+      line: unescHtml(t[4] as string),
+    })),
+  }))
+  const heads = [...(/<thead><tr>(.*?)<\/tr><\/thead>/.exec(html)?.[1] ?? '').matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => unescHtml(m[1] as string))
+  const body = /<tbody>(.*?)<\/tbody>/.exec(html)?.[1] ?? ''
+  const rows = [...body.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => {
+    const tds = [...(m[1] as string).matchAll(/<td([^>]*)>(.*?)<\/td>/g)]
+    const last = tds[tds.length - 1]?.[2] ?? ''
+    const [details = '', json = ''] = [...last.matchAll(/href="([^"]*)"/g)].map((h) => unescHtml(h[1] as string))
+    return {
+      id: decodeURIComponent(details.replace(/^#run\?id=/, '')),
+      cells: tds.slice(0, 10).map((t) => unescHtml(t[2] as string)),
+      failedColor: /color:([^"]*)/.exec(tds[7]?.[1] ?? '')?.[1] ?? '',
+      details,
+      json,
+    }
+  })
+  const caption = unescHtml(/<p class="caption">(.*?)<\/p>/.exec(html)?.[1] ?? '')
+  return { selects, search, totals, panels, heads, rows, caption }
+}
+
+export function oldData(): OldData {
+  const listeners: ((e: unknown) => unknown)[] = []
+  const document = { addEventListener: (_type: string, fn: (e: unknown) => unknown) => void listeners.push(fn) }
+  const served: { index: readonly object[] | null; files: Record<string, { cols: readonly string[]; rows: readonly unknown[][] }>; fetched: string[] } = {
+    index: null,
+    files: {},
+    fetched: [],
+  }
+  const reply = (status: number, body?: unknown) => Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) })
+  const fetch = (url: string) => {
+    if (url === 'data/index.json') return served.index ? reply(200, { runs: served.index }) : reply(404)
+    if (url === 'featured.json') return reply(404)
+    const id = decodeURIComponent(/^data\/runs\/(.*)\.json$/.exec(url)?.[1] ?? '')
+    served.fetched.push(id)
+    const file = served.files[id]
+    return file ? reply(200, JSON.parse(JSON.stringify(file))) : reply(404)
+  }
+  const saved: { name: string; text: string }[] = []
+  const scope = new Function(
+    'document',
+    'fetch',
+    'saved',
+    `${common}\n${data}\n
+    save = (text, name) => { saved.push({ name, text }) }
+    return {
+      RUN_COLUMNS, POINT_RUN_COLUMNS, csvCell, filteredRuns, csvOf, modelCsv,
+      reset: (runs) => { DATA.index = runs; DATA.points = {}; DATA.details = {} },
+      setState: (st) => { STATE = st },
+      render: (st) => PAGES.data(st),
+    }`,
+  )(document, fetch, saved) as Omit<OldData, 'setIndex' | 'setFiles' | 'fetched' | 'page' | 'click'> & {
+    reset: (runs: readonly object[] | null) => void
+    setState: (st: Record<string, unknown>) => void
+    render: (st: Record<string, unknown>) => Promise<string>
+  }
+  return {
+    RUN_COLUMNS: scope.RUN_COLUMNS,
+    POINT_RUN_COLUMNS: scope.POINT_RUN_COLUMNS,
+    csvCell: scope.csvCell,
+    filteredRuns: scope.filteredRuns,
+    csvOf: scope.csvOf,
+    modelCsv: scope.modelCsv,
+    setIndex(runs) {
+      served.index = runs
+      scope.reset(null)
+    },
+    setFiles(files) {
+      served.files = { ...files }
+      scope.reset(null)
+    },
+    fetched: () => served.fetched.slice(),
+    page: async (st) => readDataHtml(await scope.render(st)),
+    async click(st, target) {
+      scope.setState(st)
+      saved.length = 0
+      const el = 'csv' in target ? { id: 'csv' } : { id: '', dataset: 'model' in target ? { modelCsv: target.model } : { platformCsv: target.platform } }
+      const node = {
+        id: el.id,
+        closest: (sel: string) =>
+          sel === '[data-model-csv]' && 'model' in target ? el : sel === '[data-platform-csv]' && 'platform' in target ? el : null,
+      }
+      for (const fn of listeners) await fn({ target: node })
+      return saved.slice()
+    },
+  }
+}

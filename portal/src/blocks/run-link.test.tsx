@@ -32,6 +32,11 @@ describe('RunLink', () => {
   it('without a name of its own, it has no aria-label: its text names it', () => {
     expect(tag(renderToStaticMarkup(<RunLink href="#x">H200 ×1</RunLink>))).not.toContain('aria-label')
   })
+  it('download: the address is saved as a file rather than opened (Data\'s JSON link, slice 7 D117); off by default', () => {
+    expect(tag(renderToStaticMarkup(<RunLink href="data/runs/r1.json" download>JSON</RunLink>))).toMatch(/ download=""/)
+    expect(tag(renderToStaticMarkup(<RunLink href="data/runs/r1.json" download={false}>JSON</RunLink>))).not.toContain('download')
+    expect(tag(renderToStaticMarkup(<RunLink href="#run?id=r1">Details</RunLink>))).not.toContain('download')
+  })
   // The kit's link already sets the line's thickness (1 px) and offset; the portal adds only the line and its colour.
   it('its one rule: an underline in foreground-subtle, marked as a kit gap, aimed at no kit class (Codex #17)', () => {
     const css = readFileSync(new URL('./run-link.css', import.meta.url), 'utf8')

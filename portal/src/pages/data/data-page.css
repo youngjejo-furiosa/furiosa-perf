@@ -1,0 +1,65 @@
+/* The Data page (data-page.tsx, filter-bar.tsx, runs-table.tsx): tokens only, and no rule aims at a kit class. */
+
+/* The search field in the filter bar takes the width of the selects beside it (.view-bar-select, 208 px): a field in a
+ * row is as wide as its content otherwise. */
+.data-search {
+  inline-size: calc(var(--ui-space-48) + var(--ui-space-4));
+}
+
+/* The runs table (D116) is at least as wide as the old one (min-width: 1000px, data.js:69): on a narrow window it
+ * scrolls sideways in its own named box rather than squeezing eleven columns into a few words each. */
+.runs-table {
+  min-inline-size: 62.5rem;
+}
+/* The runs table (D116). Points and Failed are figures, lined up by their last digit, as the old table's were. */
+.runs-num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+/* Quieter cells, in the kit's quieter text colour (never opacity): the server flags, as built, the line for no rows,
+ * and Failed at 0 (D114: dimmed at 0, the text colour above, never the warning colour; the device the ranked bars use
+ * for multiples below 1x and Batches for failed batches). */
+.runs-muted,
+.runs-dim {
+  color: var(--ui-color-foreground-muted);
+}
+/* A date, the hardware (its shared name holds spaces, "RTX PRO 6000 ×4") and the two links each stay on one line. */
+.runs-nowrap {
+  white-space: nowrap;
+}
+/* ui-kit-gap: a table whose first column lines up with its card's content edge (kit ask K52, as Batches). The kit pads
+ * every cell 12 px, so "Kind" started 12 px right of the panel's title "Runs"; the first column drops its start padding,
+ * so the heads, the first cells and the row rules all start on the title's edge. */
+.runs-first {
+  padding-inline-start: 0;
+}
+
+/* The download tiles (D115): a tile fills its cell, so a row of tiles lines up, its text from the top, as RNGD vs GPU's
+ * model tiles. */
+.data-tile {
+  block-size: 100%;
+  align-items: start;
+  text-align: start;
+}
+/* The tile's line: mono, as RNGD vs GPU's tile lines, so counts line up from tile to tile. */
+.data-tile-line {
+  font: var(--ui-text-meta);
+}
+/* ui-kit-gap: a busy state for a button Item (kit ask candidate). While its file is built, a tile says so in its line
+ * ("Preparing…") and the pointer shows it is working; it is not disabled, so it keeps focus. */
+.data-tile[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* ui-kit-gap: text for assistive technology only (the page's status line, #17). The kit hides its own copy status
+ * (SecretInput) this way but exports no part for it. */
+.data-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

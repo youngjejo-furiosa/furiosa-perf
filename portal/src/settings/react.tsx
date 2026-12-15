@@ -20,6 +20,12 @@ export function useRoute(): CurrentRoute {
   return useSyncExternalStore(store.subscribe, store.getRoute, store.getRoute)
 }
 
+// The route as the store holds it when the function is called: for an event handler that must act on the address of
+// the moment (Data's "Download CSV" after a search committed by leaving its field; slice 7 task 5), not the one drawn.
+export function useRouteNow(): () => CurrentRoute {
+  return useStore().getRoute
+}
+
 // One setting of the current page, read through its Param. Setting undefined removes the key from the address.
 export function useSetting<T>(
   key: string,

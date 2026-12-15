@@ -15,12 +15,23 @@ export interface RunLinkProps {
   onClick?(event: React.MouseEvent<HTMLAnchorElement>): void
   // A name of its own where the text alone repeats (five "RNGD ×4" heads in Batches).
   'aria-label'?: string
+  // The address is saved as a file rather than opened (Data's JSON link, slice 7 D117), under the name the browser
+  // takes from it, as the old page's bare `download`.
+  download?: boolean
   children: ReactNode
 }
 
-export function RunLink({ href, onClick, 'aria-label': label, children }: RunLinkProps): React.JSX.Element {
+export function RunLink({ href, onClick, 'aria-label': label, download = false, children }: RunLinkProps): React.JSX.Element {
   return (
-    <Link variant="default" className="run-link" data-run-link="" href={href} onClick={onClick} aria-label={label}>
+    <Link
+      variant="default"
+      className="run-link"
+      data-run-link=""
+      href={href}
+      onClick={onClick}
+      aria-label={label}
+      download={download || undefined}
+    >
       {children}
     </Link>
   )

@@ -448,7 +448,10 @@ export function sheetHead(run, scale) {
 
 // Explorer's regions. `chartcard`, `batchcard` (the whole cards) and `--classic` come from the B2 prototype; `caption`
 // is what sits under the chart in its card: the colour and text-only notes, and B2's caption once it is built.
-export const MEASURE_REGIONS = ['column', 'bar', 'head', 'caption', 'batches', 'power', 'formula', 'batchcard', 'chartcard']
+// Slice 7 task 8: the Data page's regions, found by its markers: `filters` (the filter card), `totals` (the four total
+// cards), `tiles` (both download panels) and `runs` (the Runs panel: its head and first rows, or the whole panel when
+// it holds few rows, its caption then included).
+export const MEASURE_REGIONS = ['column', 'bar', 'head', 'caption', 'batches', 'power', 'formula', 'batchcard', 'chartcard', 'filters', 'totals', 'tiles', 'runs']
 // Measured unless --regions names others; `formula` is there only with Y on a formula.
 export const MEASURE_DEFAULT = ['column', 'bar', 'head', 'batches', 'power']
 

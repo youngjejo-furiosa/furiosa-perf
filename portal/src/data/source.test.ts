@@ -102,6 +102,50 @@ describe('run(id)', () => {
   })
 })
 
+// Slice 7 task 7 (the plan's Codex review, #15): a request that fails before any answer (the network, an aborted
+// fetch) rejects with the browser's own words, which name no file. A run file's failure names its run, as an HTTP
+// failure does, so Data's toast can say which run's file could not be read; so does a file that is not JSON.
+describe('run(id): every failure names the run', () => {
+  it('a request that never got an answer: "<id>: <the browser\'s words>", and it is asked for again after', async () => {
+    let calls = 0
+    const fetch = (async () => {
+      calls++
+      throw new TypeError('Failed to fetch')
+    }) as typeof globalThis.fetch
+    const source = createDataSource({ fetch })
+    await expect(source.run(TEXT_ID)).rejects.toThrow(`${TEXT_ID}: Failed to fetch`)
+    await expect(source.run(TEXT_ID)).rejects.toThrow(`${TEXT_ID}: Failed to fetch`)
+    expect(calls).toBe(2)
+  })
+  it('a file that is not JSON: "<id>: …"', async () => {
+    const net = fakeFetch({ [`data/runs/${TEXT_ID}.json`]: () => new Response('{ "cols": [', { status: 200 }) })
+    await expect(createDataSource({ fetch: net.fetch }).run(TEXT_ID)).rejects.toThrow(new RegExp(`^${TEXT_ID.replace(/[.]/g, '\\.')}: `))
+  })
+  it('in a set: the failing run named, whichever way it failed', async () => {
+    const fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('run-b')) throw new TypeError('Failed to fetch')
+      return new Response(JSON.stringify(text), { status: 200 })
+    }) as typeof globalThis.fetch
+    await expect(createDataSource({ fetch }).runs(['run-a', 'run-b'])).rejects.toThrow('run-b: Failed to fetch')
+  })
+  it('the HTTP failure keeps its words, written once (common.js:45)', async () => {
+    const net = fakeFetch({})
+    await expect(createDataSource({ fetch: net.fetch }).run(TEXT_ID)).rejects.toThrow(new Error(`${TEXT_ID}: HTTP 404`))
+  })
+  // Slice 7 task 9, Codex code review #3: a file whose rows are not lists failed without the run's id (a null row), or
+  // was read with empty cells (a number for a row). Both are "not a run file", named.
+  it('rows that are not lists: not a run file, named', async () => {
+    for (const rows of [[null], [42], ['x']]) {
+      const net = fakeFetch({ [`data/runs/${TEXT_ID}.json`]: json({ cols: ['x'], rows }) })
+      await expect(createDataSource({ fetch: net.fetch }).run(TEXT_ID)).rejects.toThrow(new Error(`${TEXT_ID}: not a run file`))
+    }
+  })
+  it('not a run file: written once', async () => {
+    const net = fakeFetch({ [`data/runs/${TEXT_ID}.json`]: json({ cols: 1 }) })
+    await expect(createDataSource({ fetch: net.fetch }).run(TEXT_ID)).rejects.toThrow(new Error(`${TEXT_ID}: not a run file`))
+  })
+})
+
 describe('featured()', () => {
   it('reads featured.json, asking the server to check it is fresh (common.js:15)', async () => {
     const net = fakeFetch({ 'featured.json': json({ default: ['gpt-oss-120b'] }) })

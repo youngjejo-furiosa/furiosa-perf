@@ -2,6 +2,7 @@
 // :485-486); the CSV, the Batches table as shown under the three basis lines; the words of the picture; and when each
 // file can be written. Pure: the page's export (task 11) draws the picture from these and saves the files.
 import { parseShape } from '../../data/shapes'
+import { csvText, SHEET_CSV } from '../../export/csv'
 import { basisText, type Basis } from './basis'
 import { batchesFailureText, batchesSloText, copyName, type BatchesModel } from './batches'
 import type { RackModel } from './rack'
@@ -32,19 +33,13 @@ export function csvName(s: Named): string {
   return `${safe(`${fileBase(s)}_${s.tableMetric.id}_batches`)}.csv`
 }
 
-// One CSV cell (RFC 4180): quoted when it holds a comma, a quote or a line break, the quote doubled. A text cell a
-// spreadsheet would read as a formula (=, +, -, @ first) gets an apostrophe first; a number is written as it is.
-function cell(v: string | number): string {
-  const s = typeof v === 'number' ? String(v) : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
 // The table as shown (D74, question 4): one row per basis line, then "Batches: <metric>", the metric named as the
 // table's head names it, with its unit where the name has none (as "copy all metrics" names it); an empty row; the head
 // ("Batch", then each run's full name, in the table's order); one row per batch, the batch a plain number, each value
 // unrounded, "failed" for a failed batch, empty where a run has no such batch or no value; then, after an empty row, the
 // lines under the table: where the SLO falls, and the failed batches' reasons. UTF-8 with a byte-order mark, so a
-// spreadsheet reads "×" and "·"; rows end in CRLF.
+// spreadsheet reads "×" and "·"; rows end in CRLF: the shared writer's sheet form (export/csv.ts), whose cell rule is
+// RFC 4180 with the formula guard.
 export function batchesCsv(basis: Basis, batches: BatchesModel): string {
   const rows: (string | number)[][] = [
     ...basisText(basis).map((l) => [l]),
@@ -60,7 +55,7 @@ export function batchesCsv(basis: Basis, batches: BatchesModel): string {
   ]
   const failed = batchesFailureText(batches)
   if (failed !== undefined) rows.push([failed])
-  return `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`
+  return csvText(rows, SHEET_CSV)
 }
 
 // A piece of a basis line, for wrapping: a run's name and the multiple are kept whole where a break elsewhere fits.

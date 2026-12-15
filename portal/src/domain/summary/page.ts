@@ -5,27 +5,24 @@
 // The controls are the old page's (summary.js:43-51) with the shared names and labels (D87): Compare (RNGD, Compare
 // with, Devices) and Scenario (Task, Shape, SLO, Rack power, server power) in the column; Metric on the result panel's
 // bar (chart controls placement, option A; layout B2), and Show beside it (task 7).
+import type { SelectControl as SharedSelectControl } from '../controls'
 import { formatNumber, joinUnits } from '../format'
 import { shapeChoices } from '../run-method'
 import { showChoices } from '../show'
-import { TASKS } from '../scenario'
+import { taskName } from '../scenario'
 import { FAMILY_NAME, powerFigures, SERVER_KW, type PowerFamily } from '../server-power'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { LoadedRun } from '../../data/types'
 import { batchBars, modelTiles, type BatchBars, type BatchGroup, type ModelTile } from './batches'
 import type { Ranking, RankedRow } from './rank'
-import type { SummaryChoice, SummaryScenario } from './state'
+import type { SummaryScenario } from './state'
 import type { PanelWords } from './words'
 
 export type SelectKey = 'rngd' | 'gpu' | 'dev' | 'task' | 'scen' | 'metric' | 'show'
 
-export interface SelectControl {
-  key: SelectKey
-  label: string
-  /** The value shown: '' where there is nothing to choose (no RNGD platform at the shape). */
-  value: string
-  options: readonly SummaryChoice[]
-}
+// The shared select control (domain/controls.ts, slice 7 D122) over this page's keys. The value shown is '' where there
+// is nothing to choose (no RNGD platform at the shape).
+export type SelectControl = SharedSelectControl<SelectKey>
 export interface NumberControl {
   key: 'slo' | 'rack'
   label: string
@@ -89,7 +86,7 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
       { key: 'gpu', label: 'Compare with', value: s.gpu ?? '', options: s.gpuChoices },
       { key: 'dev', label: 'Devices', value: s.dev.shown, options: s.devChoices },
     ],
-    task: { key: 'task', label: 'Task', value: task, options: s.tasks.map((t) => ({ value: t, label: TASKS.find((x) => x.id === t)?.label ?? t })) },
+    task: { key: 'task', label: 'Task', value: task, options: s.tasks.map((t) => ({ value: t, label: taskName(t) })) },
     // The shared shape picker's label, with the old select's kind of shape (summary.js:45, shapeSelect).
     shape: {
       key: 'scen',

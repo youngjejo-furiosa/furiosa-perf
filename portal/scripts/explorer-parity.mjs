@@ -94,6 +94,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PORTAL, readBasis, SITE_OLD, sourceModules } from './harness.mjs'
+import { saveAsked } from './fact-record.mjs'
 import { expectedPair, expectedReleases, formatOld, oldPage, parseAddress, readAtSloTpsUser, readDrawerLinks, readLinks, readOld, readOld4, readReleases, readRunOld, readSummaryBest, releasesComparable } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -151,7 +152,7 @@ function writeRecord() {
   if (RECORD.pending.length) flushFacts('(facts with no comparison named)', RECORD.pending.length, [])
   const text = RECORD.lines.join('\n') + '\n'
   writeFileSync(RECORD_LATEST, text)
-  if (process.env.PARITY_RECORD_SAVE) {
+  if (saveAsked(process.env)) {
     writeFileSync(RECORD_BASE, text)
     return { saved: true, base: true, lines: RECORD.lines.length, diff: [] }
   }

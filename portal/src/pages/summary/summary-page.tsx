@@ -11,16 +11,17 @@
 // from words.ts, the controls and what each writes from page.ts. Every change replaces the address (D84); arriving
 // writes nothing (D82). A result is drawn only once every run file of the current scenario is in, so nothing worked out
 // for other controls is ever shown (D101).
-import { Button, SelectItem, Stack } from '@furiosa-ai/ui-kit/components'
+import { Button, Stack } from '@furiosa-ai/ui-kit/components'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { PowerLine } from '../../blocks/power-line'
 import { BatchBarsChart } from '../../blocks/batch-bars'
+import { ControlSelect } from '../../blocks/control-select'
 import { ModelTiles } from '../../blocks/model-tiles'
 import { RankedBars } from '../../blocks/ranked-bars'
 import { ServerPowerFields } from '../../blocks/server-power-fields'
 import { typedHere } from '../../blocks/typed-number-field'
-import { ViewBar, ViewBarSelect } from '../../blocks/view-bar'
+import { ViewBar, ViewBarControl } from '../../blocks/view-bar'
 import { joinUnits } from '../../domain/format'
 import { hardwareLabel } from '../../domain/platforms'
 import { powerPatch, rackPatch, type PowerFamily } from '../../domain/server-power'
@@ -35,7 +36,6 @@ import {
   selectPatch,
   summaryControls,
   type PerBatchBody,
-  type SelectControl,
   type SelectKey,
 } from '../../domain/summary/page'
 import { rank } from '../../domain/summary/rank'
@@ -43,7 +43,6 @@ import { readSummary, resolveSummary, type SummaryScenario } from '../../domain/
 import { panelWords } from '../../domain/summary/words'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, MethodNote, PageFailed, PageHead, PageLoading, Panel, PanelCaption, SidePage } from '../../shell'
-import { ControlSelect } from './control-select'
 import { ScenarioGroup } from './scenario-group'
 import './summary-page.css'
 
@@ -160,8 +159,8 @@ export function SummaryView({
   // The view controls, on the result panel's bar (chart controls placement, option A): Metric, then Show (D94).
   const bar = (
     <ViewBar label="View controls">
-      <BarSelect control={controls.metric} onSelect={onSelect} />
-      <BarSelect control={controls.show} onSelect={onSelect} />
+      <ViewBarControl control={controls.metric} onChange={onSelect} />
+      <ViewBarControl control={controls.show} onChange={onSelect} />
     </ViewBar>
   )
   // "Show top 20 · 14 more" while Show hides ranked models: it writes the next Show (D94), replacing the address.
@@ -234,19 +233,6 @@ export function SummaryView({
         </Panel>
       </SidePage>
     </div>
-  )
-}
-
-// A select on the panel's bar: Metric or Show.
-function BarSelect({ control, onSelect }: { control: SelectControl; onSelect(key: SelectKey, value: string): void }) {
-  return (
-    <ViewBarSelect label={control.label} value={control.value} onValueChange={(v) => onSelect(control.key, v)}>
-      {control.options.map((o) => (
-        <SelectItem key={o.value} value={o.value}>
-          {o.label}
-        </SelectItem>
-      ))}
-    </ViewBarSelect>
   )
 }
 

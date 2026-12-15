@@ -3,7 +3,7 @@
 // compared pixel by pixel under a stated tolerance, and each file kind compared on its own.
 import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { compareFiles, comparePixels, decodePng, firstDifference, normaliseSvgIds, PNG_TOLERANCE, filesToClear } from './export-baseline-lib.mjs'
+import { compareFiles, comparePixels, decodePng, firstDifference, normaliseSvgIds, PNG_TOLERANCE, filesToClear, rawOnly } from './export-baseline-lib.mjs'
 
 // ---- a small PNG writer for the tests: RGBA or RGB, 8 bits, each row with the filter asked ----------------------------
 
@@ -208,6 +208,28 @@ describe('compareFiles', () => {
     for (let i = 0; i < 17; i++) moved[i * 4] = ((moved[i * 4] ?? 0) + 40) & 0xff
     expect(compareFiles('png', a, png(6, 6, moved))).toMatchObject({ ok: false })
     expect(compareFiles('png', a, png(6, 6, moved), { delta: 2, pixels: 17 })).toMatchObject({ ok: true })
+  })
+})
+
+// Slice 7 (Codex #8 on its plan, portal-orch's call): where nothing may change, every file must be byte-equal to the
+// baseline, with no tolerance; what the normalised comparison found is kept in the line, for diagnosis.
+describe('rawOnly: byte-equal or it fails', () => {
+  const svgA = Buffer.from('<svg><g id="_r_1_"/><path fill="url(#_r_1_)"/></svg>')
+  const svgB = Buffer.from('<svg><g id="_r_9_"/><path fill="url(#_r_9_)"/></svg>')
+  it('a byte-equal file passes as it did', () => {
+    expect(rawOnly(compareFiles('svg', svgA, svgA))).toEqual({ ok: true, raw: true, how: 'byte-equal' })
+  })
+  it('an SVG equal only once ids are normalised fails, saying what the normalised comparison found', () => {
+    expect(rawOnly(compareFiles('svg', svgA, svgB))).toMatchObject({ ok: false, raw: false, how: 'not byte-equal (--raw); equal once ids are normalised (1 id)' })
+  })
+  it('a PNG of the same pixels in other bytes fails', () => {
+    const px = pattern(6, 6).map((v, i) => (i % 4 === 3 ? 255 : v))
+    const r = rawOnly(compareFiles('png', png(6, 6, px, { filters: [0] }), png(6, 6, px, { filters: [4] })))
+    expect(r).toMatchObject({ ok: false, raw: false })
+    expect(r.how).toMatch(/^not byte-equal \(--raw\); same pixels/)
+  })
+  it('a file that already failed still fails', () => {
+    expect(rawOnly(compareFiles('csv', Buffer.from('a\r\n'), Buffer.from('a\n')))).toMatchObject({ ok: false, raw: false })
   })
 })
 

@@ -26,7 +26,7 @@ import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenari
 import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
-import { TASKS, type TaskId } from '../../domain/scenario'
+import { taskName, TASKS, type TaskId } from '../../domain/scenario'
 import { joinUnits } from '../../domain/format'
 import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures, powerLine } from '../../domain/server-power'
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
@@ -47,7 +47,6 @@ import { GoneRuns, RunList } from './run-list'
 import { useSelectedBatch } from './use-selected-batch'
 
 const TITLE = 'Explorer'
-const taskLabel = (task: TaskId) => TASKS.find((t) => t.id === task)?.label ?? task
 const taskBuilt = (task: TaskId) => TASKS.find((t) => t.id === task)?.built ?? false
 
 const NO_SHAPE = 'No fixed-length generation results.'
@@ -56,7 +55,7 @@ const NO_MULTIPLE: Multiple = { state: 'none' }
 // What the page draws now: the three views (Across releases from slice 3 task 5, Pick runs… from task 7) of a rebuilt
 // task. A task not rebuilt says so (D13).
 function notRebuilt(s: ExplorerScenario): string | undefined {
-  if (s.task !== undefined && !taskBuilt(s.task)) return `${taskLabel(s.task)} is not rebuilt yet.`
+  if (s.task !== undefined && !taskBuilt(s.task)) return `${taskName(s.task)} is not rebuilt yet.`
   return undefined
 }
 

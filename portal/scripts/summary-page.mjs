@@ -66,7 +66,20 @@ export const NEW_READY = () => {
  */
 export async function readSummaryNew(page, base, hash, featured = null) {
   await openSummary(page, base, hash, featured, NEW_READY)
-  const drawn = await page.evaluate(drawnSummary)
+  // Slice 7 task 5: the per-batch chart can be read before it has settled, its category labels then wrapped otherwise
+  // ("b1 · 1.02×" over "faster" against "b1 · 1.02× faster"; 2 to 4 reads in 40 of #summary?metric=ttft&show=all after
+  // tpot, with or without the Data page in the build). The page is read once two reads 150 ms apart agree (at most 2 s).
+  // A page whose reads never agree fails here rather than being read at whichever moment the loop ran out (slice 7 task
+  // 9, Codex code review #9).
+  let drawn = await page.evaluate(drawnSummary)
+  let settled = false
+  for (let i = 0; i < 13 && !settled; i++) {
+    await page.waitForTimeout(150)
+    const again = await page.evaluate(drawnSummary)
+    settled = JSON.stringify(again) === JSON.stringify(drawn)
+    drawn = again
+  }
+  if (!settled) throw new Error(`${hash}: the page never settled (no two reads 150 ms apart agreed in 2 s)`)
   if (drawn.perBatch) drawn.perBatch.readings = await readBatches(page)
   return drawn
 }

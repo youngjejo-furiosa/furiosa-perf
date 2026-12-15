@@ -8,7 +8,7 @@ import { formatNumber } from '../format'
 import { AXES, explorerMetrics, type MetricContext, type MetricDef } from '../metrics'
 import { num } from '../numbers'
 import { batchCommand, buildRunMethod, type RunMethodModel } from '../run-method'
-import { TASKS } from '../scenario'
+import { taskName } from '../scenario'
 import { copyName } from './batches'
 import { nameParts, runName, runShortName } from './series'
 
@@ -93,7 +93,7 @@ export function buildRunDrawer(
   const batch = has ? selected : firstWithCommand ? num(firstWithCommand.conc) : batches[0]
   const at = batch === undefined ? -1 : batches.indexOf(batch)
   const method = buildRunMethod(run, loaded, { shape, batch: batch === undefined ? undefined : String(batch) })
-  const task = TASKS.find((t) => t.id === run.task)?.label ?? run.task
+  const task = taskName(run.task)
   return {
     run,
     title: runName(run, new Set(['backend', 'version', 'variant'])),

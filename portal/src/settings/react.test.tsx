@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createFakeWindow } from './fake-window'
 import { positiveNumberParam, textParam } from './params'
-import { SettingsProvider, useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, useSetting } from './react'
+import { SettingsProvider, useHrefFor, useHrefWith, useLeave, useRoute, useRouteNow, useSetSettings, useSetting } from './react'
 import { createSettingsStore } from './store'
 
 function Probe() {
@@ -92,5 +92,26 @@ describe('useHrefWith and useLeave (slice 3, task 2)', () => {
     window.flush()
     expect(window.location.hash).toBe('#explorer?model=m')
     expect(window.index).toBe(0)
+  })
+})
+
+// Slice 7 task 5 (Data's "Download CSV", the plan's Codex review, #10): a click reads the route at the moment it is
+// handled, not the one the page was drawn with, so a search committed by leaving the field just before the click is in it.
+describe('useRouteNow', () => {
+  it('reads the store\'s route when called, after changes made since the draw', () => {
+    const store = createSettingsStore({ window: createFakeWindow('#data?hw=RNGD') })
+    let now: (() => ReturnType<typeof store.getRoute>) | undefined
+    function Grab() {
+      now = useRouteNow()
+      return null
+    }
+    renderToString(
+      <SettingsProvider store={store}>
+        <Grab />
+      </SettingsProvider>,
+    )
+    expect(now?.().settings).toEqual({ hw: 'RNGD' })
+    store.set({ q: 'QWEN3' })
+    expect(now?.().settings).toEqual({ hw: 'RNGD', q: 'QWEN3' })
   })
 })

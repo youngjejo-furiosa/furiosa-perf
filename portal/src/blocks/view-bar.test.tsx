@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SelectItem } from '@furiosa-ai/ui-kit/components'
-import { ViewBar, ViewBarChips, ViewBarMenu, ViewBarSelect, type ViewBarMenuGroup } from './view-bar'
+import type { SelectControl } from '../domain/controls'
+import { ViewBar, ViewBarChips, ViewBarControl, ViewBarMenu, ViewBarSelect, type ViewBarMenuGroup } from './view-bar'
 
 // The view bar (chart controls placement, option A; 14 Dec): the kit's Toolbar pattern on a result panel. One row
 // named as a toolbar, its controls in the order given and its actions at the far end; each control labelled beside
@@ -120,6 +121,75 @@ describe('ViewBarSelect', () => {
     expect(h).toMatch(/role="listbox"[^>]*aria-label="Metric"|aria-label="Metric"[^>]*role="listbox"/)
     kit.selects[0]!('a')
     expect(onValueChange.mock.calls).toEqual([['a']])
+  })
+})
+
+// ViewBarControl (slice 7 D122): the shared select on a bar, RNGD vs GPU's private BarSelect lifted for Data and
+// Releases. A select control drawn by ViewBarSelect with one kit SelectItem per choice.
+describe('ViewBarControl', () => {
+  type Key = 'metric' | 'kind'
+  const METRIC: SelectControl<Key> = {
+    key: 'metric',
+    label: 'Metric',
+    value: 'b',
+    options: [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B' },
+    ],
+  }
+  const KIND: SelectControl<Key> = {
+    key: 'kind',
+    label: 'Kind',
+    value: '',
+    options: [
+      { value: '', label: 'All' },
+      { value: 'scenario', label: 'scenario' },
+    ],
+  }
+  const options = (h: string) =>
+    [...h.matchAll(/<div [^>]*role="option"[^>]*>([^<]*)</g)].map((m) => ({
+      value: /data-value="([^"]*)"/.exec(m[0])?.[1],
+      text: m[1],
+      selected: /aria-selected="true"/.test(m[0]),
+    }))
+  it('draws exactly what ViewBarSelect with one SelectItem per choice drew (RNGD vs GPU\'s BarSelect), no marker', () => {
+    const lifted = renderToStaticMarkup(<ViewBarControl control={METRIC} onChange={() => {}} />)
+    const before = renderToStaticMarkup(
+      <ViewBarSelect label="Metric" value="b" onValueChange={() => {}}>
+        <SelectItem value="a">A</SelectItem>
+        <SelectItem value="b">B</SelectItem>
+      </ViewBarSelect>,
+    )
+    expect(lifted).toBe(before)
+    expect(lifted).not.toMatch(/data-control/)
+  })
+  it('marked: the trigger carries the key in data-control, for checks that read controls by key (Data)', () => {
+    const h = renderToStaticMarkup(<ViewBarControl control={KIND} marked onChange={() => {}} />)
+    const id = /<label [^>]*for="([^"]+)"[^>]*>Kind<\/label>/.exec(h)?.[1]
+    expect(h).toMatch(new RegExp(`<button [^>]*data-control="kind"[^>]*id="${id}"[^>]*class="[^"]*view-bar-select`))
+  })
+  it('an option whose value is \'\' is an option like the rest, and a choice of it reports \'\' with the key', () => {
+    const onChange = vi.fn<(key: Key, value: string) => void>()
+    const h = renderToStaticMarkup(<ViewBarControl control={KIND} onChange={onChange} />)
+    expect(options(h)).toEqual([
+      { value: '', text: 'All', selected: true },
+      { value: 'scenario', text: 'scenario', selected: false },
+    ])
+    kit.selects[0]!('scenario')
+    kit.selects[0]!('')
+    expect(onChange.mock.calls).toEqual([
+      ['kind', 'scenario'],
+      ['kind', ''],
+    ])
+  })
+  it('nothing to choose: disabled, reading "None", as ControlSelect', () => {
+    const h = renderToStaticMarkup(<ViewBarControl control={{ key: 'kind', label: 'Kind', value: '', options: [] }} onChange={() => {}} />)
+    expect(h).toMatch(/<button [^>]*disabled=""/)
+    expect(h).toMatch(/<span data-placeholder="" data-slot="select-value" class="ui-select-value">None<\/span>/)
+  })
+  it('with choices it is never disabled and has no placeholder of its own', () => {
+    const h = renderToStaticMarkup(<ViewBarControl control={METRIC} onChange={() => {}} />)
+    expect(h).not.toMatch(/disabled=""|None/)
   })
 })
 

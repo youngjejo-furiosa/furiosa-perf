@@ -15,7 +15,11 @@
 // Then RNGD vs GPU (slice 5): every link of tests/links/summary.txt against the old page (scripts/summary-parity.mjs,
 // which lists what is compared and the one list of accepted differences). Part of the full run from slice 5 task 9.
 //
-//   npm run parity                         Run details, Explorer, then RNGD vs GPU
+// Then Data (slice 7, from task 5): every link of tests/links/data.txt against the old page (scripts/data-parity.mjs,
+// which lists what is compared, task by task, and the one list of accepted differences).
+//
+//   npm run parity                         Run details, Explorer, RNGD vs GPU, then Data
+//   npm run parity -- --only data          only Data; it fails as --only summary does
 //   npm run parity -- rerank               only links whose name or address contains "rerank" (every list)
 //   npm run parity -- --only explorer      only Explorer (or --only run-details); a filter may follow
 //   npm run parity -- --only summary       only RNGD vs GPU; it fails when it compares no fact, when the link list is
@@ -27,7 +31,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { explorerParity } from './explorer-parity.mjs'
+import { dataParity } from './data-parity.mjs'
 import { summaryParity } from './summary-parity.mjs'
+import { DATA_LINK_COUNT } from './data-old.mjs'
 import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
 
 const PORT_OLD = 5183
@@ -309,7 +315,7 @@ await run(async () => {
   const args = process.argv.slice(2)
   // Slice 5 task 1 (Codex #12): an --only that names no suite (or none at all) would compare nothing, or everything,
   // and pass; it fails instead.
-  const SUITES = ['run-details', 'explorer', 'summary']
+  const SUITES = ['run-details', 'explorer', 'summary', 'data']
   const onlyAt = args.indexOf('--only')
   const part = onlyAt >= 0 ? args.splice(onlyAt, 2)[1] : undefined
   if ((onlyAt >= 0 && (part === undefined || !SUITES.includes(part))) || args.includes('--only')) throw new Error(`--only takes one of ${SUITES.join(', ')}; got ${JSON.stringify(part ?? null)}`)
@@ -320,6 +326,7 @@ await run(async () => {
   const runDetails = part === undefined || part === 'run-details'
   const explorer = part === undefined || part === 'explorer'
   const summary = part === undefined || part === 'summary'
+  const data = part === undefined || part === 'data'
   const links = runDetails ? readLinks().filter((l) => !only || l.name.includes(only) || l.hash.includes(only)) : []
   if (runDetails && links.length === 0 && !explorer) throw new Error('no link to compare')
 
@@ -386,12 +393,19 @@ await run(async () => {
   await newPage.close()
   const explorerBad = explorer ? await explorerParity({ browser, oldBase: OLD, newBase: NEW, filter: only, parts: explorerParts }) : 0
   const summaryBad = summary ? await summaryParity({ browser, oldBase: OLD, newBase: NEW, filter: only }) : 0
+  // Slice 7 task 5: Data, its comparisons switched on task by task (data-parity.mjs, DATA_TASK).
+  /** @type {{ links?: number, of?: number, facts?: number }} */
+  const dataTally = {}
+  const dataBad = data ? await dataParity({ browser, oldBase: OLD, newBase: NEW, filter: only, tally: dataTally }) : 0
+  // Slice 7 task 8: a run of every Data link names the count it compared, and it must be the fixed count.
+  const dataShort = data && !only && dataTally.links !== DATA_LINK_COUNT ? 1 : 0
+  if (dataShort) console.log(`\nDIFFERENT  a run of every link compares every Data link\n     old: ${DATA_LINK_COUNT}\n     new: ${dataTally.links ?? 0}`)
   // Slice 5 task 9: a full run (no --only) runs every suite; one left out fails it, whatever the condition above says.
-  const ran = [runDetails && 'run-details', explorer && 'explorer', summary && 'summary'].filter(Boolean)
+  const ran = [runDetails && 'run-details', explorer && 'explorer', summary && 'summary', data && 'data'].filter(Boolean)
   const left = part === undefined ? SUITES.filter((x) => !ran.includes(x)) : []
   if (left.length) console.log(`\nDIFFERENT  a full run runs every suite\n     old: ${SUITES.join(', ')}\n     new: ${ran.join(', ')}`)
-  const bad = unexpected + pageErrors.length + explorerBad + summaryBad + left.length
-  const passed = [runDetails ? `${links.length} Run details links` : '', explorer ? 'Explorer' : '', summary ? 'RNGD vs GPU' : ''].filter(Boolean).join(', ')
+  const bad = unexpected + pageErrors.length + explorerBad + summaryBad + dataBad + dataShort + left.length
+  const passed = [runDetails ? `${links.length} Run details links` : '', explorer ? 'Explorer' : '', summary ? 'RNGD vs GPU' : '', data ? `${dataTally.links ?? 0} of ${dataTally.of ?? DATA_LINK_COUNT} Data links (${dataTally.facts ?? 0} facts)` : ''].filter(Boolean).join(', ')
   console.log(bad ? `\nFAIL: ${bad} unexpected differences or page errors` : `\nPASS: no unexpected difference on ${passed}`)
   return bad ? 1 : 0
 })

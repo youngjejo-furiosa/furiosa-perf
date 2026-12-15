@@ -30,8 +30,12 @@
 // 375 px, the old page at 1440 for the same address, the ranked-bars prototype's pictures, and INDEX.md, which also lists
 // the 2× crops and measurement sheets `npm run measure` wrote under .local/review/s5-final/, copied in beside them).
 //
+// Slice 7 (plan task 8), into .local/shots/s7-final/: scripts/data-shots.mjs (every state of the Data page at 1440 and
+// 375 px, the old page at 1440 for the same address, and INDEX.md, which also lists the 2× crops and measurement sheets
+// `npm run measure` wrote under .local/review/s7-final/, copied in beside them).
+//
 //   npm run shots                  every slice's pictures
-//   npm run shots -- --only s5     slice 5's alone
+//   npm run shots -- --only s5     slice 5's alone (or s7: slice 7's alone)
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -46,6 +50,7 @@ const OUT = join(PORTAL, '.local', 'shots', 'final')
 // of the slice's own gate, in a folder of their own (its index file and the Figma reference are kept there).
 const OUT_S4 = join(PORTAL, '.local', 'shots', 's4-final')
 const OUT_S5 = join(PORTAL, '.local', 'shots', 's5-final')
+const OUT_S7 = join(PORTAL, '.local', 'shots', 's7-final')
 // The ranked-bars prototype's pictures (the designer's choice, 10 Dec) live outside the repo: PROTOTYPE_SHOTS names their
 // folder (prototypes/ranked-bars/shots in the orchestration folder). Without it they are left out, and the index says so.
 const PROTOTYPE = process.env.PROTOTYPE_SHOTS ?? ''
@@ -68,25 +73,31 @@ await run(async () => {
   const NEW = await serve(SITE_NEW, PORT_NEW)
   const NO_DATA = await serve(SITE_NEW, PORT_NO_DATA, { refuse: /^\/data\// })
 
-  // Slice 5 (task 9).
-  const s5 = async () => {
-    rmSync(OUT_S5, { recursive: true, force: true })
-    mkdirSync(OUT_S5, { recursive: true })
+  /** One slice's picture script, run as a child against the new and old sites, into a clean folder. @param {string} script @param {string} out @param {string[]} extra */
+  const slice = async (script, out, extra) => {
+    rmSync(out, { recursive: true, force: true })
+    mkdirSync(out, { recursive: true })
     const r = await new Promise((done) => {
-      const child = spawn(process.execPath, [join(PORTAL, 'scripts', 'summary-shots.mjs'), '--base', NEW, '--old', OLD, '--out', OUT_S5, ...(PROTOTYPE ? ['--prototype', PROTOTYPE] : []), '--crops', join(PORTAL, '.local', 'review', 's5-final')], { cwd: PORTAL })
-      let out = ''
-      child.stdout.on('data', (/** @type {Buffer} */ b) => (out += b))
-      child.stderr.on('data', (/** @type {Buffer} */ b) => (out += b))
-      child.on('close', (code) => done({ code, out }))
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', script), '--base', NEW, '--old', OLD, '--out', out, ...extra], { cwd: PORTAL })
+      let text = ''
+      child.stdout.on('data', (/** @type {Buffer} */ b) => (text += b))
+      child.stderr.on('data', (/** @type {Buffer} */ b) => (text += b))
+      child.on('close', (code) => done({ code, out: text }))
     })
     console.log(/** @type {any} */ (r).out)
-    if (/** @type {any} */ (r).code !== 0) throw new Error('summary-shots.mjs pictures failed')
+    if (/** @type {any} */ (r).code !== 0) throw new Error(`${script} pictures failed`)
     return 0
   }
+  // Slice 5 (task 9).
+  const s5 = () => slice('summary-shots.mjs', OUT_S5, [...(PROTOTYPE ? ['--prototype', PROTOTYPE] : []), '--crops', join(PORTAL, '.local', 'review', 's5-final')])
+  // Slice 7 (task 8).
+  const s7 = () => slice('data-shots.mjs', OUT_S7, ['--crops', join(PORTAL, '.local', 'review', 's7-final')])
   const onlyAt = process.argv.indexOf('--only')
   if (onlyAt >= 0) {
-    if (process.argv[onlyAt + 1] !== 's5') throw new Error('--only takes s5')
-    return s5()
+    const which = process.argv[onlyAt + 1]
+    if (which === 's5') return s5()
+    if (which === 's7') return s7()
+    throw new Error('--only takes s5 or s7')
   }
   rmSync(OUT, { recursive: true, force: true })
   mkdirSync(OUT, { recursive: true })
@@ -417,6 +428,7 @@ await run(async () => {
     'drawer-default-b32-375.png',
   ]
   await s5()
+  await s7()
   const onDisk = new Set(readdirSync(OUT))
   const absent = expected.filter((name) => !onDisk.has(name))
   console.log(absent.length ? `\nFAIL: not made: ${absent.join(', ')}` : `\n${made.length} pictures in ${OUT}`)

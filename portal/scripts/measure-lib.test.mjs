@@ -264,6 +264,11 @@ describe('the arguments of npm run measure', () => {
     expect(measureArgs(base).regions).toEqual(MEASURE_DEFAULT)
     expect(MEASURE_DEFAULT).toEqual(['column', 'bar', 'head', 'batches', 'power'])
   })
+  // Slice 7 task 8: the Data page's four regions, found by its markers.
+  it('knows the Data page\'s regions: filters, totals, tiles and runs', () => {
+    expect(measureArgs([...base, '--regions', 'filters,totals,tiles,runs']).regions).toEqual(['filters', 'totals', 'tiles', 'runs'])
+    expect(MEASURE_DEFAULT).not.toContain('filters')
+  })
   it('refuses an unknown region, a missing value and a bad job name', () => {
     expect(() => measureArgs([...base, '--regions', 'plot'])).toThrow(/unknown region plot/)
     expect(() => measureArgs([...base, '--width'])).toThrow(/needs a value/)

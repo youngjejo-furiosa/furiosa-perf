@@ -197,6 +197,16 @@ export function compareFiles(kind, base, now, tolerance = PNG_TOLERANCE) {
   return { ok: false, raw, how: 'differs', detail: firstDifference(base.toString('utf8'), now.toString('utf8')) }
 }
 
+/**
+ * Strict comparison (slice 7, Codex #8 on its plan): a file passes only byte-equal to the baseline. A file that the
+ * kind's own comparison let pass (ids normalised, pixels under the tolerance) fails, its finding kept in `how`.
+ * @param {{ ok: boolean, raw: boolean, how: string, detail?: unknown }} r compareFiles' result
+ * @returns {{ ok: boolean, raw: boolean, how: string, detail?: unknown }}
+ */
+export function rawOnly(r) {
+  return r.raw ? r : { ...r, ok: false, how: `not byte-equal (--raw); ${r.how}` }
+}
+
 const OWNED = /\.(svg|png|csv)$|^manifest\.json$|^hashes\.txt$/
 
 /**

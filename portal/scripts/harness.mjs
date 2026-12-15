@@ -4,7 +4,7 @@
 //
 // The servers are Node's own http module, in this process, so nothing outlives the script: a port already taken is
 // an error (no other port is tried, as Vite's strictPort), and every server and the browser are closed by `stop`.
-import { chmodSync, createReadStream, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
@@ -269,6 +269,92 @@ export async function explorerApp(args) {
   stops.push(() => dev.close())
   await dev.listen()
   return { base: 'http://127.0.0.1:5181/', load: (path) => dev.ssrLoadModule(path), served: 'dev' }
+}
+
+// ---- saved files (slice 7 task 1; the slice 7 plan's D122, and its Codex review, #1, #2 and #19) --------------------
+// A step that saves files is run with a ledger of every download the page starts, set up before the step: the browser's
+// files, each read in full once the browser has finished it (Download.path waits for that), in the order saved. The
+// step must save exactly the count asked for: a second file saved by a double handler, or none, fails it. A page that
+// loaded recordSaves as an init script also gives the name each clicked anchor asked for (its `download` attribute),
+// kept apart from the name the browser gave the file, since the browser cleans a name on its own (Codex #1).
+
+/**
+ * Init script (page.addInitScript or context.addInitScript): records every anchor with a `download` attribute that is
+ * clicked, by a script (`a.click()`, attached or not, as the old viewer and the portal's save() both do) or by a
+ * person (a trusted click on a link such as the old page's "JSON"), into window.__saves: { download, href, how }.
+ */
+export function recordSaves() {
+  const w = /** @type {any} */ (window)
+  if (w.__saves) return
+  /** @type {{ download: string, href: string, how: 'script' | 'click' }[]} */
+  const saves = []
+  w.__saves = saves
+  const click = HTMLAnchorElement.prototype.click
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.hasAttribute('download')) saves.push({ download: this.getAttribute('download') ?? '', href: this.href, how: 'script' })
+    return click.call(this)
+  }
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (!e.isTrusted) return
+      const a = e.target instanceof Element ? e.target.closest('a[download]') : null
+      if (a) saves.push({ download: a.getAttribute('download') ?? '', href: /** @type {HTMLAnchorElement} */ (a).href, how: 'click' })
+    },
+    true,
+  )
+}
+
+/**
+ * Runs a step and returns every file it saved. Fails unless exactly `count` files were saved by the time the step is
+ * done, they have arrived and `settle` ms more have passed with none further, and each finished downloading.
+ * @param {import('playwright-core').Page} page
+ * @param {() => Promise<unknown>} act
+ * @param {{ count?: number, timeout?: number, settle?: number }} [options] count 1, timeout 15 s, settle 300 ms by default
+ * @returns {Promise<{ files: { name: string, bytes: Buffer }[], anchors: string[] | null }>} anchors: the `download`
+ *   attribute of each anchor clicked during the step, null on a page without recordSaves
+ */
+export async function downloads(page, act, options = {}) {
+  const want = options.count ?? 1
+  /** @type {import('playwright-core').Download[]} */
+  const got = []
+  const on = (/** @type {import('playwright-core').Download} */ d) => void got.push(d)
+  const before = await page.evaluate(() => /** @type {any} */ (window).__saves?.length ?? null)
+  page.on('download', on)
+  try {
+    await act()
+    const until = Date.now() + (options.timeout ?? 15000)
+    while (got.length < want && Date.now() < until) await page.waitForTimeout(20)
+    await page.waitForTimeout(options.settle ?? 300)
+  } finally {
+    page.off('download', on)
+  }
+  const names = got.map((d) => d.suggestedFilename())
+  if (got.length !== want) throw new Error(`${got.length} files saved, want ${want}${names.length ? `: ${names.join(', ')}` : ''}`)
+  const files = []
+  for (const d of got) {
+    const failure = await d.failure()
+    if (failure) throw new Error(`${d.suggestedFilename()}: ${failure}`)
+    files.push({ name: d.suggestedFilename(), bytes: readFileSync(await d.path()) })
+  }
+  /** @type {string[] | null} */
+  const anchors = before === null ? null : await page.evaluate((n) => /** @type {any} */ (window).__saves.slice(n).map((/** @type {{ download: string }} */ s) => s.download), before)
+  return { files, anchors }
+}
+
+/**
+ * Runs a step that saves one file and returns it: its name as the browser gave it, its bytes, and the name the clicked
+ * anchor asked for (null on a page without recordSaves). Fails on no file, more than one, or more than one anchor.
+ * @param {import('playwright-core').Page} page
+ * @param {() => Promise<unknown>} act
+ * @param {{ timeout?: number, settle?: number }} [options]
+ * @returns {Promise<{ name: string, bytes: Buffer, anchor: string | null }>}
+ */
+export async function download(page, act, options = {}) {
+  const { files, anchors } = await downloads(page, act, { ...options, count: 1 })
+  const file = /** @type {{ name: string, bytes: Buffer }} */ (files[0])
+  if (anchors && anchors.length !== 1) throw new Error(`${file.name}: ${anchors.length} anchors clicked for one file: ${anchors.join(', ')}`)
+  return { ...file, anchor: anchors ? (anchors[0] ?? null) : null }
 }
 
 /** The site folders both scripts need, or a message saying how to make them. */

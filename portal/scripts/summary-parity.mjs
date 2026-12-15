@@ -21,6 +21,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'vite'
+import { FactRecord, recordingModule, saveAsked, withBands } from './fact-record.mjs'
 import { PORTAL, SITE_NEW } from './harness.mjs'
 import { CASES, facts5, FEATURED_DIR, readSummaryLinks, readSummaryOld, SUMMARY_LINK_COUNT, summaryOldPage } from './summary-old.mjs'
 import { readSummaryNew } from './summary-page.mjs'
@@ -32,6 +33,7 @@ import { readSummaryNew } from './summary-page.mjs'
  * the portal's modules.
  * @typedef {{
  *   oldFacts: (address: string, featured: string | null) => Promise<Record<string, any>>,
+ *   readOld: (address: string, featured: string | null) => Promise<Record<string, any>>,
  *   newFacts: (address: string, featured: string | null) => Promise<import('./summary-page.mjs').DrawnSummary>,
  *   load: (path: string) => Promise<Record<string, any>>,
  *   index: any, featured: (link: SummaryLink) => any, file: (id: string) => any, settingsOf: (address: string) => Record<string, string>,
@@ -541,6 +543,16 @@ export function renamesIn(old, hardware, rename) {
   return out
 }
 
+// ---- the fact record (slice 7 task 1; the slice 7 plan's Codex review, #7, as portal-orch called it) ----------------
+// The suite's count of facts and its differences can stay the same while a compared value or the coverage changes, so a
+// full run (every link, no filter) also writes, link by link and comparison by comparison: the digest of every value a
+// comparison was given (the old page's facts, the new page as drawn, each new…Facts result of the domain modules), each
+// difference with its outcome (DIFFERENT, or accepted with its ids) and the digests of both sides, and the count line.
+// PARITY_RECORD_SAVE=1 saves it as SUMMARY_RECORD_BASE (slice 7 task 1 saved it at a82638e); every later full run
+// diffs the latest with it line for line and fails on any difference, as Explorer's record does.
+export const SUMMARY_RECORD_BASE = join(PORTAL, '.local', 'parity', 'summary-facts.txt')
+export const SUMMARY_RECORD_LATEST = join(PORTAL, '.local', 'parity', 'summary-facts.latest.txt')
+
 /**
  * Runs the RNGD vs GPU comparison. Prints as it goes; returns the number of unexpected differences, plus one when no
  * fact was compared at all, or when the link list is not the fixed one.
@@ -579,10 +591,14 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
   /** @type {Map<string, number>} links each comparison ran on */
   const ran = new Map()
   try {
-    const load = (/** @type {string} */ path) => vite.ssrLoadModule(path)
-    const { decodeRunFile } = await load('/src/data/point.ts')
-    const { hashCodec } = await load('/src/settings/codec.ts')
+    const loadModule = (/** @type {string} */ path) => vite.ssrLoadModule(path)
+    const { decodeRunFile } = await loadModule('/src/data/point.ts')
+    const { hashCodec } = await loadModule('/src/settings/codec.ts')
     const index = JSON.parse(readFileSync(join(SITE_NEW, 'data', 'index.json'), 'utf8'))
+    // The record (slice 7 task 1): what the link and the comparison running now were given.
+    const record = new FactRecord({ base: SUMMARY_RECORD_BASE, latest: SUMMARY_RECORD_LATEST, masks: [[index.generated, '<generated>']] })
+    const at = { link: '', comparison: '' }
+    const load = async (/** @type {string} */ path) => recordingModule(await loadModule(path), (name, v) => record.value(at.link, `${at.comparison}: ${name}`, v))
     const siteFeatured = JSON.parse(readFileSync(join(SITE_NEW, 'featured.json'), 'utf8'))
     const runById = new Map(index.runs.map((/** @type {any} */ r) => [r.id, r]))
     /** @type {Map<string, any>} */
@@ -602,8 +618,19 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
       },
       // What location.hash gives for the address, read by the portal's codec, as the page reads it.
       settingsOf: (address) => hashCodec.read({ hash: new URL(`https://portal.invalid/${address}`).hash, search: '' }).settings,
-      newFacts: (address, featured) => readSummaryNew(newPage, newBase, address, featured),
-      oldFacts(address, featured) {
+      newFacts: async (address, featured) => {
+        const drawn = await readSummaryNew(newPage, newBase, address, featured)
+        // The per-batch chart's labels by band, not position (withBands: their x depends on when the chart is read).
+        const kept = drawn.perBatch ? { ...drawn, perBatch: { ...drawn.perBatch, labels: withBands(drawn.perBatch.labels) } } : drawn
+        record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}`, kept)
+        return drawn
+      },
+      async oldFacts(address, featured) {
+        const f = await this.readOld(address, featured)
+        record.value(at.link, `${at.comparison}: old page ${address}${featured ? ` {featured=${featured}}` : ''}`, f)
+        return f
+      },
+      readOld(address, featured) {
         const key = `${address} ${featured ?? ''}`
         // Task 10, Codex code review 7: the reader checks its own worked facts against the old page's drawing (hover
         // texts, widths, the chart); a check that fails there fails this run too, as it does `summary-old.mjs`.
@@ -640,7 +667,9 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
       seen.set(id, e)
     }
     for (const link of links) {
+      at.link = link.name
       for (const c of COMPARISONS) {
+        at.comparison = c.name
         const { counted, found } = await c.compare({ browser, oldBase, newBase, link, ctx })
         compared += counted
         ran.set(c.name, (ran.get(c.name) ?? 0) + 1)
@@ -650,6 +679,8 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
           return { ...x, parts, offList: !!x.accepted && !parts }
         })
         const unexpected = checked.filter((x) => !x.parts)
+        for (const x of checked) record.fact(link.name, c.name, x.fact, x.parts ? `accepted:${x.parts.map((r) => idOf.get(r)).join(',')}` : x.offList ? `DIFFERENT, off the list: ${x.accepted}` : 'DIFFERENT', x.old, x.new)
+        record.head(link.name, c.name, `# ${counted} facts, ${found.length - unexpected.length} accepted, ${unexpected.length} different`)
         console.log(`${unexpected.length ? 'DIFFERENT' : 'same     '}  ${c.name}: ${link.name}  (${counted} facts${found.length > unexpected.length ? `, ${found.length - unexpected.length} accepted` : ''})`)
         for (const x of checked) {
           const tag = x.parts ? `accepted [${x.parts.map((r) => idOf.get(r)).join(', ')}]: ` : x.offList ? 'DIFFERENT, accepted with a reason not on the list: ' : ''
@@ -659,9 +690,11 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
         bad += unexpected.length
       }
       // D100 (1): each hardware name the old page's text spelt otherwise, renamed before comparing.
-      for (const [raw, shared] of renamesIn(await ctx.oldFacts(link.old, link.featured), ctx.hardware, renamedOld)) {
+      at.comparison = 'renamed'
+      for (const [raw, shared] of renamesIn(await ctx.readOld(link.old, link.featured), ctx.hardware, renamedOld)) {
         console.log(`   accepted [D100 (1) names]: the old page's "${raw}" read as "${shared}"`)
         note('D100 (1) names', link.name)
+        record.head(link.name, 'renamed', `${raw} -> ${shared}`)
       }
     }
     // Every comparison ran on every link the filter kept; on a run of every link, that is the fixed count.
@@ -690,6 +723,20 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
         console.log(`DIFFERENT  an accepted difference the list says a link shows is seen on some link\n     old: ${x.id}: ${x.reason}\n     new: on no link`)
         bad++
       }
+    }
+    // Slice 7 task 1 (Codex #7): a full run writes the record and holds it to the saved one, line for line.
+    if (!filter) {
+      const r = record.write(saveAsked(process.env))
+      console.log(`\nRNGD vs GPU fact record: ${r.lines} lines -> ${SUMMARY_RECORD_LATEST}`)
+      if (r.saved) console.log(`  saved as the record later runs must equal: ${SUMMARY_RECORD_BASE}`)
+      else if (!r.base) {
+        console.log(`DIFFERENT  RNGD vs GPU's fact record is diffed with a saved one\n     old: ${SUMMARY_RECORD_BASE}\n     new: none saved (PARITY_RECORD_SAVE=1 saves one)`)
+        bad++
+      } else if (r.diff.length) {
+        console.log(`DIFFERENT  RNGD vs GPU's fact record equals the saved one line for line (${SUMMARY_RECORD_BASE})\n   ${r.diff.length} lines differ:`)
+        for (const d of r.diff.slice(0, process.env.PARITY_ALL ? r.diff.length : 20)) console.log(`   ${d}`)
+        bad++
+      } else console.log(`  equal line for line to the saved record (${SUMMARY_RECORD_BASE})`)
     }
     console.log('\nRNGD vs GPU, accepted differences one by one (each with its reason, where it was decided, and the links it is seen on):')
     for (const x of list) {

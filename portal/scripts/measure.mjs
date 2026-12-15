@@ -9,7 +9,7 @@
 //     scale 2, not scaled up;
 //   - page-<width>.png (the first screen) and page-<width>-full.png (the whole page), at scale 1.
 //
-// Regions (Explorer's; a region not on the page is noted, not an error):
+// Regions (Explorer's; a region not on the page is noted, not an error; the Data page's four are last):
 //   column   the control column, top to bottom (in parts when it scrolls)
 //   bar      the chart card's bar, down to the end of its box (B2: no rule under it; before B2, the rule)
 //   head     the chart card's head: title and basis lines
@@ -23,6 +23,11 @@
 //            ([data-chart-caption]) once layout B2 builds it; on RNGD vs GPU, the caption under the result
 //            ([data-summary-caption], slice 5 task 6), whose panel's bar ("View controls") the bar, head and chartcard
 //            regions find as they find the chart bar
+//   Data (slice 7 task 8; named in --regions, with --ready 'main [data-total]'):
+//   filters  the filter card ([data-data-filters])
+//   totals   the four total cards ([data-data-totals])
+//   tiles    both download panels ([data-data-tiles]), the first's top to the last's bottom
+//   runs     the Runs panel: its head and first six rows, or the whole panel, caption included, with eight rows or fewer
 //
 // Options:
 //   --height <px>          window height (default 1000 at 1280 px and wider, 900 below)
@@ -57,11 +62,17 @@ const LABELS = /** @type {Record<string, string>} */ ({
   formula: 'Formula panel',
   batchcard: 'Batches card, whole',
   chartcard: 'Chart card, whole',
+  filters: 'Data: the filter card',
+  totals: 'Data: the four totals',
+  tiles: 'Data: the download panels',
+  runs: 'Data: the Runs panel',
 })
 const READY = '[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'
 // Room around a crop, so its edges show what is next to it.
 const MARGIN = 12
 const PLANT_PX = 13
+// The tallest whole-page capture taken in one piece (Chrome's limit is 16,384 px).
+const FULL_PART = 12000
 
 /** @param {string[]} argv */
 function readArgs(argv) {
@@ -96,6 +107,31 @@ function install() {
       if (!item) return null
       const r = /** @type {DOMRect} */ (box(item))
       return { root: item, top: r.top, bottom: r.bottom, scroller }
+    }
+    // The Data page (slice 7 task 8), by its markers.
+    if (name === 'filters' || name === 'totals') {
+      const el = document.querySelector(name === 'filters' ? 'main [data-data-filters]' : 'main [data-data-totals]')
+      if (!el) return null
+      const r = /** @type {DOMRect} */ (box(el))
+      return { root: el, top: r.top, bottom: r.bottom }
+    }
+    if (name === 'tiles') {
+      const panels = [...document.querySelectorAll('main [data-data-tiles]')].map((g) => g.closest('[data-slot="card"]')).filter((c) => !!c)
+      const first = panels[0]
+      const last = panels.at(-1)
+      if (!first || !last) return null
+      // The two panels' nearest common box: the page's stack.
+      let root = /** @type {Element} */ (first.parentElement)
+      while (!root.contains(last) && root.parentElement) root = root.parentElement
+      return { root, top: /** @type {DOMRect} */ (box(first)).top, bottom: /** @type {DOMRect} */ (box(last)).bottom }
+    }
+    if (name === 'runs') {
+      const card = document.querySelector('main table[data-data-runs]')?.closest('[data-slot="card"]')
+      if (!card) return null
+      // Its head and first six rows; the whole panel, caption and all, when it holds no more than eight.
+      const rows = card.querySelectorAll('tbody tr')
+      const end = rows.length > 8 ? rows[5] : card
+      return { root: card, top: /** @type {DOMRect} */ (box(card)).top, bottom: /** @type {DOMRect} */ (box(end)).bottom }
     }
     const tb = bar()
     const chart = tb ? cards().find((c) => c.contains(tb)) : undefined
@@ -588,7 +624,7 @@ await run(async () => {
   const out = join(PORTAL, '.local', 'review', args.job)
   mkdirSync(out, { recursive: true })
   // This script's own files from an earlier run, so no stale part is left over; anything else there stays.
-  for (const f of readdirSync(out)) if (f === 'measurements.md' || new RegExp(`^(${ALL.join('|')}|page)(-\\d+)?-\\d+(-full)?\\.png$`).test(f)) rmSync(join(out, f))
+  for (const f of readdirSync(out)) if (f === 'measurements.md' || new RegExp(`^(${ALL.join('|')}|page)(-\\d+)?-\\d+(-full(-\\d+)?)?\\.png$`).test(f)) rmSync(join(out, f))
 
   const css = kitTokenCss()
   const scale = kitScale(css)
@@ -656,7 +692,11 @@ await run(async () => {
     // The whole page, at scale 1: the first screen and the full length.
     const whole = await open(browser, url, width, height, 1, args)
     await whole.page.screenshot({ path: join(out, `page-${width}.png`) })
-    await whole.page.screenshot({ path: join(out, `page-${width}-full.png`), fullPage: true })
+    // Chrome repeats the top of a page in a full-page capture taller than its limit (16,384 px; slice 7 task 8 saw it on
+    // the Data page at 375): a page taller than FULL_PART is taken in parts, page-<width>-full-<n>.png.
+    const tall = await whole.page.evaluate(() => document.documentElement.scrollHeight)
+    if (tall <= FULL_PART) await whole.page.screenshot({ path: join(out, `page-${width}-full.png`), fullPage: true })
+    else for (let i = 0, top = 0; top < tall; i++, top += FULL_PART) await whole.page.screenshot({ path: join(out, `page-${width}-full-${i + 1}.png`), fullPage: true, clip: { x: 0, y: top, width, height: Math.min(FULL_PART, tall - top) } })
     await whole.context.close()
   }
 

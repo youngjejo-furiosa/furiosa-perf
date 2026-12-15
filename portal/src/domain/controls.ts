@@ -1,0 +1,18 @@
+// The controls a page draws from its domain module (slice 7 D122): what a select shows and offers, for the shared
+// selects (blocks/control-select.tsx in a column, ViewBarControl on a bar). RNGD vs GPU, Data and Releases build these.
+
+// One option: the raw value a choice reports and writes, and the words it shows.
+export interface Choice {
+  readonly value: string
+  readonly label: string
+}
+
+// A labelled select. `key` is what a choice is reported with (the address key, as a rule). `value` is the option shown;
+// '' is a value like any other (Data's "All", D109), and with no options it is what a control with nothing to choose
+// holds (RNGD vs GPU's RNGD with no platform at the shape), drawn disabled and reading "None".
+export interface SelectControl<K extends string = string> {
+  key: K
+  label: string
+  value: string
+  options: readonly Choice[]
+}

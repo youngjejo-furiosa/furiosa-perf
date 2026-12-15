@@ -1,0 +1,63 @@
+// Data links (slice 7, task 1). One link per line: a name, then " | ", the old address, " | ", the new address. Lines
+// starting with // are notes. Every run these addresses reach is in the reference site, .local/site-old (the fixtures
+// plus tests/results-extra).
+//
+// The page keeps the old keys and raw values (D108), so both columns are the same address, except for the four
+// unknown-value pairs at the end: a value no run has reads as All on the new page (D110). Each is written twice: the
+// same address on both sides, which keeps the accepted difference in evidence (the old page filters to nothing under a
+// select that says "All"), and the old page at the fallback address beside the new page at the asked one, which gives
+// the numbers and files the new page must show (the slice 5 plan's Codex review, #9).
+//
+// The reference data has no text cell holding a comma, a CR or a line break, and no column name holding any of the
+// three (slice 7 plan, D118; Codex #13). The cells that are quoted are the two image-text variants holding double
+// quotes ("mm-processor-kwargs={""image"": …}"), in the runs CSV and in the points CSVs of their model and platform;
+// the dtask=image-text, hw=RNGD and hw+dtask links reach them. Comma-only, quote-only, LF-only and CR-only cells are
+// unit tests on made-up data (task 4). scripts/data-old.mjs reads the old column and checks the count of links.
+
+// The default, and each kind, task and hardware value alone.
+default | #data | #data
+kind=baseline | #data?kind=baseline | #data?kind=baseline
+kind=scenario | #data?kind=scenario | #data?kind=scenario
+dtask=text | #data?dtask=text | #data?dtask=text
+dtask=image-text | #data?dtask=image-text | #data?dtask=image-text
+dtask=embedding | #data?dtask=embedding | #data?dtask=embedding
+dtask=rerank | #data?dtask=rerank | #data?dtask=rerank
+// The one task whose run file has columns of its own (Users, slo_met, P50 TTFT(ms)).
+dtask=chat | #data?dtask=chat | #data?dtask=chat
+hw=RNGD | #data?hw=RNGD | #data?hw=RNGD
+hw=H100-80GB-HBM3 | #data?hw=H100-80GB-HBM3 | #data?hw=H100-80GB-HBM3
+hw=H200 | #data?hw=H200 | #data?hw=H200
+hw=MI300X | #data?hw=MI300X | #data?hw=MI300X
+hw=RTX-4090 | #data?hw=RTX-4090 | #data?hw=RTX-4090
+hw=RTX-PRO-6000 | #data?hw=RTX-PRO-6000 | #data?hw=RTX-PRO-6000
+
+// Filters together.
+hw=RNGD&dtask=image-text | #data?hw=RNGD&dtask=image-text | #data?hw=RNGD&dtask=image-text
+all four filters | #data?kind=baseline&dtask=text&hw=RNGD&q=2026.4 | #data?kind=baseline&dtask=text&hw=RNGD&q=2026.4
+two known values sharing no run | #data?kind=scenario&dtask=embedding | #data?kind=scenario&dtask=embedding
+
+// The search: a substring of model_id + " " + ver, case ignored, not trimmed.
+q=2026.4 | #data?q=2026.4 | #data?q=2026.4
+q=QWEN3 | #data?q=QWEN3 | #data?q=QWEN3
+q=meta-llama/ raw | #data?q=meta-llama/ | #data?q=meta-llama/
+q=meta-llama/ as %2F | #data?q=meta-llama%2F | #data?q=meta-llama%2F
+q=zzz | #data?q=zzz | #data?q=zzz
+q across the space, as %20 | #data?q=bge-m3%202026.4 | #data?q=bge-m3%202026.4
+q across the space, as + | #data?q=bge-m3+2026.4 | #data?q=bge-m3+2026.4
+q with a leading space, matching | #data?q=%202026.4 | #data?q=%202026.4
+q with a leading space, not trimmed | #data?q=%20QWEN3 | #data?q=%20QWEN3
+
+// Keys: empty values, the key Data does not read, a carried key and an unknown one.
+empty values | #data?kind=&dtask=&hw=&q= | #data?kind=&dtask=&hw=&q=
+task=text ignored | #data?task=text | #data?task=text
+kw_rngd and an unknown key | #data?kw_rngd=5&foo=bar | #data?kw_rngd=5&foo=bar
+
+// Unknown values (D110): the same address, then the old page at the fallback beside the new page at the asked one.
+kind=nope (same address) | #data?kind=nope | #data?kind=nope
+kind=nope, against All | #data | #data?kind=nope
+dtask=Text (same address) | #data?dtask=Text | #data?dtask=Text
+dtask=Text, against All | #data | #data?dtask=Text
+hw=rngd (same address) | #data?hw=rngd | #data?hw=rngd
+hw=rngd, against All | #data | #data?hw=rngd
+an unknown value beside a known one (same address) | #data?hw=RNGD&kind=nope | #data?hw=RNGD&kind=nope
+an unknown value beside a known one, against hw=RNGD | #data?hw=RNGD | #data?hw=RNGD&kind=nope

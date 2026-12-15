@@ -31,18 +31,22 @@ import {
   FieldLabel,
   Select,
   SelectContent,
+  SelectItem,
   SelectTrigger,
   SelectValue,
   Stack,
 } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, useState, type ReactNode } from 'react'
+import type { SelectControl } from '../domain/controls'
 import { ChipRow, type ChipOption } from './chip-row'
+import { NO_CHOICE } from './control-select'
 import './view-bar.css'
 
 export interface ViewBarProps {
   // The toolbar's name, read by assistive technology ("Chart controls").
   label: string
-  // The view controls, in order: ViewBarSelect, ViewBarChips, ViewBarMenu, or any control of the same height.
+  // The view controls, in order: ViewBarControl, ViewBarSelect, ViewBarChips, ViewBarMenu, or any control of the same
+  // height.
   children: ReactNode
   // The actions at the far end (Explorer's Export menu); none on a panel that has none.
   end?: ReactNode
@@ -88,21 +92,58 @@ export interface ViewBarSelectProps {
   onValueChange(value: string): void
   // The list: the kit's SelectItem, SelectGroup, SelectLabel and SelectSeparator, as the caller groups them.
   children: ReactNode
+  // Written on the trigger as `data-control`, for checks that read a control by its key; none by default.
+  marker?: string
+  // Nothing to choose: the trigger disabled, and `placeholder` shown where no option has the value.
+  disabled?: boolean
+  placeholder?: string
 }
 
 // A choice among many: the kit's Select, its label above it naming the trigger and the list it opens.
-export function ViewBarSelect({ label, value, onValueChange, children }: ViewBarSelectProps): React.JSX.Element {
+export function ViewBarSelect({ label, value, onValueChange, children, marker, disabled, placeholder }: ViewBarSelectProps): React.JSX.Element {
   const id = useId()
   return (
     <Field className="view-bar-item">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select value={value} onValueChange={onValueChange}>
-        <SelectTrigger className="view-bar-select" id={id}>
-          <SelectValue />
+      <Select disabled={disabled} value={value} onValueChange={onValueChange}>
+        <SelectTrigger className="view-bar-select" data-control={marker} id={id}>
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent aria-label={label}>{children}</SelectContent>
       </Select>
     </Field>
+  )
+}
+
+export interface ViewBarControlProps<K extends string> {
+  control: SelectControl<K>
+  onChange(key: K, value: string): void
+  // The trigger carries the key in `data-control` (Data's filters, for the checks). Off by default, so RNGD vs GPU's
+  // Metric and Show keep the markup they had (Codex #7 on the slice 7 plan: its reader finds them by label).
+  marked?: boolean
+}
+
+// A select control on a bar (slice 7 D122: RNGD vs GPU's Metric and Show, Data's filters, Releases' bar): ViewBarSelect
+// with one option per choice, in order, a choice reported with the control's key as the kit reported it. As
+// ControlSelect, its form in a column: an option whose value is '' is an option like any other, and a control with no
+// options is disabled, reading "None".
+export function ViewBarControl<K extends string>({ control: c, onChange, marked = false }: ViewBarControlProps<K>): React.JSX.Element {
+  const empty = c.options.length === 0
+  return (
+    <ViewBarSelect
+      label={c.label}
+      value={c.value}
+      onValueChange={(v) => onChange(c.key, v)}
+      marker={marked ? c.key : undefined}
+      disabled={empty || undefined}
+      placeholder={empty ? NO_CHOICE : undefined}
+    >
+      {c.options.map((o) => (
+        <SelectItem key={o.value} value={o.value}>
+          {o.label}
+        </SelectItem>
+      ))}
+    </ViewBarSelect>
   )
 }
 

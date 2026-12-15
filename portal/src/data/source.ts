@@ -48,14 +48,23 @@ export function createDataSource(options: DataSourceOptions = {}): DataSource {
   const featureds = new Map<string, Promise<Featured>>()
   const sets = new Map<string, Promise<ReadonlyMap<string, LoadedRun>>>()
 
+  // Every failure names the run (slice 7 task 7; the plan's Codex review, #15): an HTTP status as the old viewer words
+  // it (common.js:45), and a request that got no answer or a file that is not JSON with the browser's own words after
+  // the id, which they lack, so a message such as Data's toast can say which run's file could not be read.
   function run(id: string): Promise<LoadedRun> {
     return once(runs, id, async () => {
-      const r = await get(`${base}data/runs/${encodeURIComponent(id)}.json`)
-      if (!r.ok) throw new Error(`${id}: HTTP ${r.status}`)
-      const body: unknown = await r.json()
-      if (!isObject(body) || !Array.isArray(body['cols']) || !Array.isArray(body['rows'])) {
-        throw new Error(`${id}: not a run file`)
+      const named = (message: string) => new Error(`${id}: ${message}`)
+      let body: unknown
+      try {
+        const r = await get(`${base}data/runs/${encodeURIComponent(id)}.json`)
+        if (!r.ok) throw named(`HTTP ${r.status}`)
+        body = await r.json()
+      } catch (e) {
+        throw e instanceof Error && e.message.startsWith(`${id}: `) ? e : named(e instanceof Error ? e.message : String(e))
       }
+      // Every row a list too (slice 7 task 9, Codex code review #3): a null row failed without the run's id, and a number
+      // was read as a row of empty cells.
+      if (!isObject(body) || !Array.isArray(body['cols']) || !Array.isArray(body['rows']) || !body['rows'].every(Array.isArray)) throw named('not a run file')
       return decodeRunFile(body as unknown as RunFile)
     })
   }

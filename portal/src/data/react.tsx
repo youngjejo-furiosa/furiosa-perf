@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { keptRuns, type KeptRuns } from './kept-runs'
 import { findRun, runState, type RunLoadable } from './run-state'
 import { useRoute } from '../settings'
@@ -93,6 +93,16 @@ export function useRuns(ids: readonly string[]): Loadable<ReadonlyMap<string, Lo
   const key = [...new Set(ids)].sort().join('\n')
   const promise = useMemo(() => (void route, source.runs(key === '' ? [] : key.split('\n'))), [source, key, route])
   return useSettled(promise) ?? LOADING
+}
+
+// A function that loads a set of run files when the reader asks (Data's download tiles, slice 7 D120, D122), not when
+// the page draws: the source's runs(ids), so each file is fetched once per visit and shared with every other hook, a
+// failed set rejects with the failing file's message, and the next call asks only for the files still missing. The
+// map is keyed by id; its order is not the runs' order, so a caller walks its own list of runs. The promise is the
+// caller's to keep: nothing here is drawn or cancelled when the page changes or goes.
+export function useLoadRuns(): (ids: readonly string[]) => Promise<ReadonlyMap<string, LoadedRun>> {
+  const source = useSource()
+  return useCallback((ids: readonly string[]) => source.runs(ids), [source])
 }
 
 // useRuns, but while a new set loads, the files of the set shown before that it keeps stay shown (keptRuns), when

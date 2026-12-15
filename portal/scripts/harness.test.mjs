@@ -1,7 +1,10 @@
 // The basis blob's reader (B2 task 2, plan L13): what every check and the parity reader take from `data-basis-lines`
 // on the chart's host; what the head and the caption as drawn are checked against (task 7).
-import { describe, expect, it } from 'vitest'
-import { basisDiffers, basisOf, captionWords, checksSummary, classicChromeWrapper, kitCase, lineOneOf, tallyLines, unitGaps } from './harness.mjs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { basisDiffers, basisOf, captionWords, checksSummary, classicChromeWrapper, download, downloads, kitCase, lineOneOf, tallyLines, unitGaps } from './harness.mjs'
 
 /** @param {...{ kind: string, text: string, runId?: string, value?: number }[]} lines */
 const blob = (...lines) => JSON.stringify(lines)
@@ -244,5 +247,109 @@ describe('unitGaps: a number and its unit not joined by U+202F, and a U+202F any
   })
   it('a narrow no-break space that joins no number to a unit is reported', () => {
     expect(unitGaps(`RNGD${N}×4 · 3${N}kW`)).toEqual([{ what: 'narrow no-break space not before a unit', seen: `RNGD${N}×4` }])
+  })
+})
+
+// Slice 7 task 1 (the slice 7 plan's Codex review, #1, #2, #19): every file a step saves, caught by a ledger set up
+// before the step, each read in full; a step that saves no file, two files, or a file the browser did not finish fails.
+describe('downloads and download: the files a step saves', () => {
+  /** @type {string} */
+  let dir
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'harness-dl-'))
+  })
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  /** A stand-in for a Playwright page: `save(name, text)` fires a download as the browser would. */
+  const fakePage = (/** @type {{ download: string }[] | null} */ anchors = []) => {
+    /** @type {((d: any) => void)[]} */
+    let handlers = []
+    let n = 0
+    const fakeWindow = { __saves: anchors }
+    return {
+      on: (/** @type {string} */ ev, /** @type {(d: any) => void} */ f) => ev === 'download' && handlers.push(f),
+      off: (/** @type {string} */ ev, /** @type {(d: any) => void} */ f) => (handlers = handlers.filter((h) => h !== f)),
+      waitForTimeout: (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)),
+      evaluate: async (/** @type {(a: any) => any} */ fn, /** @type {any} */ arg) => {
+        const was = Reflect.get(globalThis, 'window')
+        Reflect.set(globalThis, 'window', anchors === null ? {} : fakeWindow)
+        try {
+          return fn(arg)
+        } finally {
+          Reflect.set(globalThis, 'window', was)
+        }
+      },
+      /** @param {string} name @param {string} text @param {{ failure?: string, anchor?: string | null }} [o] */
+      save(name, text, o = {}) {
+        const path = join(dir, `f${n++}`)
+        writeFileSync(path, text)
+        if (anchors && o.anchor !== null) anchors.push({ download: o.anchor ?? name })
+        const d = { suggestedFilename: () => name, path: async () => path, failure: async () => o.failure ?? null }
+        for (const h of handlers) h(d)
+      },
+      listeners: () => handlers.length,
+    }
+  }
+
+  it('one file: its name, its bytes in full, and the name its anchor asked for', async () => {
+    const page = fakePage()
+    const f = await download(/** @type {any} */ (page), async () => page.save('a.csv', 'x,y\n1,2\n'), { settle: 20 })
+    expect(f).toEqual({ name: 'a.csv', bytes: Buffer.from('x,y\n1,2\n'), anchor: 'a.csv' })
+    expect(page.listeners()).toBe(0)
+  })
+  it('the anchor’s own name is kept apart from the name the browser gives the file (Codex #1)', async () => {
+    const page = fakePage()
+    const f = await download(/** @type {any} */ (page), async () => page.save('RNGD_vllm.csv', '', { anchor: 'RNGD|vllm.csv' }), { settle: 20 })
+    expect([f.name, f.anchor]).toEqual(['RNGD_vllm.csv', 'RNGD|vllm.csv'])
+  })
+  it('a page with no recorder gives a null anchor', async () => {
+    const page = fakePage(null)
+    expect((await download(/** @type {any} */ (page), async () => page.save('a.csv', ''), { settle: 20 })).anchor).toBeNull()
+  })
+  it('a second file saved by the same step fails it, though the first is right (Codex #2)', async () => {
+    const page = fakePage()
+    const act = async () => {
+      page.save('a.csv', 'one')
+      setTimeout(() => page.save('a.csv', 'one'), 5)
+    }
+    await expect(download(/** @type {any} */ (page), act, { settle: 50 })).rejects.toThrow(/2 files saved, want 1: a\.csv, a\.csv/)
+    expect(page.listeners()).toBe(0)
+  })
+  it('a step that saves nothing fails once the wait is over', async () => {
+    const page = fakePage()
+    await expect(download(/** @type {any} */ (page), async () => {}, { timeout: 60, settle: 10 })).rejects.toThrow(/0 files saved, want 1/)
+  })
+  it('a download the browser did not finish fails, with its reason', async () => {
+    const page = fakePage()
+    await expect(download(/** @type {any} */ (page), async () => page.save('a.csv', '', { failure: 'canceled' }), { settle: 20 })).rejects.toThrow(/a\.csv: canceled/)
+  })
+  it('two anchors clicked for one file fail it', async () => {
+    const anchors = /** @type {{ download: string }[]} */ ([])
+    const page = fakePage(anchors)
+    const act = async () => {
+      anchors.push({ download: 'a.csv' })
+      page.save('a.csv', '')
+    }
+    await expect(download(/** @type {any} */ (page), act, { settle: 20 })).rejects.toThrow(/2 anchors/)
+  })
+  it('anchors clicked before the step are not the step’s', async () => {
+    const page = fakePage([{ download: 'old.csv' }])
+    expect((await download(/** @type {any} */ (page), async () => page.save('a.csv', ''), { settle: 20 })).anchor).toBe('a.csv')
+  })
+  it('downloads: a step that saves several, each in the order saved, the count exact', async () => {
+    const page = fakePage()
+    const act = async () => {
+      page.save('a.csv', '1')
+      page.save('b.csv', '2')
+    }
+    const r = await downloads(/** @type {any} */ (page), act, { count: 2, settle: 20 })
+    expect(r.files.map((f) => [f.name, f.bytes.toString()])).toEqual([['a.csv', '1'], ['b.csv', '2']])
+    expect(r.anchors).toEqual(['a.csv', 'b.csv'])
+    await expect(downloads(/** @type {any} */ (page), act, { count: 3, timeout: 40, settle: 10 })).rejects.toThrow(/2 files saved, want 3/)
+  })
+  it('a step that throws leaves no listener behind', async () => {
+    const page = fakePage()
+    await expect(download(/** @type {any} */ (page), async () => { throw new Error('boom') }, { settle: 10 })).rejects.toThrow('boom')
+    expect(page.listeners()).toBe(0)
   })
 })

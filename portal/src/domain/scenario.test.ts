@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../data/types'
 import { INDEX, OLD } from './explorer-samples.testing'
 import { oldViewer } from './old-viewer.testing'
-import { pickShape, shapeOptions, TASKS } from './scenario'
+import { pickShape, shapeOptions, taskName, tasksInOrder, TASKS } from './scenario'
 import { generationRuns } from './versions'
 
 const OLDV = oldViewer()
@@ -50,5 +50,54 @@ describe('pickShape: the asked shape, else 1024/1024, else 512/0#1, else 512/0#1
         expect(pickShape(asked, o), `${asked} in ${o}`).toBe(OLDV.pickShape(asked, o))
     expect(pickShape(undefined, ['256/0#1', '512/0#10'])).toBe('512/0#10')
     expect(pickShape(undefined, [])).toBeUndefined()
+  })
+})
+
+// Task names (slice 7 D112): the portal's name where it has one, the raw id where it has none, so the four tasks no page
+// has named yet (Variants, slice 9) read as their owner writes them.
+describe('taskName', () => {
+  it('the portal\'s four by their names', () => {
+    expect(['text', 'image-text', 'embedding', 'rerank'].map(taskName)).toEqual(['Text', 'Image + text', 'Embedding', 'Rerank'])
+  })
+  it('every other task by its raw id, as written', () => {
+    expect(['chat', 'chat-mooncake', 'rag-chat', 'toolagent-mooncake'].map(taskName)).toEqual([
+      'chat',
+      'chat-mooncake',
+      'rag-chat',
+      'toolagent-mooncake',
+    ])
+  })
+  it('matched exactly: case and spaces count', () => {
+    expect(taskName('Text')).toBe('Text')
+    expect(taskName('TEXT')).toBe('TEXT')
+    expect(taskName(' text')).toBe(' text')
+    expect(taskName('')).toBe('')
+  })
+  it('the name TASKS gives, for each of its ids', () => {
+    for (const t of TASKS) expect(taskName(t.id)).toBe(t.label)
+  })
+})
+
+describe('tasksInOrder (slice 7 D111)', () => {
+  it('the portal\'s four first in their usual order, then any other task by raw id, each once', () => {
+    expect(tasksInOrder(['rag-chat', 'rerank', 'chat', 'text', 'toolagent-mooncake', 'image-text', 'chat-mooncake', 'embedding', 'chat'])).toEqual([
+      'text',
+      'image-text',
+      'embedding',
+      'rerank',
+      'chat',
+      'chat-mooncake',
+      'rag-chat',
+      'toolagent-mooncake',
+    ])
+  })
+  it('only the tasks given; the others in code-unit order, as the old lists sorted (data.js:38)', () => {
+    expect(tasksInOrder(['zeta', 'embedding', 'Zeta', 'alpha'])).toEqual(['embedding', 'Zeta', 'alpha', 'zeta'])
+    expect(tasksInOrder([])).toEqual([])
+  })
+  it('does not change the list it is given', () => {
+    const given = ['chat', 'text']
+    tasksInOrder(given)
+    expect(given).toEqual(['chat', 'text'])
   })
 })

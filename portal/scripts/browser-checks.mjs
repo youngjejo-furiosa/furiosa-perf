@@ -6,7 +6,8 @@
 // fixed port and one headless Chrome, both closed on every exit.
 //
 // The five fixes from the Codex review of slice 1 (task 8), each of which once went red here:
-//   1b  a failed index load is asked for again when the address changes, and nothing is fetched twice otherwise
+//   1b  a failed index load is asked for again when the address changes, and nothing is fetched twice otherwise; Data
+//       (slice 7 task 5) draws its totals asking for no run file, after Run details and opened cold
 //   1c  "Copied" belongs to the command that was copied, not to the batch shown after it
 //   1d  a page that throws while drawing leaves the shell up, says "Could not load the data", and the next address
 //       draws its page again
@@ -18,7 +19,8 @@
 //   tabs-reach  with no page current (Run details) the tabs are still one tab stop, at 1440 and at 375 px
 //   tabs-fit    nothing is wider than the window at 375 px, on a page and on Run details
 //   tabs-open   picking a tab goes to its page with a new history entry, keeping kw_ keys, and Back returns
-//   tabs-keys   the arrow keys and End open pages along the list, and only the selected tab is a tab stop after
+//   tabs-keys   the arrow keys and End open pages along the list, and only the selected tab is a tab stop after; End
+//               lands on Data, its title "Data" and its filter card drawn (slice 7 task 5)
 //   tabs-once   one set of tabs reaches assistive technology at each width
 // The underline tabs' shape (bar v3):
 //   tabs-shape  each tab fills the bar (the row under it below 720 px) from top to bottom edge; the current tab's
@@ -87,6 +89,15 @@
 //               reload with no Back step; arriving writes nothing (sentinel=1, kw_rngd=4); SLO, Rack power and server
 //               power only for their metrics; a typed server power opens the fold on reload; dev=best kept across
 //               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units
+//
+// Data (slice 7 task 5), on the same assembled site:
+//   data-checks       scripts/data-checks.mjs: the filters through a reload with no Back step, "All" and an emptied
+//               search removing their key, focus kept, the search's draft (typing writes nothing; Enter, leaving and the
+//               clear button do; Back with a draft), searching then "Download CSV", arrival writing nothing, the index
+//               refused and held on a cold visit, keyboard order with rings, 375 px; the runs table (task 6); the download
+//               tiles (task 7): their names and Tab order, each tile asking only for its runs' files on a cold visit,
+//               a held file (busy, announced, exactly once, the file of the click), a refused one (the toast naming the
+//               run, the retry), and leaving the page during a build
 //
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
@@ -163,8 +174,12 @@ await run(async () => {
       await page.getByRole('button', { name: b, exact: true }).click()
       await page.waitForFunction((n) => location.hash.endsWith('b=' + n), b.slice(1))
     }
+    // Data (slice 7 task 5): drawn once its totals are, and no run file asked for while it is open (D120).
+    const onData = asked.length
     await page.evaluate(() => (location.hash = '#data'))
-    await page.waitForTimeout(300)
+    await page.waitForSelector('main [data-total]')
+    await page.waitForTimeout(500)
+    const whileData = asked.slice(onData)
     await page.goBack()
     await page.waitForSelector('tbody button')
     await page.evaluate((hash) => (location.hash = hash), runLink(OTHER))
@@ -172,6 +187,23 @@ await run(async () => {
     const count = (/** @type {string} */ end) => asked.filter((a) => a.endsWith(end)).length
     const once = count('index.json') === 1 && count(`${encodeURIComponent(TEXT)}.json`) === 1 && count(`${encodeURIComponent(OTHER)}.json`) === 1
     verdict('1b nothing is fetched twice when nothing failed', once, asked.map((a) => a.replace(/^.*\/data\//, '')))
+    verdict('1b Data drew its totals and asked for no file while open', whileData.length === 0, whileData.map((a) => a.replace(/^.*\/data\//, '')))
+    await page.context().close()
+  }
+
+  if (wanted('1b')) {
+    // Data opened cold (the plan's Codex review, #15: not after another page warmed the cache): the index once, and no
+    // run file, by the time its totals are drawn and a while after.
+    const page = await fresh()
+    /** @type {string[]} */
+    const asked = []
+    page.on('request', (r) => {
+      if (r.url().includes('/data/')) asked.push(new URL(r.url()).pathname.replace(/^.*\/data\//, ''))
+    })
+    await page.goto(base + '#data?hw=RNGD&q=2026.4')
+    await page.waitForSelector('main [data-total]')
+    await page.waitForTimeout(800)
+    verdict('1b Data opened cold asks for the index once and no run file', JSON.stringify(asked) === JSON.stringify(['index.json']), asked)
     await page.context().close()
   }
 
@@ -345,6 +377,8 @@ await run(async () => {
       await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Explorer')
       await page.keyboard.press('End')
       await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'Data')
+      // Data is rebuilt (slice 7 task 5): its filter card, the bar named "Filters" on it, is drawn.
+      await page.waitForSelector('main [data-data-filters] [role="toolbar"][aria-label="Filters"]', { timeout: 5000 }).catch(() => null)
       const r = await page.evaluate(() => {
         const shown = [...document.querySelectorAll('nav[aria-label="Pages"]')].find((n) => getComputedStyle(n).display !== 'none')
         const tabs = [...(shown?.querySelectorAll('[role="tab"]') ?? [])]
@@ -353,10 +387,11 @@ await run(async () => {
           focused: document.activeElement?.textContent,
           inTabOrder: tabs.filter((t) => /** @type {HTMLElement} */ (t).tabIndex === 0).map((t) => t.textContent),
           entries: history.length,
+          filters: !!document.querySelector('main [data-data-filters] [role="toolbar"][aria-label="Filters"]'),
         }
       })
       // One new entry for each page the keys opened, as a link per page would add.
-      const ok = r.hash === '#data' && r.focused === 'Data' && r.inTabOrder.join() === 'Data' && r.entries === before + 2
+      const ok = r.hash === '#data' && r.focused === 'Data' && r.inTabOrder.join() === 'Data' && r.entries === before + 2 && r.filters
       verdict(`tabs-keys the arrow keys and End open pages along the list, one tab stop after, at ${width} px`, ok, r)
       await page.context().close()
     }
@@ -897,6 +932,7 @@ await run(async () => {
     ['explorer-image', 'explorer-image.mjs', []],
     ['explorer-export', 'explorer-export.mjs', []],
     ['summary-checks', 'summary-checks.mjs', []],
+    ['data-checks', 'data-checks.mjs', []],
   ]
   for (const [name, file, defaults] of scripts) {
     if (!wanted(name)) continue

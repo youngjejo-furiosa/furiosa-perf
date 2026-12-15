@@ -16,6 +16,9 @@
 //                       CSV  byte-equal: its own baseline, not the picture's lines (#13)
 //                     The site's data must be the baseline's: its "generated" date and index.json's hash are pinned (#11),
 //                     since the picture and the CSV both write "data as of" that date.
+//   --raw             with --compare: every file must be byte-equal to the baseline, nothing normalised and no tolerance
+//                     (slice 7, where Explorer's drawing is not touched: Codex #8 on its plan). What the comparison
+//                     of its kind found is still printed, for diagnosis.
 //   --only a,b        only the cases whose names contain one of these
 //   --base <url>      a site already served there, rather than .local/site-new on 5184 (the new site's fixed port)
 //   --delta <n>, --pixels <n>   another PNG tolerance (the default is the lib's PNG_TOLERANCE)
@@ -25,7 +28,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
-import { compareFiles, comparePixels, decodePng, normaliseSvgIds, PNG_TOLERANCE, filesToClear } from './export-baseline-lib.mjs'
+import { compareFiles, comparePixels, decodePng, normaliseSvgIds, PNG_TOLERANCE, filesToClear, rawOnly } from './export-baseline-lib.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -75,17 +78,23 @@ function readArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const k = /** @type {string} */ (argv[i])
     if (!k.startsWith('--')) throw new Error(`unexpected argument ${k}`)
+    if (k === '--raw') {
+      a.raw = 'yes'
+      continue
+    }
     const v = argv[++i]
     if (v === undefined) throw new Error(`${k} needs a value`)
     a[k.slice(2)] = v
   }
-  for (const k of Object.keys(a)) if (!['save', 'compare', 'only', 'base', 'delta', 'pixels'].includes(k)) throw new Error(`unknown option --${k}`)
+  for (const k of Object.keys(a)) if (!['save', 'compare', 'only', 'base', 'delta', 'pixels', 'raw'].includes(k)) throw new Error(`unknown option --${k}`)
   if ((a.save === undefined) === (a.compare === undefined)) throw new Error('give one of --save <dir> or --compare <dir>')
+  if (a.raw !== undefined && a.compare === undefined) throw new Error('--raw goes with --compare')
   return {
     mode: a.save !== undefined ? 'save' : 'compare',
     dir: resolve(a.save ?? a.compare ?? DEFAULT_DIR),
     only: a.only?.split(','),
     base: a.base,
+    raw: a.raw !== undefined,
     tolerance: { delta: a.delta === undefined ? PNG_TOLERANCE.delta : Number(a.delta), pixels: a.pixels === undefined ? PNG_TOLERANCE.pixels : Number(a.pixels) },
   }
 }
@@ -177,6 +186,9 @@ await run(async () => {
     else failed++
     console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${label}: ${r.how}${r.ok ? '' : ` ${JSON.stringify(r.detail ?? '').slice(0, 400)}`}`)
   }
+  // The baseline's files this run compared (slice 7 task 9, Codex code review #13): a full comparison must reach every one.
+  /** @type {Set<string>} */
+  const compared = new Set()
   for (const c of cases) {
     const page = await open(c.hash, 1440)
     const svg = await save(page, 'Chart as SVG')
@@ -242,6 +254,7 @@ await run(async () => {
       continue
     }
     for (const f of entry.files) {
+      compared.add(f.file)
       const label = `${c.name} ${f.file}`
       if (!was.files.some((/** @type {any} */ x) => x.file === f.file)) {
         failed++
@@ -254,7 +267,17 @@ await run(async () => {
         failed++
         console.log(`FAIL  ${label}: saved as ${f.download}, the baseline as ${was.files.find((/** @type {any} */ x) => x.file === f.file).download}`)
       }
-      verdict(f.kind, label, compareFiles(f.kind, before, now, args.tolerance))
+      const r = compareFiles(f.kind, before, now, args.tolerance)
+      verdict(f.kind, label, args.raw ? rawOnly(r) : r)
+    }
+  }
+  // A full comparison (no --only) reaches every file of the baseline: a case or a narrow picture dropped from CASES
+  // would otherwise compare fewer files and still pass.
+  if (args.mode !== 'save' && !args.only) {
+    const missed = saved.cases.flatMap((/** @type {any} */ x) => x.files.map((/** @type {any} */ f) => f.file)).filter((/** @type {string} */ f) => !compared.has(f))
+    for (const f of missed) {
+      failed++
+      console.log(`FAIL  ${f}: in the baseline, compared by no case`)
     }
   }
   const manifest = { site, build, tolerance: args.tolerance, cases: entries }
