@@ -441,6 +441,35 @@ await run(async () => {
       if (m0.colTop !== null) verdict(`wheel ${label}: the wheel over the main area leaves the column where it is`, near(m1.colTop ?? 0, m0.colTop ?? 0) && near(m1.col ?? 0, m0.col ?? 0), `the column's box ${m0.colTop} -> ${m1.colTop}, its scroll ${m0.col} -> ${m1.col}`)
       await page.context().close()
       page = await open(route, w, h)
+      // A reader's pointer can rest anywhere in a region, its last rows included: on this fresh page, one wheel 8 px
+      // above the region's visible bottom edge moves each region that has room to scroll. Headless Chrome dropped
+      // every wheel in the window's bottom 87 px on about half the pages until harness.mjs `launch` gave each window
+      // room below its viewport (feedback round 1, wheel-drawer report); this is the verdict that went red on it.
+      for (const which of /** @type {const} */ (['main', 'column'])) {
+        const b = await page.evaluate((which) => {
+          const r = /** @type {any} */ (window).__regions()
+          const el = which === 'main' ? (r.mainIsDocument ? null : r.main) : r.column
+          if (!el) return null
+          const box = el.getBoundingClientRect()
+          const x = Math.round(box.left + Math.min(box.width / 2, 150))
+          const y = Math.round(Math.min(box.bottom, innerHeight) - 8)
+          const hit = document.elementFromPoint(x, y)
+          return { x, y, height: innerHeight, mine: !!hit && el.contains(hit), from: el.scrollTop, max: el.scrollHeight - el.clientHeight }
+        }, which)
+        if (!b || b.max < 1) continue
+        await page.mouse.move(b.x, b.y)
+        await page.mouse.wheel(0, 120)
+        await page.waitForTimeout(350)
+        const s = await snap(page)
+        const after = (which === 'main' ? s.main : s.col) ?? 0
+        verdict(`wheel ${label}: one wheel at the bottom row of the ${which === 'main' ? 'main area' : 'column'} (y ${b.y} of ${b.height}) moves it`, b.mine && after > b.from, `pointer over the region: ${b.mine}; ${which} ${b.from} -> ${after} of ${b.max}`)
+        await page.evaluate((which) => {
+          const r = /** @type {any} */ (window).__regions()
+          const el = which === 'main' ? r.main : r.column
+          if (el) el.scrollTop = 0
+        }, which)
+        await page.waitForTimeout(200)
+      }
       // F6: each region keeps the kit's `contain` as shipped (no rule aims at it). In this layout its effect cannot be
       // seen headless: a region's wheel chains only to the document, which has nothing to scroll; so it is read here.
       const contain = await page.evaluate(() => [...document.querySelectorAll('[data-region]')].map((v) => `${v.getAttribute('data-region')} ${getComputedStyle(v).overscrollBehaviorY}`))

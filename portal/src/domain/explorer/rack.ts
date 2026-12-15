@@ -7,7 +7,7 @@ import { formatNumber } from '../format'
 import type { MetricContext } from '../metrics'
 import { family } from '../platforms'
 import { usersPerRack } from '../rack'
-import { PER_USER } from './basis'
+import { PER_USER, rackNote } from './basis'
 import { distinctNames, lineNames, seriesIdentities } from './series'
 import type { ShownRuns } from './shown'
 
@@ -145,10 +145,7 @@ export function buildRack(
     // Numbers as JavaScript writes them, as Power and cost shows them (common.js:159).
     lines: [`${rackKw} kW rack, filled with whole 8-card servers`, ...(line ? [line] : [])],
     empty: bars.length ? undefined : `No run here has both a server power and a result at ${slo} ${PER_USER}.`,
-    note:
-      'Servers per rack: rack power ÷ 8-card server power, rounded down to whole servers. Users per server: the most ' +
-      `concurrent users still at or above ${slo} ${PER_USER}, read between measured batches, × 8 ÷ devices measured. ` +
-      '≥: the largest batch completed still met the SLO, so the figure is a lower bound.',
+    note: rackNote(slo).join(' '),
   }
 }
 

@@ -32,6 +32,8 @@
 //             answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time
 //   keyboard  Tab reaches Devices, the Task chips, Shape, SLO, RNGD's server power, Metric, Sort by, Show, the view switch, "How this
 //             is calculated" and "more", in order, each with a visible ring
+//   note      the method note as a hover-and-press panel (feedback round 1 task 5, F13; Codex #11), by pointer, keyboard
+//             and touch: harness.mjs noteChecks, shared with RNGD vs GPU
 //   narrow    at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or
 //             the body runs past it: the default, a changed server power figure, the method note open, the arrows view, a per-batch
 //             metric, the empty lines, loading and a failed file
@@ -39,13 +41,13 @@
 //   node scripts/releases-checks.mjs                       every check, on the dev server
 //   node scripts/releases-checks.mjs --base <url>          against an app already served there
 //   node scripts/releases-checks.mjs --only power,stale    only the checks named
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, launch, noteChecks, openNote, run } from './harness.mjs'
 import { readReleasesLinks, RELEASES_LINK_COUNT } from './releases-old.mjs'
 import { drawnReleases, NEW_READY } from './releases-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'narrow']
+const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
 const TEXT_FILE = /RNGD_[^/]*--text--[^/]*\.json$/
 
@@ -653,6 +655,21 @@ await run(async () => {
       await page.close()
     }
 
+    // ---- the method note (feedback round 1 task 5, F13; Codex #11): the shared checks in harness.mjs ------------------
+    if (parts.includes('note')) {
+      await noteChecks({
+        browser,
+        base: app.base,
+        ready: NEW_READY,
+        hash: '#releases',
+        scrollHash: '#releases',
+        field: 'SLO · tok/s per user',
+        lines: async (page) => (await blob(page)).words?.method ?? [],
+        verdict,
+        errors,
+      })
+    }
+
     // ---- narrow -------------------------------------------------------------------------------------------------
     if (parts.includes('narrow')) {
       /** @type {unknown[]} */
@@ -677,10 +694,7 @@ await run(async () => {
         })
       for (const [name, hash, act] of states) {
         const page = await open(/** @type {string} */ (hash), 375, 800)
-        if (act === 'note') {
-          await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
-          await page.waitForTimeout(400)
-        }
+        if (act === 'note') await openNote(page)
         seen.push({ name, ...(await measure(page)) })
         await page.close()
       }

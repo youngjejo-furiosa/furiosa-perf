@@ -16,7 +16,7 @@
 // pages and measurements.md are copied to <out>/crops/<name>/ and listed in the index.
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, fullShot, launch, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, openNote, run } from './harness.mjs'
 import { openSummary } from './summary-old.mjs'
 import { NEW_READY } from './summary-page.mjs'
 
@@ -26,10 +26,9 @@ import { NEW_READY } from './summary-page.mjs'
  * @typedef {{ name: string, hash: string, shows: string, act?: (page: Page) => Promise<void>, route?: (page: Page) => Promise<void>, old?: string | false, window?: boolean, ready?: 'drawn' | 'blob' }} State
  */
 
-const note = async (/** @type {Page} */ page) => {
-  await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
-  await page.waitForTimeout(400)
-}
+// "How this is calculated" pressed open (pinned). It is a floating panel (feedback round 1, F13) that a scroll moving its
+// trigger closes, so its states are pictured as the window, where the press left it.
+const note = (/** @type {Page} */ page) => openNote(page)
 // Run files of the Text task held (never answered): the panel waits with the kit's spinner.
 const holdText = async (/** @type {Page} */ page) => {
   await page.route('**/data/runs/*.json', (route) => (route.request().url().includes('--text--') ? undefined : route.continue()))
@@ -60,9 +59,9 @@ const STATES = [
   { name: 'rerank', hash: '#summary?task=rerank', shows: 'Rerank: Pairs / s' },
   { name: 'one-batch', hash: '#summary?task=embedding&scen=128%2F0%231&pick=s5-one-batch', shows: 'A chart of one batch: the kit names the two bars by series, no legend; the per-batch line names b1 and its multiple (K54)' },
   { name: 'fold-open-changed', hash: '#summary?kw_rtx=8', shows: 'Server power open by itself: the RTX PRO 6000 figure changed to 8 kW; the caption names it' },
-  { name: 'method-note-ranked', hash: '#summary', shows: '"How this is calculated" open on the ranked body: the how-line, the bound line, the hint sentence', act: note },
-  { name: 'method-note-per-batch', hash: '#summary?metric=tps', shows: '"How this is calculated" open on the per-batch body: the corrected ranking sentence', act: note },
-  { name: 'fold-and-note-open', hash: '#summary?kw_rtx=8&show=all', shows: 'The fold open (a changed figure) and the method note open, every model: the most the page holds at once', act: note },
+  { name: 'method-note-ranked', hash: '#summary', shows: '"How this is calculated" open on the ranked body: the how-line, the bound line, the hint sentence', act: note, window: true },
+  { name: 'method-note-per-batch', hash: '#summary?metric=tps', shows: '"How this is calculated" open on the per-batch body: the corrected ranking sentence', act: note, window: true },
+  { name: 'fold-and-note-open', hash: '#summary?kw_rtx=8&show=all', shows: 'The fold open (a changed figure) and the method note open, every model: the most the page holds at once', act: note, window: true },
   { name: 'empty-no-rngd', hash: '#summary?task=embedding&scen=256%2F0%234', shows: 'No RNGD result at the shape: "No RNGD results for this task."; the RNGD select disabled, reading "None"' },
   { name: 'empty-nothing-ranked', hash: '#summary?gpu=hw:MI300X', shows: 'MI300X: nothing ranked, "No RNGD points for this task and ISL/OSL."' },
   { name: 'empty-nothing-ranked-more', hash: '#summary?gpu=hw%3AMI300X&metric=tps', shows: 'Featured, none ranked: the empty line with "Show all 1 · 1 more" under it' },
@@ -198,7 +197,7 @@ function indexText(made, refs, cropJobs, old) {
     '',
     '## Not pictured',
     '',
-    '- Hover: nothing on this page needs it (D97); not pictured.',
+    '- Hover: "How this is calculated" opens when the pointer rests on it, as on a press (feedback round 1, F13); it is pictured pressed. Nothing else needs hover (D97).',
     '- Motion: the fold\'s and the method note\'s opening, the kit\'s colour fades; not pictured.',
     '- Focus: only the two states named focus-*; every stop\'s ring is checked by computed style in `summary-checks.mjs keyboard`.',
     '',

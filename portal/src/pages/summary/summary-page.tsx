@@ -194,7 +194,7 @@ export function SummaryView({
           note={
             // Nothing is compared with no RNGD platform at the shape: no method and no caption, only the line.
             s.noResults ? undefined : (
-              <MethodNote id="summary">
+              <MethodNote>
                 {words.method.map((line, i) => (
                   <span key={i}>{joinUnits(line)}</span>
                 ))}

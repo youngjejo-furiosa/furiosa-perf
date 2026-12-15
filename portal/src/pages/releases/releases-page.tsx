@@ -167,7 +167,7 @@ export function ReleasesView({
           note={
             // Nothing is compared with no shape at the count: no method and no caption, only the line.
             s.noResults ? undefined : (
-              <MethodNote id="releases">
+              <MethodNote>
                 {words.method.map((line, i) => (
                   <span key={i}>{joinUnits(line)}</span>
                 ))}

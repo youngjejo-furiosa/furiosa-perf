@@ -204,9 +204,30 @@ describe('ChartPanel', () => {
     expect(h.sub).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
     // The heading sits in the kit's CardTitle (a div), so the page outline has it at level 2.
     expect(html).toMatch(/data-slot="card-title"[^>]*><h2\b/)
-    // No multiple, no run name, no date in the head; no line 2 or 3 there.
-    expect(plain(h.headHtml)).toBe(`${h.title}${h.sub}`)
-    expect(h.headHtml).not.toMatch(/<a |data-basis-multiple|data-basis="[23]"|×\d|\d×| 20\d\d/)
+    // No multiple, no run name, no date in the head; no line 2 or 3 there. Under line 1, the method note alone
+    // (feedback round 1 task 6, F14), which names the runs drawn inside its panel.
+    const [before, note = ''] = h.headHtml.split('<div class="method-note">')
+    expect(plain(before ?? '')).toBe(`${h.title}${h.sub}`)
+    expect(before).not.toMatch(/<a |data-basis-multiple|data-basis="[23]"|×\d|\d×| 20\d\d/)
+    expect(note).not.toMatch(/<a |data-basis-multiple|data-basis="[23]"/)
+  })
+  it('the method note under line 1 (F14): "How this is calculated", its panel holding basis.method one line each', () => {
+    const { html, basis } = draw()
+    const h = head(html)
+    expect(h.headHtml).toMatch(/<span data-basis="1">.*<\/div><div class="method-note">/)
+    expect(h.headHtml).toMatch(/data-method-note=""[^>]*>.*How this is calculated/)
+    const body = /<div class="method-note-body">(.*?)<\/div>/.exec(h.headHtml)?.[1] ?? ''
+    const lines = [...body.matchAll(/<span>(.*?)<\/span>/g)].map((m) => plain(m[1] ?? '').replace(/\u202F/g, ' '))
+    expect(lines).toEqual(basis.method)
+    expect(lines[0]).toBe('gemma-4-31B-it-FP8-block, 1024/1024 ISL/OSL.')
+    // Each number joined to its unit, as every number the page writes with one.
+    expect(body).toContain('3\u202FkW')
+    // The lines the page's facts hold, for the checks (data-method-facts beside the basis blob).
+    expect(html).toContain(`data-method-facts="${JSON.stringify(basis.method).replace(/"/g, '&quot;')}"`)
+  })
+  it('no note while nothing is resolved (no model or shape): basis.method empty', () => {
+    const { basis } = draw()
+    expect(draw({ basis: { ...basis, method: [] } }).html).not.toContain('data-method-note')
   })
   it('the title follows the scale (“· per 8-card server”) and a custom Y’s name, as the axis does', () => {
     const scaled = draw({ y: 'out', scale: '8card' })
@@ -281,7 +302,7 @@ describe('ChartPanel', () => {
     // "0.97×" is a fall as written, though it rounds to 1.0 at one decimal; "1.00×" is not.
     const tone = (value: number) => {
       const two = [{ kind: 'multiple' as const, text: changeText(value), value }]
-      const basis: Basis = { lines: [[{ kind: 'text', text: 'm' }], two, [{ kind: 'text', text: 'd' }]], caption: [two, [{ kind: 'text', text: 'd' }]] }
+      const basis: Basis = { lines: [[{ kind: 'text', text: 'm' }], two, [{ kind: 'text', text: 'd' }]], caption: [two, [{ kind: 'text', text: 'd' }]], method: [] }
       return /data-basis-multiple="([^"]*)"/.exec(head(draw({ basis }).html).comparedHtml)?.[1]
     }
     expect([1.0089, 0.996, 0.97, 0.951].map(tone)).toEqual(['up', 'up', 'down', 'down'])

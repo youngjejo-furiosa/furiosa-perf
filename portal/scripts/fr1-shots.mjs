@@ -11,7 +11,7 @@
 //       <dir> defaults to .local/shots/fr1/before; the site is .local/site-new on 5187 unless --base names one.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, PORTAL, regionsInPage, run, serve, SITE_NEW, tallWindow } from './harness.mjs'
+import { launch, openNote, PORTAL, regionsInPage, run, serve, SITE_NEW, tallWindow } from './harness.mjs'
 
 const PORT = 5187
 const RUN = 'RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300'
@@ -19,7 +19,9 @@ const RUN = 'RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030
 /** @typedef {import('playwright-core').Page} Page */
 /**
  * @typedef {{ name: string, change: string, hash: string, what: string, before?: (page: Page) => Promise<void>,
- *   layout?: boolean, sizes?: ('first' | 'tall' | 'narrow')[] }} Shot
+ *   layout?: boolean, sizes?: ('first' | 'tall' | 'narrow')[], keep?: boolean }} Shot
+ * keep: what `before` opened is closed by a scroll that moves it (the method note, F13), so at 375 the picture is the
+ * window where `before` left it, not the whole page from the top.
  */
 
 /** Opens a fold in the column if it is closed. @param {string} name */
@@ -30,14 +32,17 @@ const openFold = (name) => async (/** @type {Page} */ page) => {
     await page.waitForTimeout(600)
   }
 }
-/** Opens "How this is calculated" where it is a fold or a button. @param {Page} page */
-const openNote = async (page) => {
+/** Opens "How this is calculated" where it is a fold or a button. From task 5 it is a floating panel (F13), opened by a
+ *  press (pinned) or by the pointer resting on it (hover): harness.mjs openNote. @param {'press' | 'hover'} how */
+const noteBy = (how) => async (/** @type {Page} */ page) => {
+  if (await page.locator('[data-method-note]').count()) return openNote(page, how)
   const b = page.getByRole('button', { name: /How this is calculated/ }).first()
   if ((await b.count()) && (await b.getAttribute('aria-expanded')) === 'false') {
     await b.click()
     await page.waitForTimeout(500)
   }
 }
+const pressNote = noteBy('press')
 
 /** @type {Shot[]} */
 const SHOTS = [
@@ -52,10 +57,16 @@ const SHOTS = [
   { name: 'open-summary-changed', change: 'Always open (F11)', hash: 'summary?kw_rngd=4', what: 'RNGD vs GPU with a changed server power figure (kw_rngd=4)' },
   // The note (F13, F14).
   { name: 'note-summary-closed', change: 'The note (F13, F14)', hash: 'summary', what: 'RNGD vs GPU ranked, the note closed' },
-  { name: 'note-summary-open', change: 'The note (F13, F14)', hash: 'summary', what: 'RNGD vs GPU ranked, the note open', before: openNote },
-  { name: 'note-summary-batch-open', change: 'The note (F13, F14)', hash: 'summary?metric=tps&pick=Qwen3.6-27B-FP8', what: 'RNGD vs GPU per batch, the note open', before: openNote },
-  { name: 'note-explorer', change: 'The note (F13, F14)', hash: 'explorer', what: "Explorer's chart head: no note before the round" },
-  { name: 'note-releases-open', change: 'The note (F13, F14)', hash: 'releases', what: 'Releases, the note open', before: openNote },
+  { name: 'note-summary-open', change: 'The note (F13, F14)', hash: 'summary', what: 'RNGD vs GPU ranked, the note open', before: pressNote, keep: true },
+  { name: 'note-summary-batch-open', change: 'The note (F13, F14)', hash: 'summary?metric=tps&pick=Qwen3.6-27B-FP8', what: 'RNGD vs GPU per batch, the note open', before: pressNote, keep: true },
+  { name: 'note-explorer', change: 'The note (F13, F14)', hash: 'explorer', what: "Explorer's chart head: no note before the round; from task 6 the note, closed, under line 1" },
+  { name: 'note-explorer-open', change: 'The note (F13, F14)', hash: 'explorer', what: "Explorer's note open (pressed): the old page's folded description", before: pressNote, keep: true },
+  { name: 'note-explorer-hover', change: 'The note (F13, F14)', hash: 'explorer', what: "Explorer's note open by the pointer resting on it", before: noteBy('hover'), keep: true },
+  { name: 'note-explorer-rack-open', change: 'The note (F13, F14)', hash: 'explorer?rackview=show&y=out&scale=8card', what: "Explorer's longest note open: Output TPS per 8-card server with the rack chart", before: pressNote, keep: true },
+  { name: 'note-releases-open', change: 'The note (F13, F14)', hash: 'releases', what: 'Releases, the note open', before: pressNote, keep: true },
+  { name: 'note-summary-hover', change: 'The note (F13, F14)', hash: 'summary', what: 'RNGD vs GPU ranked, the note open by the pointer resting on it', before: noteBy('hover'), keep: true },
+  { name: 'note-releases-closed', change: 'The note (F13, F14)', hash: 'releases', what: 'Releases, the note closed' },
+  { name: 'note-releases-hover', change: 'The note (F13, F14)', hash: 'releases', what: 'Releases, the note open by the pointer resting on it', before: noteBy('hover'), keep: true },
   // "More" (F15).
   { name: 'more-tps-kw', change: '"More" (F15)', hash: 'explorer?y=tps_kw', what: 'Explorer on TPS per kW: the chart bar' },
   {
@@ -198,14 +209,17 @@ await run(async () => {
     }
     // 375: the whole page (one scroller below 60rem).
     page = await open(s.hash, 375, 800)
-    if (s.before) {
+    if (s.before && s.keep) {
+      await s.before(page)
+      files.push(await take1(page, `${s.name}-375.png`))
+    } else if (s.before) {
       await s.before(page)
       // A click scrolls its control into view; a whole-page picture taken from there draws the sticky bar part way down
       // the page (seen in task 1), so back to the top first.
       await page.evaluate(() => window.scrollTo(0, 0))
       await page.waitForTimeout(300)
-    }
-    files.push(await take1(page, `${s.name}-375.png`, true))
+      files.push(await take1(page, `${s.name}-375.png`, true))
+    } else files.push(await take1(page, `${s.name}-375.png`, true))
     await page.context().close()
     index.push(`- **${s.what}** (\`#${s.hash}\`; tall window ${tall.height} px${tall.held ? '' : ', not settled'}): ${files.map((f) => `\`${f}\``).join(', ')}`)
     console.log(`${s.name}: ${files.length} pictures`)

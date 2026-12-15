@@ -17,7 +17,10 @@
 //            the Concurrency links: the head is the chart's Y axis title over line 1 and nothing else, one line each at
 //            1440 px; the caption is what was compared, its figure exactly where the chart shows no number, every run
 //            of line 2 a link in order to this very address with the drawer on that run, then line 3 word for word
-//            (harness.mjs basisDiffers); counted per view, failing at 0
+//            (harness.mjs basisDiffers); counted per view, failing at 0. Under line 1, the method note (feedback round
+//            1 task 6, F14): one row, its lines the page's facts' (data-method-facts), on every link
+//   note     (feedback round 1 task 6) the method note in the chart's head: harness.mjs noteChecks, as on RNGD vs GPU and
+//            Releases (14 verdicts); and the head as high with the note open as closed, at 1440 and 375
 //
 // Retired in slice 4 task 3: the parts "points", "arrow" and "head", which compared every link's plotted points,
 // arrow and basis lines with the old Explorer. Since slice 3 they read the header's run links by `id` while those links
@@ -35,7 +38,7 @@
 //   node scripts/explorer-chart.mjs --only hover     only the checks named, comma-separated
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, fullShot, launch, readBasis, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, fullShot, launch, noteChecks, openNote, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -111,7 +114,7 @@ async function main() {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['guide', 'hover', 'swatch', 'links', 'caption']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['guide', 'hover', 'swatch', 'links', 'caption', 'note']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -318,7 +321,7 @@ async function main() {
       const bad = []
       /** @type {Record<string, number>} */
       const byView = {}
-      let numbers = 0, kept = 0, conc = 0, anchors = 0, none = 0
+      let numbers = 0, kept = 0, conc = 0, anchors = 0, none = 0, notes = 0
       for (const hash of hashes) {
         if (!(await openChart(page, base + hash))) {
           none++
@@ -342,9 +345,46 @@ async function main() {
           const h2 = header?.querySelector('h2')
           const range = document.createRange()
           if (h2) range.selectNodeContents(h2)
-          return { title: h2 ? new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size : 0, sub: rows(header?.querySelector('[data-basis="1"]')), height: header?.getBoundingClientRect().height ?? 0 }
+          // The title and line 1 from the head's top to line 1's end: the method note under them (feedback round 1
+          // task 6, F14) is measured on its own, one row.
+          const sub = header?.querySelector('[data-basis="1"]')?.parentElement
+          const note = header?.querySelector('[data-method-note]')
+          return {
+            title: h2 ? new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size : 0,
+            sub: rows(header?.querySelector('[data-basis="1"]')),
+            height: header && sub ? sub.getBoundingClientRect().bottom - header.getBoundingClientRect().top : 0,
+            // The rows the trigger's words are laid out on (each text node's line boxes; the icon beside them is no row).
+            noteRows: (() => {
+              if (!note) return 0
+              const walk = document.createTreeWalker(note, NodeFilter.SHOW_TEXT)
+              const tops = new Set()
+              for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+                const r = document.createRange()
+                r.selectNodeContents(t)
+                for (const x of r.getClientRects()) if (x.width > 0) tops.add(Math.round(x.top))
+              }
+              return tops.size
+            })(),
+            noteBelow: !!note && !!sub && note.getBoundingClientRect().top >= sub.getBoundingClientRect().bottom - 0.5,
+          }
         })
         if (lines.title !== 1 || lines.sub > 1 || lines.height > 52) say(`the head is not one title and one line: ${JSON.stringify(lines)}`)
+        if (lines.noteRows !== 1 || !lines.noteBelow) say(`the method note is not one row under line 1: ${JSON.stringify(lines)}`)
+        // The note on every link (F14): its lines, as the panel holds them while closed, are the page's facts' lines
+        // (data-method-facts, basis.ts methodLines), the first naming the model and the shape line 1 names.
+        const note = await page.evaluate(() => {
+          const norm = (/** @type {string} */ t) => t.replace(/[\u00A0\u202F]/g, ' ')
+          const host = document.querySelector('[data-facts]')
+          return {
+            facts: JSON.parse(host?.getAttribute('data-method-facts') ?? 'null'),
+            lines: [...document.querySelectorAll('[data-method-lines] .method-note-body > *')].map((l) => norm(l.textContent ?? '')),
+            notes: document.querySelectorAll('[data-method-note]').length,
+          }
+        })
+        const [model = '', , ...shape] = (basis.lines[0] ?? '').split(' · ')
+        if (note.notes !== 1 || !Array.isArray(note.facts) || JSON.stringify(note.lines) !== JSON.stringify(note.facts) || note.lines[0] !== `${model}, ${shape.join(' · ')} ISL/OSL.`)
+          say(`the method note: ${JSON.stringify(note)}`)
+        else notes++
         // Each caption link opens this very address with the drawer on its run, every key kept (Codex #9).
         const here = await page.evaluate(() => location.hash)
         const patched = (/** @type {string} */ id) => {
@@ -360,10 +400,79 @@ async function main() {
           anchors++
         })
       }
-      const counted = ['vs', 'releases', 'runs'].every((v) => (byView[v] ?? 0) > 0) && numbers > 0 && kept > 0 && conc > 0 && anchors > 0
-      verdict(`caption: on every Explorer link and the Concurrency links, the head is the Y axis's title over line 1 alone, one line each; the caption is what was compared, its figure exactly where the chart shows no number, its run links line 2's to this address with the drawer, then line 3`,
+      const counted = ['vs', 'releases', 'runs'].every((v) => (byView[v] ?? 0) > 0) && numbers > 0 && kept > 0 && conc > 0 && anchors > 0 && notes === hashes.length - none
+      verdict(`caption: on every Explorer link and the Concurrency links, the head is the Y axis's title over line 1, one line each, then the method note, one row, its lines the page's facts' (F14); the caption is what was compared, its figure exactly where the chart shows no number, its run links line 2's to this address with the drawer, then line 3`,
         bad.length === 0 && counted,
-        bad.length ? bad.slice(0, 40) : { addresses: hashes.length, noChart: none, byView, numberOnChart: numbers, figureInCaption: kept, concurrency: conc, links: anchors })
+        bad.length ? bad.slice(0, 40) : { addresses: hashes.length, noChart: none, byView, numberOnChart: numbers, figureInCaption: kept, concurrency: conc, links: anchors, notes })
+    }
+
+    // ---- the method note (feedback round 1 task 6, F14; F13 and Codex #11 through the shared checks) -------------------
+    if (parts.includes('note')) {
+      const READY = () => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') && !!document.querySelector('[data-method-note]')
+      await noteChecks({
+        browser,
+        base,
+        ready: READY,
+        hash: '#explorer',
+        scrollHash: '#explorer',
+        // The default note (three lines) fits a 375x170 window; the rack chart's, at 8-card scale, does not.
+        shortHash: '#explorer?rackview=show&y=out&scale=8card',
+        // The stop after the panel is the chart, which owns Esc while its read-out shows (below): one Tab further.
+        tabsOnward: 1,
+        field: 'SLO · tok/s per user',
+        lines: async (p) => JSON.parse((await p.getAttribute('[data-facts]', 'data-method-facts')) ?? '[]'),
+        verdict,
+        errors,
+      })
+      // Esc on the chart (diagnosed in task 6): with the note pinned and focus moved on by Tab to the chart, whose focus
+      // shows its keyboard read-out, the first Esc is the chart's (the kit's reading hides and consumes it); the second
+      // closes the note where focus is. Focus never moves; the address never changes.
+      {
+        const p = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+        p.on('pageerror', (e) => errors.push(e.message))
+        await p.goto(base + '#explorer')
+        await p.waitForFunction(READY, null, { timeout: 20000 })
+        await p.waitForTimeout(300)
+        const at = () => p.evaluate(() => ({ open: document.querySelector('[data-method-note]')?.getAttribute('aria-expanded'), focus: document.activeElement?.getAttribute('role') ?? '', inChart: !!document.activeElement?.closest('[data-facts]'), reading: [...document.querySelectorAll('[data-facts] .ui-pareto-chart-card')].some((c) => c.checkVisibility({ visibilityProperty: true, opacityProperty: true })), hash: location.hash }))
+        await p.locator('[data-method-note]').focus()
+        await p.keyboard.press('Enter')
+        await p.waitForTimeout(250)
+        await p.keyboard.press('Tab')
+        await p.keyboard.press('Tab')
+        await p.waitForTimeout(200)
+        const onChart = await at()
+        await p.keyboard.press('Escape')
+        await p.waitForTimeout(300)
+        const first = await at()
+        await p.keyboard.press('Escape')
+        await p.waitForTimeout(300)
+        const second = await at()
+        verdict('note with focus on the chart after a pinned note: the first Esc hides the chart\'s read-out and leaves the note; the second closes the note; focus stays on the chart, the address unchanged',
+          onChart.open === 'true' && onChart.inChart && onChart.reading && first.open === 'true' && !first.reading && first.inChart && second.open === 'false' && second.inChart && second.hash === onChart.hash,
+          { onChart, first, second })
+        await p.close()
+      }
+      // The gate: the chart card's head is as high with the note open as closed, by hover and by a press, at 1440 and
+      // 375 (the panel is in the top layer), and the rack chart's longer note too.
+      /** @type {unknown[]} */
+      const heights = []
+      for (const [width, hash] of /** @type {[number, string][]} */ ([[1440, '#explorer'], [375, '#explorer'], [1440, '#explorer?rackview=show&y=out&scale=8card']])) {
+        for (const how of /** @type {const} */ (['hover', 'press'])) {
+          const p = await browser.newPage({ viewport: { width, height: 1000 } })
+          p.on('pageerror', (e) => errors.push(e.message))
+          await p.goto(base + hash)
+          await p.waitForFunction(READY, null, { timeout: 20000 })
+          await p.waitForTimeout(300)
+          const head = () => p.evaluate(() => document.querySelector('[data-facts]')?.closest('[data-slot="card"]')?.querySelector('[data-slot="card-header"]')?.getBoundingClientRect().height ?? -1)
+          const closed = await head()
+          await openNote(p, how)
+          const open = await head()
+          const lines = await p.evaluate(() => document.querySelectorAll('[data-method-lines] .method-note-body > *').length)
+          heights.push({ width, hash, how, closed, open, lines })
+          await p.close()
+        }
+      }
+      verdict('note the chart card\'s head is as high with the note open (hover, press) as closed, at 1440 and 375, also with the rack chart\'s longer note', heights.every((h) => /** @type {any} */ (h).closed > 0 && /** @type {any} */ (h).closed === /** @type {any} */ (h).open), heights)
     }
 
     const basisShots = args.indexOf('--basis-shots') >= 0 ? resolve(args[args.indexOf('--basis-shots') + 1] ?? '') : undefined

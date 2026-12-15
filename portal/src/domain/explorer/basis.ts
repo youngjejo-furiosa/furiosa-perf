@@ -13,7 +13,7 @@ import { FAMILY_NAME } from '../server-power'
 import { TASKS, type TaskId } from '../scenario'
 import { multipleText, type Multiple } from '../slo'
 import { changeText, type Change, type ReleaseChanges } from './releases'
-import { distinctNames, hardwareLabel, nameParts, runName, runShortName, type NamePart } from './series'
+import { distinctNames, hardwareLabel, nameParts, runName, runShortName, variantShort, type NamePart } from './series'
 
 // What the view compares (D33): one kind per view, "vs RTX PRO 6000" (task 3), Across releases (task 4) and Pick runs…
 // (task 6).
@@ -89,6 +89,9 @@ export interface Basis {
   // The caption under the chart on the screen (B2 L11): what was compared (line 2's runs and sentences, the figure
   // only where the chart shows none), then the facts (line 3 as written).
   caption: readonly [compared: readonly BasisPart[], facts: readonly BasisPart[]]
+  // "How this is calculated" in the chart's head (feedback round 1 task 6, F14): methodLines. On the screen only; no
+  // export carries it.
+  method: readonly string[]
 }
 
 // Line 2 and the caption's first line, written from the same parts.
@@ -103,6 +106,16 @@ export const PER_USER = 'tok/s per user'
 // Per 8-card server (D56): said whenever the scale is on, whether or not the counts differ, in place of the sentence
 // that totals at different counts are as measured.
 export const SCALED_SENTENCE = 'Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).'
+
+// How the rack figures are worked out, sentence by sentence (slice 4 task 5's wording): the rack column's note
+// (rack.ts), and Explorer's method note while the rack chart is on (feedback round 1 task 6, F14).
+export function rackNote(slo: number): string[] {
+  return [
+    'Servers per rack: rack power ÷ 8-card server power, rounded down to whole servers.',
+    `Users per server: the most concurrent users still at or above ${slo} ${PER_USER}, read between measured batches, × 8 ÷ devices measured.`,
+    '≥: the largest batch completed still met the SLO, so the figure is a lower bound.',
+  ]
+}
 
 // The sentence on how the totals read: scaled to an 8-card server, or, at different device counts on a total, as
 // measured; none otherwise.
@@ -417,18 +430,54 @@ function facts(i: BasisInput): BasisPart[] {
   // the rack chart on or off (portal-orch's call, slice 4 task 5). The old caption left such hardware out: a listed
   // difference in parity. In the CSV, also where the table's metric divides by it (portal-orch, 14 Dec).
   if (i.y.dependsOn.serverPower || i.table?.dependsOn.serverPower || i.rack) {
-    const kw = new Map<string, number>()
-    for (const r of i.runs) {
-      const v = i.ctx.serverPower(r.hw)
-      const f = family(r.hw)
-      if (v === undefined) continue
-      kw.set(f === 'other' ? hardwareLabel(r.hw) : FAMILY_NAME[f], v)
-    }
-    // Numbers as JavaScript writes them, as Power and cost shows them (common.js:159).
-    if (kw.size) out.push(`server power: ${[...kw].map(([name, v]) => `${name} ${v} kW`).join(', ')}`)
+    const kw = powerList(i)
+    if (kw) out.push(`server power: ${kw}`)
   }
   if (i.rack) out.push(`rack power: ${i.rack.rackKw} kW`)
   return [text(out.join(' · '))]
+}
+
+// The server power of each family drawn, in run order, each family once: "RNGD 3 kW, RTX PRO 6000 6.5 kW"; undefined
+// when no run drawn has one. A hardware of no known family with a power (kw_other) by its own name (Codex 16).
+// Numbers as JavaScript writes them, as Power and cost shows them (common.js:159).
+function powerList(i: BasisInput): string | undefined {
+  const kw = new Map<string, number>()
+  for (const r of i.runs) {
+    const v = i.ctx.serverPower(r.hw)
+    const f = family(r.hw)
+    if (v === undefined) continue
+    kw.set(f === 'other' ? hardwareLabel(r.hw) : FAMILY_NAME[f], v)
+  }
+  return kw.size ? [...kw].map(([name, v]) => `${name} ${v} kW`).join(', ') : undefined
+}
+
+// "How this is calculated" on Explorer (feedback round 1 task 6, F14; question 10): the old page's folded description,
+// whole (explorer.js:444-446, :483-484, :519), so the note is never empty, one sentence a line, in the portal's names:
+// - what is drawn: "gemma-4-31B-it-FP8-block, 1024/1024 ISL/OSL.";
+// - the runs drawn, in chart order, each as the old list named it: hardware and count (and layout), backend and
+//   version, a changed server option, and on Image + text its image tokens: "RNGD ×4 · furiosa-llm 2026.4.0 · 280
+//   image tokens, RTX PRO 6000 ×2 · vLLM 0.12.0.";
+// - where Y divides by the server power: "Per-device throughput scaled to 8-card server power: RNGD 3 kW, …" (as line
+//   3 names the families, kw_other's hardware too; left out where no run drawn has a power);
+// - where Scale is on: the scaling sentence line 2 says (SCALED_SENTENCE);
+// - while the rack chart is on: the rack column's three sentences (rackNote).
+// Nothing while the model or the shape is not yet resolved. Held to the old code run in Node (method.test.ts) and to
+// the old page on every Explorer link (explorer-parity.mjs), after the renamings of method-words.testing.ts.
+export function methodLines(i: BasisInput): string[] {
+  if (i.model === undefined || i.shape === undefined || i.task === undefined) return []
+  const out = [`${i.model}, ${shapeLabel(i.shape, i.task)} ISL/OSL.`]
+  const name = (r: RunSummary) => {
+    const tokens = i.imageTokens?.get(r.id)
+    return [`${runShortName(r)} · ${backendLabel(r.backend)} ${r.ver}`, r.variant ? variantShort(r.variant) : '', tokens === undefined ? '' : `${tokens} image tokens`]
+      .filter((x) => x !== '')
+      .join(' · ')
+  }
+  if (i.runs.length) out.push(`${i.runs.map(name).join(', ')}.`)
+  const kw = i.y.dependsOn.serverPower ? powerList(i) : undefined
+  if (kw) out.push(`Per-device throughput scaled to 8-card server power: ${kw}.`)
+  if (i.ctx.scale === '8card' && i.y.dependsOn.deviceCount) out.push(SCALED_SENTENCE)
+  if (i.rack) out.push(...rackNote(i.slo))
+  return out
 }
 
 // "y = out / n * 8 / a", then one part per parameter with each row's value as the address holds it, "a: RNGD ×4 3,
@@ -446,7 +495,7 @@ function customText(custom: CustomY, rows: readonly ParameterRow[]): string[] {
 export function buildBasis(input: BasisInput): Basis {
   const compared = comparison(input)
   const three = facts(input)
-  return { lines: [shown(input), compared.line, three], caption: [compared.caption, three] }
+  return { lines: [shown(input), compared.line, three], caption: [compared.caption, three], method: methodLines(input) }
 }
 
 // The same three lines as plain text, for a file or a paste.

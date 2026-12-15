@@ -119,6 +119,8 @@ const fakeBasis = (lines: [string, string, string]): Basis => ({
   lines: [[{ kind: 'text', text: lines[0] }], [{ kind: 'text', text: lines[1] }], [{ kind: 'text', text: lines[2] }]],
   // The screen's caption (B2 task 7): no file reads it.
   caption: [[{ kind: 'text', text: 'not in any file' }], [{ kind: 'text', text: 'not in any file' }]],
+  // The method note (feedback round 1 task 6, F14): on the screen only, so in no file either.
+  method: ['not in any file'],
 })
 const BASIS = fakeBasis(['m · Text · 1024/1024', 'RNGD ×4 vs RTX PRO 6000 ×2', 'Runs measured 3 Nov 2026'])
 
@@ -156,6 +158,12 @@ describe('batchesCsv (D74; Codex 13): the Batches table as shown', () => {
     expect(batches.map((r) => r[0])).toEqual(model.rows.map((r) => String(r.conc)))
     // Plain numbers, never "b32".
     for (const r of batches) expect(r[0]).toMatch(/^\d+$/)
+  })
+
+  it('neither the caption nor the method note is in the file or the picture\'s words (F14: exports don\'t change)', () => {
+    const model = tableOf(pairDrawn(), metric('tps_kw'))
+    expect(batchesCsv(BASIS, model)).not.toContain('not in any file')
+    expect(JSON.stringify(pictureText(BASIS, undefined, []))).not.toContain('not in any file')
   })
 
   it('the values unrounded, as the table holds them; failed is "failed"; a batch a run did not measure is empty', () => {

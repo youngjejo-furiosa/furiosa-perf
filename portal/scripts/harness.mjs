@@ -118,6 +118,8 @@ export async function serve(folder, port, options = {}) {
  * Whether classic scroll bars took effect is still for the check to measure (a scrolling box's gutter): a Chrome found
  * elsewhere than macOS's usual place, or `PORTAL_CHROME` naming the wrong file, gives no wrapper, and a check that
  * needs classic scroll bars then prints SKIP with its reason (slice 5 task 2; B2 task 3).
+ *
+ * Every window gets `WINDOW_ROOM` px below its viewport (`withWindowRoom`): see there.
  * @param {{ classicScrollbars?: boolean }} [options]
  */
 export async function launch(options = {}) {
@@ -138,6 +140,56 @@ export async function launch(options = {}) {
   }
   const browser = await chromium.launch(how)
   stops.push(() => browser.close())
+  return withWindowRoom(browser)
+}
+
+// The room each headless window gets below its viewport. Chrome 159's headless window keeps 87 px of it for the
+// browser's own bars on macOS; 200 leaves a margin for other platforms and versions.
+export const WINDOW_ROOM = 200
+
+/**
+ * Headless Chrome (159, macOS) lays a window out with room for the browser's own bars at its top, as a headed window
+ * does, so the page's real view is 87 px shorter than the window. Playwright sizes a headless window exactly to the
+ * viewport (it adds the bars' room only when headed) and emulates the viewport's size on top. The page is drawn at the
+ * full viewport, but a wheel is routed by the browser against the real view: in the viewport's bottom 87 px it often
+ * reaches no nested scroller, so a region there takes no wheel, on about half the pages (feedback round 1,
+ * wheel-drawer report: a plain page with one scrolling box shows it on every page; a headed Chrome never does).
+ *
+ * So each window is made `WINDOW_ROOM` px taller than its viewport whenever Playwright sizes it: when a page opens and
+ * after `setViewportSize`. What the page sees (its viewport, `innerHeight`, pictures) is still the emulated size.
+ * @param {import('playwright-core').Browser} browser
+ */
+export function withWindowRoom(browser) {
+  /** @param {import('playwright-core').Page} page */
+  const roomy = async (page) => {
+    const size = page.viewportSize()
+    if (!size) return
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      const { windowId } = await cdp.send('Browser.getWindowForTarget')
+      await cdp.send('Browser.setWindowBounds', { windowId, bounds: { width: size.width, height: size.height + WINDOW_ROOM } })
+    } finally {
+      await cdp.detach().catch(() => undefined)
+    }
+  }
+  /** @param {import('playwright-core').Page} page */
+  const fitted = async (page) => {
+    const set = page.setViewportSize.bind(page)
+    page.setViewportSize = async (size) => {
+      await set(size)
+      await roomy(page)
+    }
+    await roomy(page)
+    return page
+  }
+  const newContext = browser.newContext.bind(browser)
+  // Playwright's own `browser.newPage` goes through `this.newContext`, so it is covered too.
+  browser.newContext = async (options) => {
+    const context = await newContext(options)
+    const newPage = context.newPage.bind(context)
+    context.newPage = async () => fitted(await newPage())
+    return context
+  }
   return browser
 }
 
@@ -518,7 +570,7 @@ export function basisDiffers(blob, drawn) {
   if (plainSpaces(drawn.lines[0] ?? '') !== blob.lines[0]) say('line 1 under the title', drawn.lines[0] ?? null, blob.lines[0])
   const one = lineOneOf(drawn.resolved)
   if (one !== blob.lines[0]) out.push(`line 1, as worked out from the address: ${JSON.stringify(one)}, the blob's ${JSON.stringify(blob.lines[0])}`)
-  if (plainSpaces(drawn.headText) !== `${title}${blob.lines[0]}`) out.push(`the head holds more than the title and line 1: ${JSON.stringify(drawn.headText)}`)
+  if (plainSpaces(drawn.headText) !== `${title}${blob.lines[0]}`) out.push(`the head holds more than the title, line 1 and the method note: ${JSON.stringify(drawn.headText)}`)
   if (drawn.headLinks || drawn.headFigures) out.push(`the head has ${drawn.headLinks} links and ${drawn.headFigures} figures`)
   // The caption (L11): what was compared, then line 3.
   const compared = captionWords(blob.parts[1], shown, drawn.view)
@@ -581,7 +633,13 @@ export function basisInPage() {
     blob: host.getAttribute('data-basis-lines'),
     drawn: {
       title: header?.querySelector('[data-slot="card-title"] h2')?.textContent ?? '',
-      headText: header?.textContent ?? '',
+      // The method note under line 1 (feedback round 1 task 6, F14) is the note's, checked by noteChecks and parity:
+      // the head's own words are the rest.
+      headText: (() => {
+        const copy = /** @type {Element | undefined} */ (header?.cloneNode(true))
+        copy?.querySelectorAll('.method-note').forEach((n) => n.remove())
+        return copy?.textContent ?? ''
+      })(),
       headLinks: header?.querySelectorAll('a').length ?? 0,
       headFigures: header?.querySelectorAll('[data-basis-multiple]').length ?? 0,
       lines: [header?.querySelector('[data-basis="1"]')?.textContent ?? '', compared?.textContent ?? '', caption?.querySelector('[data-basis="3"]')?.textContent ?? ''],
@@ -737,4 +795,387 @@ export async function wholeHeight(page) {
     return { bar: r.bar ? r.bar.getBoundingClientRect().height : 0, regions, document: document.documentElement.scrollHeight }
   })()`)
   return tallHeight(/** @type {any} */ (m), Infinity)
+}
+
+// ---- the method note (feedback round 1 task 5; the round's plan, F13, and Codex review #11) ------------------------
+// "How this is calculated" is the kit's Popover with hover added by the portal (src/shell/method-note.tsx). One helper
+// checks it the same way on every page that draws it (RNGD vs GPU, Releases; Explorer from task 6), by pointer,
+// keyboard and touch. The trigger is marked data-method-note, its panel data-method-lines.
+
+/**
+ * In the page: the note's state as a reader meets it. Each line's text is the rendered text (innerText) while the panel
+ * shows, and the text a parity reader reads (textContent) either way.
+ * @returns {{ expanded: string | null, shown: boolean, focus: string, inNote: boolean, hash: string, rendered: string[], text: string[], panel: { left: number, right: number, top: number, bottom: number, width: number } | null, scroll: { top: number, height: number, client: number } | null }}
+ */
+export function noteInPage() {
+  const trigger = document.querySelector('[data-method-note]')
+  const panel = /** @type {HTMLElement | null} */ (document.querySelector('[data-method-lines]'))
+  const shown = !!panel && panel.matches(':popover-open') && panel.checkVisibility({ visibilityProperty: true })
+  const lines = [...(panel?.querySelectorAll('.method-note-body > *') ?? [])]
+  const norm = (/** @type {string} */ s) => s.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim()
+  const at = /** @type {HTMLElement | null} */ (document.activeElement)
+  const focus = !at || at === document.body ? 'body' : at === trigger ? 'trigger' : at === panel ? 'panel' : `${at.getAttribute('role') ?? at.tagName.toLowerCase()} ${at.getAttribute('aria-label') ?? (at.id && document.querySelector(`label[for="${at.id}"]`)?.textContent) ?? ''}`.trim()
+  const r = panel?.getBoundingClientRect()
+  return {
+    expanded: trigger?.getAttribute('aria-expanded') ?? null,
+    shown,
+    focus,
+    inNote: !!at && !!trigger?.parentElement?.contains(at),
+    hash: location.hash,
+    rendered: shown ? lines.map((l) => norm(/** @type {HTMLElement} */ (l).innerText)) : [],
+    text: lines.map((l) => norm(l.textContent ?? '')),
+    panel: shown && r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width } : null,
+    scroll: shown && panel ? { top: panel.scrollTop, height: panel.scrollHeight, client: panel.clientHeight } : null,
+  }
+}
+
+/**
+ * In the page: every element's box outside the note's panel, and every scroller's position, to show that opening the
+ * note moves nothing on the page.
+ */
+export function boxesInPage() {
+  const panel = document.querySelector('[data-method-lines]')
+  const out = []
+  for (const el of document.body.querySelectorAll('*')) {
+    if (panel && (el === panel || panel.contains(el))) continue
+    const r = el.getBoundingClientRect()
+    if (r.width === 0 && r.height === 0) continue
+    out.push(`${Math.round(r.left * 2) / 2},${Math.round(r.top * 2) / 2},${Math.round(r.width * 2) / 2},${Math.round(r.height * 2) / 2}`)
+  }
+  const scrolls = [document.scrollingElement, ...document.querySelectorAll('[data-slot="scroll-area-viewport"]')].map((e) => (e ? `${e.scrollTop},${e.scrollLeft}` : ''))
+  return { boxes: out, scrolls }
+}
+
+/**
+ * Opens the method note the way a reader does, for a check or a picture that needs it open: the trigger brought into
+ * view first and left to settle, since a scroll that moves the trigger closes the panel (the kit's rule) and a click
+ * that scrolls its target first would close what it opened; then a press (pinned) or the pointer resting on it
+ * (hover). Throws if it didn't open.
+ * @param {import('playwright-core').Page} page @param {'press' | 'hover'} [how]
+ */
+export async function openNote(page, how = 'press') {
+  const trigger = page.locator('[data-method-note]').first()
+  await trigger.scrollIntoViewIfNeeded()
+  await page.waitForTimeout(250)
+  const b = await trigger.boundingBox()
+  if (!b) throw new Error('openNote: the note has no box')
+  if (how === 'press') await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+  else await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+  await page.waitForTimeout(450)
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') throw new Error(`openNote: the note did not open by ${how}`)
+}
+
+/**
+ * The method note's checks on one page (F13; Codex #11). Each verdict is named `note …`.
+ * - pointer: closed at first; a 150 ms rest opens it (not sooner, and focus does not move); it stays while the pointer
+ *   crosses into the panel and rests there; leaving closes it after 300 ms; a press while it is open by hover pins it,
+ *   and the pointer leaving then doesn't close it; a second press closes it; a click pins it; a press outside closes
+ *   it; a scroll that moves the trigger closes it (the kit's rule), where the main area scrolls;
+ * - keyboard: Enter and Space each open it with focus kept on the trigger; Tab then reaches the panel, named, showing
+ *   the lines; Esc from the panel or the trigger closes it and puts focus on the trigger;
+ * - Esc elsewhere: with focus in a number field and the note open by hover, Esc closes it, focus stays in the field and
+ *   the address is unchanged; the same after tabbing on from a pinned note;
+ * - touch: a tap opens it and it stays (question 12: whether a hover comes first is reported); a tap outside closes
+ *   it; two taps open and close it;
+ * - nothing moves: every element's box outside the panel, and every scroller, equal before and after opening;
+ * - the lines: the panel shows, line by line, what the parity readers read, and what the page's facts hold;
+ * - 375: the panel is inside the window and no wider than the window less 32 px; a note made to scroll in a short
+ *   window scrolls by keyboard from the panel, and Esc then puts focus on the trigger;
+ * - never in the address.
+ * @param {{ browser: import('playwright-core').Browser, base: string, ready: () => boolean, hash: string, scrollHash: string, shortHash?: string, tabsOnward?: number, field: string, lines: (page: import('playwright-core').Page) => Promise<string[]>, verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[] }} o
+ *   hash: the page to check; scrollHash: one whose main area scrolls at 1440x1000; field: the name of a number field
+ *   (spinbutton) on the page; lines: the method lines the page's facts hold; shortHash (feedback round 1 task 6): one
+ *   whose note is taller than a 375x170 window, where the hash's isn't (Explorer's default note fits); tabsOnward
+ *   (task 6): more Tabs past the panel before the second Esc, where the next stop owns Esc (Explorer's chart closes
+ *   its own read-out first; explorer-chart.mjs checks that order)
+ */
+export async function noteChecks(o) {
+  const { browser, base, verdict } = o
+  /** @param {string} hash @param {{ width?: number, height?: number, touch?: boolean }} [at] */
+  const open = async (hash, at = {}) => {
+    const context = await browser.newContext({ viewport: { width: at.width ?? 1440, height: at.height ?? 1000 }, hasTouch: !!at.touch })
+    const page = await context.newPage()
+    page.on('pageerror', (e) => o.errors.push(e.message))
+    await page.goto(base + hash)
+    await page.waitForFunction(o.ready, null, { timeout: 20000 })
+    await page.waitForTimeout(300)
+    return page
+  }
+  /** @param {import('playwright-core').Page} page */
+  const note = (page) => page.evaluate(noteInPage)
+  /** @param {import('playwright-core').Page} page */
+  const centre = async (page, selector = '[data-method-note]') => {
+    const b = await page.locator(selector).first().boundingBox()
+    if (!b) throw new Error(`${selector}: no box`)
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b }
+  }
+  // A place to send the pointer away to: the right end of the trigger's row, inside the panel's head, nothing there.
+  /** @param {import('playwright-core').Page} page */
+  const away = async (page) => {
+    const t = await centre(page)
+    return { x: (page.viewportSize()?.width ?? 1440) - 48, y: t.y }
+  }
+  const close = (/** @type {import('playwright-core').Page} */ page) => page.context().close()
+
+  // ---- pointer --------------------------------------------------------------------------------------------------
+  {
+    const page = await open(o.hash)
+    const first = await note(page)
+    await page.mouse.move(5, 5)
+    // The time from the pointer's arrival on the trigger to the trigger saying it is open, read in the page.
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window)
+      const t = /** @type {HTMLElement} */ (document.querySelector('[data-method-note]'))
+      w.__note = { entered: 0, opened: 0 }
+      t.addEventListener('pointerenter', () => { if (!w.__note.entered) w.__note.entered = performance.now() })
+      new MutationObserver(() => { if (t.getAttribute('aria-expanded') === 'true' && !w.__note.opened) w.__note.opened = performance.now() }).observe(t, { attributes: true })
+    })
+    const t = await centre(page)
+    await page.mouse.move(t.x, t.y)
+    await page.waitForTimeout(60)
+    const early = await note(page)
+    await page.waitForTimeout(540)
+    const rested = await note(page)
+    const timing = await page.evaluate(() => /** @type {any} */ (window).__note)
+    const after = Math.round(timing.opened - timing.entered)
+    verdict('note closed at first; a 150 ms rest of the pointer opens it, not sooner, and focus does not move', first.expanded === 'false' && !first.shown && early.expanded === 'false' && rested.expanded === 'true' && rested.shown && rested.focus === 'body' && after >= 140 && after < 400, { first: first.expanded, at60: early.expanded, rested: rested.expanded, openedAfterMs: after, focus: rested.focus })
+    // Placed under the icon and the words, its edge on the icon's, which is the card's content edge (the trigger's box
+    // reaches 8 px further out, room for its ring).
+    const edge = await page.evaluate(() => ({ icon: document.querySelector('[data-method-note] svg')?.getBoundingClientRect().left ?? -1, title: document.querySelector('[data-method-note]')?.closest('[data-slot="card-header"]')?.querySelector('h2')?.getBoundingClientRect().left ?? -1 }))
+    verdict('note the open panel sits under the trigger, its edge on the icon\'s and the title\'s (the card\'s content edge)', !!rested.panel && Math.abs(rested.panel.left - edge.icon) < 0.6 && Math.abs(edge.icon - edge.title) < 0.6 && rested.panel.top > t.box.y, { panel: rested.panel?.left, icon: edge.icon, title: edge.title })
+
+    // Into the panel, in steps across the gap, and resting there.
+    const p = await centre(page, '[data-method-lines]')
+    await page.mouse.move(p.x, p.y, { steps: 12 })
+    await page.waitForTimeout(700)
+    const inPanel = await note(page)
+    verdict('note stays open while the pointer crosses into the panel and rests there (700 ms)', inPanel.shown && inPanel.expanded === 'true', { shown: inPanel.shown })
+
+    // Away: still open at 120 ms, closed by 700.
+    const a = await away(page)
+    await page.mouse.move(a.x, a.y, { steps: 4 })
+    await page.waitForTimeout(120)
+    const leaving = await note(page)
+    await page.waitForTimeout(580)
+    const left = await note(page)
+    verdict('note leaving the trigger and the panel closes it after 300 ms (open at 120 ms, closed at 700)', leaving.shown && !left.shown && left.expanded === 'false', { at120: leaving.shown, at700: left.shown })
+
+    // Hover open, then a press pins it; the pointer leaving doesn't close it; a second press closes it.
+    await page.mouse.move(t.x, t.y)
+    await page.waitForTimeout(400)
+    const hovered = await note(page)
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.waitForTimeout(150)
+    const pressed = await note(page)
+    await page.mouse.move(a.x, a.y, { steps: 4 })
+    await page.waitForTimeout(800)
+    const pinned = await note(page)
+    await page.mouse.move(t.x, t.y)
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    const again = await note(page)
+    verdict('note a press while it is open by hover pins it (it does not close); the pointer leaving then leaves it open; a second press closes it', hovered.shown && pressed.shown && pinned.shown && pinned.expanded === 'true' && !again.shown && again.expanded === 'false', { hovered: hovered.shown, pressed: pressed.shown, pinnedAfterLeaving: pinned.shown, secondPress: again.shown })
+
+    // A click from elsewhere pins it; a press outside closes it.
+    await page.mouse.move(a.x, a.y)
+    await page.waitForTimeout(500)
+    await page.mouse.click(t.x, t.y)
+    await page.mouse.move(a.x, a.y, { steps: 4 })
+    await page.waitForTimeout(800)
+    const clicked = await note(page)
+    await page.mouse.click(a.x, a.y)
+    await page.waitForTimeout(300)
+    const outside = await note(page)
+    verdict('note a click opens it and it stays when the pointer leaves; a press outside closes it; never in the address', clicked.shown && !outside.shown && [first, rested, pinned, clicked, outside].every((x) => x.hash === first.hash), { clicked: clicked.shown, outside: outside.shown, hash: outside.hash })
+    await close(page)
+  }
+
+  // ---- a scroll that moves the trigger closes it (the kit's rule) -------------------------------------------------
+  {
+    // A short window, so the main area has room to scroll on every page.
+    const page = await open(o.scrollHash, { height: 520 })
+    const t = await centre(page)
+    await page.mouse.click(t.x, t.y)
+    await page.waitForTimeout(300)
+    const opened = await note(page)
+    const a = await away(page)
+    await page.mouse.move(a.x, Math.min(a.y + 120, 500))
+    await page.mouse.wheel(0, 200)
+    await page.waitForTimeout(400)
+    const MAIN = '[data-region="main"] [data-slot="scroll-area-viewport"], [data-region="main"][data-slot="scroll-area-viewport"]'
+    const top = () => page.evaluate((sel) => document.querySelector(sel)?.scrollTop ?? -1, MAIN)
+    // The wheel here sits in the window's bottom 87 px, where headless Chrome dropped wheels on about half the pages
+    // until `launch` gave each window room below its viewport (feedback round 1, wheel-drawer report). It is the wheel
+    // that must move the main area: no scripted scroll stands in for it.
+    const by = 'wheel'
+    const scrolled = await note(page)
+    const moved = await top()
+    verdict('note a scroll of the main area that moves the trigger closes it (1440x520)', opened.shown && moved > 0 && !scrolled.shown, { opened: opened.shown, mainScrolledTo: moved, by, after: scrolled.shown })
+    await close(page)
+  }
+
+  // ---- keyboard ---------------------------------------------------------------------------------------------------
+  {
+    const page = await open(o.hash)
+    const want = await o.lines(page)
+    const closedText = (await note(page)).text
+    /** @type {Record<string, unknown>} */
+    const seen = {}
+    for (const key of ['Enter', 'Space']) {
+      await page.locator('[data-method-note]').focus()
+      await page.keyboard.press(key)
+      await page.waitForTimeout(300)
+      const opened = await note(page)
+      await page.keyboard.press('Tab')
+      await page.waitForTimeout(150)
+      const inPanel = await note(page)
+      const name = await page.evaluate(() => {
+        const at = document.activeElement
+        return `${at?.getAttribute('role')} ${at?.getAttribute('aria-label')}`
+      })
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(300)
+      const escaped = await note(page)
+      seen[key] = { opened: opened.shown, focusOnOpen: opened.focus, tabTo: inPanel.focus, name, stillShown: inPanel.shown, rendered: inPanel.rendered, afterEsc: escaped.shown, focusAfterEsc: escaped.focus }
+    }
+    // Esc from the trigger itself (opened by Enter, focus never left).
+    await page.locator('[data-method-note]').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    const fromTrigger = await note(page)
+    const ok = ['Enter', 'Space'].every((k) => {
+      const s = /** @type {any} */ (seen[k])
+      return s.opened && s.focusOnOpen === 'trigger' && s.tabTo === 'panel' && s.name === 'dialog How this is calculated' && s.stillShown && s.rendered.length > 0 && !s.afterEsc && s.focusAfterEsc === 'trigger'
+    }) && !fromTrigger.shown && fromTrigger.focus === 'trigger'
+    verdict('note Enter and Space each open it, focus kept on the trigger; Tab reaches the panel, a dialog named "How this is calculated", showing its lines; Esc from the panel or the trigger closes it and focuses the trigger', ok, { ...seen, fromTrigger: { shown: fromTrigger.shown, focus: fromTrigger.focus } })
+    const rendered = /** @type {any} */ (seen.Enter).rendered
+    const norm = (/** @type {string} */ s) => s.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim()
+    verdict('note the panel shows, line by line, what the parity readers read and what the page\'s facts hold', want.length > 0 && JSON.stringify(rendered) === JSON.stringify(closedText) && JSON.stringify(rendered) === JSON.stringify(want.map(norm)), { shown: rendered, read: closedText, facts: want.map(norm) })
+    await close(page)
+  }
+
+  // ---- Esc with focus elsewhere (Codex #11) -----------------------------------------------------------------------
+  {
+    const page = await open(o.hash)
+    const field = page.getByRole('spinbutton', { name: o.field, exact: true })
+    await field.click()
+    const before = await note(page)
+    const t = await centre(page)
+    await page.mouse.move(t.x, t.y)
+    await page.waitForTimeout(450)
+    const hovered = await note(page)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    const escaped = await note(page)
+    // A pinned note, then Tab on past the panel: Esc closes it where focus is.
+    await page.locator('[data-method-note]').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(250)
+    for (let k = 0; k < 2 + (o.tabsOnward ?? 0); k++) await page.keyboard.press('Tab')
+    await page.waitForTimeout(150)
+    const onward = await note(page)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    const escaped2 = await note(page)
+    verdict(
+      'note Esc with focus outside the note closes it and leaves focus where it is: in a number field with the note open by hover (the address unchanged), and on the control after a pinned note\'s panel',
+      !['body', 'trigger', 'panel'].includes(before.focus) && !before.inNote && hovered.shown && hovered.focus === before.focus && !escaped.shown && escaped.focus === before.focus && escaped.hash === before.hash &&
+        onward.shown && !onward.inNote && onward.focus !== 'body' && !escaped2.shown && escaped2.focus === onward.focus,
+      { field: before.focus, hovered: hovered.shown, afterEsc: { shown: escaped.shown, focus: escaped.focus, hashSame: escaped.hash === before.hash }, tabbedOnTo: onward.focus, afterEsc2: { shown: escaped2.shown, focus: escaped2.focus } },
+    )
+    await close(page)
+  }
+
+  // ---- touch (question 12) ----------------------------------------------------------------------------------------
+  {
+    const page = await open(o.hash, { touch: true })
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window)
+      w.__events = []
+      const t = /** @type {HTMLElement} */ (document.querySelector('[data-method-note]'))
+      for (const type of ['pointerenter', 'pointerleave', 'pointerdown', 'click']) t.addEventListener(type, (e) => w.__events.push(`${type}${e instanceof PointerEvent ? `:${e.pointerType}` : ''}`))
+    })
+    const t = await centre(page)
+    const a = await away(page)
+    await page.touchscreen.tap(t.x, t.y)
+    await page.waitForTimeout(700)
+    const tapped = await note(page)
+    const events = await page.evaluate(() => /** @type {any} */ (window).__events)
+    await page.touchscreen.tap(a.x, a.y)
+    await page.waitForTimeout(300)
+    const outside = await note(page)
+    await page.touchscreen.tap(t.x, t.y)
+    await page.waitForTimeout(300)
+    const again = await note(page)
+    await page.touchscreen.tap(t.x, t.y)
+    await page.waitForTimeout(300)
+    const twice = await note(page)
+    verdict('note a touch tap opens it and it stays (700 ms); a tap outside closes it; a second tap on the trigger closes it', tapped.shown && !outside.shown && again.shown && !twice.shown, { tapped: tapped.shown, events, outside: outside.shown, again: again.shown, twice: twice.shown })
+    await close(page)
+  }
+
+  // ---- nothing moves when it opens --------------------------------------------------------------------------------
+  {
+    /** @type {unknown[]} */
+    const seen = []
+    for (const how of ['hover', 'press']) {
+      const page = await open(o.hash)
+      await page.mouse.move(5, 5)
+      const before = await page.evaluate(boxesInPage)
+      const t = await centre(page)
+      if (how === 'hover') {
+        await page.mouse.move(t.x, t.y)
+        await page.waitForTimeout(500)
+      } else {
+        await page.locator('[data-method-note]').focus()
+        await page.keyboard.press('Enter')
+        await page.waitForTimeout(400)
+      }
+      const opened = await note(page)
+      const after = await page.evaluate(boxesInPage)
+      const moved = before.boxes.filter((b, i) => after.boxes[i] !== b).length
+      // Focus by script shows the trigger's ring, which changes no box.
+      seen.push({ how, shown: opened.shown, boxes: before.boxes.length, same: before.boxes.length === after.boxes.length, moved, scrolls: JSON.stringify(before.scrolls) === JSON.stringify(after.scrolls) })
+      await close(page)
+    }
+    verdict('note nothing on the page moves when it opens, by hover or by Enter: every element\'s box outside the panel, and every scroller, equal before and after', seen.every((s) => /** @type {any} */ (s).shown && /** @type {any} */ (s).same && /** @type {any} */ (s).moved === 0 && /** @type {any} */ (s).scrolls), seen)
+  }
+
+  // ---- 375 --------------------------------------------------------------------------------------------------------
+  {
+    const page = await open(o.hash, { width: 375, height: 800 })
+    await page.locator('[data-method-note]').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(200)
+    const t = await centre(page)
+    await page.mouse.click(t.x, t.y)
+    await page.waitForTimeout(400)
+    const opened = await note(page)
+    const width = await page.evaluate(() => document.documentElement.scrollWidth)
+    await close(page)
+    const p = opened.panel
+    verdict('note at 375 the panel is inside the window and no wider than the window less 32 px; the page no wider than the window', opened.shown && !!p && p.left >= 0 && p.right <= 375 && p.width <= 375 - 32 + 0.5 && width <= 375, { panel: p, pageWidth: width })
+
+    // A short window (the notes are a few lines), so the panel scrolls inside itself (Codex #11): opened by keyboard, Tab to the panel, the arrow
+    // and page keys scroll it, it stays open, and Esc puts focus on the trigger.
+    const short = await open(o.shortHash ?? o.hash, { width: 375, height: 170 })
+    await short.locator('[data-method-note]').focus()
+    await short.keyboard.press('Enter')
+    await short.waitForTimeout(300)
+    await short.keyboard.press('Tab')
+    await short.waitForTimeout(150)
+    const inPanel = await note(short)
+    await short.keyboard.press('PageDown')
+    await short.keyboard.press('ArrowDown')
+    await short.waitForTimeout(300)
+    const scrolled = await note(short)
+    await short.keyboard.press('Escape')
+    await short.waitForTimeout(300)
+    const escaped = await note(short)
+    await close(short)
+    verdict('note in a 375x170 window the panel scrolls inside itself: focused by Tab, scrolled by the keys while staying open; Esc then focuses the trigger', inPanel.focus === 'panel' && !!inPanel.scroll && inPanel.scroll.height > inPanel.scroll.client && !!scrolled.scroll && scrolled.scroll.top > 0 && scrolled.shown && !escaped.shown && escaped.focus === 'trigger', { focus: inPanel.focus, scroll: inPanel.scroll, after: scrolled.scroll, escaped: { shown: escaped.shown, focus: escaped.focus } })
+  }
 }

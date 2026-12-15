@@ -182,6 +182,12 @@ const FRESH_DEFAULT = {
   rtx: 'RTX-PRO-6000_2_vllm_0.12.0--baseline--text--gemma-4-31B-it-FP8-block--202611100300',
 }
 
+// Feedback round 1 task 6 (F14): the new fact each compared page gains, listed as new in the task's record map, and the
+// renamings it reads the old fold through (loaded from the portal's sources in explorerParity).
+export const NOTE_FACT = "the method note: the old page's folded description, whole, in the portal's names (F14)"
+/** @type {{ inPortalWords: (old: string) => string }} */
+const NOTE_WORDS = { inPortalWords: () => { throw new Error('the note\'s renamings are not loaded') } }
+
 // ---- the accepted differences ---------------------------------------------------------------------------------
 // Each is named by an id and holds only for the exact difference its caller checks. The links each one names are those
 // of tests/links/explorer.txt (with the link that shows it, where one does).
@@ -294,6 +300,19 @@ const A = {
     id: 'no SLO guide outside the measured range',
     reason: 'The kit draws no SLO guide where no curve has a value (SLO 1, SLO 500); the old chart stretched its axis to the SLO. Line 2 says it, and the caption under the chart (task 7, plan question 7; B2 L11).',
     link: 'SLO below every measured speed per user; SLO above every measured speed per user',
+  },
+  // ---- feedback round 1 task 6 (F14): the method note --------------------------------------------------------------
+  noteRuns: {
+    id: 'the method note names the runs the new page draws',
+    reason:
+      'The note names the runs drawn (F14), and where the runs drawn differ from the old page\'s by an accepted difference (old links with no tick that applies; a run measured again), its runs sentence, and the families its server power sentence names, follow the runs drawn. Compared: every other sentence of the note equals the old fold\'s, word for word after the renamings; each family named on both sides has the same figure; and the runs drawn are compared, and accepted, on their own.',
+    link: "fresh, the old page's own default; the same measurement twice (10 and 24 Nov)",
+  },
+  noteKwOther: {
+    id: 'the method note names a kw_other server power',
+    reason:
+      'The note\'s server power sentence names hardware of no known family by its own name and kw_other figure, as line 3 does (Codex 16; portal-orch\'s call, slice 4 task 5); the old fold left it out (explorer.js:434). Compared: the rest of the note word for word, and the figure named is the address\'s kw_other.',
+    link: 'MI300X with kw_other=4, the rack chart off',
   },
   // ---- slice 4 (task 5): the rack chart, and the server power line 3 names -----------------------------------------
   kwOther: {
@@ -682,6 +701,9 @@ async function readNewBasics(page) {
         }
       })(),
       chartEmpty: svg?.querySelector('.ui-pareto-chart-empty')?.textContent ?? null,
+      // Feedback round 1 task 6 (F14): the method note's lines as its panel holds them, closed (textContent), each
+      // number's narrow no-break space read as a space; none where no note is drawn.
+      method: [...(card?.querySelectorAll('[data-method-lines] .method-note-body > *') ?? [])].map((l) => (l.textContent ?? '').replace(/[\u00A0\u202F]/g, ' ')),
       // Slice 4 task 9: the lines under the chart, each with its kind (the text-only line, the colour line).
       notes: [...(card?.querySelectorAll('[data-chart-note]') ?? [])].map((n) => ({ kind: /** @type {HTMLElement} */ (n).dataset.chartNote ?? '', text: n.textContent ?? '' })),
       list: [...document.querySelectorAll('.run-list [data-run]')].map((row) => ({
@@ -982,6 +1004,40 @@ function compareExplorer(old, now, ctx) {
     fact(`measured date of ${id.slice(0, 24)}…`, day, datesPart, ok)
   }
   fact('data as of', ukDay(ctx.index.generated), now.head.three, now.head.three.includes(`data as of ${ukDay(ctx.index.generated)}`))
+
+  // The method note (feedback round 1 task 6, F14; question 10): the old page's folded description, whole, in the
+  // portal's names (src/domain/explorer/method-words.testing.ts inPortalWords), against the note's lines joined. Where
+  // the runs drawn differ by an accepted difference, the runs sentence follows them and the rest must still be equal;
+  // where kw_other names a hardware, that figure is the only addition.
+  {
+    const want = typeof old.folded === 'string' ? NOTE_WORDS.inPortalWords(old.folded) : null
+    const is = now.method.length ? now.method.join(' ') : null
+    const same = want === is
+    /** @type {Accepted | undefined} */
+    let accepted
+    if (!same && want !== null && is !== null) {
+      // The note without its runs sentence: the one after "ISL/OSL.", up to the next sentence the note can hold.
+      const RUNS = /^(.*? ISL\/OSL\.) .*?\.(?= Per-device throughput| Output TPS, Total TPS| Servers per rack|$)/
+      const runsAccepted = found.some((x) => x.fact === 'runs drawn' && (x.accepted === A.oldDefault || x.accepted === A.remeasured))
+      const kw = Number(parseAddress(ctx.newHash).settings.kw_other)
+      const others = newRuns.map((id) => ctx.index.runs.find((x) => x.id === id)?.hw ?? '').filter((hw) => hw && !/RNGD|RTX|H100|H200/.test(hw))
+      const added = kw > 0 ? [...new Set(others.map((hw) => `, ${hw.replace(/-/g, ' ')} ${kw} kW`))].join('') : ''
+      const withOthers = added ? want.replace(/(Per-device throughput scaled to 8-card server power: [^.]*(?:\.\d[^.]*)*)\./, `$1${added}.`) : want
+      if (added && withOthers === is) accepted = A.noteKwOther
+      else if (runsAccepted) {
+        // The runs sentence follows the runs drawn, and so does which families the server power sentence names (the
+        // accepted differences' own reasons); each family named on both sides has the same figure, and the rest of
+        // the note is word for word.
+        const POWER = /(Per-device throughput scaled to 8-card server power: )([^.]*(?:\.\d[^.]*)*)\./
+        const mask = (/** @type {string} */ t) => t.replace(RUNS, '$1').replace(POWER, '$1….')
+        const pairs = (/** @type {string} */ t) => new Map([...(POWER.exec(t)?.[2] ?? '').matchAll(/([^,]+?) ([\d.]+) kW/g)].map((m) => [(m[1] ?? '').trim(), m[2]]))
+        const a = pairs(withOthers), b = pairs(is)
+        const figuresAgree = [...b].every(([k, v]) => !a.has(k) || a.get(k) === v)
+        if (mask(withOthers) === mask(is) && figuresAgree) accepted = A.noteRuns
+      }
+    }
+    fact(NOTE_FACT, want, is, same, accepted)
+  }
 
   // Every plotted point, unrounded (Codex 1): batch exactly, x and y within the tolerance.
   for (const s of runSeries) {
@@ -1918,6 +1974,7 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
   const { METRICS } = await load('/src/domain/metrics.ts')
   const { candidates } = await load('/src/domain/explorer/compare.ts')
   const { generationRuns } = await load('/src/domain/versions.ts')
+  NOTE_WORDS.inPortalWords = (await load('/src/domain/explorer/method-words.testing.ts')).inPortalWords
   /** @type {{ id: string, label: string }[]} */
   const metrics = METRICS.filter((/** @type {{ built: boolean }} */ m) => m.built).map((/** @type {{ id: string, label: string }} */ m) => ({ id: m.id, label: m.label }))
   const index = JSON.parse(readFileSync(join(SITE_OLD, 'data', 'index.json'), 'utf8'))

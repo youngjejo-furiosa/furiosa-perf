@@ -51,6 +51,9 @@ window.__explorerOld = {
     f.multipleText = arrow ? arrow.textContent : null;
     const caption = (app.querySelector('.cap-note p.caption') || {}).textContent || '';
     f.caption = caption || null;
+    // Feedback round 1 task 6 (F14): the folded description, "How this is calculated" (common.js note(), explorer.js:519),
+    // as its text reads; null where the page drew none.
+    f.folded = (app.querySelector('details.more-note[data-note="explorer"] p.caption') || {}).textContent || null;
     const missing = /No RNGD vs .*? TPS per user\./.exec(caption);
     f.notMeasured = missing ? missing[0] : null;
     const kwLine = /8-card server power: [^.]*(\.\d[^.]*)*\./.exec(caption);

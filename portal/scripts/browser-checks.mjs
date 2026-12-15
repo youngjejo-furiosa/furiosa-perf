@@ -38,9 +38,9 @@
 //               are the same text wherever both show (and on SLO changes made from the field)
 //   explorer-keyboard-main  from the chart bar's first control, Tab reaches the bar's controls (Y axis · metric, X
 //               axis, Y scale, Rack chart, "More") and its Export menu's button (chart controls placement, option A,
-//               14 Dec), the caption's run links, the Batches bar (its pressed chip, "More", then "Export CSV" at its
-//               end: B2 task 8), the column heads' run links and every batch row in document order, each with a visible
-//               ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
+//               14 Dec), the method note's trigger (feedback round 1 task 6), the caption's run links, the Batches
+//               bar (its pressed chip, "More", then "Export CSV" at its end: B2 task 8), the column heads' run links
+//               and every batch row in document order, each with a visible ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
 //               and picks from the keyboard
 //   explorer-narrow  at 375 px, eight Explorer states (a row selected on four; Pick runs… with its list and a stale
 //               ID's warning) are no wider than the window
@@ -51,9 +51,10 @@
 //               explained; rack power (Codex 11); Compare's rows on every link
 //   explorer-batches  scripts/explorer-batches.mjs: swatch equals line in the column heads, the SLO in words with no rule,
 //               the chips and "More", the follow rule, selection, "copy all metrics", the column-head links, 375 px
-//   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,links,caption: guide, arrow and number one
+//   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,links,caption,note: guide, arrow and number one
 //               by one, the read-out between two batches, swatch equals line, the caption's run links, and the head and
-//               caption on every Explorer link and the Concurrency links (B2 task 7)
+//               caption on every Explorer link and the Concurrency links (B2 task 7), and the method note (feedback
+//               round 1 task 6): on every link, and the shared note checks
 //   explorer-views    scripts/explorer-views.mjs (slice 3): Across releases on every link drawn, its releases in order in
 //               the chart's input and in Batches, the guide only where a curve reaches the SLO, no arrow or number,
 //               the old reader's figures, the colour line, line 2 word for word, Best per side's winner as the newest
@@ -699,8 +700,10 @@ await run(async () => {
         const name = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
         // The bar's stops: the Y list's button, each chip row's pressed chip, "More", and Export at its end.
         const bar = [...(document.querySelector('[role="toolbar"][aria-label="Chart controls"]')?.querySelectorAll('[data-slot="select-trigger"], [role="radio"][aria-checked="true"], [data-slot="dropdown-menu-trigger"]') ?? [])].map(name)
+        // The method note's trigger under line 1 (feedback round 1 task 6, F14), written out here: the chart's head.
+        const note = ['button "How this is calculated"']
         // The run names in the caption under the chart (B2 task 7, L11): after the chart in document order.
-        const head = [...document.querySelectorAll('[data-chart-caption] [data-caption="compared"] a')].map(name)
+        const head = [...note, ...[...document.querySelectorAll('[data-chart-caption] [data-caption="compared"] a')].map(name)]
         // The Batches bar (layout B2 task 8, L15; Codex #21 on the B2 plan): its stops written out here, not read off
         // the page, so a missing "More" or "Export CSV" cannot shrink what is wanted. The pressed chip (the table
         // follows Y: TPS per kW), "More", then "Export CSV" at the bar's end, before the table's heads.
@@ -943,7 +946,7 @@ await run(async () => {
   const scripts = [
     ['explorer-layout', 'explorer-layout.mjs', []],
     ['explorer-batches', 'explorer-batches.mjs', []],
-    ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links,caption']],
+    ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links,caption,note']],
     ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
     ['explorer-views', 'explorer-views.mjs', []],
     ['explorer-drawer', 'explorer-drawer.mjs', []],

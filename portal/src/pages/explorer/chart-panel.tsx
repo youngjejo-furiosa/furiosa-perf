@@ -17,7 +17,7 @@ import { AXES, metricAxisTitle, metricLabel, type AxisId, type MetricDef, type S
 import type { RackModel } from '../../domain/explorer/rack'
 import type { ViewId, YScale } from '../../domain/explorer/state'
 import type { Multiple } from '../../domain/slo'
-import { Panel, PanelCaption } from '../../shell'
+import { MethodNote, Panel, PanelCaption } from '../../shell'
 import { ChartFigure } from './chart-figure'
 import { RackBars, RackColumn } from './rack-column'
 import { ExportStage } from './use-export'
@@ -140,6 +140,7 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
     [series, multiple, told, view, lead, against, changes, yScale, scale, imageTokens],
   )
   const lines = useMemo(() => JSON.stringify(basis.lines), [basis])
+  const method = useMemo(() => JSON.stringify(basis.method), [basis])
   const xAxis = useMemo(() => ({ title: AXES[x].axisTitle }), [x])
   const yAxis = useMemo(
     () => ({ title: metricAxisTitle(y, { scale }), keepCase: KEEP_CASE, ...(yScale === 'log' ? { scale: 'log' as const } : {}) }),
@@ -181,9 +182,26 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
   )
   return (
     // While the view's files load the card keeps its height (F10): the plot drawn with no series is 39 px shorter.
-    <Panel title={metricAxisTitle(y, { scale })} bar={bar} raised busy={loading} description={one === '' ? undefined : <span data-basis="1">{wholeItems(one)}</span>}>
+    <Panel
+      title={metricAxisTitle(y, { scale })}
+      bar={bar}
+      raised
+      busy={loading}
+      description={one === '' ? undefined : <span data-basis="1">{wholeItems(one)}</span>}
+      // "How this is calculated" under line 1 (feedback round 1 task 6, F14): the old page's folded description, one
+      // sentence a line, each number joined to its unit. Not in any export.
+      note={
+        basis.method.length > 0 ? (
+          <MethodNote>
+            {basis.method.map((line, i) => (
+              <span key={i}>{joinUnits(line)}</span>
+            ))}
+          </MethodNote>
+        ) : undefined
+      }
+    >
       <ChartFigure rack={rack && <RackColumn rack={rack} loading={loading} refreshing={refreshing} />}>
-        <div aria-busy={refreshing || undefined} data-facts={facts} data-basis-lines={lines}>
+        <div aria-busy={refreshing || undefined} data-facts={facts} data-basis-lines={lines} data-method-facts={method}>
           {curve}
         </div>
       </ChartFigure>

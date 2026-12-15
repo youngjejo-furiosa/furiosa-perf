@@ -5,11 +5,46 @@
 .method-note {
   grid-column-start: 1;
 }
-/* The method's lines: the size and colour of the caption above, a small gap between them. */
+
+/* The trigger (ui-kit-gap, K65): the kit's PopoverTrigger draws a bare button, so the note keeps the quiet row it had
+ * as a fold: muted text at body size that brightens on hover and while open, Phosphor's Info before the words in
+ * place of the fold's caret, a ring on keyboard focus. The negative margin gives the ring air and keeps the words
+ * where an unpadded row would put them, level with the description lines. */
+.method-note-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  margin: calc(-1 * var(--ui-space-1)) calc(-1 * var(--ui-space-2));
+  padding: var(--ui-space-1) var(--ui-space-2);
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground-muted);
+  text-align: start;
+  background: none;
+  border: none;
+  border-radius: var(--ui-radius-inner);
+  cursor: pointer;
+  transition: color var(--ui-transition-base);
+}
+.method-note-trigger:hover,
+.method-note-trigger[aria-expanded="true"] {
+  color: var(--ui-color-foreground);
+}
+.method-note-trigger:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--ui-shadow-focus-ring);
+}
+.method-note-trigger > svg {
+  flex: none;
+}
+
+/* The panel: at most 60 characters wide, and never wider than the window less 32 px (F13). */
+.method-note-panel {
+  max-inline-size: min(60ch, calc(100vw - 2 * var(--ui-space-4)));
+}
+/* The method's lines, each its own line, a small gap between them, at the small body size. */
 .method-note-body {
   display: flex;
   flex-direction: column;
   gap: var(--ui-space-1);
   font: var(--ui-text-body-sm);
-  color: var(--ui-color-foreground-muted);
 }

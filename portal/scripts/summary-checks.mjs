@@ -28,8 +28,8 @@
 //   keyboard  Tab reaches every control of the column, then the bar's Metric and Show, "How this is calculated", and
 //             "more", in order, each with a visible ring; on the per-batch body (task 9), after "How this is
 //             calculated", every tile, then the chart, then "more"
-//   note      the method note (task 9): closed at first; opened with Enter; open across metric changes from the ranked
-//             body to the per-batch one and back; never in the address; closed after a reload
+//   note      the method note as a hover-and-press panel (feedback round 1 task 5, F13; Codex #11), by pointer, keyboard
+//             and touch: harness.mjs noteChecks, shared with Releases
 //   narrow    at 375 px nothing is wider than the window: the default, a changed server power figure, the method note
 //             open, Embedding, both empty states, and run files loading; and (task 9) both bodies with the method note
 //             open, the ranked one with Server power beside it, and the per-batch chart of one batch
@@ -54,7 +54,7 @@
 //   node scripts/summary-checks.mjs                       every check, on the dev server
 //   node scripts/summary-checks.mjs --base <url>          against an app already served there
 //   node scripts/summary-checks.mjs --only power,stale    only the checks named
-import { explorerApp, launch, run, unitGaps } from './harness.mjs'
+import { explorerApp, launch, noteChecks, openNote, run, unitGaps } from './harness.mjs'
 import { openSummary, readSummaryLinks, SUMMARY_LINK_COUNT } from './summary-old.mjs'
 import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
@@ -536,35 +536,19 @@ await run(async () => {
       await pb.close()
     }
 
-    // ---- the method note (task 9) ---------------------------------------------------------------------------------
+    // ---- the method note (feedback round 1 task 5, F13; Codex #11): the shared checks in harness.mjs ------------------
     if (parts.includes('note')) {
-      const page = await open('#summary')
-      const button = () => page.getByRole('button', { name: 'How this is calculated', exact: true })
-      const state = async () => ({ open: await button().getAttribute('aria-expanded'), lines: await page.locator('.method-note-body > *').count(), hash: (await at(page)).hash })
-      const first = await state()
-      await button().focus()
-      await page.keyboard.press('Enter')
-      await page.waitForTimeout(400)
-      const opened = await state()
-      /** @type {unknown[]} */
-      const across = []
-      // Ranked → per-batch → ranked: the note stays open through each metric change.
-      for (const [label, value] of [['Output TPS', 'tps'], ['Users per rack at SLO', 'rack'], ['TPOT p50', 'tpot']]) {
-        const option = (await blob(page)).controls.metric.options.find((/** @type {any} */ o) => o.value === value)?.label ?? label
-        await choose(page, 'Metric', option)
-        await waitHash(page, `metric=${value}`)
-        await settle(page)
-        across.push({ metric: value, ...(await state()) })
-      }
-      await page.reload()
-      await settle(page)
-      const reloaded = await state()
-      const ok =
-        first.open === 'false' && opened.open === 'true' && opened.lines > 0 &&
-        across.every((x) => /** @type {any} */ (x).open === 'true' && /** @type {any} */ (x).lines > 0) &&
-        [opened, ...across].every((x) => !/note|method|how/i.test(/** @type {any} */ (x).hash)) && reloaded.open === 'false'
-      verdict('note the method note opens with Enter, stays open across metric changes (ranked → per-batch → ranked → per-batch), is never in the address, and is closed after a reload', ok, { first, opened, across, reloaded })
-      await page.close()
+      await noteChecks({
+        browser,
+        base: app.base,
+        ready: NEW_READY,
+        hash: '#summary',
+        scrollHash: '#summary?show=all',
+        field: 'SLO · tok/s per user',
+        lines: async (page) => (await blob(page)).words?.method ?? [],
+        verdict,
+        errors,
+      })
     }
 
     // ---- narrow -------------------------------------------------------------------------------------------------
@@ -592,10 +576,7 @@ await run(async () => {
       const ranked = []
       for (const [name, hash, act] of states) {
         const page = await open(/** @type {string} */ (hash), 375, 800)
-        if (act === 'note') {
-          await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
-          await page.waitForTimeout(400)
-        }
+        if (act === 'note') await openNote(page)
         const states = await page.evaluate(() => {
           // Task 9: a box that clips (overflow hidden) keeps the page's width while its content runs past the window;
           // so each region's content is measured too: every element's right edge inside the window, apart from the
@@ -668,8 +649,7 @@ await run(async () => {
       for (const hash of ['#summary', '#summary?metric=rack&rack=13.5', '#summary?gpu=hw:MI300X&kw_other=7', '#summary?metric=tpot']) {
         const page = await open(hash)
         // The panel's text as drawn, the method note open, each block on its own line (innerText).
-        await page.getByRole('button', { name: 'How this is calculated', exact: true }).click()
-        await page.waitForTimeout(400)
+        await openNote(page)
         const text = await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('.side-page-main .ui-card'))?.innerText ?? '')
         seen.push({ hash, gaps: unitGaps(text), joined: (text.match(/ /g) ?? []).length })
         await page.close()

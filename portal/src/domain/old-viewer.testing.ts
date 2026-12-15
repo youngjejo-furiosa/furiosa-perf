@@ -13,6 +13,8 @@ import explorer from '../../../furiosa_perf/reporting/viewer/explorer.js?raw'
 import summary from '../../../furiosa_perf/reporting/viewer/summary.js?raw'
 import releases from '../../../furiosa_perf/reporting/viewer/releases.js?raw'
 import data from '../../../furiosa_perf/reporting/viewer/data.js?raw'
+// Feedback round 1 task 6: embed.js only for embedRuns, which PAGES.explorer awaits first (explorer.js:239).
+import embed from '../../../furiosa_perf/reporting/viewer/embed.js?raw'
 
 type Fn = (...args: any[]) => any
 
@@ -94,6 +96,21 @@ export interface OldViewer {
   releases: (st: Record<string, unknown>) => Promise<OldReleases>
   // Made-up metrics added to the old list (METRICS), for cases no metric of the list reaches (a lower-is-better grid).
   setMetrics: (extra: Record<string, { label: string; higher: boolean; f: Fn; point?: unknown; slo?: boolean; rack?: boolean; kw?: boolean }>) => void
+  // Feedback round 1 task 6 (F14): the run files as the reference site writes them ({ cols, rows }), read into
+  // DATA.points by the old loader's own lines (common.js:46-48), so nothing is fetched.
+  setFiles: (files: Readonly<Record<string, { cols: readonly string[]; rows: readonly unknown[][] }>>) => void
+  // The old Explorer (explorer.js PAGES.explorer) run for a state, on the index and the files set: its folded
+  // description, "How this is calculated" (explorer.js:444-446, :483-484, :519), as its text reads (null where it drew
+  // none), and the runs it drew (SHOWN), in its order.
+  explorer: (st: Record<string, unknown>) => Promise<OldExplorer>
+}
+
+export interface OldExplorer {
+  folded: string | null
+  shown: string[]
+  // Each select of its column as drawn (model, scen, y, …): the value chosen, the first where none is.
+  selects: Record<string, string>
+  html: string
 }
 
 export interface OldReleasesRow {
@@ -149,7 +166,7 @@ export function oldViewer(): OldViewer {
     'setPoints: (byRun) => { DATA.points = byRun }, setFeatured: (f) => { DATA.featured = f }, ' +
     'getState: () => STATE, setHash: (h) => { location.hash = h }, written: () => history.urls.slice(), ' +
     'writeState: (patch) => { const keep = render; render = () => {}; try { setState(patch) } finally { render = keep } }, ' +
-    SUMMARY + ', ' + RELEASES + ', setMetrics: (extra) => { Object.assign(METRICS, extra) }'
+    SUMMARY + ', ' + RELEASES + ', ' + EXPLORER + ', setMetrics: (extra) => { Object.assign(METRICS, extra) }'
   // The router's two globals, per viewer: location.hash as the test sets it, history keeping what was written.
   const location = { hash: '' }
   const history = {
@@ -158,7 +175,7 @@ export function oldViewer(): OldViewer {
       history.urls.push(url)
     },
   }
-  return new Function('location', 'history', `${common}\n${explorer}\n${summary}\n${releases}\nreturn { ${names}, ${setters} }`)(location, history) as OldViewer
+  return new Function('location', 'history', `${common}\n${explorer}\n${embed}\n${summary}\n${releases}\nreturn { ${names}, ${setters} }`)(location, history) as OldViewer
 }
 
 // The old RNGD vs GPU page for a state, its helpers wrapped for one render and restored after (summary-old.page.js).
@@ -182,6 +199,29 @@ const SUMMARY = `summary: async (st) => {
     selects[m[1]] = { value: on ? unesc(on[1]) : '', options: opts.map((o) => unesc(o[1])) }
   }
   return { loaded: cap.loaded, ranked: cap.ranked, selects, html }
+}`
+
+// The old Explorer for a state (feedback round 1 task 6): its folded note (common.js note(), :386-389: the <details>
+// after the short caption) read back from its markup, and SHOWN.
+const EXPLORER = `setFiles: (files) => {
+  DATA.points = {}
+  DATA.details = {}
+  for (const [id, d] of Object.entries(files)) {
+    DATA.points[id] = d.rows.map((row) => toPoint(Object.fromEntries(d.cols.map((c, i) => [c, row[i]]))))
+    DATA.details[id] = d.details || {}
+  }
+}, explorer: async (st) => {
+  STATE = st
+  const html = await PAGES.explorer(st)
+  const unesc = (t) => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  const fold = /<details class="more-note" data-note="explorer"[^>]*><summary>[^<]*<\\/summary><p class="caption">(.*?)<\\/p><\\/details>/.exec(html)
+  const selects = {}
+  for (const m of html.matchAll(/<select data-k="([^"]+)"[^>]*>(.*?)<\\/select>/g)) {
+    const opts = [...m[2].matchAll(/<option value="([^"]*)"( selected)?>/g)]
+    const on = opts.find((o) => o[2]) || opts[0]
+    selects[m[1]] = on ? unesc(on[1]) : ''
+  }
+  return { folded: fold ? unesc(fold[1]) : null, shown: SHOWN.slice(), selects, html }
 }`
 
 // The old Releases page for a state, its helpers wrapped for one render and restored after (releases-old.page.js).

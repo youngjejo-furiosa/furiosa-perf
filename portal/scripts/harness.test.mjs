@@ -156,7 +156,7 @@ describe('basisDiffers: what the head and the caption draw that is not the blob�
   })
   it('the head: anything but the title and line 1, a link, a figure; a title that is not the chart’s Y axis', () => {
     const d = drawnOf(PAIR)
-    expect(basisDiffers(basisOf(PAIR), { ...d, headText: `${d.headText}RNGD ×4 vs RTX PRO 6000 ×2` })[0]).toMatch(/^the head holds more than the title and line 1: /)
+    expect(basisDiffers(basisOf(PAIR), { ...d, headText: `${d.headText}RNGD ×4 vs RTX PRO 6000 ×2` })[0]).toMatch(/^the head holds more than the title, line 1 and the method note: /)
     expect(basisDiffers(basisOf(PAIR), { ...d, headLinks: 1 })).toEqual(['the head has 1 links and 0 figures'])
     expect(basisDiffers(basisOf(PAIR), { ...d, title: 'gemma · Text · 1024/1024', headText: `gemma · Text · 1024/1024${d.lines[0]}` })[0]).toMatch(/^title: /)
     expect(basisDiffers(basisOf(PAIR), { ...d, yLog: true })[0]).toMatch(/^title: /)
