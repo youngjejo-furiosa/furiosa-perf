@@ -15,7 +15,7 @@
 // its runs load (useLoadRuns: asked for only on the click, each once per visit), then the file is saved once; a failed
 // file says so in a toast (the kit's, in the shell) naming the run, saves nothing, and frees the tile (tile-builds.ts).
 // A status line, read by assistive technology only, says when a build starts and when its file is saved (#17).
-import { Card, CardContent, Grid, Stack, Stat, useToast } from '@furiosa-ai/ui-kit/components'
+import { Card, CardContent, Grid, Stat, useToast } from '@furiosa-ai/ui-kit/components'
 import { useMemo, useRef, useState } from 'react'
 import { useIndex, useLoadRuns, type Loadable, type SiteIndex } from '../../data'
 import { runsFile } from '../../domain/data/csv'
@@ -23,7 +23,7 @@ import { filterPatch, filterRuns, readData, resolveData, searchPatch, sortRuns, 
 import { DATA_WORDS, modelTiles, platformTiles, runRows, totals, type DataTotals, type Tile } from '../../domain/data/page'
 import { save } from '../../export/files'
 import { hashCodec, useHrefFor, useHrefWith, useRoute, useRouteNow, useSetSettings, type RawSettings } from '../../settings'
-import { PageFailed, PageHead, PageLoading } from '../../shell'
+import { OnePage, PageFailed, PageLoading } from '../../shell'
 import { DownloadTiles } from './download-tiles'
 import { FilterBar } from './filter-bar'
 import { RunsTable } from './runs-table'
@@ -61,15 +61,11 @@ export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = N
   }, [index, settings])
   if (shown === undefined) {
     return (
-      <Stack gap="xl">
-        <PageHead title={DATA_WORDS.title} />
-        {index.state === 'failed' ? <PageFailed message={index.message} /> : <PageLoading />}
-      </Stack>
+      <OnePage title={DATA_WORDS.title}>{index.state === 'failed' ? <PageFailed message={index.message} /> : <PageLoading />}</OnePage>
     )
   }
   return (
-    <Stack gap="xl">
-      <PageHead title={DATA_WORDS.title} />
+    <OnePage title={DATA_WORDS.title}>
       <FilterBar controls={shown.controls} search={shown.asked.q} at={at} onFilter={onFilter} onSearch={onSearch} onDownload={onDownload} />
       <Totals totals={shown.totals} />
       <DownloadTiles kind="platform" tiles={shown.platforms} busy={busy} onPick={onTile} />
@@ -80,7 +76,7 @@ export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = N
       <span role="status" className="data-hidden" data-data-status="">
         {status}
       </span>
-    </Stack>
+    </OnePage>
   )
 }
 

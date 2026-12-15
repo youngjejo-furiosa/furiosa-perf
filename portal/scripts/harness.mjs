@@ -614,21 +614,6 @@ export async function readBasis(page) {
   return { ...(blob ?? NO_LINES), drawn: seen.drawn, differs: basisDiffers(blob, seen.drawn) }
 }
 
-/**
- * The closed line of a column's folded group (B2 task 4, L6): the text of what its trigger's aria-describedby names,
- * so a check reads the line a screen reader hears with the button, not a class. '' while open, or when the trigger
- * names nothing (a check that needs the line then fails on '').
- * @param {import('playwright-core').Page} page
- * @param {RegExp | string} [name] the trigger's name
- */
-export async function foldLine(page, name = /^Power and cost$/) {
-  const line = await page.getByRole('button', { name }).evaluate((b) =>
-    (b.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((i) => document.getElementById(i)?.textContent ?? '').join(' ').trim(),
-  )
-  // Its words: the narrow no-break space between a number and its unit read as a space (B2 task 6, plainSpaces).
-  return plainSpaces(line)
-}
-
 // ---- a number and its unit (B2 task 6) ------------------------------------------------------------------------------
 // On the screen a figure and its unit are one word, joined by a narrow no-break space (U+202F), as the kit's guide asks
 // of a FieldValue: the line never breaks between "10.2" and "kW". This is the check's own reading, written apart from
@@ -659,4 +644,97 @@ export function unitGaps(text) {
     if (!joined.has(at)) out.push({ what: 'narrow no-break space not before a unit', seen: m[0] })
   }
   return out
+}
+
+// ---- the regions and the tall window (feedback round 1 task 1; the round's plan, F25 and Codex review #5) ---------
+// From task 2 the page never scrolls at 60rem and wider: the column and the main area are regions, each the kit
+// ScrollArea's own viewport, marked data-region="column" | "main". Before that (and below 60rem) the main area is the
+// document and the column is SidePage's ScrollArea. Every check finds them through `regionsInPage`, so one check reads
+// both layouts. A marker put on the ScrollArea's outer box rather than its viewport is followed down to the viewport
+// (Codex #5: the kit spreads props on the outer box; the viewport is what scrolls).
+
+/**
+ * In the page: the column's and the main area's scrolling elements, and the box the column is drawn in.
+ * @returns {{ column: HTMLElement | null, columnBox: HTMLElement | null, main: HTMLElement, mainIsDocument: boolean, bar: HTMLElement | null }}
+ */
+export function regionsInPage() {
+  const viewportOf = (/** @type {Element | null} */ el) => {
+    if (!(el instanceof HTMLElement)) return null
+    if (el.matches('[data-slot="scroll-area"]')) return /** @type {HTMLElement | null} */ (el.querySelector(':scope > [data-slot="scroll-area-viewport"]'))
+    return el
+  }
+  const col = viewportOf(document.querySelector('[data-region="column"]')) ?? /** @type {HTMLElement | null} */ (document.querySelector('.side-page-column [data-slot="scroll-area-viewport"]'))
+  // Below 60rem the regions are switched off and the document scrolls (F5, styles.css): the marked main area is then
+  // no scroller (on a column page it is not even a box), so the main area is the document.
+  const marked = matchMedia('(width >= 60rem)').matches ? viewportOf(document.querySelector('[data-region="main"]')) : null
+  const main = marked ?? /** @type {HTMLElement} */ (document.scrollingElement ?? document.documentElement)
+  const columnBox = /** @type {HTMLElement | null} */ (col?.closest('.side-page-column') ?? col)
+  return { column: col, columnBox, main, mainIsDocument: !marked, bar: document.querySelector('[data-slot="navbar"], .ui-navbar') }
+}
+
+/**
+ * The window height for a tall picture or measure (F25): the bar plus the longer region; with no regions, the document.
+ * Rounded up, and never more than `cap` (Chrome's pictures stop near 16,384 px).
+ * @param {{ bar: number, regions: readonly number[], document: number }} m
+ * @param {number} [cap]
+ */
+export function tallHeight(m, cap = 16000) {
+  const h = m.regions.length ? m.bar + Math.max(...m.regions) : m.document
+  return Math.min(cap, Math.ceil(h))
+}
+
+/**
+ * Makes the page's window as tall as `tallHeight` says, measuring again until it holds (a region's height can depend on
+ * the window's). Returns the height set and whether it held.
+ * @param {import('playwright-core').Page} page @param {{ cap?: number }} [o]
+ * @returns {Promise<{ height: number, held: boolean }>}
+ */
+export async function tallWindow(page, o = {}) {
+  const width = page.viewportSize()?.width ?? 1440
+  let height = page.viewportSize()?.height ?? 1000
+  for (let i = 0; i < 5; i++) {
+    const m = await page.evaluate(`(() => {
+      const r = (${regionsInPage.toString()})()
+      const regions = r.mainIsDocument ? [] : [r.main, r.column].filter(Boolean).map((e) => e.scrollHeight)
+      return { bar: r.bar ? r.bar.getBoundingClientRect().height : 0, regions, document: document.documentElement.scrollHeight }
+    })()`)
+    const want = tallHeight(/** @type {any} */ (m), o.cap)
+    if (want === height) return { height, held: true }
+    height = want
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))))
+    await page.waitForTimeout(150)
+  }
+  return { height, held: false }
+}
+
+/**
+ * A picture of the whole page (F25): the window made as tall as the page (tallWindow: the bar plus the longer region at
+ * 60rem and wider, the document below), the picture taken, and the window put back. In the app layout a full-page
+ * capture shows one window only, since the document never scrolls. `options` are the screenshot's (a clip is relative
+ * to the tall window). Putting the window back lets a region's scroll fall back to its start.
+ * @param {import('playwright-core').Page} page @param {import('playwright-core').PageScreenshotOptions} options
+ */
+export async function fullShot(page, options) {
+  const size = page.viewportSize()
+  await tallWindow(page)
+  try {
+    return await page.screenshot({ ...options, fullPage: false })
+  } finally {
+    if (size) await page.setViewportSize(size)
+  }
+}
+
+/**
+ * The height a whole-page picture of the page needs (F25): the bar plus the longer region, or the document's height
+ * when the page has no regions (below 60rem, and the old viewer).
+ * @param {import('playwright-core').Page} page
+ */
+export async function wholeHeight(page) {
+  const m = await page.evaluate(`(() => {
+    const r = (${regionsInPage.toString()})()
+    const regions = r.mainIsDocument ? [] : [r.main, r.column].filter(Boolean).map((e) => e.scrollHeight)
+    return { bar: r.bar ? r.bar.getBoundingClientRect().height : 0, regions, document: document.documentElement.scrollHeight }
+  })()`)
+  return tallHeight(/** @type {any} */ (m), Infinity)
 }

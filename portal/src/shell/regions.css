@@ -1,0 +1,59 @@
+/* The app shell's regions (regions.tsx). Tokens only. No rule aims at a kit class (ui-*): a rule that must reach the
+ * kit ScrollArea's viewport (what scrolls; Codex #5) finds it as the region's one child by its data-slot marker, a
+ * shadcn-compatibility marker the kit never styles. */
+
+/* ui-kit-gap: the app shell (kit ask K64). The regions reach the window's edges, so the scroll areas' rounded corners
+ * are set square (F2). */
+.portal-region {
+  border-radius: var(--ui-radius-none);
+}
+
+/* A page with no column (OnePage): the old page frame, inside the region. The sides take the bar's own side padding
+ * (24px), so the page lines up with the logo; the content is at most 1392px (87rem) wide, centred: with those sides the
+ * frame is 1440px, so up to a 1440px window the title starts exactly under the logo. 32px under the bar, 64px at the
+ * end. */
+.portal-one-page .portal-main-body {
+  box-sizing: content-box;
+  max-inline-size: 87rem;
+  margin-inline: auto;
+  padding: var(--ui-space-8) var(--ui-space-6) var(--ui-space-16);
+}
+
+@media (width >= 60rem) {
+  /* Each region fills its place in the shell's grid and scrolls inside it. */
+  .portal-region {
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+  /* F7: a control brought into view by Tab shows its whole focus ring (the kit's ring is 3px; 16px of room). */
+  .portal-region > [data-slot="scroll-area-viewport"] {
+    scroll-padding-block: var(--ui-space-4);
+  }
+  /* ui-kit-gap: a region's own focus ring inside it (Codex #13; kit ask K64). The kit draws a focused viewport's ring
+   * outside the scroll area; a region spans to the window's edges and sits flush under the bar, so that ring would fall
+   * off the window and under the bar. Here it is drawn inside, over the content (a layer of the area's own, so cards
+   * reaching the area's edge do not cover it), same token, same colour and width. */
+  .portal-region:has(> [data-slot="scroll-area-viewport"]:focus-visible) {
+    box-shadow: none;
+  }
+  .portal-region:has(> [data-slot="scroll-area-viewport"]:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset var(--ui-shadow-focus-ring);
+  }
+}
+
+/* F5: below 60rem the regions are switched off and the document scrolls. A region then is as tall as its content, so it
+ * never scrolls; it gives back the room the kit keeps for a classic scroll bar (the kit's own knob; at 375 that room
+ * left the column's cards 11px short of the panel: task 1, question 6), and it passes the wheel on (Codex #4: the kit's
+ * `contain` holds the wheel even in a box with nothing to scroll; no region may trap it). */
+@media (width < 60rem) {
+  .portal-region {
+    --ui-scroll-area-gutter: auto;
+  }
+  .portal-region > [data-slot="scroll-area-viewport"] {
+    overscroll-behavior: auto;
+  }
+}

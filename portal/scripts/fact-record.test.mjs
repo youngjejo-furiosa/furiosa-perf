@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { diffLines, digest, FactRecord, recordingModule, saveAsked, withBands } from './fact-record.mjs'
+import { diffLines, digest, FactRecord, recordingModule, saveAsked, tally, withBands } from './fact-record.mjs'
+import { takeOut } from './record-rename.mjs'
 
 // Slice 7 task 9, Codex code review #10: "0" or "false" saved the record over the saved one.
 describe('saveAsked: PARITY_RECORD_SAVE=1 exactly', () => {
@@ -130,5 +131,56 @@ describe('withBands: a chart’s labels as their bands, for a record that does n
   })
   it('a band split or joined is a change', () => {
     expect(withBands([{ x: '1', text: 'a' }, { x: '1', text: 'b' }])).not.toEqual(withBands([{ x: '1', text: 'a' }, { x: '2', text: 'b' }]))
+  })
+})
+
+// Feedback round 1 task 1 (the round plan's Codex review, #3): a suite that printed only counts and differences records
+// every fact it compares, so a comparison that compares one row twice and skips another changes the record.
+describe('tally: every fact a comparison compares, for the record', () => {
+  it('counts each fact once, keeps its two sides, and finds a difference only where they differ', () => {
+    const t = tally()
+    t.same('title', 'Data', 'Data')
+    t.same('total runs', 10, 11)
+    t.same('task: the words', 'text', 'Text', 'D125 (2) tasks')
+    t.count('the filters\' place', 'beside the title', 'a card', { fact: 'the filters\' place', old: 'x', new: 'y', accepted: 'filter card' })
+    t.extra('runs CSV at the same address', 3, 4, { fact: 'runs CSV at the same address', old: 3, new: 4, accepted: 'D125 (3) unknown' })
+    const r = t.done()
+    expect(r.counted).toBe(4)
+    expect(r.found.map((f) => f.fact)).toEqual(['total runs', 'task: the words', 'the filters\' place', 'runs CSV at the same address'])
+    expect(r.found[1]?.accepted).toBe('D125 (2) tasks')
+    expect(r.facts.map((f) => [f.fact, f.counted, !!f.found])).toEqual([
+      ['title', true, false],
+      ['total runs', true, true],
+      ['task: the words', true, true],
+      ["the filters' place", true, true],
+      ['runs CSV at the same address', false, true],
+    ])
+  })
+
+  it('FactRecord.facts writes one line per fact with its outcome, then the head, and takeOut keeps the head true', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tally-'))
+    try {
+      const t = tally()
+      t.same('a', 1, 1)
+      t.same('b', 1, 2)
+      t.same('c', 1, 2, 'listed')
+      t.extra('d', 0, 1, { fact: 'd', old: 0, new: 1, accepted: 'listed' })
+      const r = new FactRecord({ base: join(dir, 'base.txt'), latest: join(dir, 'latest.txt') })
+      r.facts('link', 'cmp', t.done(), (f) => (f.accepted === 'listed' ? 'accepted:listed' : 'DIFFERENT'))
+      r.write(false)
+      const text = readFileSync(join(dir, 'latest.txt'), 'utf8')
+      const lines = text.split('\n')
+      expect(lines[0]).toBe('link\tcmp\t# 3 facts, 2 accepted, 1 different')
+      expect(lines.slice(1, 5).map((l) => l.split('\t').slice(2, 4))).toEqual([
+        ['a', 'same'],
+        ['b', 'DIFFERENT'],
+        ['c', 'accepted:listed'],
+        ['d', 'accepted:listed (not counted)'],
+      ])
+      expect(takeOut(text, ['c']).text.split('\n')[0]).toBe('link\tcmp\t# 2 facts, 1 accepted, 1 different')
+      expect(takeOut(text, ['d']).text.split('\n')[0]).toBe('link\tcmp\t# 3 facts, 1 accepted, 1 different')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

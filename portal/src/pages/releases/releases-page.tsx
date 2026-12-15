@@ -1,6 +1,7 @@
 // Releases (slice 6 task 6), in layout B2 (D128; decisions.md, 14-15 Dec): the control column holds what is compared,
 // as raised cards, RNGD (Devices) and Scenario (Task, Shape, SLO or Rack power where the metric uses them), then the
-// server power fold, RNGD's field alone, for a metric that divides by it. The result is one raised panel: its bar holds
+// Server power card, RNGD's field alone, for a metric that divides by it, always open, its figure followed by "kW"
+// (feedback round 1, F11). The result is one raised panel: its bar holds
 // Metric, Sort by and Show, and the view switch (Table, Arrows) at its end for the at-SLO metrics (D140); its head the
 // metric's title and "How this is calculated"; the caption under the body. In the arrows view Sort by is fixed on Total,
 // drawn disabled with its reason (portal-orch's call on plan review Codex #8).
@@ -11,10 +12,9 @@
 // is in, so nothing worked out for other controls is ever shown (D145). Until tasks 7 to 9 the body is one line, the
 // rows ranked, with "more" under it while Show hides rows.
 import { Button, Stack } from '@furiosa-ai/ui-kit/components'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { ControlSelect } from '../../blocks/control-select'
-import { PowerLine } from '../../blocks/power-line'
 import { ScenarioGroup } from '../../blocks/scenario-group'
 import { ServerPowerFields } from '../../blocks/server-power-fields'
 import { typedHere } from '../../blocks/typed-number-field'
@@ -29,7 +29,7 @@ import { readReleases, resolveReleases, type ReleasesScenario } from '../../doma
 import { releaseWords } from '../../domain/releases/words'
 import { powerPatch, rackPatch, type PowerFamily } from '../../domain/server-power'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
-import { ControlGroups, MethodNote, PageFailed, PageHead, PageLoading, Panel, PanelCaption, SidePage, useFocusAfterMore } from '../../shell'
+import { ControlGroups, MethodNote, OnePage, PageFailed, PageLoading, Panel, PanelCaption, SidePage, useFocusAfterMore } from '../../shell'
 import './releases-page.css'
 
 export const TITLE = 'Releases'
@@ -40,9 +40,6 @@ export interface ReleasesViewProps {
   // The run files of the selection at the shape (toLoad, D132).
   runs: Loadable<ReadonlyMap<string, LoadedRun>>
   settings: RawSettings
-  // The reader's own choice on the server power fold this visit; none: open exactly when the figure is changed (D128).
-  powerChoice?: boolean | undefined
-  onPowerOpenChange?(open: boolean): void
   onSelect?(key: ReleasesKey, value: string): void
   // null: the field was emptied. With a typed figure, the address it was typed on (TypedNumberField).
   onNumber?(key: 'slo' | 'rack', value: number | null, typedAt?: string): void
@@ -57,15 +54,13 @@ export function ReleasesView({
   state,
   runs,
   settings,
-  powerChoice,
-  onPowerOpenChange = NOTHING,
   onSelect = NOTHING,
   onNumber = NOTHING,
   onPower = NOTHING,
   at = '',
 }: ReleasesViewProps): React.JSX.Element {
-  // Names the server power field: the fold's trigger (one shared part with Explorer's and RNGD vs GPU's folds).
-  const powerTriggerId = `${useId()}-power`
+  // Names the server power field: the card's title (the shared rows, as RNGD vs GPU's).
+  const powerTitleId = `${useId()}-power`
   const panel = useRef<HTMLDivElement>(null)
   const s = state.state === 'ready' ? state.value : undefined
   const loaded = runs.state === 'ready' ? runs.value : undefined
@@ -76,10 +71,7 @@ export function ReleasesView({
   const morePressed = useFocusAfterMore(panel, grid?.rows.length, !!grid?.more)
   if (!s) {
     return (
-      <Stack gap="xl">
-        <PageHead title={TITLE} />
-        {state.state === 'failed' ? <PageFailed message={state.message} /> : <PageLoading />}
-      </Stack>
+      <OnePage title={TITLE}>{state.state === 'failed' ? <PageFailed message={state.message} /> : <PageLoading />}</OnePage>
     )
   }
   const body = releaseBody(s)
@@ -89,7 +81,6 @@ export function ReleasesView({
   const controls = releasesControls(s, settings)
   const facts = pageFacts(s, settings, { state: runs.state, grid, arrows, perBatch, words })
   const power = controls.power
-  const powerOpen = powerChoice ?? power?.changed ?? false
 
   const column = (
     <ControlGroups
@@ -102,27 +93,19 @@ export function ReleasesView({
           title: 'Scenario',
           children: <ScenarioGroup controls={controls} tasks={s.tasks} task={s.task} onSelect={onSelect} onNumber={onNumber} at={at} />,
         },
+        // Server power, for a metric that divides by it: its own card, always open (F11), RNGD's field inside, named
+        // by the card's title, its figure followed by "kW".
+        ...(power
+          ? [
+              {
+                id: 'power',
+                title: power.title,
+                headingId: powerTitleId,
+                children: <ServerPowerFields figures={power.fields} at={at} labelledBy={powerTitleId} onChange={onPower} />,
+              },
+            ]
+          : []),
       ]}
-      // Server power, for a metric that divides by it: the shared folded card, closed to one line ("RNGD 3 kW"), open by
-      // itself when the figure differs from its default; RNGD's field inside, named by the trigger.
-      folded={
-        power && {
-          id: 'power',
-          title: power.title,
-          triggerId: powerTriggerId,
-          summary: <PowerLine line={joinUnits(power.line)} />,
-          children: (
-            <ServerPowerFields
-              figures={power.fields.map((f) => ({ family: f.family, name: f.name, kw: f.kw, placeholder: f.placeholder }))}
-              at={at}
-              labelledBy={powerTriggerId}
-              onChange={onPower}
-            />
-          ),
-        }
-      }
-      open={powerOpen}
-      onOpenChange={onPowerOpenChange}
     />
   )
   // The view controls on the panel's bar (D128): Metric, Sort by, Show; the view switch at the end (D140), so the three
@@ -151,8 +134,11 @@ export function ReleasesView({
       {grid.more.text}
     </Button>
   )
+  const empty = s.noResults || (grid && words.empty !== undefined)
+  // The panel keeps its height while the runs load (F10): whenever the result below is the loading line.
+  const busy = !empty && runs.state !== 'failed' && !grid
   const result =
-    s.noResults || (grid && words.empty !== undefined) ? (
+    empty ? (
       // No shape at the count, or nothing ranked, or featured hiding every ranked row with "more" under it (D143).
       <Stack align="start" gap="lg">
         <p className="releases-line" data-releases-empty="">
@@ -189,6 +175,7 @@ export function ReleasesView({
             )
           }
           raised
+          busy={busy}
         >
           <div data-view={body}>{result}</div>
           {!s.noResults && words.caption.length > 0 && <PanelCaption data-releases-caption="">{words.caption.map((line) => joinUnits(line))}</PanelCaption>}
@@ -198,17 +185,12 @@ export function ReleasesView({
   )
 }
 
-// The reader's choice on the server power fold, kept for the visit and not in the address (as RNGD vs GPU's): none
-// until the reader opens or closes it.
-let powerChoiceThisVisit: boolean | undefined
-
 export function ReleasesPage(): React.JSX.Element {
   const route = useRoute()
   const index = useIndex()
   const featured = useFeatured()
   const setSettings = useSetSettings()
   const hrefWith = useHrefWith()
-  const [powerChoice, setPowerChoice] = useState<boolean | undefined>(() => powerChoiceThisVisit)
   const state = useMemo<Loadable<ReleasesScenario>>(() => {
     if (index.state !== 'ready') return index
     if (featured.state !== 'ready') return featured
@@ -225,11 +207,6 @@ export function ReleasesPage(): React.JSX.Element {
       state={state}
       runs={runs}
       settings={route.settings}
-      powerChoice={powerChoice}
-      onPowerOpenChange={(open) => {
-        powerChoiceThisVisit = open
-        setPowerChoice(open)
-      }}
       onSelect={(key, value) => state.state === 'ready' && write(selectPatch(state.value, key, value))}
       // A typed figure is written on the address it was typed on, and nowhere else (TypedNumberField; slice 6 task 2,
       // plan review Codex #13); a step is written.

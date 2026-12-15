@@ -9,6 +9,7 @@ import {
   Stack,
 } from '@furiosa-ai/ui-kit/components'
 import { Component, type ReactNode } from 'react'
+import { MainRegion } from './regions'
 
 // While a page's data loads: the old viewer's "Loading…" in a dashed box. The spinner is the status that assistive
 // technology announces; the visible word repeats it, so it is hidden from that technology.
@@ -45,7 +46,14 @@ export class PageBoundary extends Component<{ resetKey: unknown; children: React
     if (this.state.message !== null && previous.resetKey !== this.props.resetKey) this.setState({ message: null })
   }
   override render(): ReactNode {
-    return this.state.message === null ? this.props.children : <PageFailed message={this.state.message} />
+    // In a main area of its own (feedback round 1, F3): at 60rem and wider only a region is drawn under the bar.
+    return this.state.message === null ? (
+      this.props.children
+    ) : (
+      <MainRegion label="Page" className="portal-one-page">
+        <PageFailed message={this.state.message} />
+      </MainRegion>
+    )
   }
 }
 

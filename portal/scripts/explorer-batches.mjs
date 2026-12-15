@@ -50,7 +50,7 @@
 //                                                    panel at 2x, and the page), and part 2's states at 1440 and 375
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, readBasis, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, readBasis, run } from './harness.mjs'
 
 
 // The cases of the pictures: [file, address, what the line under the table must say where written out by hand].
@@ -226,7 +226,7 @@ async function main() {
         const card = sharp.locator('table[aria-label^="Batches"]').locator('xpath=ancestor::*[@data-slot="card"][1]')
         await card.screenshot({ path: join(shots, `${file}-1440-2x.png`) })
         await sharp.close()
-        await page.screenshot({ path: join(shots, `${file}-1440-page.png`), fullPage: true })
+        await fullShot(page, { path: join(shots, `${file}-1440-page.png`) })
         console.log(`picture ${file}: line "${seen.slo}"; rule ${JSON.stringify(seen.ruled)}; failed ${JSON.stringify(seen.failed)}`)
       }
     }
@@ -472,7 +472,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     await openBatches(page, base + '#explorer?model=explorer-same-count&table=ttft99')
     await page.locator('tr[data-batch="64"] th button').click()
     await page.evaluate(() => scrollTo(0, 0))
-    await page.screenshot({ path: join(shots, 'page-more-failed-selected-1440.png'), fullPage: true })
+    await fullShot(page, { path: join(shots, 'page-more-failed-selected-1440.png') })
     await card(page).screenshot({ path: join(shots, 'more-failed-selected-1440.png') })
     const narrow = await context.newPage()
     await narrow.setViewportSize({ width: 375, height: 800 })
@@ -480,7 +480,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     await narrow.locator('tr[data-batch="32"] th button').click()
     // A click can scroll the page; a full-page picture taken then draws the sticky bar where the scroll left it.
     await narrow.evaluate(() => scrollTo(0, 0))
-    await narrow.screenshot({ path: join(shots, 'page-375.png'), fullPage: true })
+    await fullShot(narrow, { path: join(shots, 'page-375.png') })
     await card(narrow).screenshot({ path: join(shots, 'batches-selected-375.png') })
     const wide = await narrow.evaluate(() => document.documentElement.scrollWidth)
     verdict('at 375 px the page is no wider than the window, with a row selected', wide <= 375, { scrollWidth: wide })
@@ -580,7 +580,14 @@ export async function batchesLayout(page) {
 const focusedChip = (p) =>
   p.evaluate(() => {
     const e = /** @type {HTMLElement} */ (document.activeElement)
-    const v = e.closest('[data-slot="scroll-area-viewport"]') ?? document.documentElement
+    // The nearest scroll area's viewport that is a box: below 60rem the app layout's main area is set aside
+    // (display: contents; feedback round 1, F5) and clips nothing.
+    let v = /** @type {Element} */ (document.documentElement)
+    for (let p = e.closest('[data-slot="scroll-area-viewport"]'); p; p = p.parentElement?.closest('[data-slot="scroll-area-viewport"]') ?? null)
+      if (getComputedStyle(p).display !== 'contents') {
+        v = p
+        break
+      }
     const b = e.getBoundingClientRect()
     const box = v === document.documentElement ? { left: 0, right: innerWidth } : v.getBoundingClientRect()
     const cs = getComputedStyle(e)

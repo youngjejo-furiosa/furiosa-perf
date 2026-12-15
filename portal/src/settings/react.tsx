@@ -73,3 +73,11 @@ export function useLeave(): SettingsStore['leave'] {
 export function useOpenPage(): (page: PageId) => void {
   return useStore().open
 }
+
+// The current history entry's id and the store's change notice (SettingsStore.entry, subscribe): for the shell's
+// region memory (feedback round 1, F8), which keys each region's scroll by the entry and watches it change. null with no
+// SettingsProvider (a part drawn on its own, as in a test): a region there remembers nothing.
+export function useHistoryEntry(): Pick<SettingsStore, 'entry' | 'subscribe'> | null {
+  const store = useContext(StoreContext)
+  return store === null ? null : { entry: store.entry, subscribe: store.subscribe }
+}

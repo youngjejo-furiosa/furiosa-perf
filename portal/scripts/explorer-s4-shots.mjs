@@ -23,7 +23,7 @@
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readLinks } from './explorer-old.mjs'
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -83,7 +83,8 @@ await run(async () => {
   const shot = async (page, name, what = 'page') => {
     const path = join(out, name)
     if (what === 'column') await page.locator('.side-page-column').screenshot({ path })
-    else await page.screenshot({ path, fullPage: what === 'page' })
+    else if (what === 'page') await fullShot(page, { path })
+    else await page.screenshot({ path })
     made.push(name)
     console.log(`  ${name}`)
   }

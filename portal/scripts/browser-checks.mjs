@@ -88,7 +88,7 @@
 // RNGD vs GPU (slice 5 task 6), on the same assembled site:
 //   summary-checks    scripts/summary-checks.mjs: every select's list against the page's blob; each control through a
 //               reload with no Back step; arriving writes nothing (sentinel=1, kw_rngd=4); SLO, Rack power and server
-//               power only for their metrics; a typed server power opens the fold on reload; dev=best kept across
+//               power only for their metrics; Server power always open with "kW" (F11), a typed figure kept; dev=best kept across
 //               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units
 //
 // Data (slice 7 task 5), on the same assembled site:
@@ -103,9 +103,14 @@
 // Releases (slice 6 task 6), on the same assembled site (the main reference set):
 //   releases-checks   scripts/releases-checks.mjs: every select's list against the page's blob, Sort by fixed in the
 //               arrows view; each control through a reload with no Back step, writing exactly its key; every main-set
-//               old link arriving unchanged; arrival writing nothing; SLO, Rack power, the fold and the view switch only
-//               for their metrics; the fold; carried power on Back and pending edits (Codex #13); the index and run files
+//               old link arriving unchanged; arrival writing nothing; SLO, Rack power, Server power and the view switch only
+//               for their metrics; Server power always open with "kW" (F11); carried power on Back and pending edits (Codex #13); the index and run files
 //               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px
+//
+// Scrolling (feedback round 1, F26; task 1), on the same assembled site:
+//   scroll-checks     scripts/scroll-checks.mjs --gated: the parts the round's gates hold by now (task 1: the page keys;
+//               task 2 adds fit, tab, wheel, back and narrow; task 4 jump and load). Every part is red-or-green on its
+//               own with --only; on the build before the round the parts that measure a reported fault go red
 //
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
@@ -544,10 +549,8 @@ await run(async () => {
   /** What the page holds: the address, what it resolved, and the Power and cost fields. @param {Page} page */
   const holds = async (page) => {
     const r = await resolvedOf(page)
-    // Power and cost's fields (whether the group is open is kept for the visit only, D27: opened here if closed).
-    const fold = page.getByRole('button', { name: /^Power and cost/ })
-    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-    await page.getByRole('spinbutton', { name: 'Rack power · kW' }).waitFor()
+    // Power and cost's fields, always open (feedback round 1 task 3, F11).
+    await page.getByRole('spinbutton', { name: 'Rack power' }).waitFor()
     const power = await page.evaluate(() =>
       [...document.querySelectorAll('label')].flatMap((l) => {
         const input = /** @type {HTMLInputElement | null} */ (l.htmlFor ? document.getElementById(l.htmlFor) : null)
@@ -590,7 +593,6 @@ await run(async () => {
       await step('X: Concurrency', false, () => page.getByRole('radiogroup', { name: 'X axis' }).getByRole('radio', { name: 'Concurrency', exact: true }).click())
       await step('Batches metric: TPOT p50', false, () => page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TPOT p50', exact: true }).click())
       await step('server power RNGD 4', false, async () => {
-        await page.getByRole('button', { name: /^Power and cost/ }).click()
         const field = page.getByRole('spinbutton', { name: 'RNGD', exact: true })
         await field.fill('4')
         await field.press('Enter')
@@ -765,9 +767,9 @@ await run(async () => {
     // B2 task 6: every number the portal writes with a unit (kW, W, s, ms, tok/s, TPS) is joined to it by a narrow
     // no-break space, as the kit's guide asks (FieldValue), so no line breaks between "10.2" and "kW" (task 5 saw the
     // closed Power and cost line do so). Read off the text the page shows, in every state that writes a unit: the
-    // column with Power and cost closed (four servers, and kw_other hardware) and open, the basis lines, the rack
-    // chart's lines, the drawer, the chart's read-out on hover, and Run details. Then, on the four-server line, each
-    // figure measured whole on one line at 1440 and at 375.
+    // column (four servers, and kw_other hardware; changed figures), the basis lines, the rack chart's lines, the
+    // drawer, the chart's read-out on hover, and Run details. Then, on the four-server page, Power and cost's figures
+    // each whole in their field with "kW" after it, at 1440 and at 375 (feedback round 1 task 3, F11).
     const PICKS4 =
       '#explorer?model=s3-picks&scen=1024%2F1024&view=runs&on=RNGD_2_furiosa-llm_2026.3.0--baseline--text--s3-picks--202609150300%7ERNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7ERNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7EH100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7EH200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7ERTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300&vs=H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
     const ODD =
@@ -775,7 +777,7 @@ await run(async () => {
     /** @type {[string, string, string][]} */
     const states = [
       ['default', '#explorer', ''],
-      ['Power and cost open', '#explorer?kw_rngd=4&rack=20', 'open'],
+      ['Power and cost with changed figures', '#explorer?kw_rngd=4&rack=20', ''],
       ['four servers', PICKS4, ''],
       ['kw_other hardware, rack chart', ODD, ''],
       ['rack chart, 20 kW', '#explorer?rackview=show&rack=20', ''],
@@ -796,10 +798,6 @@ await run(async () => {
         await page.goto(base + hash)
         await page.waitForSelector('tbody button')
       }
-      if (act === 'open') {
-        await page.getByRole('button', { name: /^Power and cost$/ }).click()
-        await page.getByRole('spinbutton', { name: 'Rack power · kW' }).waitFor()
-      }
       if (act === 'drawer') {
         await page.locator('table[aria-label^="Batches"] thead th[data-run] a').first().click()
         await page.waitForFunction(() => !!(/** @type {HTMLDialogElement | null} */ (document.querySelector('dialog.run-drawer'))?.open))
@@ -815,33 +813,32 @@ await run(async () => {
       seen.push({ state: name, units: (text.match(/\d\u202F(kW|W|ms|s|tok\/s|TPS)/gu) ?? []).length, gaps: unitGaps(text) })
       await page.context().close()
     }
-    // The items of the closed four-server line, each laid out on one line (its range's boxes share a top).
-    /** @type {{ width: number, line: string, items: number, whole: boolean, rows: number, broken: string[] }[]} */
+    // Feedback round 1 task 3 (F11): Power and cost is always open, each figure in its field followed by "kW". On the
+    // four-server page at 1440 and 375, each row's figure whole in its field (nothing cut), and its "kW" on the field's
+    // line, after it, inside the card.
+    /** @type {{ width: number, rows: { label: string, value: string, unit: string, whole: boolean, after: boolean, inCard: boolean }[] }[]} */
     const laid = []
     for (const width of [1440, 375]) {
       const page = await explorer(PICKS4, width)
       laid.push(
         await page.evaluate((w) => {
-          const b = [...document.querySelectorAll('button')].find((x) => x.textContent?.trim() === 'Power and cost')
-          const el = document.getElementById((b?.getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '')
-          const line = el?.textContent ?? ''
-          // B2 task 7 (task 6's call): each "hardware N kW" item is kept on one line, so its figure is too. Each item's
-          // text laid out on one line (its range's boxes share a top); the items must be the line's every part.
-          const items = [...(el?.querySelectorAll('.power-line-item') ?? [])]
-          /** @type {string[]} */
-          const broken = []
-          for (const item of items) {
-            const r = document.createRange()
-            r.selectNodeContents(item)
-            const tops = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)))
-            if (tops.size !== 1) broken.push(item.textContent ?? '')
-          }
-          const whole = items.map((i) => i.textContent ?? '').join(' · ') === line
-          // How many lines the whole line takes: it may wrap, but only between items.
-          const all = document.createRange()
-          if (el) all.selectNodeContents(el)
-          const rows = new Set([...all.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size
-          return { width: w, line, items: items.length, whole, rows, broken }
+          const card = document.querySelector('.control-groups-card[data-group="power"]')
+          const cb = card?.getBoundingClientRect()
+          const rows = [...(card?.querySelectorAll('.ui-field') ?? [])].map((f) => {
+            const input = /** @type {HTMLInputElement | null} */ (f.querySelector('input'))
+            const unit = f.querySelector('.server-power-unit')
+            const ib = (f.querySelector('[data-slot="number-field"]') ?? input)?.getBoundingClientRect()
+            const ub = unit?.getBoundingClientRect()
+            return {
+              label: f.querySelector('label')?.textContent ?? '',
+              value: input?.value ?? '',
+              unit: unit?.textContent ?? '',
+              whole: !!input && input.scrollWidth <= input.clientWidth + 0.5,
+              after: !!ib && !!ub && ub.left >= ib.right - 0.5 && ub.top >= ib.top - 0.5 && ub.bottom <= ib.bottom + 0.5,
+              inCard: !!cb && !!ub && ub.right <= cb.right + 0.5,
+            }
+          })
+          return { width: w, rows }
         }, width),
       )
       await page.context().close()
@@ -895,8 +892,11 @@ await run(async () => {
       }
     const subOk = sub.length === 6 && sub.every((x) => x.items.length >= 3 && x.broken.length === 0) && sub.filter((x) => x.hash.includes('image-text')).every((x) => / image$/.test(x.items.at(-1) ?? ''))
     verdict('explorer-units line 1 under the chart\'s title breaks only between its items ("512² image", "Image + text" each on one line), on Image + text at 1440 and 375, in two views, and on Text', subOk, sub)
-    const ok = seen.every((s) => s.gaps.length === 0) && seen.filter((s) => s.units > 0).length >= 10 && laid.every((l) => l.line.includes('H100') && l.items >= 5 && l.whole && l.broken.length === 0)
-    verdict('explorer-units every number written with a unit is joined to it by a narrow no-break space, in 13 states; the closed four-server line keeps each "hardware N kW" item on one line at 1440 and 375, wrapping only between items', ok, {
+    const ok =
+      seen.every((s) => s.gaps.length === 0) &&
+      seen.filter((s) => s.units > 0).length >= 10 &&
+      laid.every((l) => l.rows.map((r) => r.label).join(',') === 'RNGD,RTX PRO 6000,H100,H200,Rack power' && l.rows.every((r) => r.unit === 'kW' && r.whole && r.after && r.inCard))
+    verdict('explorer-units every number written with a unit is joined to it by a narrow no-break space, in 13 states; on the four-server page Power and cost\'s five figures each sit whole in their field with "kW" after it, inside the card, at 1440 and 375 (F11)', ok, {
       states: seen.map((s) => `${s.state}: ${s.units} joined${s.gaps.length ? `, GAPS ${JSON.stringify([...new Set(s.gaps.map((g) => `${g.what}: ${g.seen}`))])}` : ''}`),
       laid,
     })
@@ -953,6 +953,7 @@ await run(async () => {
     ['summary-checks', 'summary-checks.mjs', []],
     ['data-checks', 'data-checks.mjs', []],
     ['releases-checks', 'releases-checks.mjs', []],
+    ['scroll-checks', 'scroll-checks.mjs', ['--gated']],
   ]
   for (const [name, file, defaults] of scripts) {
     if (!wanted(name)) continue

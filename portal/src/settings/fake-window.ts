@@ -90,8 +90,9 @@ export function createFakeWindow(start = ''): FakeWindow {
         states.splice(index + 1, states.length, clone(state))
         index = entries.length - 1
       },
-      replaceState(state: unknown, _unused: string, url: string) {
-        entries[index] = resolve(current(), url)
+      // No url: the entry keeps its address, as a browser's does.
+      replaceState(state: unknown, _unused: string, url?: string) {
+        if (url !== undefined) entries[index] = resolve(current(), url)
         states[index] = clone(state)
       },
       back() {

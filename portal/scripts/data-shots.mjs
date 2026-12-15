@@ -15,7 +15,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { openDataOld } from './data-old.mjs'
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, run, wholeHeight } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /**
@@ -139,8 +139,10 @@ await run(async () => {
       await page.waitForTimeout(450)
       // Chrome repeats the top of a page in a full-page capture taller than its limit (16,384 px; the default at 375 is
       // about 21,000): such a page is taken in parts of at most PART px, each cut from the full page.
-      const tall = state.window ? 0 : await page.evaluate(() => document.documentElement.scrollHeight)
-      if (tall > PART) {
+      // The page's whole height (F25): at 60rem and wider the bar plus the main area's length, else the document's.
+      const tall = state.window ? 0 : await wholeHeight(page)
+      // Taller than a picture can hold: only below 60rem, where the document scrolls, so parts are cut from the page.
+      if (tall > PART && !(await page.evaluate(() => !!document.querySelector('[data-region="main"]') && matchMedia('(width >= 60rem)').matches))) {
         for (let i = 0, top = 0; top < tall; i++, top += PART) {
           const file = `${state.name}-${width}-${i + 1}.png`
           await page.screenshot({ path: join(out, file), fullPage: true, clip: { x: 0, y: top, width, height: Math.min(PART, tall - top) } })
@@ -148,7 +150,8 @@ await run(async () => {
         }
       } else {
         const file = `${state.name}-${width}.png`
-        await page.screenshot({ path: join(out, file), fullPage: !state.window })
+        if (state.window) await page.screenshot({ path: join(out, file) })
+        else await fullShot(page, { path: join(out, file) })
         files.push(file)
       }
       await context.close()

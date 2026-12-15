@@ -22,7 +22,7 @@
 //   node scripts/explorer-resolved.mjs --only embed   only the parts named (links, visit, runs, embed), comma-separated
 import { join, resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { explorerApp, launch, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, fullShot, launch, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, parseAddress, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
 // The chart drawn (plan task 7): the chart panel's blob holding the kit's chart, not its loading placeholder.
@@ -103,7 +103,7 @@ async function main() {
     const oldBase = parts.includes('links') ? await serve(SITE_OLD, PORT_OLD) : ''
     const browser = await launch()
     const shot = async (/** @type {Page} */ page, /** @type {string} */ name) => {
-      if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true })
+      if (shots) await fullShot(page, { path: join(shots, `${name}.png`) })
     }
 
     // ---- 1. every link ------------------------------------------------------------------------------------------

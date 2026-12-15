@@ -12,15 +12,15 @@ import { SummaryView } from './summary-page'
 // RNGD vs GPU (slice 5 task 6), in layout B2: the column's two raised cards (Compare, Scenario), the result panel with
 // Metric on its bar, the metric's title and the method note in its head, the caption under the result, D101's states,
 // and the facts blob (D105). Task 7: Show on the bar beside Metric; the ranked bars for the three at-SLO metrics, with
-// the "more" button under them; the server power fold is Explorer's folded card. Task 8: for a per-batch metric, the
-// model tiles and the picked model's chart, then "more"; the fold titled "Server power".
+// the "more" button under them. Task 8: for a per-batch metric, the model tiles and the picked model's chart, then
+// "more". Feedback round 1 task 3 (F11): the server power card is always open, its figures each followed by "kW".
 
 const scenario = (settings: Record<string, string> = {}): SummaryScenario => resolveSummary(INDEX, SITE_FEATURED, readSummary(settings), settings)
 const ready = (settings: Record<string, string> = {}): Loadable<SummaryScenario> => ({ state: 'ready', value: scenario(settings) })
 const filesOf = (s: SummaryScenario): Loadable<ReadonlyMap<string, LoadedRun>> => ({ state: 'ready', value: new Map(s.toLoad.map((id) => [id, sampleFile(id)])) })
-const draw = (settings: Record<string, string> = {}, runs?: Loadable<ReadonlyMap<string, LoadedRun>>, powerChoice?: boolean) => {
+const draw = (settings: Record<string, string> = {}, runs?: Loadable<ReadonlyMap<string, LoadedRun>>) => {
   const state = ready(settings)
-  return renderToStaticMarkup(<SummaryView state={state} runs={runs ?? filesOf(scenario(settings))} settings={settings} powerChoice={powerChoice} />)
+  return renderToStaticMarkup(<SummaryView state={state} runs={runs ?? filesOf(scenario(settings))} settings={settings} />)
 }
 const unHtml = (x: string) => x.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const text = (html: string) => unHtml(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
@@ -36,7 +36,7 @@ describe('SummaryView: the page in layout B2', () => {
   const ranking = rank(s, new Map(s.toLoad.map((id) => [id, sampleFile(id)])))
   const words = panelWords(s, ranking)
 
-  it('one level-1 title, the column cards (Compare, Scenario, server power folded), then the panel titled by the metric', () => {
+  it('one level-1 title, the column cards (Compare, Scenario, Server power), then the panel titled by the metric', () => {
     expect([...html.matchAll(/<h1\b[^>]*>([^<]*)<\/h1>/g)].map((m) => m[1])).toEqual(['RNGD vs GPU'])
     expect(h2s(html)).toEqual(['Compare', 'Scenario', 'Server power', text(joinUnits(words.title))])
     // "≥ 20 tok/s" held together (portal-orch, task 7): a no-break space after the mark, the unit joined.
@@ -46,7 +46,7 @@ describe('SummaryView: the page in layout B2', () => {
   })
   it('the column holds what is compared: RNGD, Compare with, Devices; Task, Shape, the SLO; then server power', () => {
     const column = html.split('<div class="side-page-main">')[0] ?? ''
-    // The last two are the server power fields, inside the closed fold (drawn inert until it opens).
+    // The last two are the server power fields, in their card, always open (F11).
     expect(labels(column)).toEqual(['RNGD', 'Compare with', 'Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD', 'RTX PRO 6000'])
   })
   it('Metric and Show are on the panel\'s bar, a toolbar first in the panel', () => {
@@ -118,35 +118,29 @@ describe('controls come and go with the metric (D99)', () => {
   })
 })
 
-describe('the server power fold: Explorer\'s folded card (portal-orch, task 7)', () => {
-  const open = (html: string) => /<button [^>]*aria-expanded="(true|false)"[^>]*>Server power/.exec(html)?.[1]
-  it('closed at first; open by itself when a figure differs from its default; the reader\'s choice wins', () => {
-    expect(open(draw())).toBe('false')
-    expect(open(draw({ kw_rtx: '8' }))).toBe('true')
-    expect(text(draw({ kw_rtx: '8' }))).not.toContain('RNGD 3 kW · RTX PRO 6000 8 kW')
-    expect(open(draw({ kw_rtx: '8' }, undefined, false))).toBe('false')
-    expect(text(draw({ kw_rtx: '8' }, undefined, false))).toContain('RNGD 3 kW · RTX PRO 6000 8 kW')
-    expect(open(draw({}, undefined, true))).toBe('true')
+describe('the server power card: always open (feedback round 1, F11)', () => {
+  const card = (html: string) => /<div data-slot="card"[^>]*data-group="power"[\s\S]*$/.exec(html.split('<div class="side-page-main">')[0] ?? '')?.[0] ?? ''
+  it('its own plain card after Scenario, its title a level-2 heading: no button, no caret, no closed line, nothing inert', () => {
+    for (const html of [draw(), draw({ kw_rtx: '8' })]) {
+      const c = card(html)
+      expect(c).toMatch(/^<div data-slot="card"[^>]*class="ui-card control-groups-card"/)
+      expect(c).toMatch(/<h2\b[^>]*>Server power<\/h2>/)
+      expect(c).not.toMatch(/<button\b(?![^>]*number-field)|aria-expanded|collapsible|inert|power-line/)
+    }
   })
-  it('its own card after Scenario, the trigger the title row in a level-2 heading, as Explorer\'s Power and cost', () => {
-    const html = draw()
-    const card = /<div data-slot="card"[^>]*control-groups-fold[\s\S]*$/.exec(html.split('<div class="side-page-main">')[0] ?? '')?.[0] ?? ''
-    expect(card).toMatch(/<h2\b[^>]*><button [^>]*class="[^"]*control-groups-trigger/)
-    expect(card).not.toContain('server-power-fold')
+  it('the two fields, named by the card\'s title, no second legend; each figure followed by "kW"', () => {
+    const c = card(draw())
+    const title = /<h2\b[^>]*id="([^"]+)"[^>]*>Server power<\/h2>/.exec(c)?.[1]
+    expect(title).toBeTruthy()
+    expect(c).toMatch(new RegExp(`<fieldset [^>]*aria-labelledby="${title}"`))
+    expect(c).not.toContain('<legend')
+    expect(labels(c)).toEqual(['RNGD', 'RTX PRO 6000'])
+    expect([...c.matchAll(/\svalue="([^"]*)"/g)].map((m) => m[1])).toEqual(['3', '6.5'])
+    expect(c.match(/<span class="server-power-unit"[^>]*>kW<\/span>/g)).toHaveLength(2)
   })
-  it('closed: one line, "kW" on each item, each item kept whole, describing the trigger', () => {
-    const html = draw()
-    const items = [...html.matchAll(/<span class="power-line-item">([^<]*)<\/span>/g)].map((m) => m[1])
-    expect(items).toEqual(['RNGD 3\u202FkW', 'RTX PRO 6000 6.5\u202FkW'])
-    const described = /<button [^>]*aria-describedby="([^"]+)"[^>]*>Server power/.exec(html)?.[1]
-    expect(described && new RegExp(`id="${described}"`).test(html)).toBe(true)
-  })
-  it('open: the two fields, named by the trigger, no second legend', () => {
-    const html = draw({}, undefined, true)
-    const trigger = /<button [^>]*id="([^"]+)"[^>]*aria-expanded="true"[^>]*>Server power/.exec(html)?.[1] ?? /<button [^>]*aria-expanded="true"[^>]*id="([^"]+)"[^>]*>Server power/.exec(html)?.[1]
-    expect(trigger).toBeTruthy()
-    expect(html).toMatch(new RegExp(`<fieldset [^>]*aria-labelledby="${trigger}"`))
-    expect(html).not.toContain('<legend')
+  it('a changed figure shows in its field, the card the same otherwise', () => {
+    const c = card(draw({ kw_rtx: '8' }))
+    expect([...c.matchAll(/\svalue="([^"]*)"/g)].map((m) => m[1])).toEqual(['3', '8'])
   })
 })
 

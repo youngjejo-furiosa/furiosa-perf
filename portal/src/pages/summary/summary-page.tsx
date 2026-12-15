@@ -1,7 +1,7 @@
 // RNGD vs GPU (slice 5 tasks 6 and 7), in layout B2 (decisions.md, 14-15 Dec; question 9 of the B2 plan): the control
 // column holds what is compared, as raised cards, Compare (RNGD, Compare with, Devices) and Scenario (Task, Shape, SLO,
-// Rack power), then server power folded in its own card for a metric that divides by it (Explorer's fold, one shared
-// part: portal-orch's call for task 7); the result is one raised panel, its view controls (Metric, Show) on its bar,
+// Rack power), then Server power in its own card for a metric that divides by it, always open, each figure followed by
+// "kW" (feedback round 1, F11; the shared rows of blocks/server-power-fields.tsx, as Explorer's); the result is one raised panel, its view controls (Metric, Show) on its bar,
 // its head the metric's title and "How this is calculated", the caption under the result. The body: the ranked bars
 // for the three at-SLO metrics (task 7); for a per-batch metric, the model tiles and the picked model's chart at every
 // batch (task 8); with the "more" button under either while Show hides models. When the last "more" step takes its
@@ -12,9 +12,8 @@
 // writes nothing (D82). A result is drawn only once every run file of the current scenario is in, so nothing worked out
 // for other controls is ever shown (D101).
 import { Button, Stack } from '@furiosa-ai/ui-kit/components'
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
-import { PowerLine } from '../../blocks/power-line'
 import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ControlSelect } from '../../blocks/control-select'
 import { ModelTiles } from '../../blocks/model-tiles'
@@ -43,7 +42,7 @@ import { rank } from '../../domain/summary/rank'
 import { readSummary, resolveSummary, type SummaryScenario } from '../../domain/summary/state'
 import { panelWords } from '../../domain/summary/words'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
-import { ControlGroups, MethodNote, PageFailed, PageHead, PageLoading, Panel, PanelCaption, SidePage, useFocusAfterMore } from '../../shell'
+import { ControlGroups, MethodNote, OnePage, PageFailed, PageLoading, Panel, PanelCaption, SidePage, useFocusAfterMore } from '../../shell'
 import './summary-page.css'
 
 export const TITLE = 'RNGD vs GPU'
@@ -54,9 +53,6 @@ export interface SummaryViewProps {
   // The run files of the scenario's pool (toLoad).
   runs: Loadable<ReadonlyMap<string, LoadedRun>>
   settings: RawSettings
-  // The reader's own choice on the server power fold this visit; none: open exactly when a figure is changed (D99).
-  powerChoice?: boolean | undefined
-  onPowerOpenChange?(open: boolean): void
   onSelect?(key: SelectKey, value: string): void
   // A tile: the model picked, and the body it was picked from (pickPatch).
   onPick?(body: PerBatchBody, model: string): void
@@ -73,16 +69,14 @@ export function SummaryView({
   state,
   runs,
   settings,
-  powerChoice,
-  onPowerOpenChange = NOTHING,
   onSelect = NOTHING,
   onPick = NOTHING,
   onNumber = NOTHING,
   onPower = NOTHING,
   at = '',
 }: SummaryViewProps): React.JSX.Element {
-  // Names the server power fields: the fold's trigger (one shared part with Explorer's fold).
-  const powerTriggerId = `${useId()}-power`
+  // Names the server power fields: the card's title.
+  const powerTitleId = `${useId()}-power`
   const panel = useRef<HTMLDivElement>(null)
   // The ranking once every run file is in; none while they load, when one failed, or with no RNGD platform.
   const ranking = state.state === 'ready' && !state.value.noResults && runs.state === 'ready' ? rank(state.value, runs.value) : undefined
@@ -92,10 +86,7 @@ export function SummaryView({
   const morePressed = useFocusAfterMore(panel, ranking?.rows.length, !!ranking?.more)
   if (state.state !== 'ready') {
     return (
-      <Stack gap="xl">
-        <PageHead title={TITLE} />
-        {state.state === 'loading' ? <PageLoading /> : <PageFailed message={state.message} />}
-      </Stack>
+      <OnePage title={TITLE}>{state.state === 'loading' ? <PageLoading /> : <PageFailed message={state.message} />}</OnePage>
     )
   }
   const s = state.value
@@ -106,7 +97,6 @@ export function SummaryView({
   const perBatch = perBatchBody(s, ranking, runs.state === 'ready' ? runs.value : undefined)
   const facts = pageFacts(s, settings, { state: runs.state, ranking, words, perBatch })
   const power = controls.power
-  const powerOpen = powerChoice ?? power?.changed ?? false
 
   const column = (
     <ControlGroups
@@ -122,28 +112,19 @@ export function SummaryView({
           title: 'Scenario',
           children: <ScenarioGroup controls={controls} tasks={s.tasks} task={s.task} onSelect={onSelect} onNumber={onNumber} at={at} />,
         },
+        // Server power, for a metric that divides by it (D99): its own card, always open (F11), its fields named by the
+        // card's title, each figure followed by "kW".
+        ...(power
+          ? [
+              {
+                id: 'power',
+                title: power.title,
+                headingId: powerTitleId,
+                children: <ServerPowerFields figures={power.fields} at={at} labelledBy={powerTitleId} onChange={onPower} />,
+              },
+            ]
+          : []),
       ]}
-      // Server power, for a metric that divides by it (D99): Explorer's folded card, its trigger the title row, closed to
-      // one line of the figures ("RNGD 3 kW · RTX PRO 6000 6.5 kW"), open by itself when a figure differs from its
-      // default; the shared fields inside, named by the trigger.
-      folded={
-        power && {
-          id: 'power',
-          title: power.title,
-          triggerId: powerTriggerId,
-          summary: <PowerLine line={joinUnits(power.line)} />,
-          children: (
-            <ServerPowerFields
-              figures={power.fields.map((f) => ({ family: f.family, name: f.name, kw: f.kw, placeholder: f.placeholder }))}
-              at={at}
-              labelledBy={powerTriggerId}
-              onChange={onPower}
-            />
-          ),
-        }
-      }
-      open={powerOpen}
-      onOpenChange={onPowerOpenChange}
     />
   )
   // The view controls, on the result panel's bar (chart controls placement, option A): Metric, then Show (D94).
@@ -166,8 +147,11 @@ export function SummaryView({
       {ranking.more.text}
     </Button>
   )
+  const empty = s.noResults || (runs.state === 'ready' && words.empty !== undefined)
+  // The panel keeps its height while the runs load (F10): whenever the body below is the loading line.
+  const busy = !empty && runs.state !== 'failed' && (runs.state === 'loading' || !((!s.metric.perBatch && ranking) || perBatch))
   const body =
-    s.noResults || (runs.state === 'ready' && words.empty !== undefined) ? (
+    empty ? (
       // D101: no RNGD platform at the shape (summary.js:53; the column stays, and the bar keeps Metric, as the old column
       // did), or nothing ranked (summary.js:144), with "more" under it where Show hides every ranked model.
       <Stack align="start" gap="lg">
@@ -218,6 +202,7 @@ export function SummaryView({
             )
           }
           raised
+          busy={busy}
         >
           {body}
           {!s.noResults && words.caption !== '' && <PanelCaption data-summary-caption="">{joinUnits(words.caption)}</PanelCaption>}
@@ -227,17 +212,12 @@ export function SummaryView({
   )
 }
 
-// The reader's choice on the server power fold, kept for the visit and not in the address (as the old NOTES_OPEN.kw,
-// common.js:156): none until the reader opens or closes it.
-let powerChoiceThisVisit: boolean | undefined
-
 export function SummaryPage(): React.JSX.Element {
   const route = useRoute()
   const index = useIndex()
   const featured = useFeatured()
   const setSettings = useSetSettings()
   const hrefWith = useHrefWith()
-  const [powerChoice, setPowerChoice] = useState<boolean | undefined>(() => powerChoiceThisVisit)
   const state = useMemo<Loadable<SummaryScenario>>(() => {
     if (index.state !== 'ready') return index
     if (featured.state !== 'ready') return featured
@@ -254,11 +234,6 @@ export function SummaryPage(): React.JSX.Element {
       state={state}
       runs={runs}
       settings={route.settings}
-      powerChoice={powerChoice}
-      onPowerOpenChange={(open) => {
-        powerChoiceThisVisit = open
-        setPowerChoice(open)
-      }}
       onSelect={(key, value) => state.state === 'ready' && write(selectPatch(state.value, key, value))}
       onPick={(body, model) => write(pickPatch(body, model))}
       // A typed figure is written on the address it was typed on, and nowhere else (TypedNumberField); a step is written.

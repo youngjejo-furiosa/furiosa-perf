@@ -45,8 +45,71 @@ import { readSummaryNew } from './summary-page.mjs'
  * `accepted` (its reason) is printed and does not fail the run, if the reason is on the list (acceptedList, task 9). On a
  * run of every link each entry of that list a link can show must be seen at least once, so a change the page is meant to
  * make cannot quietly go back to the old page's way (which would compare equal) and still pass (task 5's rule).
- * @typedef {{ name: string, compare: (o: { browser: import('playwright-core').Browser, oldBase: string, newBase: string, link: SummaryLink, ctx: Context }) => Promise<{ counted: number, found: Found[] }> }} Comparison
+ * @typedef {{ name: string, compare: (o: { browser: import('playwright-core').Browser, oldBase: string, newBase: string, link: SummaryLink, ctx: Context }) => Promise<Tallied> }} Comparison
  */
+/**
+ * What a comparison gives (feedback round 1 task 3): the facts counted, the differences found, and every fact compared
+ * in order, for the record (fact-record.mjs's TallyFact). A fact with a difference carries it as `found`, the same object
+ * as in `found`, with the difference's own two values.
+ * @typedef {{ counted: number, found: Found[], facts: import('./fact-record.mjs').TallyFact[] }} Tallied
+ */
+
+/**
+ * A comparison's tally: `fact` compares one fact, equal to the old value or, where a listed change applies, to the old
+ * value after it (accepted); `differ` records one whose difference the caller worked out (none: the same); `add` takes
+ * in another comparison's tally; `done` gives the three. The same rule as rank-facts.testing.ts's rankTally.
+ */
+function pageTally() {
+  /** @type {Found[]} */
+  const found = []
+  /** @type {import('./fact-record.mjs').TallyFact[]} */
+  const facts = []
+  let counted = 0
+  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b)
+  /** @param {string} name @param {unknown} was @param {unknown} is @param {Found | undefined} d */
+  const differ = (name, was, is, d) => {
+    counted++
+    if (d) found.push(d)
+    facts.push(d ? { fact: name, old: d.old, new: d.new, found: d, counted: true } : { fact: name, old: was, new: is, counted: true })
+  }
+  /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} */
+  const fact = (name, was, is, changed) =>
+    differ(
+      name,
+      was,
+      is,
+      same(was, is) ? undefined : changed && same(changed.to, is) ? { fact: name, old: was, new: is, accepted: changed.reason } : { fact: name, old: changed ? changed.to : was, new: is },
+    )
+  /** @param {Tallied} r */
+  const add = (r) => {
+    counted += r.counted
+    found.push(...r.found)
+    facts.push(...r.facts)
+  }
+  return { fact, differ, add, done: () => /** @type {Tallied} */ ({ counted, found, facts }) }
+}
+
+/**
+ * A tally with each difference passed through `f`, in `found` and in `facts` alike, and each fact's name through `name`
+ * (the pooling oracle's acceptances and names below).
+ * @param {Tallied} t @param {(d: Found) => Found} f @param {(name: string) => string} [name]
+ * @returns {Tallied}
+ */
+function mapTally(t, f, name = (n) => n) {
+  /** @type {Map<Found, Found>} */
+  const to = new Map(t.found.map((d) => [d, f(d)]))
+  return {
+    counted: t.counted,
+    found: t.found.map((d) => /** @type {Found} */ (to.get(d))),
+    facts: t.facts.map((x) => {
+      const d = x.found && to.get(x.found)
+      return d ? { ...x, fact: name(x.fact), old: d.old, new: d.new, found: d } : { ...x, fact: name(x.fact) }
+    }),
+  }
+}
+
+/** Two tallies one after the other. @param {Tallied} a @param {Tallied} b @returns {Tallied} */
+const joinTally = (a, b) => ({ counted: a.counted + b.counted, found: [...a.found, ...b.found], facts: [...a.facts, ...b.facts] })
 
 // D100 (5): why the new page's Devices differ from the old page's on these addresses.
 const POOLING_BEST = 'D100 (5): dev=best on Embedding or Rerank applies Same as RNGD, the option the control shows; the old page scored by the shown metric (D90)'
@@ -68,6 +131,30 @@ function atMatch(address) {
   return `${at < 0 ? address : address.slice(0, at)}?${q}`
 }
 
+/**
+ * A page as read, less the server power fold's open state and closed line (feedback round 1 task 3, F11): the reader's
+ * `power` keeps its title and fields (from task 3 the reader also reads whether every field is drawn and each unit,
+ * which the page comparison compares as facts of their own); the blob's `controls.power` keeps its title and each field's family, name, figure
+ * and placeholder flag. Every other key keeps its place, so a page read with no fold to take away gives the same JSON.
+ * @param {any} d
+ */
+export function lessFold(d) {
+  const blobPower = d.blob?.controls?.power
+  return {
+    ...d,
+    power: d.power && { title: d.power.title, fields: d.power.fields },
+    blob: blobPower
+      ? {
+          ...d.blob,
+          controls: {
+            ...d.blob.controls,
+            power: { title: blobPower.title, fields: blobPower.fields.map((/** @type {any} */ f) => ({ family: f.family, name: f.name, kw: f.kw, placeholder: f.placeholder })) },
+          },
+        }
+      : d.blob,
+  }
+}
+
 /** @type {Comparison[]} */
 export const COMPARISONS = [
   {
@@ -79,20 +166,17 @@ export const COMPARISONS = [
       const settings = ctx.settingsOf(link.new)
       const now = newPickFacts(ctx.index, ctx.featured(link), settings, ctx.file)
       const old = oldPickFacts(await ctx.oldFacts(link.old, link.featured))
-      const { counted, found } = comparePickFacts(old, now, ctx.hardware)
-      if (!asksPoolingBest(settings, now)) return { counted, found }
+      const first = comparePickFacts(old, now, ctx.hardware)
+      if (!asksPoolingBest(settings, now)) return first
       // D90, D100 (5), Codex #9: the new page must equal the old page at dev=match, and may differ from the old page at
       // the address itself only where the old page applied Best per side there.
       const oracle = oldPickFacts(await ctx.oldFacts(atMatch(link.old), link.featured))
       const second = comparePickFacts(oracle, now, ctx.hardware)
       const accepted = old.settings.dev === 'best' && poolingBestAccepted(old, now)
-      return {
-        counted: counted + second.counted,
-        found: [
-          ...found.map((/** @type {Found} */ f) => (accepted ? { ...f, accepted: POOLING_BEST } : f)),
-          ...second.found.map((/** @type {Found} */ f) => ({ ...f, fact: `${f.fact}, against the old page at dev=match` })),
-        ],
-      }
+      return joinTally(
+        mapTally(first, (f) => (accepted ? { ...f, accepted: POOLING_BEST } : f)),
+        mapTally(second, (f) => ({ ...f, fact: `${f.fact}, against the old page at dev=match` }), (n) => `${n}, against the old page at dev=match`),
+      )
     },
   },
   {
@@ -108,28 +192,26 @@ export const COMPARISONS = [
       const settings = ctx.settingsOf(link.new)
       const now = newRankFacts(ctx.index, ctx.featured(link), settings, ctx.file)
       const old = oldRankFacts(await ctx.oldFacts(link.old, link.featured))
-      const { counted, found } = compareRankFacts(old, now, ctx.hardware, ctx.runOf)
+      const first = compareRankFacts(old, now, ctx.hardware, ctx.runOf)
       // D90, D100 (5), Codex #9: Best per side asked on Embedding or Rerank. The new page must equal the old page at
       // dev=match, and may differ from the old page at the address itself only where the old page applied Best per side
       // while its control read "Same as RNGD".
-      if (!asksPoolingBest(settings, now)) return { counted, found }
+      if (!asksPoolingBest(settings, now)) return first
       const oracle = oldRankFacts(await ctx.oldFacts(atMatch(link.old), link.featured))
       const second = compareRankFacts(oracle, now, ctx.hardware, ctx.runOf)
       const accepted = poolingBestApplied(old) && now.context.dev === 'match'
-      return {
-        counted: counted + second.counted,
-        found: [
-          ...found.map((/** @type {Found} */ f) => (accepted && !f.accepted ? { ...f, accepted: POOLING_BEST } : f)),
-          ...second.found.map((/** @type {Found} */ f) => ({ ...f, fact: `${f.fact}, against the old page at dev=match` })),
-        ],
-      }
+      return joinTally(
+        mapTally(first, (f) => (accepted && !f.accepted ? { ...f, accepted: POOLING_BEST } : f)),
+        mapTally(second, (f) => ({ ...f, fact: `${f.fact}, against the old page at dev=match` }), (n) => `${n}, against the old page at dev=match`),
+      )
     },
   },
   {
     // Task 6: the page itself, as drawn on the new site, against the old page as drawn: the column's cards; every control
     // with its label, the value it shows, its value and its options (the option lists from the page's blob, which
     // summary-checks.mjs holds to the lists the kit draws); SLO, Rack power and server power shown exactly where the old
-    // page showed them, with their figures, the fold's state and closed line; the panel's title, caption and method as
+    // page showed them, with their figures (feedback round 1 task 3: the card always open, the old closed line's figures
+    // in its fields with "kW"); the panel's title, caption and method as
     // drawn (comparePanelWords, the same rules as task 5's); the empty lines; the ranked total; and the blob's rows (D105)
     // against the old rows: model, both runs, the ratio and both bar lengths. Task 7 adds Show on the bar, the "more"
     // button, the nothing-ranked line with it, and the ranked bars as drawn (compareRankedBars). Task 8 adds the tiles and
@@ -163,11 +245,11 @@ export const COMPARISONS = [
 
 // The page's own listed differences (D100 (1), D99): each is seen on some link of a full run.
 export const PAGE_REASONS = {
-  labels: 'D100 (1): the shared field labels (D87): "Shape · ISL / OSL", "SLO · tok/s per user"; the server power fold titled "Server power" (portal-orch, task 8: its closed line says kW on each figure)',
-  edit: 'D99, and portal-orch\'s call for task 7: the closed server power line is Explorer\'s, "kW" on each figure and no "✎ Edit" (the fold\'s trigger carries the kit\'s caret)',
+  labels: 'D100 (1): the shared field labels (D87): "Shape · ISL / OSL", "SLO · tok/s per user"; the server power card titled "Server power" (portal-orch, task 8; each figure says kW)',
+  open: 'F11 (feedback round 1 task 3; designer, 15 Dec, question 3): nothing folds; the Server power card is always open, each figure in its field followed by "kW", where the old page closed its fold to one line unless a figure differed',
 }
-// The old closed line's figures each with "kW", as Explorer's Power and cost line writes them: "RNGD 3 · RTX PRO 6000
-// 6.5" → "RNGD 3 kW · RTX PRO 6000 6.5 kW".
+// The old closed line's figures each with "kW", as the fields now show them: "RNGD 3 · RTX PRO 6000 6.5" → "RNGD 3 kW ·
+// RTX PRO 6000 6.5 kW".
 const withUnits = (/** @type {string} */ line) => line.split(' · ').map((item) => `${item} kW`).join(' · ')
 // D87: the old labels and the shared ones.
 const SHARED_LABEL = /** @type {Record<string, string>} */ ({
@@ -182,20 +264,10 @@ const SHARED_LABEL = /** @type {Record<string, string>} */ ({
  * old page the comparison is held to (the dev=match pair for Best per side on a pooling task, else `old`).
  * @param {Record<string, any>} old @param {Record<string, any>} oldAt @param {import('./summary-page.mjs').DrawnSummary} drawn
  * @param {PageHelpers} h
- * @returns {{ counted: number, found: Found[] }}
+ * @returns {Tallied}
  */
 export function comparePage(old, oldAt, drawn, h) {
-  /** @type {Found[]} */
-  const found = []
-  let counted = 0
-  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b)
-  /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} */
-  const fact = (name, was, is, changed) => {
-    counted++
-    if (same(was, is)) return
-    if (changed && same(changed.to, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
-    else found.push({ fact: name, old: changed ? changed.to : was, new: is })
-  }
+  const { fact, add, done } = pageTally()
   const label = (/** @type {string} */ l) => (Object.hasOwn(SHARED_LABEL, l) ? { to: SHARED_LABEL[l], reason: PAGE_REASONS.labels } : undefined)
   const groups = /** @type {any[]} */ (old.shown?.groups ?? [])
   // The column holds what is compared; the old View group's Metric and Show are on the panel's bar (option A, layout B2).
@@ -214,7 +286,7 @@ export function comparePage(old, oldAt, drawn, h) {
       : drawn.controls.find((c) => c.key === key)
   /** @param {string} key */
   const blobOf = (key) => (key === 'task' ? blob.task : key === 'scen' ? blob.shape : key === 'metric' ? blob.metric : key === 'show' ? blob.show : (blob.compare ?? []).find((/** @type {any} */ c) => c.key === key))
-  // Which controls each page shows, in order (server power is the fold; Metric and Show are on the panel's bar).
+  // Which controls each page shows, in order (server power is its own card; Metric and Show are on the panel's bar).
   const keysOf = (/** @type {any[]} */ cs) => cs.map((c) => (c.kind === 'server power' ? 'server power' : c.key))
   const shownKeys = [
     ...drawn.controls.map((c) => (c.kind === 'chips' ? 'task' : c.key ?? (c.label.startsWith('Shape') ? 'scen' : c.label.startsWith('SLO') ? 'slo' : c.label.startsWith('Rack') ? 'rack' : c.label))),
@@ -240,8 +312,16 @@ export function comparePage(old, oldAt, drawn, h) {
     } else if (c.kind === 'server power') {
       const p = drawn.power
       fact('server power: the title', c.title, p?.title, label(c.title))
-      fact('server power: open by itself when a figure differs from its default (common.js:156)', c.open, p?.open)
-      if (!c.open) fact('server power: the closed line', c.line, p?.line, { to: withUnits(c.line.replace(/ ✎ Edit$/, '')), reason: PAGE_REASONS.edit })
+      // Feedback round 1 task 3 (F11): nothing folds. The old page's fold opened by itself only when a figure differed
+      // (common.js:156); the card is always open, every field drawn. Where the old fold was closed, its one line's
+      // figures are each in a field, followed by "kW" (the line's figures as Explorer's line wrote them, withUnits).
+      fact('server power: open, every field drawn (F11: always; the old page opened it by itself when a figure differed, common.js:156)', c.open, p?.open ?? null, { to: true, reason: PAGE_REASONS.open })
+      if (!c.open)
+        fact(
+          'server power: the old closed line\'s figures, each in its field followed by "kW" (F11)',
+          withUnits(c.line.replace(/ ✎ Edit$/, '')),
+          p ? p.fields.map((f, i) => `${f.label} ${f.value} ${p.units[i] ?? ''}`.trim()).join(' · ') : null,
+        )
       fact('server power: each field\'s name and figure', c.fields.map((/** @type {any} */ f) => [f.label, f.value]), p?.fields.map((f) => [f.label, f.value]))
     }
   }
@@ -254,8 +334,7 @@ export function comparePage(old, oldAt, drawn, h) {
   // (Metric stays where a reader can reach it), and only its line is compared.
   const words = drawn.panel && drawn.blob.state !== 'no-results' ? { title: drawn.panel.title, caption: drawn.panel.caption ?? '', method: drawn.panel.method } : null
   const w = h.comparePanelWords(o, words, h.hardware, false)
-  counted += w.counted
-  found.push(...w.found)
+  add(w)
   // Task 7: the "more" button, under the ranked bars, the body line or the nothing-ranked line (D94, D101; Codex #17).
   const oldMore = oldAt.shown?.panel?.more ?? null
   fact('the "more" button\'s words (summary.js:98-99, common.js:413-417)', oldMore?.text ?? null, drawn.more)
@@ -269,17 +348,15 @@ export function comparePage(old, oldAt, drawn, h) {
       chart: !!drawn.perBatch && (drawn.perBatch.readings.length > 0 || drawn.perBatch.barsDrawn > 0),
     })
     fact("beside the empty line: the blob holds no rows and no per-batch body", { rows: 0, perBatch: null }, { rows: (drawn.blob.rows ?? []).length, perBatch: drawn.blob.perBatch ?? null })
-    return { counted, found }
+    return done()
   }
   fact('the ranked total', oldAt.total, drawn.blob.total)
   if (o.context.point) {
     const r = compareBatchBars(oldAt, o, drawn, h)
-    counted += r.counted
-    found.push(...r.found)
+    add(r)
   } else if (o.rows.length) {
     const r = compareRankedBars(oldAt, o, drawn, h)
-    counted += r.counted
-    found.push(...r.found)
+    add(r)
   } else fact('no ranked bars where nothing is shown', null, drawn.ranked)
   // The blob's rows (D105): the rows Show keeps, each with both runs, the ratio and the bars.
   const byModel = new Map(o.ranked.map((/** @type {any} */ x) => [x.model, x]))
@@ -289,7 +366,7 @@ export function comparePage(old, oldAt, drawn, h) {
   const wasRows = o.rows.map((/** @type {any} */ r) => [r.model, sideOf(byModel.get(r.model)?.rngd), sideOf(byModel.get(r.model)?.gpu), byModel.get(r.model)?.ratio ?? null, r.bars])
   const isRows = (drawn.blob.rows ?? []).map((/** @type {any} */ r) => [r.model, sideOf(r.rngd), sideOf(r.gpu), r.ratio, [r.bars.rngd, r.bars.gpu]])
   fact("the blob's rows: model, each side's run, count, value and bound flag, the ratio and both bars (D105; within 1e-9)", wasRows, near(wasRows, isRows) ? wasRows : isRows)
-  return { counted, found }
+  return done()
 }
 /**
  * Task 7: the ranked bars as drawn against the old page's (summary.js:100-128) for a link whose metric is one of the
@@ -299,30 +376,19 @@ export function comparePage(old, oldAt, drawn, h) {
  * Codex #22).
  * @param {Record<string, any>} oldAt @param {any} o oldRankFacts(oldAt) @param {import('./summary-page.mjs').DrawnSummary} drawn
  * @param {{ rn: (t: string) => string }} h
- * @returns {{ counted: number, found: Found[] }}
+ * @returns {Tallied}
  */
 export function compareRankedBars(oldAt, o, drawn, h) {
-  /** @type {Found[]} */
-  const found = []
-  let counted = 0
-  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b)
-  /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} */
-  const fact = (name, was, is, changed) => {
-    counted++
-    if (same(was, is)) return
-    if (changed && same(changed.to, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
-    else found.push({ fact: name, old: changed ? changed.to : was, new: is })
-  }
+  const { fact, differ, done } = pageTally()
   /** Lengths within 0.02 percentage points (layout rounds to a 64th of a pixel). @param {string} name @param {number[]} want @param {number[]} got */
   const near = (name, want, got) => {
-    counted++
     const ok = want.length === got.length && want.every((x, i) => Math.abs(x - /** @type {number} */ (got[i])) <= 0.02)
-    if (!ok) found.push({ fact: name, old: want, new: got })
+    differ(name, want, got, ok ? undefined : { fact: name, old: want, new: got })
   }
   const t = drawn.ranked
   const rows = /** @type {any[]} */ (oldAt.shown?.rows ?? [])
   fact('the ranked bars are drawn: a table named by the title (D95)', o.words?.title ?? null, t?.label ?? null)
-  if (!t) return { counted, found }
+  if (!t) return done()
   fact('the key in the bars\' head: RNGD, then the GPU compared (D100 (3))', (o.words?.key ?? []).map(h.rn), t.key)
   fact('the rows: the models in order', rows.map((r) => r.model), t.rows.map((r) => r.model))
   const gpuName = h.rn(o.context.gpuHardware ?? 'GPU')
@@ -354,12 +420,12 @@ export function compareRankedBars(oldAt, o, drawn, h) {
     near(`${at}: both bars' lengths as laid out, against the old widths as written (within 0.02 %)`, [r.bars.rngd, r.bars.gpu], n ? [n.bars.rngd, n.bars.gpu] : [])
     near(`${at}: both bars' lengths as laid out, against the blob (within 0.02 %)`, blobRow ? [blobRow.bars.rngd, blobRow.bars.gpu] : [], n ? [n.bars.rngd, n.bars.gpu] : [])
   }
-  return { counted, found }
+  return done()
 }
 /**
  * @typedef {{
  *   hardware: string[], oldRankFacts: (f: any) => any,
- *   comparePanelWords: (o: any, n: any, h: string[], key: boolean) => { counted: number, found: Found[] },
+ *   comparePanelWords: (o: any, n: any, h: string[], key: boolean) => Tallied,
  *   rn: (t: string) => string, name: (runId: string) => string, fmt: (v: number) => string,
  *   labelsInFull: (drawn: { x: string, text: string }[], labels: string[]) => boolean, reasons: Record<string, string>,
  * }} PageHelpers
@@ -374,25 +440,15 @@ export function compareRankedBars(oldAt, o, drawn, h) {
  * drawn in full. The blob's groups against the old ones (what the chart is given, D105).
  * @param {Record<string, any>} oldAt @param {any} o oldRankFacts(oldAt) @param {import('./summary-page.mjs').DrawnSummary} drawn
  * @param {PageHelpers} h
- * @returns {{ counted: number, found: Found[] }}
+ * @returns {Tallied}
  */
 export function compareBatchBars(oldAt, o, drawn, h) {
-  /** @type {Found[]} */
-  const found = []
-  let counted = 0
-  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b)
-  /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} */
-  const fact = (name, was, is, changed) => {
-    counted++
-    if (same(was, is)) return
-    if (changed && same(changed.to, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
-    else found.push({ fact: name, old: changed ? changed.to : was, new: is })
-  }
+  const { fact, done } = pageTally()
   const old = o.perBatch
   const d = drawn.perBatch
   const blob = drawn.blob.perBatch ?? null
   fact('the per-batch body is drawn exactly where the old page drew its tiles', !!old, !!d && d.tiles.length > 0)
-  if (!old || !d) return { counted, found }
+  if (!old || !d) return done()
   const tiles = /** @type {any[]} */ (oldAt.shown?.tiles ?? [])
   fact('the tiles: a group named "Models"', 'Models', d.group)
   fact('the tiles: the models in order', tiles.map((t) => t.name), d.tiles.map((t) => t.model))
@@ -400,7 +456,7 @@ export function compareBatchBars(oldAt, o, drawn, h) {
   fact('the tiles: each a button; the old page\'s checked tile pressed, the others not (Codex #23)', tiles.map((t) => [true, t.on && t.checked ? 'true' : 'false']), d.tiles.map((t) => [t.button, t.pressed]))
   fact('the picked heading: the model, then its comparison line (Codex #21)', [old.heading[0], h.rn(old.heading[1])], [d.heading, d.comparison])
   fact('"No measured batches."', old.empty, d.empty)
-  if (old.empty) return { counted, found }
+  if (old.empty) return done()
   const names = old.series.map((/** @type {any} */ x) => h.name(x.run))
   const groups = /** @type {any[]} */ (old.groups)
   // The labels and the names the new page writes: each listed (D100 (3), (4)).
@@ -439,7 +495,7 @@ export function compareBatchBars(oldAt, o, drawn, h) {
     (blob?.groups ?? []).map((/** @type {any} */ g) => [g.conc, round(g.rngd), round(g.gpu), round(g.ratio)]),
   )
   fact("the blob's picked model and its two runs", [old.pick, ...old.series.map((/** @type {any} */ x) => x.run)], [blob?.pick, ...(blob?.series ?? []).map((/** @type {any} */ x) => x.run)])
-  return { counted, found }
+  return done()
 }
 const REASON_SPACE = 'D100 (10): one space, not two, between a value and its count'
 const REASON_DASH = 'D100 (9): a dash where a row has no multiple (question 13)'
@@ -470,7 +526,7 @@ export function acceptedList(REASONS) {
     { id: 'D100 (9) dash', reason: REASONS.dash, decided: 'D100 (9), question 13; tasks 5 and 7', shown: 'link' },
     { id: 'D100 (10) one space', reason: REASONS.space, decided: 'D100 (10); task 5', shown: 'link' },
     { id: 'method sentence', reason: REASONS.method, decided: 'task 5\'s open item; portal-orch, 14 Dec; task 6', shown: 'link' },
-    { id: 'server power line', reason: PAGE_REASONS.edit, decided: 'D99, D100 (8); portal-orch for task 7', shown: 'link' },
+    { id: 'always open', reason: PAGE_REASONS.open, decided: 'F11; the designer\'s answer to question 3, 15 Dec; feedback round 1 task 3 (it replaces "server power line", D99, D100 (8))', shown: 'link' },
     { id: 'layout B2', reason: REASON_B2, decided: 'decisions 14 Dec (option A, layout B2); B2 plan question 9; task 6', shown: 'link' },
     { id: 'one batch', reason: REASON_ONE, decided: 'task 8 (kit candidate K54); task 9 adds the links', shown: 'link' },
   ]
@@ -479,7 +535,7 @@ export function acceptedList(REASONS) {
 export const NOT_COMPARED = [
   ['D100 (3) the key\'s place', 'The two-colour key heads the bars\' column in the table (D95); the old page drew it over the list. Its words are compared ("the key in the bars\' head"), not its place.'],
   ['the values in a column of their own', 'Task 7: the two values sit in a column at the bars\' right, so every track has one length; the prototype had them in the bars\' cell. Values and bar lengths are compared, not the column.'],
-  ['D100 (8) no accent on a changed server power', 'The old page coloured a changed figure in the fold; the new fold does not (D99). The figures, the fold\'s open state and its closed line are compared; colours in the column are not read.'],
+  ['D100 (8) no accent on a changed server power', 'The old page coloured a changed figure in the fold; the new card does not (D99). The figures, the card being open, and the old closed line\'s figures in its fields are compared; colours in the column are not read.'],
   ['no RNGD result: the panel stays', 'Task 6: with no RNGD platform at the shape the old page drew no panel; the new one keeps its bar (Metric) and title. Only the line "No RNGD results for this task." is compared.'],
   ['D91: a layout run after its plain run', 'No fixture can put one there (task 1, builder question 2): src/domain/summary/pick.test.ts holds "the last in pool order wins" both ways.'],
   ['no GPU at the shape', 'Task 4: the old page set Compare with to "hw:undefined"; the new one selects none. No link reaches it: src/domain/summary/state.test.ts.'],
@@ -623,6 +679,10 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
         // The per-batch chart's labels by band, not position (withBands: their x depends on when the chart is read).
         const kept = drawn.perBatch ? { ...drawn, perBatch: { ...drawn.perBatch, labels: withBands(drawn.perBatch.labels) } } : drawn
         record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}`, kept)
+        // The same page less what feedback round 1 task 3 takes away (F11; the round plan's Codex review, #1): the server
+        // power fold's open state and closed line, as read and as the blob gives them. This line holds everything else
+        // on the page to its digest while the whole page's line above changes with the fold.
+        record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}, less the fold's state and line`, lessFold(kept))
         return drawn
       },
       async oldFacts(address, featured) {
@@ -670,8 +730,16 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
       at.link = link.name
       for (const c of COMPARISONS) {
         at.comparison = c.name
-        const { counted, found } = await c.compare({ browser, oldBase, newBase, link, ctx })
+        const tallied = await c.compare({ browser, oldBase, newBase, link, ctx })
+        const { counted, found } = tallied
         compared += counted
+        // The record lists every fact (feedback round 1 task 3): the facts listed must be the ones counted, and their
+        // differences exactly those found, in order.
+        const listed = tallied.facts.filter((x) => x.found).map((x) => x.found)
+        if (tallied.facts.filter((x) => x.counted).length !== counted || listed.length !== found.length || listed.some((x, i) => x !== found[i])) {
+          console.log(`DIFFERENT  ${c.name}: ${link.name}: every fact compared is listed for the record\n     old: ${counted} facts, ${found.length} differences\n     new: ${tallied.facts.length} listed, ${listed.length} with a difference`)
+          bad++
+        }
         ran.set(c.name, (ran.get(c.name) ?? 0) + 1)
         // A difference accepted with a reason that is not on the list is not accepted.
         const checked = found.map((x) => {
@@ -679,8 +747,9 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
           return { ...x, parts, offList: !!x.accepted && !parts }
         })
         const unexpected = checked.filter((x) => !x.parts)
-        for (const x of checked) record.fact(link.name, c.name, x.fact, x.parts ? `accepted:${x.parts.map((r) => idOf.get(r)).join(',')}` : x.offList ? `DIFFERENT, off the list: ${x.accepted}` : 'DIFFERENT', x.old, x.new)
-        record.head(link.name, c.name, `# ${counted} facts, ${found.length - unexpected.length} accepted, ${unexpected.length} different`)
+        // Every fact, "same" or the outcome of its difference (fact-record.mjs's facts()).
+        const outcome = new Map(checked.map((x, i) => [found[i], x.parts ? `accepted:${x.parts.map((r) => idOf.get(r)).join(',')}` : x.offList ? `DIFFERENT, off the list: ${x.accepted}` : 'DIFFERENT']))
+        record.facts(link.name, c.name, tallied, (f) => outcome.get(f) ?? 'DIFFERENT')
         console.log(`${unexpected.length ? 'DIFFERENT' : 'same     '}  ${c.name}: ${link.name}  (${counted} facts${found.length > unexpected.length ? `, ${found.length - unexpected.length} accepted` : ''})`)
         for (const x of checked) {
           const tag = x.parts ? `accepted [${x.parts.map((r) => idOf.get(r)).join(', ')}]: ` : x.offList ? 'DIFFERENT, accepted with a reason not on the list: ' : ''

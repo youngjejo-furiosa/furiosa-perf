@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { basisDiffers, basisOf, captionWords, checksSummary, classicChromeWrapper, download, downloads, kitCase, lineOneOf, tallyLines, unitGaps } from './harness.mjs'
+import { basisDiffers, basisOf, captionWords, checksSummary, classicChromeWrapper, download, downloads, kitCase, lineOneOf, tallyLines, unitGaps, tallHeight } from './harness.mjs'
 
 /** @param {...{ kind: string, text: string, runId?: string, value?: number }[]} lines */
 const blob = (...lines) => JSON.stringify(lines)
@@ -351,5 +351,22 @@ describe('downloads and download: the files a step saves', () => {
     const page = fakePage()
     await expect(download(/** @type {any} */ (page), async () => { throw new Error('boom') }, { settle: 10 })).rejects.toThrow('boom')
     expect(page.listeners()).toBe(0)
+  })
+})
+
+// Feedback round 1 task 1 (F25): pictures and measures use a tall window. With the app layout a full-page picture is
+// one window, so the window is made as tall as the longer region plus the bar; with no regions (the page scrolls, as
+// before the round and below 60rem), as tall as the document.
+describe('tallHeight', () => {
+  it('with regions: the bar plus the longer region, rounded up', () => {
+    expect(tallHeight({ bar: 56, regions: [965.2, 1421], document: 1000 })).toBe(1477)
+    expect(tallHeight({ bar: 56, regions: [1200.4], document: 900 })).toBe(1257)
+  })
+  it('with no regions: the document, rounded up', () => {
+    expect(tallHeight({ bar: 56, regions: [], document: 1476.6 })).toBe(1477)
+  })
+  it('never more than the cap a picture can take', () => {
+    expect(tallHeight({ bar: 56, regions: [], document: 40000 })).toBe(16000)
+    expect(tallHeight({ bar: 56, regions: [], document: 40000 }, 9000)).toBe(9000)
   })
 })

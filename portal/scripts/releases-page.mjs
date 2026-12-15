@@ -4,8 +4,8 @@
 //   blob   the page's `data-facts` (D148): the state, the body, the view, the controls with their option lists, the
 //          words, and (once tasks 7 to 9 draw them) the rows, the arrows and the per-batch body;
 //   drawn  the page itself: the level-1 titles; each card's title; each control of the column with its label and the
-//          value its trigger, chip or field shows; the server power fold (its trigger, whether it is open, its closed
-//          line and its field); the bar's selects (label, value shown, whether it can be chosen, and what describes it)
+//          value its trigger, chip or field shows; the Server power card (always open, feedback round 1 F11: its title,
+//          whether its field is drawn, its name and figure, and the unit after it); the bar's selects (label, value shown, whether it can be chosen, and what describes it)
 //          and the view switch at its end (its label, chips and the pressed one); the panel's title, the method note's
 //          lines, the caption's lines, the body line, the empty line, the "more" button, a failure alert and a spinner.
 // The kit's Select draws its list only once opened, so the option lists come from the blob; releases-checks.mjs opens
@@ -18,7 +18,7 @@
  *   h1: string[],
  *   cards: string[],
  *   controls: DrawnControl[],
- *   power: { title: string, open: boolean, line: string | null, fields: { label: string, value: string }[] } | null,
+ *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
  *   bar: DrawnControl[],
  *   view: { label: string, options: string[], pressed: string[] } | null,
  *   panel: { title: string, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean } | null,
@@ -73,7 +73,7 @@ export function drawnReleases() {
   const alertOf = (/** @type {Element | null | undefined} */ e) => (e?.querySelector('[role="alert"], [data-slot="alert"]') ? t(e.querySelector('[role="alert"], [data-slot="alert"]')) : null)
   const column = host?.querySelector('.side-page-column')
   const side = host?.querySelector('.side-page-main')
-  const cards = [...(column?.querySelectorAll('.control-groups-card:not(.control-groups-fold)') ?? [])]
+  const cards = [...(column?.querySelectorAll('.control-groups-card:not([data-group="power"])') ?? [])]
   /** @param {Element} field @returns {DrawnControl | null} */
   const control = (field) => {
     const trigger = field.querySelector('[data-slot="select-trigger"], button[aria-haspopup="listbox"]')
@@ -97,21 +97,24 @@ export function drawnReleases() {
     if (input) return { label: t(field.querySelector(':scope > label')), key: null, shown: input.value, kind: 'number' }
     return null
   }
-  // The column's controls in order: the fields of each card, outside the server power fold.
+  // The column's controls in order: the fields of each card, outside the Server power card.
   const controls = cards.flatMap((card) =>
-    [...card.querySelectorAll('.ui-field, .chip-row')].filter((f) => !f.closest('.control-groups-fold') && !f.parentElement?.closest('.ui-field, .chip-row')).flatMap((f) => {
+    [...card.querySelectorAll('.ui-field, .chip-row')].filter((f) => !f.closest('[data-group="power"]') && !f.parentElement?.closest('.ui-field, .chip-row')).flatMap((f) => {
       const c = control(f)
       return c ? [c] : []
     }),
   )
-  const fold = column?.querySelector('.control-groups-fold')
-  const foldTrigger = fold?.querySelector('[data-slot="collapsible-trigger"]')
-  const power = fold
+  // Server power (feedback round 1, F11): a plain card, always open, its own (data-group="power"). Its title; whether
+  // every field is drawn (open: none hidden in a closed fold); each field's name and figure; and the unit drawn after
+  // each figure.
+  const powerCard = column?.querySelector('.control-groups-card[data-group="power"]')
+  const powerRows = [...(powerCard?.querySelectorAll('.ui-field') ?? [])]
+  const power = powerCard
     ? {
-        title: t(foldTrigger),
-        open: foldTrigger?.getAttribute('aria-expanded') === 'true',
-        line: fold.querySelector('.control-groups-summary') ? t(fold.querySelector('.control-groups-summary')) : null,
-        fields: [...fold.querySelectorAll('.ui-field')].map((f) => ({ label: t(f.querySelector('label')), value: /** @type {HTMLInputElement} */ (f.querySelector('input'))?.value ?? '' })),
+        title: t(powerCard.querySelector('h2')),
+        open: powerRows.length > 0 && powerRows.every((f) => f.checkVisibility() && !f.closest('[inert]')),
+        fields: powerRows.map((f) => ({ label: t(f.querySelector('label')), value: /** @type {HTMLInputElement} */ (f.querySelector('input'))?.value ?? '' })),
+        units: powerRows.map((f) => t(f.querySelector('.server-power-unit'))),
       }
     : null
   const card = side?.querySelector('.ui-card')

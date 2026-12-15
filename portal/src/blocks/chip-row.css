@@ -12,3 +12,10 @@
 .chip-row-scroll {
   margin-inline: calc(-1 * var(--ui-space-1));
 }
+/* ui-kit-gap: a sideways scroll area that passes the vertical wheel on (kit ask K69; feedback round 1, task 2). The
+ * kit's ScrollArea contains overscroll on both axes, so the chips stopped a vertical wheel over them even with nothing to
+ * scroll sideways (task 1: Explorer's Batches chips held the page's wheel at 400 of 477). The row's own axis stays
+ * contained. The rule reaches the kit's viewport, the area's one child, by its data-slot marker, not a kit class. */
+.chip-row-scroll > [data-slot="scroll-area-viewport"] {
+  overscroll-behavior-y: auto;
+}

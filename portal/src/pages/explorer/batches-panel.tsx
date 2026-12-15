@@ -170,9 +170,11 @@ export function BatchesStandIn(props: BatchesStandInProps): React.JSX.Element {
 }
 // The stand-in's card, returned as elements (not a component of its own), so BatchesPanel draws the same Panel and
 // BatchesBar as the drawn card in the same places.
+// While the files load (children is the loading line) the card keeps the height it had with its table (F10); a failed
+// file (nothing under the bar) lets go.
 function standInCard({ follows, onCsv, children, ...chips }: BatchesStandInProps): React.JSX.Element {
   return (
-    <Panel title="Batches" bar={<BatchesBar {...chips} onCsv={onCsv} csvReady={false} />} description={batchesFollowText({ follows })} raised>
+    <Panel title="Batches" bar={<BatchesBar {...chips} onCsv={onCsv} csvReady={false} />} description={batchesFollowText({ follows })} raised busy={children !== null && children !== undefined}>
       {children}
     </Panel>
   )

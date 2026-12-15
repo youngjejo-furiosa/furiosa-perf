@@ -34,6 +34,13 @@ export interface SettingsStore {
   hrefFor(page: PageId, settings?: Patch): string
   /** Go to a page as following a link to hrefFor(page) does: a new entry, so Back returns. Nothing if already there. */
   open(page: PageId): void
+  /**
+   * The current history entry's identity (feedback round 1, F8; Codex #9): kept in the entry's history state beside
+   * the mark, given the first time it is asked for on an entry, with a replace of the same address that tells nobody.
+   * Two entries with the same address have two ids, and a reload finds the same one. The shell keys each region's
+   * remembered scroll by it.
+   */
+  entry(): string
 }
 
 export interface SetOptions {
@@ -61,6 +68,13 @@ const markOf = (state: unknown): string | undefined =>
   state !== null && typeof state === 'object' && typeof (state as { mark?: unknown }).mark === 'string'
     ? (state as { mark: string }).mark
     : undefined
+const entryOf = (state: unknown): string | undefined =>
+  state !== null && typeof state === 'object' && typeof (state as { entry?: unknown }).entry === 'string'
+    ? (state as { entry: string }).entry
+    : undefined
+// Ids unique within a session's history: a reload starts the counter again, but not the clock.
+let entries = 0
+const newEntryId = () => `${Date.now().toString(36)}.${(entries++).toString(36)}`
 const EVENTS = ['popstate', 'hashchange'] as const
 
 function applyPatch(settings: RawSettings, patch: Patch): Record<string, string> {
@@ -196,6 +210,17 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
     hrefWith: (patch) => codec.write(next(patch)),
 
     hrefFor,
+
+    entry() {
+      const state: unknown = win.history.state
+      const known = entryOf(state)
+      if (known !== undefined) return known
+      const id = newEntryId()
+      const base = state !== null && typeof state === 'object' ? (state as Record<string, unknown>) : {}
+      // No address given: the entry keeps its address exactly as it is written, encoding and all (arrival writes nothing).
+      win.history.replaceState({ ...base, entry: id }, '')
+      return id
+    },
 
     open(page) {
       const url = hrefFor(page)

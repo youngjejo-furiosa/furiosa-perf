@@ -61,7 +61,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readLinks } from './explorer-old.mjs'
-import { explorerApp, launch, PORTAL, readBasis, run, SITE_OLD } from './harness.mjs'
+import { explorerApp, fullShot, launch, PORTAL, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -699,9 +699,8 @@ await run(async () => {
                 against: f.against,
                 multiple: f.multiple,
                 axes: [r.x, r.y, r.slo, r.model, r.shape, r.view],
-                // The closed Power and cost line (B2 task 4): the hardware drawn, then rack power.
-                // Its words: the narrow no-break space between a number and its unit read as a space (B2 task 6).
-                power: [...document.querySelectorAll('.control-groups-summary')].map((e) => (e.textContent ?? '').replace(/\u202F/g, ' ')).join(' | '),
+                // Power and cost's figures as drawn (always open, feedback round 1 F11): each row's name, figure and unit.
+                power: [...document.querySelectorAll('.control-groups-card[data-group="power"] .ui-field')].map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`).join(' | '),
               }
             })),
             two: basis?.lines[1] ?? '',
@@ -722,7 +721,7 @@ await run(async () => {
         if (picksShots && hash === cases[0]) {
           await button.click()
           await page.waitForTimeout(100)
-          await page.screenshot({ path: join(picksShots, 'picks-exact-copied-1440.png'), fullPage: true })
+          await fullShot(page, { path: join(picksShots, 'picks-exact-copied-1440.png') })
         }
         await context.close()
         // Opened fresh, in a new browser context.
@@ -737,8 +736,8 @@ await run(async () => {
         const good =
           copied.length >= 1 && label === 'Copied' && status === 'Copied' && after === 'Copy link to these exact runs' && link.startsWith(app.base) &&
           !keys.has('drawer') && written && JSON.stringify(reopened) === JSON.stringify(before) && before.differs.length === 0 &&
-          // The closed Power and cost line was read, so its equality means something (Codex #24 on the B2 plan).
-          /· rack \d/.test(before.power) &&
+          // Power and cost's rows were read, so their equality means something (Codex #24 on the B2 plan).
+          /Rack power \d+(\.\d+)? kW$/.test(before.power) &&
           (hash.includes('kw_rngd=4') ? keys.get('kw_rngd') === '4' && keys.get('vs') === h100 : keys.get('kw_rtx') === '7')
         if (!good) ok = false
         seen.push({ hash: hash.slice(0, 60), link: link.slice(app.base.length, app.base.length + 80), label, status, after, keys: [...keys.keys()], same: JSON.stringify(reopened) === JSON.stringify(before), multiple: before.multiple, power: before.power, ...(good ? {} : { before, reopened }) })
@@ -768,8 +767,8 @@ await run(async () => {
           return {
             ...(await p.evaluate(() => ({
               series: JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').series.map((/** @type {{ run: string, points: unknown }} */ s) => [s.run, s.points]),
-              // Its words: the narrow no-break space between a number and its unit read as a space (B2 task 6).
-                power: [...document.querySelectorAll('.control-groups-summary')].map((e) => (e.textContent ?? '').replace(/\u202F/g, ' ')).join(' | '),
+              // Power and cost's figures as drawn (always open, feedback round 1 F11).
+              power: [...document.querySelectorAll('.control-groups-card[data-group="power"] .ui-field')].map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`).join(' | '),
             }))),
             three: basis?.lines[2] ?? '',
             differs: basis?.differs ?? ['no chart'],
@@ -801,7 +800,7 @@ await run(async () => {
         const keys = qs(new URL(link).hash)
         const pinned = ['kw_rngd', 'kw_rtx', 'kw_h100', 'kw_h200'].map((k) => keys.get(k))
         const good = JSON.stringify(pinned) === JSON.stringify(['3', '6.5', '10.2', '10.2']) && carried.power.includes('RNGD 5 kW') &&
-          JSON.stringify(opened) === JSON.stringify(before) && before.differs.length === 0 && !qs(hash).has('kw_other') && /· rack \d/.test(before.power)
+          JSON.stringify(opened) === JSON.stringify(before) && before.differs.length === 0 && !qs(hash).has('kw_other') && /Rack power \d+(\.\d+)? kW$/.test(before.power)
         verdict('picks-exact-power: copied with no power of its own, opened in a tab whose address carries RNGD 5 kW and RTX PRO 6000 9 kW, the link draws the sender\'s figures and points (slice 3 Codex #2)',
           good, good ? { pinned, power: opened.power } : { pinned, carried: carried.power, before, opened, hash })
       }
@@ -902,7 +901,7 @@ await run(async () => {
         await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"] svg'), null, { timeout: 15000 })
         await page.waitForTimeout(600)
         if (file.includes('-2x')) await page.locator('.side-page-column').screenshot({ path: join(picksShots, file) })
-        else await page.screenshot({ path: join(picksShots, file), fullPage: true })
+        else await fullShot(page, { path: join(picksShots, file) })
         await page.close()
       }
     }
@@ -920,7 +919,7 @@ await run(async () => {
       ]
       for (const [file, hash, width] of pictures) {
         const { page } = await open(hash, width)
-        await page.screenshot({ path: join(shots, file), fullPage: true })
+        await fullShot(page, { path: join(shots, file) })
         if (file === 'releases-five-1440.png') {
           // The chart panel alone, at 2x, for the line under the chart.
           await page.setViewportSize({ width: 1440, height: 900 })

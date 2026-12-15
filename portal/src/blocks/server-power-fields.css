@@ -1,5 +1,18 @@
-/* Server power's rows: one label column, so every field starts at the same place (the kit's field-rows pattern),
- * as wide as Compare's count rows, so the column's labels line up from group to group. No rule aims at a kit class. */
+/* Server power's rows (feedback round 1, F11): one label column, so every field starts at the same place (the kit's
+ * field-rows pattern), as wide as Compare's count rows, so the column's labels line up from group to group. The set of
+ * rows (the server rows, and Explorer's rack power row after them) and the notes under it are one stack at the kit's
+ * 16 px between rows (--ui-space-4, the FieldGroup's own gap), so the rack power row sits as one more row of the set.
+ * No rule aims at a kit class. */
 .server-power-fields {
   --ui-field-label-width: 6.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+}
+/* ui-kit-gap: a number field's unit (kit ask K70). "kW" after each field, in the place the field-rows pattern gives a
+ * read-out: its own width, never the row's spare room, which the field takes; the read-out's quiet small type. */
+.server-power-unit {
+  flex: none;
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
 }

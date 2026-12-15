@@ -1,5 +1,5 @@
 // RNGD vs GPU's page model (slice 5 task 6): the controls as the page draws them, what each one writes, the server
-// power fold, and the facts blob the page writes for parity and the checks (D105). Pure: SummaryPage reads the store
+// power card, and the facts blob the page writes for parity and the checks (D105). Pure: SummaryPage reads the store
 // and the data hooks, works out the scenario (state.ts) and the ranking (rank.ts), and draws from these.
 //
 // The controls are the old page's (summary.js:43-51) with the shared names and labels (D87): Compare (RNGD, Compare
@@ -11,7 +11,7 @@ import { formatNumber } from '../format'
 import { shapeChoices } from '../run-method'
 import { showChoices } from '../show'
 import { taskName } from '../scenario'
-import { powerFold, type PowerFold } from '../server-power'
+import { powerCard, type PowerCard } from '../server-power'
 import type { PickTile } from '../tiles'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { LoadedRun } from '../../data/types'
@@ -33,8 +33,8 @@ export interface SummaryControls {
   shape: SelectControl
   slo: NumberControl<NumberKey> | undefined
   rack: NumberControl<NumberKey> | undefined
-  /** Server power, folded (D99): the shared fold (server-power.ts) over the families in use. */
-  power: PowerFold | undefined
+  /** Server power (D99), always open (feedback round 1, F11): the shared card (server-power.ts) over the families in use. */
+  power: PowerCard | undefined
   metric: SelectControl
   /** Show, beside Metric on the result panel's bar (D94; task 7). */
   show: SelectControl
@@ -60,7 +60,7 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
     slo: s.metric.uses.slo ? { key: 'slo', label: 'SLO · tok/s per user', value: s.slo } : undefined,
     rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power · kW', value: s.rackKw } : undefined,
     // The families in use as the scenario resolved them (state.ts): none, one or two (Codex #16 on the slice 6 plan).
-    power: powerFold(s.powerFamilies, settings),
+    power: powerCard(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
     show: { key: 'show', label: 'Show', value: String(s.show), options: showChoices(s.featured) },
   }

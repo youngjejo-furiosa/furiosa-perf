@@ -15,8 +15,8 @@
 //   - the column's cards; which controls show, in order (SLO, Rack power and server power with their metric, the view
 //     switch with the at-SLO metrics); each select's label, the value it shows, its value and its options (the lists
 //     from the blob, which releases-checks.mjs holds to the lists the kit draws), whether it can be chosen and what
-//     describes it; the Task chips; the number fields' figures; the server power fold's title, open state, closed line
-//     and field; the view switch;
+//     describes it; the Task chips; the number fields' figures; the server power card's title, that it is open (F11),
+//     the old closed line's figure in its field with "kW", and the field; the view switch;
 //   - the panel's title, the caption's first line, the old method sentences, and the lines the portal adds after them;
 //   - the empty lines (D143), the "more" button and the Show it writes, and the body's one line until tasks 7 to 9.
 // Tags (task 1): a {fallback} link holds the new page at the asked address to the old page at the fallback; an
@@ -35,6 +35,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FactRecord, saveAsked, tally } from './fact-record.mjs'
 import { launch, PORTAL, run, serve } from './harness.mjs'
 import { oldSite, readReleasesLinks, readReleasesOld, RELEASES_LINK_COUNT, releasesOldPage } from './releases-old.mjs'
 import { readReleasesNew } from './releases-page.mjs'
@@ -52,7 +53,8 @@ export const REASONS = {
   view: 'D129, D140, D149 (4): the view switch "View" (Table, Arrows) at the bar\'s end for the three at-SLO metrics, and `view` in the address; in the arrows view Sort by is fixed on Total, drawn disabled, its reason describing it (portal-orch\'s call on plan review Codex #8). The old page had one view',
   dev04: 'D131, D149 (7): `dev=04` reads as ×4 everywhere: Devices shows "RNGD ×4" and the caption says "RNGD ×4."; the old page filtered to ×4 while its select said "All device counts" and its caption "RNGD ×04."',
   featured: 'D143, D149 (8): Featured hiding every ranked row says "No featured model was measured on two or more releases for this selection."; the old page said no model was',
-  names: 'D149 (11): the shared names and labels: Task as chips; "Shape · ISL / OSL"; "SLO · tok/s per user"; the fold titled "Server power", its closed line with "kW" and no "✎ Edit"',
+  names: 'D149 (11): the shared names and labels: Task as chips; "Shape · ISL / OSL"; "SLO · tok/s per user"; the server power card titled "Server power"',
+  open: 'F11 (feedback round 1 task 3; designer, 15 Dec, question 3): nothing folds; the Server power card is always open, its figure in its field followed by "kW", where the old page closed its fold to one line unless the figure differed',
   b2: 'D128, D149 (12): layout B2: the column holds what is compared (RNGD, Scenario); the old View group\'s Metric, Sort by and Show sit on the result panel\'s bar',
   sentences: 'D144, D149 (13): the portal\'s added sentences: the caption\'s second line; in the method note, after the old "≥" sentence on an SLO metric, "A figure between two ≥ values compares the two lower bounds.", and each body\'s own lines after the old ones; in the arrows view the old table sentences give way to "Total = first measured → latest." and the arrows\' own',
   inherited: 'D129, D149 (14): an inherited name falls back: at metric=constructor the old page failed ("M.f is not a function"); the new page shows TPS per kW, as the old page at the fallback address does',
@@ -68,6 +70,7 @@ export const DIFFERENCES = [
   { id: 'D149 (13) sentences', reason: REASONS.sentences, decided: 'D144' },
   { id: 'D149 (14) inherited names', reason: REASONS.inherited, decided: 'D129; plan review Codex #12' },
   { id: 'T6 body line', reason: REASONS.body, decided: 'plan task 6 ("the body, for now, a count of rows")' },
+  { id: 'F11 always open', reason: REASONS.open, decided: 'F11; the designer\'s answer to question 3, 15 Dec; feedback round 1 task 3 (the closed line\'s "kW" was D149 (11)\'s)' },
 ]
 
 // D149 (11): the old labels and the shared ones.
@@ -84,22 +87,18 @@ const queryOf = (address) => Object.fromEntries(new URLSearchParams(address.spli
  * facts at the link's old address; `now` the new page at its new address (releases-page.mjs).
  * @param {Record<string, any>} old @param {import('./releases-page.mjs').DrawnReleases} now @param {ReleasesLink} link
  * @param {{ bounds: string, sortFixed: string }} h the bounds sentence (words.ts) and Sort by's reason (page.ts)
- * @returns {{ counted: number, found: Found[] }}
+ * @returns {{ counted: number, found: Found[], facts: import('./fact-record.mjs').TallyFact[] }}
  */
 export function compareReleasesPage(old, now, link, h) {
-  /** @type {Found[]} */
-  const found = []
-  let counted = 0
+  const t = tally()
   const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b)
   // A fact the page must show as the old page did; or, where a listed difference applies (`changed`), as that entry
   // says, and only so: the old page's way is then a difference too, so a change the page is meant to make cannot go
   // back to the old way and pass.
   /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} */
   const fact = (name, was, is, changed) => {
-    counted++
     const want = changed ? changed.to : was
-    if (!same(want, is)) found.push({ fact: name, old: want, new: is })
-    else if (changed && !same(was, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
+    t.count(name, was, is, !same(want, is) ? { fact: name, old: want, new: is } : changed && !same(was, is) ? { fact: name, old: was, new: is, accepted: changed.reason } : undefined)
   }
   const blob = now.blob ?? {}
   fact('the page\'s one level-1 title', ['Releases'], now.h1)
@@ -113,7 +112,7 @@ export function compareReleasesPage(old, now, link, h) {
       { state: blob.state ?? null, metric: blob.controls?.metric?.value ?? null, failed: now.panel?.failed ?? null },
       link.oldFails ? { to: { state: 'ready', metric: 'tpkw', failed: null }, reason: REASONS.inherited } : undefined,
     )
-    return { counted, found }
+    return t.done()
   }
 
   const asked = queryOf(link.new)
@@ -169,8 +168,16 @@ export function compareReleasesPage(old, now, link, h) {
     } else if (c.kind === 'server power') {
       const p = now.power
       fact('server power: the title', c.title, p?.title ?? null, label(c.title))
-      fact('server power: open by itself when the figure differs from its default (common.js:156)', c.open, p?.open ?? null)
-      if (!c.open) fact('server power: the closed line', c.line, p?.line ?? null, { to: c.line.replace(/ ✎ Edit$/, '').split(' · ').map((/** @type {string} */ x) => `${x} kW`).join(' · '), reason: REASONS.names })
+      // Feedback round 1 task 3 (F11): nothing folds. The old fold opened by itself only when the figure differed
+      // (common.js:156); the card is always open, its field drawn. Where the old fold was closed, its one line's figure
+      // is in the field, followed by "kW".
+      fact('server power: open, every field drawn (F11: always; the old page opened it by itself when the figure differed, common.js:156)', c.open, p?.open ?? null, { to: true, reason: REASONS.open })
+      if (!c.open)
+        fact(
+          'server power: the old closed line\'s figure, in its field followed by "kW" (F11)',
+          c.line.replace(/ ✎ Edit$/, '').split(' · ').map((/** @type {string} */ x) => `${x} kW`).join(' · '),
+          p ? p.fields.map((f, i) => `${f.label} ${f.value} ${p.units[i] ?? ''}`.trim()).join(' · ') : null,
+        )
       fact("server power: the field's name and figure", c.fields.map((/** @type {any} */ f) => [f.label, f.value]), (p?.fields ?? []).map((f) => [f.label, f.value]))
     }
   }
@@ -208,10 +215,21 @@ export function compareReleasesPage(old, now, link, h) {
   fact('the Show the "more" button writes', old.more?.value ?? null, blob.more?.value ?? null)
   const ranked = oldEmpty === null ? `${old.total} ${old.total === 1 ? 'row' : 'rows'} ranked.` : null
   fact('the body line until tasks 7 to 9: the rows ranked, before Show', null, panel?.body ?? null, ranked ? { to: ranked, reason: REASONS.body } : undefined)
-  return { counted, found }
+  return t.done()
 }
 
 // ---- one set, in this process ----------------------------------------------------------------------------------------
+// ---- the fact record (feedback round 1 task 1; the round plan's Codex review, #3, as portal-orch called it) ------------
+// A full run of a set (no filter) writes every fact compared on each link: its name, its outcome (same, accepted:<id> or
+// DIFFERENT) and the digest of the old page's value and the new page's, then the link's count line (fact-record.mjs),
+// one record per set. PARITY_RECORD_SAVE=1 saves it; every later full run diffs the latest with it line for line and
+// fails on any difference. A task that changes a fact proves it through scripts/record-rename.mjs --prove.
+/** @param {SetName} set */
+export const releasesRecord = (set) => ({
+  base: join(PORTAL, '.local', 'parity', `releases-facts.${set}.txt`),
+  latest: join(PORTAL, '.local', 'parity', `releases-facts.${set}.latest.txt`),
+})
+
 /** Where a set's pass leaves what its parent prints and checks. @param {SetName} set */
 const tallyFile = (set) => join(PORTAL, '.local', 'parity', `releases-parity.${set}.json`)
 
@@ -267,6 +285,8 @@ async function compareSet(set, o) {
     const h = { bounds: BOUNDS_COMPARED, sortFixed: SORT_FIXED }
     const reasons = DIFFERENCES.map((d) => d.reason)
     const idOf = new Map(DIFFERENCES.map((d) => [d.reason, d.id]))
+    const index = JSON.parse(readFileSync(join(newSite(set), 'data', 'index.json'), 'utf8'))
+    const record = new FactRecord({ ...releasesRecord(set), masks: index.generated ? [[index.generated, '<generated>']] : [] })
     const oldPage = await releasesOldPage(browser)
     const newPage = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     oldPage.on('pageerror', (e) => errors.push(`old page: ${e.message}`))
@@ -275,7 +295,12 @@ async function compareSet(set, o) {
       const old = await readReleasesOld(oldPage, oldBase, link.old)
       const failedChecks = (old.checks ?? []).filter((/** @type {any} */ c) => !c.ok)
       const now = await readReleasesNew(newPage, newBase, link.new)
-      const { counted, found } = compareReleasesPage(old, now, link, h)
+      const result = compareReleasesPage(old, now, link, h)
+      const { counted, found } = result
+      record.facts(link.name, 'the page', result, (f) => {
+        const id = f.accepted ? idOf.get(f.accepted) : undefined
+        return id ? `accepted:${id}` : f.accepted ? 'DIFFERENT, accepted with a reason not on the list' : 'DIFFERENT'
+      })
       compared += counted
       linksCompared++
       const offList = found.filter((f) => f.accepted && !reasons.includes(f.accepted))
@@ -296,6 +321,19 @@ async function compareSet(set, o) {
     }
     await oldPage.close()
     await newPage.close()
+    if (!o.filter) {
+      const r = record.write(saveAsked(process.env))
+      console.log(`\nReleases, the ${set} set's fact record: ${r.lines} lines -> ${releasesRecord(set).latest}`)
+      if (r.saved) console.log(`  saved as the record later runs must equal: ${releasesRecord(set).base}`)
+      else if (!r.base) {
+        console.log(`DIFFERENT  the ${set} set's fact record is diffed with a saved one\n     old: ${releasesRecord(set).base}\n     new: none saved (PARITY_RECORD_SAVE=1 saves one)`)
+        bad++
+      } else if (r.diff.length) {
+        console.log(`DIFFERENT  the ${set} set's fact record equals the saved one line for line (${releasesRecord(set).base})\n   ${r.diff.length} lines differ:`)
+        for (const d of r.diff.slice(0, process.env.PARITY_ALL ? r.diff.length : 20)) console.log(`   ${d}`)
+        bad++
+      } else console.log(`  equal line for line to the saved record (${releasesRecord(set).base})`)
+    }
   } finally {
     await vite.close()
   }

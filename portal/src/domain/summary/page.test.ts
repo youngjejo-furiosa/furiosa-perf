@@ -9,7 +9,7 @@ import { panelWords } from './words'
 import { pageFacts, perBatchBody, pickPatch, pickTiles, rankedBarRows, selectPatch, summaryControls } from './page'
 import { batchLine, labelsInFull } from '../batch-chart'
 import { numberPatch } from '../controls'
-import { powerFold } from '../server-power'
+import { powerCard } from '../server-power'
 import { batchBars, modelTiles } from './batches'
 import { NARROW_NBSP, panelTitle } from '../format'
 
@@ -77,42 +77,36 @@ describe('labels (D87: the shared ones)', () => {
   })
 })
 
-describe('server power (D99): the two families in use, folded, one line closed, open by itself when changed', () => {
-  // Portal-orch's call for task 7: the fold is Explorer's (ControlGroups' folded card), its closed line with "kW" on
-  // each item, as Explorer's Power and cost line writes it.
-  it('RNGD and the compared GPU\'s family, their figures on one line, each with its unit', () => {
-    const f = powerFold(resolve({}).powerFamilies, {})
-    expect(f?.fields.map((x) => [x.family, x.name, x.kw, x.changed])).toEqual([
-      ['rngd', 'RNGD', 3, false],
-      ['rtx', 'RTX PRO 6000', 6.5, false],
-    ])
-    expect(f?.line).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW')
-    expect(f?.changed).toBe(false)
+describe('server power (D99): the two families in use, always open (feedback round 1, F11)', () => {
+  it('RNGD and the compared GPU\'s family, each with its figure', () => {
+    expect(powerCard(resolve({}).powerFamilies, {})).toEqual({
+      title: 'Server power',
+      fields: [
+        { family: 'rngd', name: 'RNGD', kw: 3, placeholder: false },
+        { family: 'rtx', name: 'RTX PRO 6000', kw: 6.5, placeholder: false },
+      ],
+    })
   })
-  it('a figure that differs from its default is changed, and the fold opens by itself', () => {
+  it('a figure that differs from its default is the field\'s figure; nothing opens, nothing closes', () => {
     const settings = { kw_rtx: '8' }
-    const f = powerFold(resolve(settings).powerFamilies, settings)
-    expect(f?.line).toBe('RNGD 3 kW · RTX PRO 6000 8 kW')
-    expect(f?.fields.find((x) => x.family === 'rtx')?.changed).toBe(true)
-    expect(f?.changed).toBe(true)
-  })
-  it('a typed figure equal to the default is not a change (the old familyKw !== SERVER_KW)', () => {
-    const settings = { kw_rngd: '3' }
-    expect(powerFold(resolve(settings).powerFamilies, settings)?.changed).toBe(false)
+    const f = powerCard(resolve(settings).powerFamilies, settings)
+    expect(f?.fields.find((x) => x.family === 'rtx')?.kw).toBe(8)
+    expect(f && 'line' in f).toBe(false)
+    expect(f && 'changed' in f).toBe(false)
   })
   it('RNGD alone where the GPU has no default power (MI300X), even with kw_other', () => {
     const settings = { gpu: 'hw:MI300X', kw_other: '7' }
-    expect(powerFold(resolve(settings).powerFamilies, settings)?.fields.map((x) => x.family)).toEqual(['rngd'])
+    expect(powerCard(resolve(settings).powerFamilies, settings)?.fields.map((x) => x.family)).toEqual(['rngd'])
   })
   it('H100 is a placeholder figure', () => {
     const settings = { gpu: 'hw:H100-80GB-HBM3' }
-    expect(powerFold(resolve(settings).powerFamilies, settings)?.fields.map((x) => [x.name, x.placeholder])).toEqual([
+    expect(powerCard(resolve(settings).powerFamilies, settings)?.fields.map((x) => [x.name, x.placeholder])).toEqual([
       ['RNGD', false],
       ['H100', true],
     ])
   })
   it('none for a metric that does not divide by server power', () => {
-    expect(powerFold(resolve({ metric: 'tps' }).powerFamilies, {})).toBeUndefined()
+    expect(powerCard(resolve({ metric: 'tps' }).powerFamilies, {})).toBeUndefined()
   })
 })
 

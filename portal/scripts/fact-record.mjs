@@ -82,6 +82,25 @@ export class FactRecord {
     this.lines.push([link, where, text].map(oneLine).join('\t'), ...this.pending)
     this.pending = []
   }
+  /**
+   * Every fact of a comparison's tally (feedback round 1 task 1), each with its outcome: "same", or what `outcomeOf`
+   * says of the difference found ("accepted:<id>" or "DIFFERENT…"); a fact found but not counted (a difference noted
+   * beside the counted ones) ends " (not counted)". Then the head: the count, and the accepted and different found.
+   * @param {string} link @param {string} where
+   * @param {{ counted: number, facts: TallyFact[] }} t
+   * @param {(f: Found) => string} outcomeOf
+   */
+  facts(link, where, t, outcomeOf) {
+    let accepted = 0
+    let different = 0
+    for (const f of t.facts) {
+      const outcome = f.found ? outcomeOf(f.found) : 'same'
+      if (outcome.startsWith('accepted')) accepted++
+      else if (outcome !== 'same') different++
+      this.fact(link, where, f.fact, f.counted ? outcome : `${outcome} (not counted)`, f.old, f.new)
+    }
+    this.head(link, where, `# ${t.counted} facts, ${accepted} accepted, ${different} different`)
+  }
   /** A value a comparison was given (a page's facts, a domain module's result). @param {string} link @param {string} what @param {unknown} v */
   value(link, what, v) {
     this.lines.push([link, what, this.digest(v)].map(oneLine).join('\t'))
@@ -102,6 +121,41 @@ export class FactRecord {
     }
     if (!existsSync(this.paths.base)) return { saved: false, base: false, lines: this.lines.length, diff: [] }
     return { saved: false, base: true, lines: this.lines.length, diff: diffLines(readFileSync(this.paths.base, 'utf8'), text) }
+  }
+}
+
+/** @typedef {{ fact: string, old: unknown, new: unknown, accepted?: string }} Found */
+/** @typedef {{ fact: string, old: unknown, new: unknown, found?: Found, counted: boolean }} TallyFact */
+
+/**
+ * A comparison's tally (feedback round 1 task 1; the round plan's Codex review, #3): every fact it compares, by name,
+ * with the two values it held together and the difference it found, if any, for the suite's record; and the count and
+ * the differences found, as the comparison returned them before.
+ */
+export function tally() {
+  /** @type {Found[]} */
+  const found = []
+  /** @type {TallyFact[]} */
+  const facts = []
+  let counted = 0
+  return {
+    /** One fact compared: its name, the two sides compared, and the difference it found (none when equal). @param {string} fact @param {unknown} o @param {unknown} n @param {Found} [f] */
+    count(fact, o, n, f) {
+      counted++
+      facts.push(f ? { fact, old: o, new: n, found: f, counted: true } : { fact, old: o, new: n, counted: true })
+      if (f) found.push(f)
+    },
+    /** A difference noted beside the counted facts, not counted itself. @param {string} fact @param {unknown} o @param {unknown} n @param {Found} f */
+    extra(fact, o, n, f) {
+      facts.push({ fact, old: o, new: n, found: f, counted: false })
+      found.push(f)
+    },
+    /** A fact that must be equal on both sides; a difference is accepted under `id` when one is given. @param {string} fact @param {unknown} o @param {unknown} n @param {string} [id] */
+    same(fact, o, n, id) {
+      const differs = JSON.stringify(o) !== JSON.stringify(n)
+      this.count(fact, o, n, differs ? (id ? { fact, old: o, new: n, accepted: id } : { fact, old: o, new: n }) : undefined)
+    },
+    done: () => ({ counted, found, facts }),
   }
 }
 

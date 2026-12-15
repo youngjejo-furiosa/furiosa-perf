@@ -5,8 +5,9 @@
  *
  * Still the kit's pattern:
  *   - The column is a `ScrollArea` with a `label`. A side panel of sections is the thing that scrolls, and a
- *     ScrollArea gives that region a name and a keyboard stop once it overflows. It takes its height from the box it
- *     is put in (SidePage's column); give that box none and the column is simply as tall as its groups.
+ *     ScrollArea gives that region a name and a keyboard stop once it overflows. It is the app layout's column region
+ *     (regions.tsx `Region`, feedback round 1 F2): at 60rem and wider it fills the shell's row under the bar and
+ *     scrolls by itself; below, it is simply as tall as its groups.
  *   - Each group's fields sit in a `FieldGroup`: it spaces them, so no field needs a margin.
  *   - The area's label is the `label` prop; the titles are level-2 headings (on a portal page they come straight under
  *     the page's level-1 title).
@@ -19,74 +20,36 @@
  *   - A group's fields are 24 px apart, not the kit's 16 (control-groups-fields; designer, 14 Dec: "more space in
  *     between items"); label to control stays the kit's 8, title to first field the card's 16. `ControlStack` is the
  *     same spacing for a stack inside a group.
- *   - Only one group folds (designer, 12 Dec: "Control column: only Power and cost folds"). The pattern folds every
- *     section in an `Accordion type="multiple"`. Here the plain groups (`groups`) are always open, with nothing to
- *     fold and no caret; the one folded group (`folded`) comes last, as the kit's `Collapsible` in its card, closed
- *     unless the page opens it (`open`, `onOpenChange`). Its trigger is the card's title row inside a level-2 heading
- *     (16 px, the normal colour, the kit's caret at the row's end), so the title stays in the page's outline (Codex
- *     #18 on the B2 plan). Two `ui-kit-gap`s (control-groups.css): the card's 24 px padding set by hand, since the
- *     `Collapsible` sits between the card and its parts; the trigger's width, type and caret place.
- *   - `summary`: while closed, one quiet line under the title (the card's description), outside the button, which
- *     describes the trigger (`aria-describedby`), so the button's name stays the title. Not drawn while open.
- *   - `folded` is optional (slice 5 task 2, D99): a page with no group that folds gives only plain groups, and no
- *     Collapsible is drawn. `open` and `onOpenChange` are then optional too; a folded group given without them starts
- *     closed. RNGD vs GPU folds its server power here (slice 5 task 7: Explorer's fold, one shared part), for the metrics
- *     that divide by it; its fields are named by the trigger, whose id it gives (`triggerId`).
+ *   - Nothing folds (feedback round 1, F11; designer, 15 Dec: "I don't understand why Power and Cost panel should be a
+ *     dropdown"). The pattern folds every section in an `Accordion type="multiple"`; here every group is a plain card,
+ *     always open, with nothing to fold and no caret: Explorer's Power and cost and RNGD vs GPU's and Releases' Server
+ *     power too. (Layout B2 folded Power and cost alone, as the kit's `Collapsible` in its card, with a closed line; the
+ *     round withdrew it, and kit asks K50 and K51 with it.) A column that fits its region and holds its length makes an
+ *     open card cost only scrolling (the round plan, question 3).
+ *   - Each card says which group it is (`data-group`, the group's id), for the checks and the parity readers.
+ *   - A group may give its heading an id (`headingId`), for a group whose fields the title names (the Server power card
+ *     of RNGD vs GPU and Releases, whose fields have no legend of their own).
  *   - The cards give up a classic scroll bar's room from their own side padding (L7; control-groups.css).
  *   - The sample sections and the "Reset / Apply" button pair are gone: no group of the portal ends in actions yet.
  */
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  FieldGroup,
-  Heading,
-  ScrollArea,
-} from '@furiosa-ai/ui-kit/components'
-import { useId, useState, type ReactNode } from 'react'
+import { Card, CardContent, CardHeader, CardTitle, FieldGroup, Heading } from '@furiosa-ai/ui-kit/components'
+import type { ReactNode } from 'react'
+import { Region } from './regions'
 import './control-groups.css'
 
 export interface ControlGroup {
   id: string
   title: string
+  // The heading's id, for a group whose fields the title names (RNGD vs GPU's and Releases' Server power).
+  headingId?: string
   children: ReactNode
-}
-
-export interface FoldedGroup extends ControlGroup {
-  // One line of values, shown under the title while the group is closed.
-  summary: ReactNode
-  // The trigger's id, for a group whose fields the trigger names (RNGD vs GPU's server power, slice 5 task 7). None:
-  // the trigger has no id of the portal's (Explorer's Power and cost).
-  triggerId?: string
 }
 
 export interface ControlGroupsProps {
   // The scroll area's name.
   label: string
-  // The plain groups, always open, in order.
+  // The groups, each a card, always open, in order (F11: nothing folds).
   groups: readonly ControlGroup[]
-  // The one group that folds, after the others; none on a page whose groups are all plain.
-  folded?: FoldedGroup
-  open?: boolean
-  onOpenChange?(open: boolean): void
-}
-
-// Whether the folded group is open, per page: closed at first, at every width; once the reader opens or closes it,
-// that choice is kept for the visit (this module lives as long as the page is open) and not in the address (D27).
-const openByPage = new Map<string, boolean>()
-
-export function useFoldOpen(page: string): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(() => openByPage.get(page) ?? false)
-  const change = (next: boolean) => {
-    openByPage.set(page, next)
-    setOpen(next)
-  }
-  return [open, change]
 }
 
 // A stack inside a group (layout B2, L5): its fields at the group's own 24 px. A class given is added, for a stack that
@@ -95,53 +58,23 @@ export function ControlStack({ className, children }: { className?: string; chil
   return <FieldGroup className={className ? `control-groups-fields ${className}` : 'control-groups-fields'}>{children}</FieldGroup>
 }
 
-export function ControlGroups({ label, groups, folded, open = false, onOpenChange }: ControlGroupsProps): React.JSX.Element {
+export function ControlGroups({ label, groups }: ControlGroupsProps): React.JSX.Element {
   return (
-    <ScrollArea className="control-groups" label={label}>
-      <div className="control-groups-body">
-        {groups.map((g) => (
-          <Card key={g.id} className="control-groups-card">
-            <CardHeader>
-              <CardTitle>
-                <Heading className="control-groups-heading" level={2} size="subhead">
-                  {g.title}
-                </Heading>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ControlStack>{g.children}</ControlStack>
-            </CardContent>
-          </Card>
-        ))}
-        {folded !== undefined && <Fold group={folded} open={open} onOpenChange={onOpenChange} />}
-      </div>
-    </ScrollArea>
-  )
-}
-
-function Fold({ group, open, onOpenChange }: { group: FoldedGroup; open: boolean; onOpenChange?(open: boolean): void }) {
-  const summaryId = useId()
-  return (
-    <Card className="control-groups-card control-groups-fold">
-      <Collapsible open={open} onOpenChange={(next) => onOpenChange?.(next)}>
-        <CardHeader>
-          <CardTitle>
-            <Heading className="control-groups-heading" level={2} size="subhead">
-              <CollapsibleTrigger className="control-groups-trigger" id={group.triggerId} aria-describedby={open ? undefined : summaryId}>
-                {group.title}
-              </CollapsibleTrigger>
-            </Heading>
-          </CardTitle>
-          {!open && (
-            <CardDescription id={summaryId} className="control-groups-summary">
-              {group.summary}
-            </CardDescription>
-          )}
-        </CardHeader>
-        <CollapsibleContent>
-          <ControlStack>{group.children}</ControlStack>
-        </CollapsibleContent>
-      </Collapsible>
-    </Card>
+    <Region name="column" label={label} className="control-groups" bodyClassName="control-groups-body portal-column-body">
+      {groups.map((g) => (
+        <Card key={g.id} className="control-groups-card" data-group={g.id}>
+          <CardHeader>
+            <CardTitle>
+              <Heading className="control-groups-heading" id={g.headingId} level={2} size="subhead">
+                {g.title}
+              </Heading>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ControlStack>{g.children}</ControlStack>
+          </CardContent>
+        </Card>
+      ))}
+    </Region>
   )
 }

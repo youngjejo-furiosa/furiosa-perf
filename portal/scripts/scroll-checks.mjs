@@ -1,0 +1,1210 @@
+/// <reference lib="dom" />
+// The scroll checks (feedback round 1, F26; task 1 ports them from the scroll investigation's loops,
+// .local/review/scroll/loops/, and reports/scroll-investigation.md in the orchestration folder). What the designer
+// reported on 15 Dec: the column's end hidden at the page top, the wheel stopping at the column's edge, and the
+// controls jumping when a setting changes the column's or the page's length. The round's gates (plan section 6) are
+// these checks passing. On the build before the round each part that measures a reported fault goes red, and prints
+// the report's figure beside the one it measured (a FIGURE line, not counted as a verdict).
+//
+// The regions are found through harness.mjs regionsInPage: the column's and the main area's scrolling elements, marked
+// data-region from task 2, the column's ScrollArea and the document before. So one check reads both layouts.
+//
+// Parts (all by default; --only fit,jump picks some):
+//   fit     at 60rem and wider: the document does not scroll; the column's end is inside the window with the main
+//           area at its start (report: 65.6 px hidden on Explorer at three sizes and on RNGD vs GPU at two; 40.6 px with
+//           Server power open; none on RNGD vs GPU at 1440x1000, the control); at the main area's end the column's top is
+//           not under the bar (report: 32 px under it)
+//   wheel   the wheel over the column alone reaches the column's end; over the column it moves nothing else (green
+//           before the round too: the kit's `contain`); over the main area it reaches the main area's end and leaves the
+//           column where it is
+//   fold    nothing folds in the column (feedback round 1 task 3, F11): on each of the report's fold scenarios (Power
+//           and cost closing, 454 px; Server power closing at the page end, 80 px; Power and cost opening, the 25 px
+//           wobble) the column has no fold control to press, Power and cost or Server power is drawn with every field
+//           and its "kW", and with the column at its end, nothing in the column moves for 900 ms (sampled every frame)
+//   jump    a click in the column (or a choice on the bar) moves nothing that the reader did not move: the clicked
+//           control, the column's scroll and the main area's, sampled every frame for 900 ms (Codex #7), each within
+//           1 px. Each scenario first proves its own fixture (Codex #8): the target is in view and is what the pointer
+//           hits, the click changed the address or the control, and the content really got shorter, by enough that a
+//           scroll box would clamp. The report's scenarios (284, 454, 195, 80 px; the 25 px wobble) run while the fold
+//           they need exists; the unfolded column's scenarios run on every build. From task 4 (F9) each unfolded
+//           scenario also reads the hold: the region keeps its length while its view still shows content (data-held),
+//           the held space cannot be scrolled into, it goes as the reader scrolls back up, and it is never a gap at the
+//           scroll's start. Data: a search that empties the list near the top holds (nothing moves); deep in the list
+//           it lets go and shows the end of the new content (Codex #6, #10). An open Select in a held column stays
+//           open when content under it gets shorter (kit K27)
+//   load    (F10) Explorer at main scroll 400, files held 600 ms, "Across releases": while the files are held the main area
+//           keeps its scroll (report: 400 -> 203, 197 px), the chart and Batches cards keep their heights (report: 672
+//           -> 633 and 563 -> 328) and the Batches heading stays where it was (Codex #7)
+//   tab     Tab through the column's controls from the page top: the document never moves (report: 0 -> 477, and back
+//           on the next Tab), and each focused control is whole inside its region
+//   keys    focus on the body: Page Down, Space, End, Home, Shift+Space and Page Up scroll the main area; from the bar's
+//           page tab, Page Down scrolls it and the page stays (F7; Codex #12)
+//   back    Back returns each region's scroll, measured nonzero before (F8; Codex #5): Data's main area after "Details";
+//           Explorer's column and main area after the Data tab
+//   narrow  below 60rem (375 and 959 px): one vertical scroller, nothing wider than the window, and the wheel over
+//           every nested surface (the column, each scroll area) moves the document: no dead zone (Codex #4)
+//
+//   node scripts/scroll-checks.mjs                        serves .local/site-new on 5187 (npm run site first)
+//   node scripts/scroll-checks.mjs --base <url>           an app already served there (npm run checks passes this)
+//   node scripts/scroll-checks.mjs --only jump --scenario ex-pick-back
+//   node scripts/scroll-checks.mjs --css '<css>'          a style added to every page: a planted fault, or a control
+//                                                         that removes one (the report's overscroll-behavior: auto)
+//   node scripts/scroll-checks.mjs --gated                only the parts the round's gates hold by now (GATES,
+//                                                         ROUND_TASK): what `npm run checks` runs
+import { launch, launchClassic, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
+
+const PORT = 5187
+const PARTS = ['fit', 'wheel', 'fold', 'jump', 'load', 'tab', 'keys', 'back', 'narrow']
+// The round's task each part is a gate from (plan section 5: the parts task 2 names from task 2 on, every part from
+// task 4 on). `keys` holds before the round (the document is the main area) and must keep holding, so from task 1.
+// Each task that switches a part on raises ROUND_TASK; `npm run checks` runs `--gated`.
+// Task 3 switches on `fold`: the report's fold scenarios (454 and 80 px, the 25 px wobble) can no longer be set up,
+// because nothing folds. `tab` (on from task 2) now runs through Power and cost's and Server power's fields, always
+// open, so it holds the Tab-through-the-column jump (0 -> 477 on the fold's button) on every column page.
+const GATES = /** @type {Record<string, number>} */ ({ keys: 1, fit: 2, tab: 2, wheel: 2, back: 2, narrow: 2, fold: 3, jump: 4, load: 4 })
+const ROUND_TASK = 4
+// The gate's windows and pages (plan section 5, task 2): every page at three desktop sizes, a Run details link among them.
+const RUN = '#run?id=' + encodeURIComponent('H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300')
+const SIZES = /** @type {[number, number][]} */ ([[1440, 1000], [1440, 800], [1280, 720]])
+const ROUTES = ['explorer', 'summary', 'releases', 'data', RUN.slice(1)]
+const COLUMN_ROUTES = ['explorer', 'summary', 'releases']
+const routeName = (/** @type {string} */ r) => (r.startsWith('run?') ? 'run' : r)
+
+/** @typedef {import('playwright-core').Page} Page */
+/** @typedef {import('playwright-core').Locator} Locator */
+/**
+ * @typedef {{ doc: number, docMax: number, colTop: number | null, colBottom: number | null, colHidden: number | null,
+ *   col: number | null, colMax: number | null, colClient: number | null, colEnd: number | null, main: number, mainMax: number,
+ *   mainEnd: number, barBottom: number, hash: string, region: boolean, target: number | null, t?: number }} State
+ */
+
+// In the page: the regions (harness.mjs), and one reading of every scroller. `colEnd` and `mainEnd` are where the
+// region's content ends, from its text and controls only, so a hold (an empty space kept at the end) does not count.
+const INIT = `
+window.__regions = ${regionsInPage.toString()};
+window.__snap = function () {
+  const r = window.__regions();
+  const c = r.columnBox ? r.columnBox.getBoundingClientRect() : null;
+  const de = document.documentElement;
+  const round = (x) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
+  const LEAF = 'button, input, select, textarea, label, p, h1, h2, h3, li, td, th, [role="radio"], [role="tab"], [role="combobox"], svg';
+  const endOf = (box, top, scrolled) => {
+    let end = 0;
+    for (const el of box.querySelectorAll(LEAF)) {
+      const b = el.getBoundingClientRect();
+      if (b.height === 0 && b.width === 0) continue;
+      end = Math.max(end, b.bottom - top + scrolled);
+    }
+    return round(end);
+  };
+  const col = r.column;
+  const colRect = col ? col.getBoundingClientRect() : null;
+  const mainBox = r.mainIsDocument ? (document.querySelector('.side-page-main') || document.querySelector('main') || document.body) : r.main;
+  const mainTop = r.mainIsDocument ? 0 : r.main.getBoundingClientRect().top;
+  const t = document.querySelector('[data-sc-target]');
+  return {
+    doc: round(scrollY), docMax: de.scrollHeight - innerHeight,
+    colTop: round(c && c.top), colBottom: round(c && c.bottom), colHidden: c ? round(Math.max(0, c.bottom - innerHeight)) : null,
+    col: col ? round(col.scrollTop) : null, colMax: col ? col.scrollHeight - col.clientHeight : null, colClient: col ? col.clientHeight : null,
+    colEnd: col && colRect ? endOf(col, colRect.top, col.scrollTop) : null,
+    main: round(r.mainIsDocument ? scrollY : r.main.scrollTop),
+    mainMax: r.mainIsDocument ? de.scrollHeight - innerHeight : r.main.scrollHeight - r.main.clientHeight,
+    mainEnd: endOf(mainBox, mainTop, r.mainIsDocument ? scrollY : r.main.scrollTop),
+    barBottom: r.bar ? r.bar.getBoundingClientRect().bottom : 0, hash: location.hash, region: !r.mainIsDocument,
+    target: t && t.isConnected ? round(t.getBoundingClientRect().top) : null,
+  };
+};
+`
+
+/** @param {number} a @param {number} b */
+const near = (a, b) => Math.abs(a - b) <= 1
+const r1 = (/** @type {number} */ x) => Math.round(x * 10) / 10
+
+await run(async () => {
+  const args = process.argv.slice(2)
+  const take = (/** @type {string} */ flag) => {
+    const at = args.indexOf(flag)
+    return at >= 0 ? args.splice(at, 2)[1] : undefined
+  }
+  let base = take('--base')
+  const onlyArg = take('--only')
+  const scenarioArg = take('--scenario')
+  const gated = args.includes('--gated')
+  const css = take('--css')
+  const parts = onlyArg ? onlyArg.split(',') : gated ? PARTS.filter((p) => (GATES[p] ?? 99) <= ROUND_TASK) : PARTS
+  const unknown = parts.filter((p) => !PARTS.includes(p))
+  if (unknown.length) throw new Error(`--only takes ${PARTS.join(', ')}; got ${unknown.join(', ')}`)
+  if (!base) base = await serve(SITE_NEW, PORT)
+  if (!base.endsWith('/')) base += '/'
+  const browser = await launch()
+
+  let ran = 0
+  let failed = 0
+  /** @type {{ what: string, measured: number, report: number }[]} */
+  const figures = []
+  /** @param {string} name @param {boolean} ok @param {unknown} saw */
+  const verdict = (name, ok, saw) => {
+    ran++
+    if (!ok) failed++
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+  }
+  /** A measured figure beside the scroll investigation's. @param {string} what @param {number} measured @param {number} report */
+  const figure = (what, measured, report) => {
+    figures.push({ what, measured: r1(measured), report })
+    console.log(`FIGURE  ${what}: measured ${r1(measured)}, report ${report}${near(measured, report) ? ' (within 1 px)' : ' (NOT within 1 px)'}`)
+  }
+
+  /** A fresh window at a size, the address opened and drawn. @param {string} hash @param {number} w @param {number} h */
+  const open = async (hash, w, h) => {
+    const context = await browser.newContext({ viewport: { width: w, height: h } })
+    await context.addInitScript(INIT)
+    const page = await context.newPage()
+    await page.goto(`${base}#${hash}`)
+    if (css) await page.addStyleTag({ content: css })
+    await settle(page)
+    return page
+  }
+  /** @param {Page} page */
+  const settle = async (page) => {
+    await page.waitForLoadState('networkidle')
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !!document.querySelector('h1'), undefined, { timeout: 15000 }).catch(() => undefined)
+    await page.waitForTimeout(400)
+  }
+  /** @param {Page} page @returns {Promise<State>} */
+  const snap = (page) => page.evaluate(() => /** @type {any} */ (window).__snap())
+
+  // Where the wheel goes: over the column (inside its visible part), or over the main area (beside the column).
+  /** @param {Page} page @param {'column' | 'main'} where */
+  const pointOver = (page, where) =>
+    page.evaluate((where) => {
+      const r = /** @type {any} */ (window).__regions()
+      const bar = r.bar ? r.bar.getBoundingClientRect().bottom : 0
+      if (where === 'column') {
+        const c = r.columnBox.getBoundingClientRect()
+        const top = Math.max(c.top, bar)
+        const bottom = Math.min(c.bottom, innerHeight)
+        return { x: c.left + Math.min(150, c.width / 2), y: Math.round(top + Math.min(250, (bottom - top) / 2)) }
+      }
+      if (!r.mainIsDocument) {
+        const m = r.main.getBoundingClientRect()
+        return { x: Math.round(m.left + m.width / 2), y: Math.round((Math.max(m.top, bar) + Math.min(m.bottom, innerHeight)) / 2) }
+      }
+      const c = r.columnBox ? r.columnBox.getBoundingClientRect() : null
+      return { x: Math.round(c ? c.right + 300 : innerWidth / 2), y: Math.round(innerHeight / 2) }
+    }, where)
+  /** @param {Page} page @param {'column' | 'main'} where @param {number} dy @param {number} [times] */
+  const wheel = async (page, where, dy, times = 1) => {
+    const p = await pointOver(page, where)
+    await page.mouse.move(p.x, p.y)
+    for (let i = 0; i < times; i++) await page.mouse.wheel(0, dy)
+    await page.waitForTimeout(350)
+  }
+  /**
+   * Wheels a region to its end (setup). Over the main area the wheel is tried at several heights in turn, so a surface
+   * that stops the wheel (the wheel part reports those) does not stop the setup.
+   * @param {Page} page @param {'column' | 'main'} where
+   */
+  const toEnd = async (page, where) => {
+    if (where === 'column') return wheel(page, where, 200, 60)
+    for (const f of [0.5, 0.2, 0.8, 0.35, 0.65]) {
+      const s = await snap(page)
+      if (s.main >= s.mainMax - 1) return
+      const p = await pointOver(page, 'main')
+      const h = page.viewportSize()?.height ?? 1000
+      await page.mouse.move(p.x, Math.round(80 + (h - 120) * f))
+      for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 200)
+      await page.waitForTimeout(350)
+    }
+  }
+  /** The Power and cost fold's or Server power's trigger, if the column still has a fold. @param {Page} page @param {string} name */
+  const foldOf = async (page, name) => {
+    const b = page.locator('[data-region="column"], .side-page-column').first().getByRole('button', { name, exact: true })
+    return (await b.count()) && (await b.first().getAttribute('aria-expanded')) !== null ? b.first() : null
+  }
+
+  /**
+   * The wheel over every nested surface (each kit scroll area in the main area, and the column when it is not a region
+   * of its own: below 60rem it stacks in the page) must move the main scroller (Codex #4). Each surface is put at about
+   * 300 px from the main area's top with room to scroll on (setup, by script), then wheeled once over its middle.
+   * @param {Page} page @param {boolean} withColumn
+   * @returns {Promise<{ dead: string[], live: string[] }>}
+   */
+  const deadZones = async (page, withColumn) => {
+    const surfaces = await page.evaluate((withColumn) => {
+      const r = /** @type {any} */ (window).__regions()
+      const list = []
+      if (withColumn && r.columnBox) list.push({ what: 'the column', i: -1 })
+      ;[...document.querySelectorAll('[data-slot="scroll-area"]')].forEach((el, i) => {
+        if (el.getClientRects().length === 0 || el.closest('[data-slot="navbar"], .ui-navbar') || el.querySelector('[data-region]') || el.matches('[data-region]')) return
+        if (!withColumn && r.columnBox && r.columnBox.contains(el)) return
+        list.push({ what: `scroll area ${i} (${el.getAttribute('data-orientation')}, "${el.querySelector('[aria-label]')?.getAttribute('aria-label') ?? el.getAttribute('aria-label') ?? ''}")`, i })
+      })
+      return list
+    }, withColumn)
+    /** @type {string[]} */
+    const dead = []
+    /** @type {string[]} */
+    const live = []
+    for (const sf of surfaces) {
+      const p = await page.evaluate(({ i }) => {
+        const r = /** @type {any} */ (window).__regions()
+        const el = i < 0 ? r.columnBox : document.querySelectorAll('[data-slot="scroll-area"]')[i]
+        const m = r.main
+        const top = r.mainIsDocument ? 0 : m.getBoundingClientRect().top
+        const max = r.mainIsDocument ? document.documentElement.scrollHeight - innerHeight : m.scrollHeight - m.clientHeight
+        const at = r.mainIsDocument ? scrollY : m.scrollTop
+        const want = Math.max(0, Math.min(at + el.getBoundingClientRect().top - top - 300, max - 200))
+        if (r.mainIsDocument) window.scrollTo(0, want)
+        else m.scrollTop = want
+        const b = el.getBoundingClientRect()
+        const y = Math.max(b.top + 10, Math.min(b.top + b.height / 2, innerHeight - 40))
+        const x = b.left + Math.min(b.width / 2, 120)
+        const hit = document.elementFromPoint(x, y)
+        return { x, y, mine: !!hit && el.contains(hit), from: r.mainIsDocument ? scrollY : m.scrollTop }
+      }, sf)
+      if (!p.mine) continue
+      await page.mouse.move(p.x, p.y)
+      await page.mouse.wheel(0, 120)
+      await page.waitForTimeout(350)
+      const after = (await snap(page)).main
+      ;(after > p.from ? live : dead).push(`${sf.what}: ${p.from} -> ${after}`)
+    }
+    return { dead, live }
+  }
+
+  /**
+   * Samples every frame from just before `act` to 900 ms after it (Codex #7).
+   * @param {Page} page @param {() => Promise<void>} act
+   * @returns {Promise<{ before: State, samples: State[], after: State }>}
+   */
+  const sampled = async (page, act) => {
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window)
+      w.__samples = []
+      const t0 = performance.now()
+      const tick = () => {
+        w.__samples.push({ t: Math.round(performance.now() - t0), ...w.__snap() })
+        if (performance.now() - t0 < 1300) requestAnimationFrame(tick)
+      }
+      tick()
+    })
+    await page.waitForTimeout(100)
+    const before = await snap(page)
+    await act()
+    await page.waitForTimeout(1300)
+    /** @type {State[]} */
+    const samples = (await page.evaluate(() => /** @type {any} */ (window).__samples)).filter((/** @type {State} */ x) => (x.t ?? 0) >= 100)
+    return { before, samples, after: /** @type {State} */ (samples[samples.length - 1]) }
+  }
+
+  /**
+   * F9, after a shrink under a region (plan task 4's gate): it holds its length while its view still shows content
+   * (data-held); the held space cannot be scrolled into (the end stays at the view's bottom); it goes once the reader
+   * scrolls back up past it; and it never shows as a gap at the scroll's start.
+   * @param {Page} page @param {string} label @param {'column' | 'main'} where
+   */
+  const holdChecks = async (page, label, where) => {
+    const read = () =>
+      page.evaluate((where) => {
+        const r = /** @type {any} */ (window).__regions()
+        const v = /** @type {HTMLElement} */ (where === 'column' ? r.column : r.main)
+        const hold = v.querySelector(':scope > .portal-region-hold')
+        const body = hold?.firstElementChild
+        const vt = v.getBoundingClientRect().top
+        const bb = body ? body.getBoundingClientRect() : null
+        return {
+          top: v.scrollTop, max: v.scrollHeight - v.clientHeight, client: v.clientHeight, held: v.hasAttribute('data-held'),
+          natural: bb ? Math.round(bb.height * 10) / 10 : null,
+          shows: bb && body ? Math.round(bb.bottom - parseFloat(getComputedStyle(body).paddingBlockEnd) - vt) : null,
+          holdTop: hold ? hold.getBoundingClientRect().top - vt + v.scrollTop : null,
+          bodyTop: bb ? bb.top - vt + v.scrollTop : null,
+        }
+      }, where)
+    const first = await read()
+    verdict(`${label}: the ${where} holds its length (data-held) and its view still shows content`, first.held && (first.shows ?? 0) >= first.client / 4, first)
+    await wheel(page, where, 200, 3)
+    const down = await read()
+    verdict(`${label}: the held space cannot be scrolled into (the wheel down moves nothing; the end is the view's bottom)`, Math.abs(down.top - first.top) <= 1 && down.max - down.top <= 1, { before: first.top, after: down.top, max: down.max })
+    let endAtBottom = true
+    const steps = []
+    let now = down
+    for (let i = 0; i < 40 && now.held; i++) {
+      await wheel(page, where, -60)
+      now = await read()
+      steps.push(`${now.top}/${now.max}${now.held ? ' held' : ''}`)
+      if (now.held && now.max - now.top > 1) endAtBottom = false
+    }
+    const naturalMax = Math.max(0, Math.round((now.natural ?? 0) - now.client))
+    verdict(`${label}: the held space goes as the reader scrolls back up past it`, endAtBottom && !now.held && Math.abs(now.max - naturalMax) <= 1, { steps, max: now.max, naturalMax })
+    await wheel(page, where, -400, 20)
+    const start = await read()
+    verdict(`${label}: never a gap at the scroll's start`, start.top <= 0.5 && Math.abs(start.holdTop ?? 1) <= 0.5 && Math.abs(start.bodyTop ?? 1) <= 0.5, start)
+  }
+
+  // ---- fit ---------------------------------------------------------------------------------------------------------
+  if (parts.includes('fit')) {
+    /** @type {[string, number, number, number | null, boolean][]} route, w, h, the report's hidden figure, Server power open */
+    const cases = [
+      ['explorer', 1440, 1000, 65.6, false],
+      ['explorer', 1440, 800, 65.6, false],
+      ['explorer', 1280, 720, 65.6, false],
+      ['summary', 1440, 1000, 0, false],
+      ['summary', 1440, 800, 65.6, false],
+      ['summary', 1280, 720, 65.6, false],
+      ['summary', 1440, 1000, 40.6, true],
+    ]
+    // Task 2's gate: every page at the three sizes (the report's cases above carry its figures).
+    for (const route of ROUTES)
+      for (const [w, h] of SIZES) if (!cases.some((c) => c[0] === route && c[1] === w && c[2] === h && !c[4])) cases.push([route, w, h, null, false])
+    for (const [route, w, h, report, power] of cases) {
+      const page = await open(route, w, h)
+      const label = `#${routeName(route)} ${w}x${h}${power ? ', Server power open (always, from task 3)' : ''}`
+      if (power) {
+        const f = await foldOf(page, 'Server power')
+        if (f && (await f.getAttribute('aria-expanded')) === 'false') {
+          await f.click()
+          await page.waitForTimeout(600)
+        }
+      }
+      const s = await snap(page)
+      verdict(`fit ${label}: the document does not scroll at 60rem and wider`, s.docMax <= 0, `the document scrolls ${s.docMax} px`)
+      verdict(`fit ${label}: the main area is a region of its own (marked data-region="main" on the kit viewport)`, s.region, { region: s.region })
+      // F4: the page title is in the main area and scrolls with it; the column starts right under the bar, its first
+      // card's top level with the title's top.
+      const title = await page.evaluate(() => {
+        const r = /** @type {any} */ (window).__regions()
+        const h1 = document.querySelector('h1')
+        const card = r.columnBox?.querySelector('[data-slot="card"]')
+        return { inMain: !!h1 && !r.mainIsDocument && r.main.contains(h1), h1: h1 ? Math.round(h1.getBoundingClientRect().top * 10) / 10 : null, card: card ? Math.round(card.getBoundingClientRect().top * 10) / 10 : null }
+      })
+      verdict(`fit ${label}: the page title is in the main area${title.card !== null ? ", level with the column's first card" : ''}`, title.inMain && (title.card === null || (title.h1 !== null && near(title.h1, title.card))), title)
+      if (s.colHidden !== null) {
+        verdict(`fit ${label}: the column's end is inside the window with the main area at its start`, s.colHidden <= 0.5, `${s.colHidden} px of the column below the window (column ${s.colTop} to ${s.colBottom}, window ${h})`)
+        if (report !== null) figure(`fit ${label}: column end hidden below the window`, s.colHidden, report)
+        // The main area at its end: the column's top no higher than the bar's bottom (report: 32 px under it).
+        await toEnd(page, 'main')
+        const e = await snap(page)
+        const under = Math.max(0, r1((e.barBottom ?? 0) - (e.colTop ?? 0)))
+        verdict(`fit ${label}: at the main area's end the column's top is not under the bar`, under <= 0.5, `the column's top ${e.colTop}, the bar's bottom ${e.barBottom}: ${under} px under it`)
+        if (route === 'explorer' && w === 1440 && h === 1000) figure(`fit ${label}: the column's top under the bar at the main area's end`, under, 32)
+      }
+      await page.context().close()
+    }
+    // With a toast up, and while a picture is being made (the export's drawing is put off the screen to the left): the
+    // document still has nothing to scroll, sampled every frame from the click until the file arrives.
+    {
+      const page = await open('explorer', 1440, 1000)
+      await page.getByRole('button', { name: 'Export', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Copy link' }).click()
+      const toast = await page.waitForSelector('[data-slot="toast"]', { timeout: 3000 }).then(() => true, () => false)
+      const s = await snap(page)
+      verdict('fit #explorer 1440x1000, a toast up: the document does not scroll', toast && s.docMax <= 0, { toast, documentScrolls: s.docMax })
+      await page.waitForTimeout(300)
+      await page.evaluate(() => {
+        const w = /** @type {any} */ (window)
+        w.__docMax = []
+        const t0 = performance.now()
+        const tick = () => {
+          w.__docMax.push({ max: document.documentElement.scrollHeight - innerHeight, stage: !!document.querySelector('[data-export-stage]') })
+          if (performance.now() - t0 < 4000) requestAnimationFrame(tick)
+        }
+        tick()
+      })
+      await page.getByRole('button', { name: 'Export', exact: true }).click()
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), page.getByRole('menuitem', { name: 'Chart as PNG' }).click()])
+      const seen = /** @type {{ max: number, stage: boolean }[]} */ (await page.evaluate(() => /** @type {any} */ (window).__docMax))
+      const during = seen.filter((x) => x.stage)
+      verdict('fit #explorer 1440x1000, a picture being made: the document does not scroll at any frame', !!file && during.length > 0 && seen.every((x) => x.max <= 0), { file: !!file, framesWithTheDrawing: during.length, mostScroll: Math.max(...seen.map((x) => x.max)) })
+      await page.context().close()
+    }
+  }
+
+  // ---- wheel ---------------------------------------------------------------------------------------------------------
+  if (parts.includes('wheel')) {
+    for (const [route, w, h] of ROUTES.flatMap((r) => SIZES.map(([w, h]) => /** @type {[string, number, number]} */ ([r, w, h])))) {
+      const label = `#${routeName(route)} ${w}x${h}`
+      let page = await open(route, w, h)
+      const s0 = await snap(page)
+      if (s0.colTop !== null) {
+        await wheel(page, 'column', 100, 30)
+        const s1 = await snap(page)
+        verdict(`wheel ${label}: the wheel over the column alone reaches its end, whole in the window`, (s1.col ?? 0) >= (s1.colMax ?? 0) - 1 && (s1.colHidden ?? 0) <= 0.5, `column ${s1.col}/${s1.colMax}, ${s1.colHidden} px still below the window`)
+        if (route === 'explorer' && w === 1440) figure(`wheel ${label}: column end still hidden after 30 wheels over the column`, s1.colHidden ?? 0, 65.6)
+        verdict(`wheel ${label}: the wheel over the column moves nothing else`, near(s1.main, s0.main) && near(s1.colTop ?? 0, s0.colTop ?? 0), `main ${s0.main} -> ${s1.main}, the column's box ${s0.colTop} -> ${s1.colTop}`)
+      }
+      await page.context().close()
+      page = await open(route, w, h)
+      const m0 = await snap(page)
+      await toEnd(page, 'main')
+      const m1 = await snap(page)
+      verdict(`wheel ${label}: the wheel over the main area reaches its end`, m1.main >= m1.mainMax - 1, `main ${m1.main}/${m1.mainMax}`)
+      if (m0.colTop !== null) verdict(`wheel ${label}: the wheel over the main area leaves the column where it is`, near(m1.colTop ?? 0, m0.colTop ?? 0) && near(m1.col ?? 0, m0.col ?? 0), `the column's box ${m0.colTop} -> ${m1.colTop}, its scroll ${m0.col} -> ${m1.col}`)
+      await page.context().close()
+      page = await open(route, w, h)
+      // F6: each region keeps the kit's `contain` as shipped (no rule aims at it). In this layout its effect cannot be
+      // seen headless: a region's wheel chains only to the document, which has nothing to scroll; so it is read here.
+      const contain = await page.evaluate(() => [...document.querySelectorAll('[data-region]')].map((v) => `${v.getAttribute('data-region')} ${getComputedStyle(v).overscrollBehaviorY}`))
+      verdict(`wheel ${label}: each region keeps the kit's overscroll containment (F6)`, contain.length > 0 && contain.every((x) => x.endsWith(' contain')), contain)
+      const z = await deadZones(page, false)
+      verdict(`wheel ${label}: the wheel over every scroll area in the main area moves the main area (no dead zone)`, z.dead.length === 0, z)
+      await page.context().close()
+    }
+  }
+
+  // ---- fold ----------------------------------------------------------------------------------------------------------
+  if (parts.includes('fold')) {
+    /** @type {[string, string, number, number, number][]} the report's scenario, route, w, h, its figure */
+    const cases = [
+      ['ex-power-close', 'explorer', 1440, 1000, 454],
+      ['su-power-close-bottom', 'summary', 1440, 1000, 80],
+      ['ex-power-open-wobble', 'explorer', 1440, 1000, 25],
+      ['releases-power', 'releases', 1440, 1000, 0],
+      ['ex-power-close-800', 'explorer', 1440, 800, 454],
+      ['su-power-1280', 'summary', 1280, 720, 80],
+    ]
+    for (const [name, route, w, h, report] of cases) {
+      const page = await open(route, w, h)
+      const label = `fold ${name} (#${route} ${w}x${h})`
+      try {
+        const cardName = route === 'explorer' ? 'Power and cost' : 'Server power'
+        const seen = await page.evaluate(() => {
+          const column = /** @type {any} */ (window).__regions().columnBox
+          // A fold control: whatever shows and hides a part of the column in place (a list's popup or a combobox is not
+          // one). Pick runs…'s hardware groups are a list inside Compare, and not on these addresses.
+          const folds = [...(column?.querySelectorAll('[aria-expanded]:not([aria-haspopup]):not([role="combobox"])') ?? [])].map((b) => (b.textContent ?? '').trim().slice(0, 20))
+          const card = column?.querySelector('.control-groups-card[data-group="power"]')
+          const rows = [...(card?.querySelectorAll('.ui-field') ?? [])].map((f) => ({
+            label: f.querySelector('label')?.textContent ?? '',
+            unit: f.querySelector('.server-power-unit')?.textContent ?? '',
+            drawn: f.checkVisibility() && !f.closest('[inert]'),
+          }))
+          return { folds, title: card?.querySelector('h2')?.textContent ?? null, rows }
+        })
+        verdict(`${label}: no fold control in the column (F11), so ${report ? `the report's ${report} px` : 'a fold jump'} cannot be set up`, seen.folds.length === 0 && (await foldOf(page, cardName)) === null, seen.folds)
+        verdict(`${label}: ${cardName} drawn, every field shown with "kW" after its figure`, seen.title === cardName && seen.rows.length > 0 && seen.rows.every((r) => r.drawn && r.unit === 'kW'), seen)
+        // At the column's end, nothing in the column moves by itself: its scroll and its length, every frame for 900 ms.
+        await toEnd(page, 'column')
+        await page.evaluate(() => {
+          const w = /** @type {any} */ (window)
+          w.__samples = []
+          const t0 = performance.now()
+          const tick = () => {
+            w.__samples.push(w.__snap())
+            if (performance.now() - t0 < 900) requestAnimationFrame(tick)
+          }
+          tick()
+        })
+        await page.waitForTimeout(1000)
+        /** @type {State[]} */
+        const samples = await page.evaluate(() => /** @type {any} */ (window).__samples)
+        const s0 = /** @type {State} */ (samples[0])
+        const moved = Math.max(0, ...samples.map((x) => Math.max(Math.abs((x.col ?? 0) - (s0.col ?? 0)), Math.abs((x.colMax ?? 0) - (s0.colMax ?? 0)), Math.abs(x.main - s0.main))))
+        verdict(`${label}: at the column's end nothing moves (its scroll, its length and the main area's, within 1 px at every frame for 900 ms)`, moved <= 1, { moved: r1(moved), col: s0.col, colMax: s0.colMax, frames: samples.length })
+      } finally {
+        await page.context().close()
+      }
+    }
+  }
+
+  // ---- jump ----------------------------------------------------------------------------------------------------------
+  if (parts.includes('jump')) {
+    /**
+     * @typedef {{ name: string, route: string, vp: [number, number], fold: 'closed' | 'needed' | 'open', pre?: (page: Page, col: Locator) => Promise<void>,
+     *   main: number | 'end', col: 'end' | 'near-end' | 0, target: (page: Page, col: Locator) => Locator, act?: (page: Page, at: { x: number, y: number }) => Promise<void>,
+     *   changed: 'hash' | 'expanded', report?: { figure: number, of: 'target' | 'main' | 'colPeak' }, hold?: 'column' | 'main' }} Scenario
+     */
+    const radio = (/** @type {string | RegExp} */ name) => (/** @type {Page} */ _p, /** @type {Locator} */ col) => col.getByRole('radio', { name }).first()
+    const button = (/** @type {string} */ name) => (/** @type {Page} */ _p, /** @type {Locator} */ col) => col.getByRole('button', { name, exact: true }).first()
+    const openFold = (/** @type {string} */ name) => async (/** @type {Page} */ page) => {
+      const f = await foldOf(page, name)
+      if (f && (await f.getAttribute('aria-expanded')) === 'false') {
+        await f.click()
+        await page.waitForTimeout(600)
+      }
+    }
+    const pick = async (/** @type {Page} */ page, /** @type {Locator} */ col) => {
+      await col.getByRole('radio', { name: 'Pick runs…' }).first().click()
+      await page.waitForTimeout(600)
+    }
+    // RNGD vs GPU: Metric on the bar set to the first metric that does not divide by server power, so the Server power
+    // card leaves the column. The Metric trigger is the control whose place is watched; the option is what is clicked.
+    const metricWithoutPower = async (/** @type {Page} */ page) => {
+      const trigger = page.getByRole('combobox', { name: 'Metric' }).first()
+      await trigger.click()
+      await page.waitForTimeout(300)
+      const names = await page.getByRole('option').allInnerTexts()
+      const choice = names.findIndex((n) => !/kW|rack|power/i.test(n) && !/TPS per kW/i.test(n))
+      const option = page.getByRole('option').nth(Math.max(0, choice))
+      const b = await option.boundingBox()
+      if (!b) throw new Error('the Metric list drew no option')
+      await page.mouse.click(b.x + Math.min(20, b.width / 2), b.y + b.height / 2)
+    }
+    /** @type {Scenario[]} */
+    const SCENARIOS = [
+      // The report's (reports/scroll-investigation.md section 3), while their fold exists.
+      { name: 'ex-pick-back', route: 'explorer', vp: [1440, 1000], fold: 'closed', pre: pick, main: 82, col: 'end', target: radio(/^vs /), changed: 'hash', report: { figure: 284, of: 'target' } },
+      { name: 'ex-power-close', route: 'explorer', vp: [1440, 1000], fold: 'needed', pre: openFold('Power and cost'), main: 82, col: 'end', target: button('Power and cost'), changed: 'expanded', report: { figure: 454, of: 'target' } },
+      { name: 'ex-releases-800', route: 'explorer', vp: [1440, 800], fold: 'closed', main: 82, col: 'end', target: radio('Across releases'), changed: 'hash', report: { figure: 195, of: 'target' } },
+      { name: 'su-power-close-bottom', route: 'summary', vp: [1440, 1000], fold: 'needed', pre: openFold('Server power'), main: 'end', col: 'end', target: button('Server power'), changed: 'expanded', report: { figure: 80, of: 'main' } },
+      { name: 'ex-power-open-wobble', route: 'explorer', vp: [1440, 1000], fold: 'needed', main: 82, col: 'end', target: button('Power and cost'), changed: 'expanded', report: { figure: 25, of: 'colPeak' } },
+      // The unfolded column (Codex #8): Power and cost and Server power open, as they always are from task 3; the column
+      // scrolled as far toward its end as still shows the control, so a shrink would clamp it.
+      // Measured in task 1 on the build before the round: with Power and cost open, "Pick runs…" then "vs" (1440x1000,
+      // 1440x800, 1280x720) and "Across releases" (1440x800, 1280x720) cannot clamp from any column scroll that still
+      // shows the control (the content left below it is taller than the column's view), so they are not fixtures here.
+      // Re-measured on the app layout (task 4, before the hold): ex-releases-open moves the radio 175 px (139 in the old
+      // layout); su-metric-power-goes at 1440x1000 no longer moves the page (the main area does not overflow there) but
+      // clamps the column 7 px; at 1440x800 and 1280x720, where the column scrolls 207 and 287 px, it clamps the column
+      // 210 px. "Across releases" and "Pick runs…" then "vs" at the other sizes still cannot clamp on the app layout
+      // (probed in task 4: the content left below the control is taller than the column's view). Each is held
+      // (F9) and then read for the hold itself (`hold`): the space kept, not scrolled into, gone on the way back up, and
+      // never a gap at the start.
+      { name: 'ex-releases-open', route: 'explorer', vp: [1440, 1000], fold: 'open', pre: openFold('Power and cost'), main: 82, col: 'near-end', target: radio('Across releases'), changed: 'hash', hold: 'column' },
+      { name: 'su-metric-power-goes', route: 'summary', vp: [1440, 1000], fold: 'open', pre: openFold('Server power'), main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
+      { name: 'su-metric-power-goes-800', route: 'summary', vp: [1440, 800], fold: 'open', main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
+      { name: 'su-metric-power-goes-720', route: 'summary', vp: [1280, 720], fold: 'open', main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
+    ]
+    for (const sc of SCENARIOS) {
+      if (scenarioArg && sc.name !== scenarioArg) continue
+      const page = await open(sc.route, sc.vp[0], sc.vp[1])
+      const col = page.locator('[data-region="column"], .side-page-column').first()
+      const label = `jump ${sc.name} (#${sc.route} ${sc.vp[0]}x${sc.vp[1]})`
+      const foldName = sc.route === 'summary' ? 'Server power' : 'Power and cost'
+      const fold = await foldOf(page, foldName)
+      if (sc.fold !== 'open' && !fold) {
+        console.log(`NOTE  ${label}: no ${foldName} fold in the column (F11), so this scenario of the report no longer exists; the unfolded scenarios stand for it`)
+        await page.context().close()
+        continue
+      }
+      try {
+        if (sc.pre) {
+          await sc.pre(page, col)
+          // The set-up clicks may have scrolled either region (a click brings its control into view): back to the start.
+          await wheel(page, 'main', -400, 20)
+          await wheel(page, 'column', -400, 10)
+        }
+        if (sc.main === 'end') await toEnd(page, 'main')
+        else if (sc.main) await wheel(page, 'main', sc.main)
+        if (sc.col !== 0) await toEnd(page, 'column')
+        const target = sc.target(page, col)
+        await target.evaluate((el) => el.setAttribute('data-sc-target', ''))
+        // Near the end: wheel back up until the target is whole in the column's view and the window.
+        const inView = () =>
+          target.evaluate((el) => {
+            const r = /** @type {any} */ (window).__regions()
+            const b = el.getBoundingClientRect()
+            const bar = r.bar ? r.bar.getBoundingClientRect().bottom : 0
+            const v = r.column && r.column.contains(el) ? r.column.getBoundingClientRect() : { top: bar, bottom: innerHeight }
+            return b.height > 0 && b.top >= Math.max(v.top, bar) - 0.5 && b.bottom <= Math.min(v.bottom, innerHeight) + 0.5
+          })
+        for (let i = 0; i < 80 && !(await inView()); i++) await wheel(page, 'column', -20)
+        const visible = await inView()
+        const tb = await target.boundingBox()
+        if (!tb) throw new Error('the target has no box')
+        const at = { x: tb.x + Math.min(20, tb.width / 2), y: tb.y + tb.height / 2 }
+        const hit = await page.evaluate(({ x, y }) => {
+          const e = document.elementFromPoint(x, y)
+          const t = document.querySelector('[data-sc-target]')
+          return !!e && !!t && (e === t || t.contains(e) || (e.contains(t) && e.tagName === 'LABEL'))
+        }, at)
+        const expanded = await target.getAttribute('aria-expanded')
+        const checked = await target.getAttribute('aria-checked')
+        // Sample every frame from just before the click to 900 ms after it.
+        await page.evaluate(() => {
+          const w = /** @type {any} */ (window)
+          w.__samples = []
+          const t0 = performance.now()
+          const tick = () => {
+            w.__samples.push({ t: Math.round(performance.now() - t0), ...w.__snap() })
+            if (performance.now() - t0 < 1300) requestAnimationFrame(tick)
+          }
+          tick()
+        })
+        await page.waitForTimeout(100)
+        const before = await snap(page)
+        if (sc.act) await sc.act(page, at)
+        else await page.mouse.click(at.x, at.y)
+        await page.waitForTimeout(1300)
+        /** @type {State[]} */
+        const samples = (await page.evaluate(() => /** @type {any} */ (window).__samples)).filter((/** @type {State} */ s) => (s.t ?? 0) >= 100)
+        const after = /** @type {State} */ (samples[samples.length - 1])
+        const peak = (/** @type {(s: State) => number | null} */ f) => Math.max(0, ...samples.map((s) => Math.abs((f(s) ?? 0) - (f(before) ?? 0))))
+        const moved = { target: peak((s) => s.target), col: peak((s) => s.col), main: peak((s) => s.main), colBox: peak((s) => s.colTop) }
+        const final = { target: Math.abs((after.target ?? 0) - (before.target ?? 0)), main: Math.abs(after.main - before.main), col: Math.abs((after.col ?? 0) - (before.col ?? 0)) }
+        // The fixture (Codex #8): in view, hit, the change made, the content shorter by enough to clamp.
+        const nowExpanded = await page.locator('[data-sc-target]').first().getAttribute('aria-expanded').catch(() => null)
+        const changed = sc.changed === 'hash' ? after.hash !== before.hash : nowExpanded !== expanded
+        // Shorter by its text and controls (a hold keeps the scroll height), or by its scroll height (a fold that closes
+        // keeps its fields laid out, clipped).
+        const colShrink = r1(Math.max((before.colEnd ?? 0) - (after.colEnd ?? 0), (before.colMax ?? 0) - (after.colMax ?? 0)))
+        const mainShrink = r1(Math.max(before.mainEnd - after.mainEnd, before.mainMax - after.mainMax))
+        const clampCol = colShrink > 0 && (before.col ?? 0) > (before.colMax ?? 0) - colShrink + 0.5
+        const clampMain = mainShrink > 0 && before.main > before.mainMax - mainShrink + 0.5
+        const growing = sc.changed === 'expanded' && expanded === 'false'
+        const fixtureOk = visible && hit && changed && (growing || clampCol || clampMain)
+        verdict(`${label}: the fixture holds (the target in view and hit, the click took, the content got shorter by enough to clamp)`, fixtureOk, {
+          visible, hit, changed, aria: { expanded, checked }, columnShorter: colShrink, mainShorter: mainShrink, wouldClamp: { column: clampCol, main: clampMain, grows: growing },
+        })
+        const ok = moved.target <= 1 && moved.col <= 1 && moved.main <= 1
+        verdict(`${label}: nothing moves under the pointer (the target, the column's scroll, the main area's, each within 1 px at every frame)`, ok, {
+          peak: { target: r1(moved.target), column: r1(moved.col), main: r1(moved.main), columnBox: r1(moved.colBox) },
+          final: { target: r1(final.target), column: r1(final.col), main: r1(final.main) },
+          before: { col: before.col, colMax: before.colMax, main: before.main, mainMax: before.mainMax },
+          after: { col: after.col, colMax: after.colMax, main: after.main, mainMax: after.mainMax },
+        })
+        if (sc.report) {
+          const m = sc.report.of === 'target' ? final.target : sc.report.of === 'main' ? final.main : moved.col
+          figure(`${label}: ${sc.report.of === 'target' ? 'the clicked control moved' : sc.report.of === 'main' ? 'the main area (the page) moved' : "the column's scroll dipped"}`, m, sc.report.figure)
+        }
+        if (sc.hold) await holdChecks(page, label, sc.hold)
+      } finally {
+        await page.context().close()
+      }
+    }
+  }
+
+  // ---- jump: Data, a filter that empties the list (portal-orch's call on Codex #6 and #10) ------------------------------
+  // The region holds its length only while what is on screen still has content. Near the top, with the search field in
+  // view, a search that matches nothing leaves the filters and the empty panels on screen: held, nothing moves. Deep in
+  // the list (3,000 px), the same result lies wholly above the scroll: the region lets go, and the browser shows the end of
+  // the new content, never a view of only empty space. The deep change comes by the address (the field is far above:
+  // typing in it would scroll it into view), as it would on Back or from another tab.
+  if (parts.includes('jump') && (!scenarioArg || scenarioArg.startsWith('data-'))) {
+    const NOTHING = 'zzzz-no-such-run'
+    for (const sc of [
+      { name: 'data-empties-near', main: 120, vp: /** @type {[number, number]} */ ([1440, 1000]) },
+      { name: 'data-empties-deep', main: 3000, vp: /** @type {[number, number]} */ ([1440, 1000]) },
+    ]) {
+      if (scenarioArg && sc.name !== scenarioArg) continue
+      const page = await open('data', sc.vp[0], sc.vp[1])
+      const label = `jump ${sc.name} (#data ${sc.vp[0]}x${sc.vp[1]})`
+      try {
+        const field = page.getByRole('searchbox', { name: 'Model or version' }).or(page.getByLabel('Model or version')).first()
+        await field.evaluate((el) => el.setAttribute('data-sc-target', ''))
+        await page.evaluate((to) => {
+          const r = /** @type {any} */ (window).__regions()
+          r.main.scrollTop = to
+        }, sc.main)
+        await page.waitForTimeout(300)
+        const deep = sc.main > 1000
+        const { before, samples, after } = await sampled(page, async () => {
+          if (deep)
+            await page.evaluate((q) => {
+              history.replaceState(history.state, '', `#data?q=${q}`)
+              window.dispatchEvent(new HashChangeEvent('hashchange'))
+            }, NOTHING)
+          else {
+            const b = await field.boundingBox()
+            if (!b) throw new Error('the search field has no box')
+            await page.mouse.click(b.x + 20, b.y + b.height / 2)
+            await page.keyboard.type(NOTHING)
+            await page.keyboard.press('Enter')
+          }
+        })
+        const shrink = r1(Math.max(before.mainEnd - after.mainEnd, before.mainMax - after.mainMax))
+        const wouldClamp = shrink > 0 && before.main > before.mainMax - shrink + 0.5
+        const empty = await page.evaluate(() => /** @type {any} */ (window).__regions().main.innerText.includes('No run matches'))
+        verdict(`${label}: the fixture holds (the search took, nothing matches, the list got shorter by enough to clamp)`, after.hash.includes('q=zzzz') && empty && wouldClamp, { hash: after.hash, empty, mainShorter: shrink, before: { main: before.main, mainMax: before.mainMax } })
+        const end = await page.evaluate(() => {
+          const r = /** @type {any} */ (window).__regions()
+          const v = r.main
+          const body = v.querySelector(':scope > .portal-region-hold > *')
+          const vt = v.getBoundingClientRect().top
+          const bb = body.getBoundingClientRect()
+          return { top: v.scrollTop, client: v.clientHeight, max: v.scrollHeight - v.clientHeight, natural: bb.height, held: v.hasAttribute('data-held'), shows: bb.bottom - parseFloat(getComputedStyle(body).paddingBlockEnd) - vt }
+        })
+        if (!deep) {
+          const moved = { target: Math.max(0, ...samples.map((x) => Math.abs((x.target ?? 0) - (before.target ?? 0)))), main: Math.max(0, ...samples.map((x) => Math.abs(x.main - before.main))) }
+          verdict(`${label}: nothing moves (the search field and the main area's scroll, within 1 px at every frame), and the view still shows content`, moved.target <= 1 && moved.main <= 1 && end.shows >= end.client / 4, { peak: moved, end })
+        } else {
+          const naturalMax = Math.max(0, Math.round(end.natural) - end.client)
+          verdict(`${label}: the view is not left on empty space: the region lets go and shows the end of the new content`, !end.held && Math.abs(end.top - naturalMax) <= 1 && end.shows > 0, { end, naturalMax })
+        }
+      } finally {
+        await page.context().close()
+      }
+    }
+  }
+
+  // ---- jump: an open Select is not closed by a hold (kit K27 watch, plan task 4) --------------------------------------
+  // The kit's Select closes on any scroll that moves its trigger, so a hold that wrote the scroll would close it. Here a
+  // Select in the column is open, with the column at its end, when content under it gets shorter (a late change: the
+  // column's last card loses its last line, by a style; no reader can make a change while a list is open). Held, nothing
+  // scrolls and the list stays open; let go, the browser clamps the column, which closes it.
+  if (parts.includes('jump') && (!scenarioArg || scenarioArg === 'select-open')) {
+    const page = await open('summary', 1280, 720)
+    const label = 'jump select-open (#summary 1280x720)'
+    try {
+      await toEnd(page, 'column')
+      const col = page.locator('[data-region="column"]').first()
+      const trigger = col.getByRole('combobox').filter({ hasText: '1024/1024' }).first()
+      const tb = await trigger.boundingBox()
+      if (!tb) throw new Error('no Shape select in the column')
+      await page.mouse.click(tb.x + 20, tb.y + tb.height / 2)
+      await page.waitForTimeout(400)
+      const open1 = await page.getByRole('listbox').first().isVisible().catch(() => false)
+      const before = await snap(page)
+      await page.addStyleTag({ content: '[data-region="column"] [data-slot="card"]:last-of-type [data-slot="card-content"] > * > :last-child { display: none !important }' })
+      await page.waitForTimeout(800)
+      const after = await snap(page)
+      const open2 = await page.getByRole('listbox').first().isVisible().catch(() => false)
+      const shrink = r1(Math.max((before.colEnd ?? 0) - (after.colEnd ?? 0), 0))
+      verdict(`${label}: the fixture holds (the list opened, the column at its end got shorter)`, open1 && shrink > 1 && (before.col ?? 0) >= (before.colMax ?? 0) - 1, { open: open1, columnShorter: shrink, col: before.col, colMax: before.colMax })
+      verdict(`${label}: the list stays open and the column does not move`, open2 && Math.abs((after.col ?? 0) - (before.col ?? 0)) <= 1, { open: open2, col: [before.col, after.col] })
+      await page.keyboard.press('Escape')
+    } finally {
+      await page.context().close()
+    }
+  }
+
+  // ---- load ----------------------------------------------------------------------------------------------------------
+  if (parts.includes('load')) {
+    const page = await open('explorer', 1440, 1000)
+    await wheel(page, 'main', 400)
+    const HOLD = 600
+    await page.route('**/*', async (route) => {
+      await new Promise((done) => setTimeout(done, HOLD))
+      await route.continue().catch(() => undefined)
+    })
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window)
+      const cards = () => {
+        const all = [...document.querySelectorAll('[data-slot="card"]')]
+        const chart = all.find((c) => c.querySelector('[data-basis-lines]'))
+        const batches = all.find((c) => [...c.querySelectorAll('h2')].some((h) => h.textContent?.trim().startsWith('Batches')))
+        const head = batches ? [...batches.querySelectorAll('h2')].find((h) => h.textContent?.trim().startsWith('Batches')) : null
+        return { chart: chart ? chart.getBoundingClientRect().height : null, batches: batches ? batches.getBoundingClientRect().height : null, head: head ? head.getBoundingClientRect().top : null }
+      }
+      w.__cards = cards
+      w.__samples = []
+      const t0 = performance.now()
+      w.__t0 = t0
+      const tick = () => {
+        w.__samples.push({ t: Math.round(performance.now() - t0), ...w.__snap(), ...cards() })
+        if (performance.now() - t0 < 2600) requestAnimationFrame(tick)
+      }
+      tick()
+    })
+    await page.waitForTimeout(100)
+    await page.locator('[data-region="column"], .side-page-column').first().getByRole('radio', { name: 'Across releases' }).first().click()
+    const clickAt = await page.evaluate(() => Math.round(performance.now() - /** @type {any} */ (window).__t0))
+    await page.waitForTimeout(2600)
+    /** @type {(State & { chart: number | null, batches: number | null, head: number | null })[]} */
+    const samples = await page.evaluate(() => /** @type {any} */ (window).__samples)
+    await page.unroute('**/*')
+    const first = /** @type {(typeof samples)[number]} */ (samples.find((s) => (s.t ?? 0) >= 60))
+    // While held: from the click until the first held file can have arrived.
+    const held = samples.filter((s) => (s.t ?? 0) > clickAt + 100 && (s.t ?? 0) < clickAt + HOLD - 50)
+    const last = /** @type {(typeof samples)[number]} */ (samples[samples.length - 1])
+    const dip = Math.max(0, ...held.map((s) => first.main - s.main))
+    const chartLoss = Math.max(0, ...held.map((s) => (first.chart ?? 0) - (s.chart ?? 0)))
+    const batchesLoss = Math.max(0, ...held.map((s) => (first.batches ?? 0) - (s.batches ?? 0)))
+    const headMove = Math.max(0, ...held.map((s) => Math.abs((s.head ?? 0) - (first.head ?? 0))))
+    const loaded = last.hash !== first.hash
+    verdict('load the view switched, and the files were held while sampled', loaded && held.length > 5, { hash: last.hash, heldSamples: held.length })
+    verdict('load while the files are held, the main area keeps its scroll', dip <= 1, `main ${first.main}, lowest ${r1(first.main - dip)} while held, ${last.main} once loaded`)
+    verdict('load while the files are held, the chart card keeps its height', chartLoss <= 1, `${first.chart} -> ${r1((first.chart ?? 0) - chartLoss)} at its lowest`)
+    verdict('load while the files are held, the Batches card keeps its height', batchesLoss <= 1, `${first.batches} -> ${r1((first.batches ?? 0) - batchesLoss)} at its lowest`)
+    verdict('load while the files are held, the Batches heading stays where it was', headMove <= 1, `moved ${r1(headMove)} px at most`)
+    figure('load the main area (the page) jumped up while files were held', dip, 197)
+    figure('load the chart card got shorter while files were held', chartLoss, 39)
+    figure('load the Batches card got shorter while files were held', batchesLoss, 235)
+    await page.context().close()
+
+    // F10 on RNGD vs GPU's and Releases' result panels: a Shape change with the files held 600 ms. The panel is busy
+    // (data-busy) while they load and never gets shorter than it was drawn in full. (Releases' loading line is taller
+    // than its temporary "N rows ranked." body, so its panel grows while busy; a minimum height does not stop that.)
+    for (const route of ['summary', 'releases']) {
+      const p2 = await open(route, 1440, 1000)
+      await p2.route('**/*', async (route) => {
+        await new Promise((done) => setTimeout(done, HOLD))
+        await route.continue().catch(() => undefined)
+      })
+      await p2.evaluate(() => {
+        const w = /** @type {any} */ (window)
+        w.__samples = []
+        const t0 = performance.now()
+        const tick = () => {
+          const c = document.querySelector('.side-page-main [data-slot="card"]')
+          w.__samples.push({ t: Math.round(performance.now() - t0), h: c ? c.getBoundingClientRect().height : null, busy: !!c && c.hasAttribute('data-busy') })
+          if (performance.now() - t0 < 2400) requestAnimationFrame(tick)
+        }
+        tick()
+      })
+      await p2.waitForTimeout(100)
+      const shape = p2.locator('[data-region="column"] [role="combobox"]').filter({ hasText: '1024/1024' }).first()
+      await shape.click()
+      await p2.waitForTimeout(300)
+      const options = await p2.getByRole('option').allInnerTexts()
+      await p2.getByRole('option').nth(Math.max(0, options.findIndex((o) => !o.includes('1024/1024')))).click()
+      await p2.waitForTimeout(2300)
+      /** @type {{ t: number, h: number | null, busy: boolean }[]} */
+      const ss = await p2.evaluate(() => /** @type {any} */ (window).__samples)
+      await p2.unroute('**/*')
+      const full = ss[0]?.h ?? 0
+      const busySeen = ss.filter((x) => x.busy)
+      const loss = Math.max(0, ...busySeen.map((x) => full - (x.h ?? 0)))
+      verdict(`load #${route}: while the files are held the result panel is busy and keeps its height`, busySeen.length > 5 && loss <= 1, { full: r1(full), busySamples: busySeen.length, lowestWhileBusy: r1(full - loss), heights: [...new Set(ss.map((x) => `${r1(x.h ?? 0)}${x.busy ? ' busy' : ''}`))] })
+      await p2.context().close()
+    }
+  }
+
+  // ---- tab -----------------------------------------------------------------------------------------------------------
+  if (parts.includes('tab')) {
+    for (const [route, w, h] of COLUMN_ROUTES.flatMap((r) => SIZES.map(([w, h]) => /** @type {[string, number, number]} */ ([r, w, h])))) {
+      const page = await open(route, w, h)
+      const label = `#${route} ${w}x${h}`
+      // From the column's first tab stop, Tab while focus stays in the column.
+      const firstStop = await page.evaluate(() => {
+        const r = /** @type {any} */ (window).__regions()
+        const box = r.columnBox
+        const el = [...box.querySelectorAll('button, input, select, textarea, [tabindex]')].find((e) => /** @type {HTMLElement} */ (e).tabIndex >= 0 && !(/** @type {any} */ (e).disabled) && e.getClientRects().length > 0 && !e.closest('[aria-hidden="true"]'))
+        if (!(el instanceof HTMLElement)) return null
+        el.focus({ preventScroll: true })
+        return el.textContent?.trim().slice(0, 30) || el.getAttribute('aria-label')
+      })
+      const start = await snap(page)
+      /** @type {{ at: string, doc: number, main: number, col: number | null, whole: boolean }[]} */
+      const steps = []
+      const read = () =>
+        page.evaluate(() => {
+          const r = /** @type {any} */ (window).__regions()
+          const a = /** @type {HTMLElement} */ (document.activeElement)
+          const b = a.getBoundingClientRect()
+          const region = r.column && r.column.contains(a) ? r.column.getBoundingClientRect() : { top: 0, bottom: innerHeight }
+          const bar = r.bar ? r.bar.getBoundingClientRect().bottom : 0
+          // Whole with its ring (the kit's 3 px focus ring; Codex #13), except the region itself, whose ring is inside it.
+          const ring = a === r.column ? 0 : 3
+          const whole = b.top - ring >= Math.max(region.top, bar) - 0.5 && b.bottom + ring <= Math.min(region.bottom, innerHeight) + 0.5
+          const self = a === r.column ? ' (the column itself)' : ''
+          return { at: (a.getAttribute('aria-label') || a.textContent || a.tagName).trim().slice(0, 28) + self, inColumn: !!r.columnBox?.contains(a), doc: Math.round(scrollY), main: Math.round(r.mainIsDocument ? scrollY : r.main.scrollTop), col: r.column ? Math.round(r.column.scrollTop) : null, whole }
+        })
+      let s = await read()
+      steps.push(s)
+      for (let i = 0; i < 40 && s.inColumn; i++) {
+        await page.keyboard.press('Tab')
+        await page.waitForTimeout(200)
+        s = await read()
+        steps.push(s)
+      }
+      const docPeak = Math.max(...steps.map((x) => Math.abs(x.doc - start.doc)))
+      const inColumn = steps.filter((x, i) => i < steps.length - 1)
+      verdict(`tab ${label}: Tab through the column never moves the document`, docPeak <= 1, steps.map((x) => `${x.at} doc ${x.doc}`).join(' | '))
+      verdict(`tab ${label}: each focused control in the column is whole inside its region, with its ring`, inColumn.every((x) => x.whole), inColumn.filter((x) => !x.whole).map((x) => x.at))
+      // A region focused as a whole (the column's first stop, or the main area after the column, while each overflows)
+      // shows its ring inside itself, whole in the window and clear of the bar (Codex #13): the kit's ring outside the
+      // area would fall off the window's edge and under the bar.
+      const rings = await page.evaluate(() => {
+        const out = []
+        for (const v of document.querySelectorAll('[data-region]')) {
+          const root = /** @type {HTMLElement} */ (v.parentElement)
+          if (/** @type {HTMLElement} */ (v).tabIndex !== 0) continue
+          ;/** @type {HTMLElement} */ (v).focus({ focusVisible: true, preventScroll: true })
+          const after = getComputedStyle(root, '::after')
+          const b = root.getBoundingClientRect()
+          const bar = document.querySelector('[data-slot="navbar"], .ui-navbar')?.getBoundingClientRect().bottom ?? 0
+          out.push({ region: v.getAttribute('data-region'), focusVisible: v.matches(':focus-visible'), inset: /inset/.test(after.boxShadow) && after.content !== 'none', outside: getComputedStyle(root).boxShadow, inWindow: b.left >= 0 && b.right <= innerWidth + 0.5 && b.top >= bar - 0.5 && b.bottom <= innerHeight + 0.5 })
+        }
+        return out
+      })
+      if (rings.length === 0) console.log(`NOTE  tab ${label}: no region overflows here, so none is a tab stop of its own`)
+      else verdict(`tab ${label}: a region focused as a whole draws its ring inside itself, whole in the window`, rings.every((x) => x.focusVisible && x.inset && x.inWindow && x.outside === 'none'), rings)
+      verdict(`tab ${label}: (control) Tab between the column's first two stops, both in view, moves nothing`, (steps[1]?.doc ?? -1) === start.doc && (steps[1]?.col ?? 0) === (start.col ?? 0), { from: firstStop, to: steps[1]?.at })
+      if (route === 'explorer') {
+        figure(`tab ${label}: the document scrolled while tabbing through the column`, docPeak, 477)
+        const back = steps.findIndex((x) => x.doc > 1)
+        console.log(`        tabbing: ${back >= 0 ? `the document went 0 -> ${steps[back]?.doc} on "${steps[back]?.at}", then ${steps[back + 1]?.doc} on "${steps[back + 1]?.at}"` : 'the document never moved'}`)
+      }
+      await page.context().close()
+    }
+  }
+
+  // ---- keys ----------------------------------------------------------------------------------------------------------
+  if (parts.includes('keys')) {
+    for (const route of ROUTES) {
+      for (const [w, h] of /** @type {[number, number][]} */ ([[1440, 1000], [1280, 720]])) {
+        const page = await open(route, w, h)
+        const label = `#${routeName(route)} ${w}x${h}`
+        const top = await snap(page)
+        if (top.mainMax <= 0) {
+          console.log(`NOTE  keys ${label}: the main area does not overflow here, so there is nothing for the keys to scroll`)
+          await page.context().close()
+          continue
+        }
+        await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur())
+        /** @type {[string, (a: number, b: number, max: number) => boolean][]} */
+        const keys = [
+          // A key that moves down holds when the main area moved down or was already at its end; up, likewise.
+          ['PageDown', (a, b, max) => b > a || a >= max - 1],
+          ['Space', (a, b, max) => b > a || a >= max - 1],
+          ['End', (_a, b, max) => b >= max - 1],
+          ['Shift+Space', (a, b) => b < a || a <= 1],
+          ['PageUp', (a, b) => b < a || a <= 1],
+          ['Home', (_a, b) => b <= 1],
+        ]
+        const seen = []
+        let ok = true
+        for (const [key, holds] of keys) {
+          const a = await snap(page)
+          await page.keyboard.press(key)
+          await page.waitForTimeout(500)
+          const b = await snap(page)
+          const k = holds(a.main, b.main, b.mainMax) && b.doc === 0 && near(b.col ?? 0, a.col ?? 0)
+          ok &&= k
+          seen.push(`${key} ${a.main}->${b.main}${k ? '' : ' (no)'}`)
+        }
+        verdict(`keys ${label}: with focus on the body, the page keys scroll the main area (and nothing else)`, ok, seen.join(', '))
+        // From the bar: the current page's tab focused, Page Down scrolls the main area and the page stays.
+        const tab = page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first()
+        if (await tab.count()) {
+          await tab.focus()
+          const a = await snap(page)
+          await page.keyboard.press('PageDown')
+          await page.waitForTimeout(500)
+          const b = await snap(page)
+          verdict(`keys ${label}: from the bar's current tab, Page Down scrolls the main area and stays on the page`, b.main > a.main && b.hash === a.hash, `main ${a.main} -> ${b.main}, ${a.hash} -> ${b.hash}`)
+        }
+        await page.context().close()
+      }
+    }
+    // Codex #12: a key the focused control uses is left to it. On a page tab, End moves to the last tab and opens its page
+    // (the kit's tabs) rather than scrolling; Space on a tab is the tab's.
+    {
+      const page = await open('explorer', 1440, 1000)
+      const tab = page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first()
+      await tab.focus()
+      const a = await snap(page)
+      await page.keyboard.press('End')
+      await settle(page)
+      const b = await snap(page)
+      const focus = await page.evaluate(() => document.activeElement?.textContent?.trim())
+      verdict('keys from a page tab: End is the tabs\' own (the last tab, Data, opens and takes focus), not a page key', b.hash.startsWith('#data') && focus === 'Data', { from: a.hash, to: b.hash, focus })
+      await page.context().close()
+    }
+    // After a press on text in a region, Chrome sends the keys to that region unaided (task 1, question 1): the shell
+    // does not take them to the main area.
+    {
+      const page = await open('explorer', 1280, 720)
+      const p = await pointOver(page, 'column')
+      const heading = await page.evaluate(() => {
+        const h = /** @type {any} */ (window).__regions().columnBox.querySelector('h2')
+        const b = h.getBoundingClientRect()
+        return { x: b.left + 4, y: b.top + b.height / 2 }
+      })
+      await page.mouse.click(heading.x, heading.y)
+      const a = await snap(page)
+      await page.keyboard.press('PageDown')
+      await page.waitForTimeout(500)
+      const b = await snap(page)
+      verdict('keys after a press on text in the column: Page Down scrolls the column (Chrome\'s own), not the main area', (b.col ?? 0) > (a.col ?? 0) && near(b.main, a.main), { column: `${a.col} -> ${b.col}`, main: `${a.main} -> ${b.main}`, pointer: p })
+      await page.context().close()
+    }
+  }
+
+  // ---- back ----------------------------------------------------------------------------------------------------------
+  if (parts.includes('back')) {
+    {
+      const page = await open('data', 1440, 1000)
+      await wheel(page, 'main', 400, 8)
+      // Into the runs table: as far as a visible "Details" link.
+      for (let i = 0; i < 60; i++) {
+        const shown = await page.evaluate(() => [...document.querySelectorAll('a')].some((a) => a.textContent?.trim() === 'Details' && a.getBoundingClientRect().top > 120 && a.getBoundingClientRect().bottom < innerHeight - 40))
+        if (shown) break
+        await wheel(page, 'main', 400)
+      }
+      const before = await snap(page)
+      const pickAt = await page.evaluate(() => [...document.querySelectorAll('a')].findIndex((a) => a.textContent?.trim() === 'Details' && a.getBoundingClientRect().top > 120 && a.getBoundingClientRect().bottom < innerHeight - 40))
+      await page.locator('a').nth(pickAt).click()
+      await settle(page)
+      const onRun = await snap(page)
+      await page.goBack()
+      await settle(page)
+      await page.waitForTimeout(600)
+      const back = await snap(page)
+      verdict('back #data: the main area was scrolled before leaving (the measure needs a nonzero scroll)', before.main > 100, `main ${before.main}`)
+      verdict('back #data -> Details -> Back: the main area\'s scroll is put back', near(back.main, before.main) && back.hash === before.hash, `main ${before.main} -> run page ${onRun.main} (${onRun.hash.slice(0, 20)}…) -> Back ${back.main}`)
+      await page.context().close()
+    }
+    {
+      const page = await open('explorer', 1440, 800)
+      await wheel(page, 'column', 100, 2)
+      await wheel(page, 'main', 300)
+      const before = await snap(page)
+      await page.locator('nav[aria-label="Pages"]:visible [role="tab"]', { hasText: 'Data' }).first().click()
+      await settle(page)
+      await page.goBack()
+      await settle(page)
+      await page.waitForTimeout(600)
+      const back = await snap(page)
+      verdict('back #explorer: both regions were scrolled before leaving', before.main > 50 && (before.col ?? 0) > 50, `main ${before.main}, column ${before.col}`)
+      verdict("back #explorer -> Data -> Back: the main area's scroll is put back", near(back.main, before.main), `main ${before.main} -> ${back.main}`)
+      verdict("back #explorer -> Data -> Back: the column's scroll is put back", near(back.col ?? 0, before.col ?? 0), `column ${before.col} -> ${back.col}`)
+      await page.context().close()
+    }
+    // Forward, and the same address twice in the history (Codex #9): each entry keeps its own positions.
+    {
+      const page = await open('explorer', 1440, 800)
+      await wheel(page, 'column', 100, 2)
+      await wheel(page, 'main', 300)
+      const first = await snap(page)
+      const dataTab = page.locator('nav[aria-label="Pages"]:visible [role="tab"]', { hasText: 'Data' }).first()
+      await dataTab.click()
+      await settle(page)
+      await wheel(page, 'main', 400, 3)
+      const data = await snap(page)
+      await page.locator('nav[aria-label="Pages"]:visible [role="tab"]', { hasText: 'Explorer' }).first().click()
+      await settle(page)
+      const fresh = await snap(page)
+      await wheel(page, 'main', 120)
+      const second = await snap(page)
+      const steps = []
+      await page.goBack()
+      await settle(page)
+      await page.waitForTimeout(600)
+      steps.push(['Back to Data', await snap(page), data])
+      await page.goBack()
+      await settle(page)
+      await page.waitForTimeout(600)
+      steps.push(['Back to the first Explorer', await snap(page), first])
+      await page.goForward()
+      await settle(page)
+      await page.waitForTimeout(600)
+      steps.push(['Forward to Data', await snap(page), data])
+      await page.goForward()
+      await settle(page)
+      await page.waitForTimeout(600)
+      steps.push(['Forward to the second Explorer', await snap(page), second])
+      verdict('back the set-up: Data and both Explorer visits scrolled to different places; the second Explorer opened at its start', data.main > 100 && first.main > 100 && second.main > 50 && !near(second.main, first.main) && fresh.main === 0 && fresh.col === 0, { first: first.main, data: data.main, fresh: fresh.main, second: second.main })
+      for (const [what, got, want] of /** @type {[string, State, State][]} */ (steps))
+        verdict(`back ${what}: both regions put back (the same address twice keeps two places)`, got.hash === want.hash && near(got.main, want.main) && near(got.col ?? 0, want.col ?? 0), { main: `${want.main} -> ${got.main}`, column: `${want.col} -> ${got.col}`, hash: got.hash.slice(0, 30) })
+      await page.context().close()
+    }
+    // A run page reached by a link in the main area (a Batches head's "Open full run page" path stands in: the drawer's
+    // link), then Back; and the drawer: opened (a pushed, marked entry), Back closes it with focus on its opener, Forward
+    // opens it again; the regions stay where they were throughout (Codex #9: memory with the drawer's own focus return).
+    {
+      const page = await open('explorer', 1440, 1000)
+      await wheel(page, 'column', 100, 1)
+      await toEnd(page, 'main')
+      const before = await snap(page)
+      const head = page.locator('table[aria-label^="Batches"] thead th[data-run] a').first()
+      const opener = await head.evaluate((a) => a.closest('th')?.getAttribute('data-run'))
+      await head.click()
+      await page.waitForFunction(() => !!document.querySelector('dialog.run-drawer[open]'))
+      await page.waitForTimeout(500)
+      await page.goBack()
+      await page.waitForFunction(() => !document.querySelector('dialog.run-drawer[open]'))
+      await page.waitForTimeout(800)
+      const closed = await snap(page)
+      const focus = await page.evaluate(() => document.activeElement?.closest('th')?.getAttribute('data-run') ?? document.activeElement?.tagName)
+      verdict('back the drawer: Back closes it, focus on its opener, both regions where they were', near(closed.main, before.main) && near(closed.col ?? 0, before.col ?? 0) && focus === opener, { main: `${before.main} -> ${closed.main}`, column: `${before.col} -> ${closed.col}`, focus, opener })
+      await page.goForward()
+      await page.waitForFunction(() => !!document.querySelector('dialog.run-drawer[open]'))
+      await page.waitForTimeout(500)
+      const reopened = await snap(page)
+      verdict('back the drawer: Forward opens it again, both regions where they were', near(reopened.main, before.main) && near(reopened.col ?? 0, before.col ?? 0), { main: `${before.main} -> ${reopened.main}`, column: `${before.col} -> ${reopened.col}` })
+      // The drawer's "Open full run page", then Back to the drawer's entry, then Back to the page.
+      const full = page.locator('dialog.run-drawer a', { hasText: /full run page/i }).first()
+      if (await full.count()) {
+        await full.click()
+        await settle(page)
+        const onRun = await snap(page)
+        await page.goBack()
+        await settle(page)
+        await page.waitForTimeout(800)
+        const back = await snap(page)
+        verdict('back the drawer -> the full run page -> Back: Explorer\'s regions where they were', onRun.hash.startsWith('#run') && near(back.main, before.main) && near(back.col ?? 0, before.col ?? 0), { run: onRun.hash.slice(0, 20), main: `${before.main} -> ${back.main}`, column: `${before.col} -> ${back.col}` })
+      } else verdict('back the drawer has its "Open full run page" link', false, 'none found')
+      await page.context().close()
+    }
+  }
+
+  // ---- narrow --------------------------------------------------------------------------------------------------------
+  if (parts.includes('narrow')) {
+    for (const w of [375, 959]) {
+      for (const route of ['explorer', 'summary', 'releases', 'data']) {
+        const page = await open(route, w, 800)
+        const label = `#${route} at ${w}`
+        const shape = await page.evaluate(() => {
+          const out = []
+          for (const el of document.querySelectorAll('*')) {
+            const cs = getComputedStyle(el)
+            if (!/(auto|scroll)/.test(cs.overflowY) || el.getClientRects().length === 0) continue
+            if (el.scrollHeight > el.clientHeight + 1) out.push(`${el.tagName.toLowerCase()}.${[...el.classList].slice(0, 2).join('.')} ${el.clientHeight}/${el.scrollHeight}`)
+          }
+          return { scrollers: out, wide: document.documentElement.scrollWidth - innerWidth, docMax: document.documentElement.scrollHeight - innerHeight }
+        })
+        verdict(`narrow ${label}: the document is the one vertical scroller`, shape.scrollers.length === 0 && shape.docMax > 0, shape)
+        verdict(`narrow ${label}: nothing wider than the window`, shape.wide <= 0, `${shape.wide} px wider`)
+        // The column's cards end level with the main column's panel (F5; slice 6 task 6 saw them 11 px short at 375: the
+        // room a classic scroll bar keeps, task 1 question 6), with the scroll bars this browser draws (printed).
+        const level = await page.evaluate(() => {
+          const card = document.querySelector('.side-page-column [data-slot="card"]')
+          const panel = document.querySelector('.side-page-main [data-slot="card"]')
+          const v = /** @type {HTMLElement | null} */ (document.querySelector('.side-page-column [data-slot="scroll-area-viewport"]'))
+          if (!card || !panel) return null
+          return { card: Math.round(card.getBoundingClientRect().right * 10) / 10, panel: Math.round(panel.getBoundingClientRect().right * 10) / 10, scrollBarRoom: v ? v.offsetWidth - v.clientWidth : null }
+        })
+        if (level) verdict(`narrow ${label}: the column's cards end level with the main column's panel`, near(level.card, level.panel), level)
+        const { dead, live } = await deadZones(page, true)
+        verdict(`narrow ${label}: the wheel over every nested surface moves the document (no dead zone)`, dead.length === 0, { dead, live })
+        // The control: the wheel over the page title moves the document.
+        await page.evaluate(() => window.scrollTo(0, 0))
+        const t = await page.locator('h1').first().boundingBox()
+        if (t) {
+          await page.mouse.move(t.x + Math.min(t.width / 2, 100), t.y + t.height / 2)
+          await page.mouse.wheel(0, 120)
+          await page.waitForTimeout(350)
+        }
+        const moved = await page.evaluate(() => scrollY)
+        verdict(`narrow ${label}: (control) the wheel over the page title moves the document`, moved > 0, `0 -> ${moved}`)
+        await page.context().close()
+      }
+    }
+  }
+
+  // Below 60rem under classic scroll bars (Windows; macOS with a mouse): the room the kit keeps for a scroll bar is what
+  // left the column's cards 11 px short at 375 (task 1, question 6), so the level check is repeated where that room
+  // exists. Where classic scroll bars cannot be forced, a SKIP says so.
+  if (parts.includes('narrow')) {
+    /** @type {import('playwright-core').Browser | null} */
+    let classic = null
+    try {
+      classic = await launchClassic()
+    } catch (e) {
+      console.log(`SKIP  narrow under classic scroll bars: ${e instanceof Error ? e.message : e}`)
+    }
+    if (classic) {
+      for (const w of [375, 959])
+        for (const route of COLUMN_ROUTES) {
+          const context = await classic.newContext({ viewport: { width: w, height: 800 } })
+          const page = await context.newPage()
+          await page.goto(`${base}#${route}`)
+          if (css) await page.addStyleTag({ content: css })
+          await settle(page)
+          const level = await page.evaluate(() => {
+            const card = document.querySelector('.side-page-column [data-slot="card"]')
+            const panel = document.querySelector('.side-page-main [data-slot="card"]')
+            const probe = document.createElement('div')
+            probe.style.cssText = 'inline-size:100px;block-size:50px;overflow:scroll;position:absolute'
+            document.body.append(probe)
+            const bar = probe.offsetWidth - probe.clientWidth
+            probe.remove()
+            if (!card || !panel) return null
+            return { card: Math.round(card.getBoundingClientRect().right * 10) / 10, panel: Math.round(panel.getBoundingClientRect().right * 10) / 10, classicScrollBar: bar }
+          })
+          if (level) verdict(`narrow #${route} at ${w}, classic scroll bars: the column's cards end level with the main column's panel`, level.classicScrollBar > 0 && near(level.card, level.panel), level)
+          await context.close()
+        }
+      await classic.close()
+    }
+  }
+
+  if (figures.length) {
+    const off = figures.filter((f) => !near(f.measured, f.report))
+    console.log(`\nfigures: ${figures.length - off.length} of ${figures.length} within 1 px of the scroll investigation's${off.length ? `; not: ${off.map((f) => `${f.what} (${f.measured} vs ${f.report})`).join('; ')}` : ''}`)
+  }
+  if (ran === 0) verdict('at least one check ran', false, 'none ran')
+  console.log(failed ? `\n${failed} FAILED of ${ran}` : `\nALL ${ran} PASS`)
+  return failed ? 1 : 0
+})

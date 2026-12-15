@@ -1,17 +1,15 @@
-// Explorer's fourth control group, Power and cost (structure doc, POWER AND COST; D28; Codex 11): server power per
-// hardware, rack power, and one line saying where cost figures go (question 12: under the chart, in the formula panel). Rack power is a working field (D62, question 13): always
-// editable, as the server power fields are, with one line saying what uses it; its figure follows the address by the
-// old rule (15 kW, or a `rack` above zero), and a value of zero or less, or an emptied field, removes the key so 15
-// shows. Closed, the group shows one line of its values (server-power.ts powerLine: the hardware on the chart, then rack
-// power; layout B2, L6), which the page hands to ControlGroups as the folded group's summary.
-import { Field, FieldDescription, FieldLabel } from '@furiosa-ai/ui-kit/components'
+// Explorer's fourth control group, Power and cost (structure doc, POWER AND COST; D28; Codex 11), always open (feedback
+// round 1, F11; designer, 15 Dec: "I don't understand why Power and Cost panel should be a dropdown"). The figures are
+// one set of rows: server power per hardware, then rack power as a row beside them, each figure followed by "kW"
+// (this also answers slice 5's open item on bare figures). Then the three notes, each once: which server figures are
+// placeholders, what uses rack power, and where cost figures go (question 12: under the chart, in the formula panel).
+// Rack power is a working field (D62, question 13): always editable, as the server power fields are; its figure
+// follows the address by the old rule (15 kW, or a `rack` above zero), and a value of zero or less, or an emptied
+// field, removes the key so 15 shows.
+import { FieldDescription } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
-import { EVERY_DIGIT, ServerPowerFields } from '../../blocks/server-power-fields'
-import { TypedNumberField } from '../../blocks/typed-number-field'
+import { PowerRow, ServerPowerFields } from '../../blocks/server-power-fields'
 import type { PowerFamily, PowerFigures } from '../../domain/server-power'
-
-// The closed line as drawn: the shared part, lifted to blocks/power-line.tsx (slice 5 task 7), kept exported here.
-export { PowerLine } from '../../blocks/power-line'
 
 export interface PowerCostGroupProps {
   power: PowerFigures
@@ -31,26 +29,19 @@ export function PowerCostGroup({ power, onPower, at, onRack = NOTHING }: PowerCo
   // Each field says on which address a value was typed, so a late blur after a Back cannot write onto the entry Back
   // reached (TypedNumberField).
   return (
-    <>
-      <ServerPowerFields figures={power.server} at={at} onChange={onPower} />
-      <Field>
-        <FieldLabel htmlFor={`${id}-rack`}>Rack power · kW</FieldLabel>
-        {/* As the server power fields: every digit shown, steps of 0.1 kW, a floor of 0 so a typed 0 or less is passed
-            on (and drops the key) rather than clamped. */}
-        <TypedNumberField
-          aria-describedby={`${id}-rack-why`}
-          id={`${id}-rack`}
-          min={0}
-          formatOptions={EVERY_DIGIT}
-          step={0.1}
-          value={power.rack}
-          at={at}
-          onValueChange={onRack}
-        />
-        <FieldDescription id={`${id}-rack-why`}>Used by the rack capacity chart.</FieldDescription>
-      </Field>
-      {/* Question 12: the formula panel holds cost figures; no "Set up…" row here (TCO's own design is later work). */}
-      <FieldDescription>Cost figures for a formula are entered under the chart, with Y set to Cost (TCO) or custom.</FieldDescription>
-    </>
+    <ServerPowerFields
+      figures={power.server}
+      at={at}
+      onChange={onPower}
+      after={<PowerRow id={`${id}-rack`} label="Rack power" kw={power.rack} at={at} describedBy={`${id}-rack-why`} onChange={onRack} />}
+      notes={
+        <>
+          {/* Under the rows, not under its field, so it names what it is about. */}
+          <FieldDescription id={`${id}-rack-why`}>Rack power is used by the rack capacity chart.</FieldDescription>
+          {/* Question 12: the formula panel holds cost figures; no "Set up…" row here (TCO's own design is later work). */}
+          <FieldDescription>Cost figures for a formula are entered under the chart, with Y set to Cost (TCO) or custom.</FieldDescription>
+        </>
+      }
+    />
   )
 }

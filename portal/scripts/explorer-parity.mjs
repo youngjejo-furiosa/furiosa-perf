@@ -696,59 +696,29 @@ async function readNewBasics(page) {
   const basis = await readBasis(page)
   const head = basics.head && basis ? { title: basis.lines[0], two: basis.lines[1], three: basis.lines[2], multiple: basis.multiple, figures: basis.figures, named: basics.head.named } : null
   const basisDiffers = basics.head && basis ? basis.differs : []
-  // Power and cost: its closed line read, then opened and its fields read (the line is checked against them). The
-  // closed line (B2 task 4, L6): the element the trigger's aria-describedby names, under the heading. The hardware
-  // drawn, for the line's expected words: the chart blob's series (the text-only line is its run's own hardware), and
-  // the kw_other the address gives, for hardware of no known family (Codex #14 on the B2 plan).
-  /** @type {{ summary: string, fields: Record<string, string>, rack: string | null, drawn: string[], other: string | null }} */
-  let power = { summary: '', fields: {}, rack: null, drawn: [], other: null }
-  const fold = page.getByRole('button', { name: /^Power and cost/ })
-  if ((await fold.count()) === 1) {
-    const closed = await fold.evaluate((b) => {
-      const by = (b.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)).find((e) => e)
-      const host = /** @type {HTMLElement | null} */ (document.querySelector('[data-facts]'))
-      const series = JSON.parse(host?.dataset.facts ?? '{"series":[]}').series ?? []
-      const other = Number(new URLSearchParams(location.hash.replace(/^[^?]*\??/, '')).get('kw_other'))
-      return {
-        // Read with the narrow no-break space between a number and its unit as a space (B2 task 6).
-        summary: (by?.textContent ?? '').replace(/\u202F/g, ' '),
-        drawn: series.filter((/** @type {{ textOnly?: unknown }} */ x) => !x.textOnly).map((/** @type {{ run: string }} */ x) => x.run.split('_')[0] ?? ''),
-        other: other > 0 ? String(other) : null,
-      }
+  // Power and cost (feedback round 1 task 3, F11): a plain card, always open; nothing to open first. Its rows read as
+  // drawn: each label, its field's figure and the unit after it, and whether every row is drawn (none hidden in a
+  // closed fold); the server figures and rack power from their fields (the round plan's Codex review, #2: the figures
+  // keep their own comparisons, read without the fold).
+  /** @type {{ open: boolean, rows: { label: string, value: string, unit: string }[], fields: Record<string, string>, rack: string | null }} */
+  const power = await page.evaluate(() => {
+    const card = document.querySelector('.control-groups-card[data-group="power"]')
+    const rows = [...(card?.querySelectorAll('.ui-field') ?? [])].flatMap((f) => {
+      const label = f.querySelector('label')
+      const input = /** @type {HTMLInputElement | null} */ (label?.htmlFor ? document.getElementById(label.htmlFor) : null)
+      return label && input && input.tagName === 'INPUT' ? [{ label: label.textContent ?? '', value: input.value, unit: f.querySelector('.server-power-unit')?.textContent ?? '', drawn: f.checkVisibility() && !f.closest('[inert]') }] : []
     })
-    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-    await page.waitForFunction(() => [...document.querySelectorAll('label')].some((l) => l.textContent === 'Rack power · kW'), null, { timeout: 5000 })
-    const read = await page.evaluate(() => {
-      /** @type {Record<string, string>} */
-      const fields = {}
-      let rack = null
-      for (const label of document.querySelectorAll('label')) {
-        const input = /** @type {HTMLInputElement | null} */ (label.htmlFor ? document.getElementById(label.htmlFor) : null)
-        if (!input || input.tagName !== 'INPUT') continue
-        if (label.textContent === 'Rack power · kW') rack = input.value
-        else if (['RNGD', 'RTX PRO 6000', 'H100', 'H200'].includes(label.textContent ?? '')) fields[label.textContent ?? ''] = input.value
-      }
-      return { fields, rack }
-    })
-    power = { ...closed, ...read }
-  }
+    /** @type {Record<string, string>} */
+    const fields = {}
+    for (const r of rows) if (['RNGD', 'RTX PRO 6000', 'H100', 'H200'].includes(r.label)) fields[r.label] = r.value
+    return {
+      open: rows.length > 0 && rows.every((r) => r.drawn),
+      rows: rows.map(({ label, value, unit }) => ({ label, value, unit })),
+      fields,
+      rack: rows.find((r) => r.label === 'Rack power')?.value ?? null,
+    }
+  })
   return { ...basics, head, basisDiffers, power }
-}
-
-/**
- * The closed Power and cost line the page should show (B2 task 4), worked out from the fields as shown and the hardware
- * drawn, by the rule of the settled design: each power family drawn, in the fields' order, at its field's figure; then
- * each hardware of no known family, by its name with its dashes as spaces, when the address gives kw_other; then rack
- * power; with nothing drawn, rack power alone ("Rack 15 kW"). The family rule is common.js:122-128's.
- * @param {{ fields: Record<string, string>, rack: string | null, drawn: string[], other: string | null }} p
- */
-export function closedPowerLine(p) {
-  const familyOf = (/** @type {string} */ hw) => (hw.includes('RNGD') ? 'RNGD' : hw.includes('H200') ? 'H200' : hw.includes('H100') ? 'H100' : hw.includes('RTX') ? 'RTX PRO 6000' : null)
-  /** @type {Set<string | null>} */
-  const families = new Set(p.drawn.map(familyOf))
-  const servers = Object.entries(p.fields).filter(([name]) => families.has(name)).map(([name, kw]) => `${name} ${kw} kW`)
-  if (p.other !== null) for (const name of new Set(p.drawn.filter((hw) => familyOf(hw) === null).map((hw) => hw.replace(/-/g, ' ')))) servers.push(`${name} ${p.other} kW`)
-  return servers.length ? [...servers, `rack ${p.rack} kW`].join(' · ') : `Rack ${p.rack} kW`
 }
 
 /** The Batches table as shown: columns (run, name, sub, link), rows (batch, cells), and the line of failed batches. @param {Page} page */
@@ -911,11 +881,13 @@ function compareExplorer(old, now, ctx) {
   const wantRack = String(askedRack > 0 ? askedRack : 15)
   fact('rack power (the old rule: 15 kW, or a rack above zero)', wantRack, now.power.rack, now.power.rack === wantRack)
   if (old.rackShown !== null && old.rackShown !== undefined) fact('rack power (old field)', old.rackShown, now.power.rack, Number(old.rackShown) === Number(now.power.rack))
-  // The closed line (B2 task 4, L6, question 6): the server power of the hardware drawn, as its field shows it, then
-  // rack power, worked out here from the fields and the chart (closedPowerLine) and compared word for word. The fields'
-  // own figures are the new value digested, as before the rename; the old value is the line as shown.
-  const closedWant = closedPowerLine(now.power)
-  fact("Power and cost: the closed line is the drawn hardware's fields, then rack power", now.power.summary, now.power.fields, now.power.summary === closedWant)
+  // Power and cost always open (feedback round 1 task 3, F11; the round plan's Codex review, #2): it replaces the closed
+  // line's fact, which the fold took with it. The rows as F11 sets them: the four server rows in the fields' order, then
+  // rack power, each figure followed by "kW", every row drawn. The figures themselves are compared above (rack power)
+  // and below (each server power field the old page shows).
+  const wantRows = { open: true, rows: ['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power'].map((label) => `${label}: kW`) }
+  const isRows = { open: now.power.open, rows: now.power.rows.map((/** @type {{ label: string, unit: string }} */ r) => `${r.label}: ${r.unit}`) }
+  fact('Power and cost: always open, four server rows then rack power, each figure followed by "kW" (F11)', wantRows, isRows, JSON.stringify(wantRows) === JSON.stringify(isRows))
   // Server power: every field the old page shows has the same figure in the new one.
   for (const [key, value] of Object.entries(/** @type {Record<string, string>} */ (old.serverPower ?? {}))) {
     const family = FAMILY_OF_KEY[key] ?? key

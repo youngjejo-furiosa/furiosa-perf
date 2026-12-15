@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { powerFigures } from '../../domain/server-power'
 import { PowerCostGroup } from './power-cost-group'
 
-// Power and cost (structure doc, POWER AND COST; D28; Codex 11): one server power field per hardware with one line
-// saying H100 and H200 are placeholder figures, rack power as a working field saying what uses it (slice 4 task 5, D62), and a placeholder
-// line for cost. Closed, the group shows its values.
+// Power and cost (structure doc, POWER AND COST; D28; Codex 11), always open (feedback round 1, F11): the figures are
+// one set of rows, a server power row per hardware and rack power as a row beside them (slice 4 task 5, D62), each
+// figure followed by "kW"; then the three notes, each once: which are placeholder figures, what uses rack power, and
+// where cost figures go.
 
 const kit = vi.hoisted(() => ({ fields: [] as { id?: string; f: (v: number | null) => void }[] }))
 vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
@@ -40,37 +41,46 @@ function fields(html: string) {
   })
 }
 
-describe('PowerCostGroup', () => {
-  it('server power: one field per hardware, in order, holding its figure; one line says which are placeholders', () => {
-    const f = fields(draw())
-    expect(f.slice(0, 4).map((x) => [x.label, x.value, x.disabled])).toEqual([
-      ['RNGD', '3', false],
-      ['RTX PRO 6000', '6.5', false],
-      ['H100', '10.2', false],
-      ['H200', '10.2', false],
-    ])
+describe('PowerCostGroup (F11)', () => {
+  it('one set of rows: the four server rows, then rack power, each figure followed by "kW"', () => {
     const html = draw()
-    expect(html).toMatch(/<legend [^>]*>Server power · kW<\/legend>/)
-    expect(html.match(/H100 and H200 are placeholder figures/g)?.length).toBe(1)
-    // The line describes each field, so it is read with them.
-    for (const x of f.slice(0, 4)) expect(x.described.join(' ')).toContain('H100 and H200 are placeholder figures')
+    const f = fields(html)
+    expect(f.map((x) => [x.label, x.value, x.disabled, x.described[0]])).toEqual([
+      ['RNGD', '3', false, 'kW'],
+      ['RTX PRO 6000', '6.5', false, 'kW'],
+      ['H100', '10.2', false, 'kW'],
+      ['H200', '10.2', false, 'kW'],
+      ['Rack power', '15', false, 'kW'],
+    ])
+    expect(html.match(/<span class="server-power-unit"[^>]*>kW<\/span>/g)).toHaveLength(5)
+    // The rows share one label column and one stack (server-power-fields.css): rack power is inside it.
+    const stack = /<div class="server-power-fields">[\s\S]*$/.exec(html)?.[0] ?? ''
+    expect(stack).toContain('>Rack power</label>')
+    expect(html).toMatch(/<legend [^>]*>Server power<\/legend>/)
+    expect(html).not.toContain('· kW')
+  })
+
+  it('the three notes, each once, after the rows: placeholders (describing each server field), rack power (describing its field), cost', () => {
+    const html = draw()
+    const f = fields(html)
+    const notes = ['Per 8-card server. H100 and H200 are placeholder figures.', 'Rack power is used by the rack capacity chart.', 'Cost figures for a formula are entered under the chart, with Y set to Cost (TCO) or custom.']
+    for (const n of notes) expect(html.split(n).length - 1, n).toBe(1)
+    const at = notes.map((n) => html.indexOf(n))
+    expect(at[0]).toBeGreaterThan(html.indexOf('>Rack power</label>'))
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    for (const x of f.slice(0, 4)) expect(x.described).toContain(notes[0])
+    expect(f[4]?.described).toEqual(['kW', notes[1]])
   })
 
   it('server power follows the address: an override shows, an invalid value shows the default', () => {
     expect(fields(draw({ kw_rngd: '4', kw_rtx: '-1' })).slice(0, 2).map((x) => x.value)).toEqual(['4', '6.5'])
   })
 
-  it('rack power: 15 kW by default, an override above zero, else 15; a working field, with what uses it (D62, Codex 11)', () => {
+  it('rack power: 15 kW by default, an override above zero, else 15; a working field (D62, Codex 11)', () => {
     for (const [settings, shown] of [[{}, '15'], [{ rack: '20' }, '20'], [{ rack: '-5' }, '15'], [{ rack: 'abc' }, '15'], [{ rack: '0' }, '15'], [{ rack: '0.3' }, '0.3']] as const) {
-      const rack = fields(draw(settings)).find((x) => x.label === 'Rack power · kW')
+      const rack = fields(draw(settings)).find((x) => x.label === 'Rack power')
       expect(rack, JSON.stringify(settings)).toMatchObject({ value: shown, disabled: false })
-      expect(rack?.described).toEqual(['Used by the rack capacity chart.'])
     }
-  })
-
-  it('one line saying where cost figures go, after the power fields (question 12)', () => {
-    const html = draw()
-    expect(html.indexOf('Cost figures for a formula are entered under the chart, with Y set to Cost (TCO) or custom.')).toBeGreaterThan(html.indexOf('Rack power · kW'))
   })
 
   it('reports a server power change with its family, and a rack power change on its own (D62)', () => {

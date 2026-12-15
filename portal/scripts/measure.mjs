@@ -14,7 +14,7 @@
 //   bar      the chart card's bar, down to the end of its box (B2: no rule under it; before B2, the rule)
 //   head     the chart card's head: title and basis lines
 //   batches  the Batches card's head, down to its table's header row
-//   power    the Power and cost group, opened (measured last: opening it moves the column)
+//   power    the Power and cost group (always open since feedback round 1, F11; measured last)
 //   formula  the formula panel under the chart (only when named in --regions; it is there only with Y on a formula)
 //   Named in --regions only (Explorer layout B2, task 1; the first two from the B2 prototype):
 //   chartcard the whole chart card, bar to caption
@@ -44,7 +44,7 @@
 // Servers and browser are closed on every exit (harness.mjs).
 import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { launch, launchClassic, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
+import { fullShot, launch, launchClassic, PORTAL, run, serve, SITE_NEW, wholeHeight } from './harness.mjs'
 import { customProps, gapsBetween, kitScale, kitTokenCss, MEASURE_REGIONS, measureArgs, offScale, regionSection, sheetHead } from './measure-lib.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -58,7 +58,7 @@ const LABELS = /** @type {Record<string, string>} */ ({
   head: 'Chart card head',
   caption: 'Under the chart',
   batches: 'Batches head',
-  power: 'Power and cost, open',
+  power: 'Power and cost',
   formula: 'Formula panel',
   batchcard: 'Batches card, whole',
   chartcard: 'Chart card, whole',
@@ -101,9 +101,8 @@ function install() {
         const r = /** @type {DOMRect} */ (box(area))
         return { root: area, top: r.top, bottom: r.bottom, scroller, content }
       }
-      // The Power and cost group: a Collapsible in its card (B2 task 4); the old accordion is no longer accepted.
-      const trigger = [...area.querySelectorAll('[data-slot="collapsible-trigger"]')].find((t) => /Power and cost/.test(t.textContent ?? ''))
-      const item = trigger?.closest('[data-slot="card"]') ?? null
+      // The Power and cost group: a plain card, always open (feedback round 1, F11).
+      const item = area.querySelector('.control-groups-card[data-group="power"]')
       if (!item) return null
       const r = /** @type {DOMRect} */ (box(item))
       return { root: item, top: r.top, bottom: r.bottom, scroller }
@@ -536,21 +535,24 @@ async function placePart({ name, seen, margin }) {
     return { left: rootBox.left, right: rootBox.right, top: f.top, bottom: f.bottom }
   }
   const settle = () => new Promise((done) => setTimeout(done, 350))
+  // What scrolls the region into view: the column's own scroll area, or (feedback round 1, the app layout: the page
+  // never scrolls at 60rem and wider) the main area's region around it.
+  const scroller = found.scroller ?? (matchMedia('(width >= 60rem)').matches ? found.root.closest('[data-region]') : null) ?? undefined
   let t = target()
   const want = t.top + seen - margin
   window.scrollBy(0, want - nav() - 4)
   await settle()
   t = target()
   const rest = t.top + seen - margin - nav() - 4
-  if (found.scroller && Math.abs(rest) > 1) {
-    found.scroller.scrollTop += rest
+  if (scroller && Math.abs(rest) > 1) {
+    scroller.scrollTop += rest
     await settle()
     t = target()
   }
   let top = Math.max(nav(), 0)
   let bottom = innerHeight
-  if (found.scroller) {
-    const s = found.scroller.getBoundingClientRect()
+  if (scroller) {
+    const s = scroller.getBoundingClientRect()
     top = Math.max(top, s.top - 2)
     bottom = Math.min(bottom, s.bottom + 2)
   }
@@ -649,17 +651,9 @@ await run(async () => {
       return v ? v.offsetWidth - v.clientWidth : null
     })
     if (args.overlay && gutters[width]) throw new Error(`--overlay: the control column still keeps ${gutters[width]} px for a scroll bar at ${width} px`)
-    // Power and cost last: opening it moves the column.
+    // Power and cost last (it used to open, which moved the column; it is always open since F11).
     const order = [...args.regions].sort((a, b) => (a === 'power' ? 1 : 0) - (b === 'power' ? 1 : 0))
     for (const name of order) {
-      if (name === 'power') {
-        const trigger = page.locator('.side-page-column [data-slot="collapsible-trigger"]').filter({ hasText: 'Power and cost' }).first()
-        if ((await trigger.count()) && (await trigger.getAttribute('aria-expanded')) !== 'true') {
-          await trigger.click()
-          await page.waitForTimeout(700)
-          await page.mouse.move(width - 2, height - 2)
-        }
-      }
       const data = await page.evaluate(collect, { name, colors })
       if (!data) {
         sections.push(`### ${LABELS[name]} (\`${name}\`)`, '', 'Not on the page in this state.', '')
@@ -694,8 +688,11 @@ await run(async () => {
     await whole.page.screenshot({ path: join(out, `page-${width}.png`) })
     // Chrome repeats the top of a page in a full-page capture taller than its limit (16,384 px; slice 7 task 8 saw it on
     // the Data page at 375): a page taller than FULL_PART is taken in parts, page-<width>-full-<n>.png.
-    const tall = await whole.page.evaluate(() => document.documentElement.scrollHeight)
-    if (tall <= FULL_PART) await whole.page.screenshot({ path: join(out, `page-${width}-full.png`), fullPage: true })
+    // The page's whole height (F25): at 60rem and wider the bar plus the longer region, else the document's; a page
+    // with regions is pictured on a window that tall (fullShot), and parts are cut only where the document scrolls.
+    const tall = await wholeHeight(whole.page)
+    const regions = await whole.page.evaluate(() => !!document.querySelector('[data-region="main"]') && matchMedia('(width >= 60rem)').matches)
+    if (tall <= FULL_PART || regions) await fullShot(whole.page, { path: join(out, `page-${width}-full.png`) })
     else for (let i = 0, top = 0; top < tall; i++, top += FULL_PART) await whole.page.screenshot({ path: join(out, `page-${width}-full-${i + 1}.png`), fullPage: true, clip: { x: 0, y: top, width, height: Math.min(FULL_PART, tall - top) } })
     await whole.context.close()
   }

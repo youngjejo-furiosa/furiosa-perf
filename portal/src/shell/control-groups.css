@@ -3,13 +3,10 @@
  * what is not). Tokens only. Never a rule on a kit class (ui-*): each rule is on a class of this file, put on a kit part
  * with className.
  */
-/* The area: it takes the height of the box it is put in and scrolls inside it. SidePage's column is a flex column with
- * only a maximum height, which a percentage cannot resolve against: the area shrinks to it as a flex item
- * (min-block-size: 0), and the kit's viewport then scrolls. No fill, border or padding of its own (L5): the cards are
- * the surface. The area is a container, so its cards can tell how much room the scroll bar keeps (below). */
+/* The area: the column region (regions.tsx), which takes its height from SidePage's grid and scrolls inside it. No
+ * fill, border or padding of its own (L5): the cards are the surface; its padding is the region's (side-page.css). The
+ * area is a container, so its cards can tell how much room the scroll bar keeps (below). */
 .control-groups {
-  block-size: 100%;
-  min-block-size: 0;
   container-type: inline-size;
 }
 /* The cards, 32 px apart (--ui-space-8), a clear step over the fields' 24 (L5). */
@@ -25,11 +22,12 @@
  * the area, 11 px in Chrome: the cards have that much less width, and the Task row, which does not wrap and runs into
  * the side padding (K8), would be cut by the card's padding edge. So each side gives up half the room: the content
  * keeps the width it has under overlay scroll bars, and the row fits. The room is the area's width (100cqi) less the
- * cards' containing width (100%: the area's inside, less the scroll bar). Checked by explorer-layout.mjs's taskrow
+ * cards' containing width (100%: the area's inside, less the scroll bar, less the region's own padding on the left,
+ * --portal-column-start, side-page.css; none below 60rem). Checked by explorer-layout.mjs's taskrow
  * under both kinds of scroll bar. The default Card pads a card with parts 24 px (--ui-space-6); this rule wins over
  * the kit's zero-specificity one for the sides only. */
 .control-groups-card {
-  padding-inline: max(0px, var(--ui-space-6) - (100cqi - 100%) / 2);
+  padding-inline: max(0px, var(--ui-space-6) - (100cqi - 100% - var(--portal-column-start, 0px)) / 2);
 }
 /* A group's fields 24 px apart (--ui-space-6), one step up the kit's scale from the FieldGroup's 16 (L5; designer,
  * 14 Dec: "more space in between items"). ControlStack takes the same class. Label to control stays the kit's 8. */
@@ -38,24 +36,4 @@
 }
 .control-groups-heading {
   margin: 0;
-}
-/* ui-kit-gap: a card that folds to its head (kit ask K50). The default Card pads a card, and spaces its parts
- * 16 px, only when its head and content are its own children; here the Collapsible sits between, so the folded card
- * carries the card's 24 px above and below itself (the sides are the rule above), and the opened content sits the
- * card's own 16 px under the head (--ui-collapsible-gap, the kit's knob for that space). */
-.control-groups-fold {
-  padding-block: var(--ui-space-6);
-  --ui-collapsible-gap: var(--ui-space-4);
-}
-/* ui-kit-gap: a Collapsible trigger set as a card's title row (kit ask K51). The kit's trigger is an inline,
- * quieter body-text row with its caret beside the words; as a title it takes the heading's type and the normal colour,
- * and spans the row, its caret at the row's end. A button does not stretch to its line: the row's width, plus the
- * kit's negative side margins that give its focus ring room. */
-.control-groups-trigger {
-  display: flex;
-  justify-content: space-between;
-  box-sizing: border-box;
-  inline-size: calc(100% + 2 * var(--ui-space-2));
-  font: inherit;
-  color: var(--ui-color-foreground);
 }

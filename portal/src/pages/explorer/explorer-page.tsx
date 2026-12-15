@@ -5,7 +5,7 @@
 // 7) adds its run list under the chosen row and, above the chart, the warning for ticked runs that cannot be drawn.
 // The run drawer (task 9) opens from a run's name in header line 2 or a Batches column head, and is in the address
 // (`drawer`, with the selected batch `b`).
-import { Stack, useToast } from '@furiosa-ai/ui-kit/components'
+import { useToast } from '@furiosa-ai/ui-kit/components'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keptRuns, useFeatured, useIndex, useRunsKeeping, type KeptRuns, type Loadable, type LoadedRun } from '../../data'
 import type { Point, RunSummary, SiteIndex } from '../../data/types'
@@ -27,10 +27,9 @@ import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } fr
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
 import { taskName, TASKS, type TaskId } from '../../domain/scenario'
-import { joinUnits } from '../../domain/format'
-import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures, powerLine } from '../../domain/server-power'
+import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
-import { ControlGroups, PageEmpty, PageFailed, PageHead, PageLoading, Panel, SidePage, useFoldOpen } from '../../shell'
+import { ControlGroups, OnePage, PageEmpty, PageFailed, PageLoading, Panel, SidePage } from '../../shell'
 import { BatchesPanel } from './batches-panel'
 import { ChartBar, barRows } from './chart-bar'
 import { ChartPanel, type ChartPanelProps } from './chart-panel'
@@ -40,7 +39,7 @@ import { useExport, type Notice } from './use-export'
 import { FormulaPanel } from './formula-panel'
 import { CompareGroup } from './compare-group'
 import { ModelScenarioGroup } from './model-scenario-group'
-import { PowerCostGroup, PowerLine } from './power-cost-group'
+import { PowerCostGroup } from './power-cost-group'
 import { RunDrawer } from './run-drawer'
 import { TextOnlyRun, textOnlyRow } from './text-only-run'
 import { GoneRuns, RunList } from './run-list'
@@ -140,8 +139,8 @@ function facts(s: ExplorerScenario, shown: ShownRuns | undefined) {
 }
 
 // The three groups of the control column, always, in this order (structure doc; the Chart group became the chart
-// bar, chart controls placement, option A, 14 Dec). The first two are always open; Power and cost is the one that
-// folds (designer, 12 Dec), closed at first, showing its values while closed.
+// bar, chart controls placement, option A, 14 Dec). All three are always open: nothing folds (feedback round 1, F11;
+// designer, 15 Dec: "I don't understand why Power and Cost panel should be a dropdown").
 export const GROUPS = [
   { id: 'model', title: 'Model and scenario' },
   { id: 'compare', title: 'Compare' },
@@ -300,9 +299,6 @@ export interface ExplorerViewProps {
   onDrawerBatch?(conc: number): void
   onDrawerClose?(): void
   onDrawerClosed?(runId: string): void
-  // Whether Power and cost is open; closed by default.
-  powerOpen?: boolean
-  onPowerOpenChange?(open: boolean): void
   // A chart option, on the chart bar or (the text-only run) in Compare (D53: it replaces the address).
   onOption?(key: OptionKey, value: string): void
   onTask(task: TaskId): void
@@ -350,8 +346,7 @@ const NOTHING_TO_DO = () => {}
 export function ExplorerView({ state, ...rest }: ExplorerViewProps): React.JSX.Element {
   if (state.state !== 'ready' || state.value.task === undefined) {
     return (
-      <Stack gap="xl">
-        <PageHead title={TITLE} />
+      <OnePage title={TITLE}>
         {state.state === 'loading' ? (
           <PageLoading />
         ) : state.state === 'failed' ? (
@@ -360,7 +355,7 @@ export function ExplorerView({ state, ...rest }: ExplorerViewProps): React.JSX.E
           // explorer.js:261: the old page's words when the site has nothing Explorer can draw.
           <PageEmpty title={NO_SHAPE} />
         )}
-      </Stack>
+      </OnePage>
     )
   }
   return <Resolved scenario={state.value} {...rest} />
@@ -384,8 +379,6 @@ function Resolved({
   onDrawerBatch = NOTHING_TO_DO,
   onDrawerClose = NOTHING_TO_DO,
   onDrawerClosed,
-  powerOpen = false,
-  onPowerOpenChange = () => {},
   onOption = NOTHING_TO_DO,
   onTask,
   onModel,
@@ -499,17 +492,11 @@ function Resolved({
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
   )
-  // Power and cost's closed line (layout B2, L6, question 6): the server power of the hardware on the chart, then rack
-  // power. The runs are line 3's (shownBasis), so the two name the same servers; with none drawn or the runs still
-  // resolving, rack power alone (Codex #14 on the B2 plan). Each figure and its unit joined, so "10.2" and "kW" never
-  // part across two lines (B2 task 6).
-  const closedPower = joinUnits(powerLine(line === undefined && !waitingFor(shown, compare) ? (shown?.runs ?? []).map((r) => r.hw) : [], ctx.serverPower, power.rack))
   const controls = (
     <ControlGroups
       label="Controls"
-      open={powerOpen}
-      onOpenChange={onPowerOpenChange}
-      groups={GROUPS.map((g) => ({
+      groups={[
+        ...GROUPS.map((g) => ({
         ...g,
         children: {
           model: <ModelScenarioGroup scenario={s} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />,
@@ -525,8 +512,10 @@ function Resolved({
             />
           ),
         }[g.id],
-      }))}
-      folded={{ ...POWER, summary: <PowerLine line={closedPower} />, children: <PowerCostGroup power={power} onPower={onPower} at={at} onRack={onRack} /> }}
+        })),
+        // Power and cost, last, always open (F11): the server rows and rack power as one set of rows, each with "kW".
+        { ...POWER, children: <PowerCostGroup power={power} onPower={onPower} at={at} onRack={onRack} /> },
+      ]}
     />
   )
   return (
@@ -895,7 +884,6 @@ export function ExplorerPage(): React.JSX.Element {
   const hrefWith = useHrefWith()
   const leave = useLeave()
   const { toast } = useToast()
-  const [powerOpen, setPowerOpen] = useFoldOpen('explorer')
   const [selected, setSelected] = useSelectedBatch()
   const state = useMemo<Loadable<ExplorerScenario>>(() => {
     if (index.state !== 'ready') return index
@@ -983,8 +971,6 @@ export function ExplorerPage(): React.JSX.Element {
       onDrawerClose={onDrawerClose}
       onDrawerClosed={onDrawerClosed}
       swapped={swapped}
-      powerOpen={powerOpen}
-      onPowerOpenChange={setPowerOpen}
       onOption={(key, value) => {
         if (state.state === 'ready') apply(CHANGES.option(key, value, state.value))
       }}

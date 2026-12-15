@@ -148,15 +148,33 @@ export interface PickDifference {
   new: unknown
 }
 
+// One fact compared, for the suite's record (feedback round 1 task 3): its name, the two values compared (a difference's
+// own values where one was found), and the difference found, if any. scripts/fact-record.mjs's TallyFact.
+export interface ComparedFact<D> {
+  fact: string
+  old: unknown
+  new: unknown
+  found?: D
+  counted: boolean
+}
+
 // Every fact of the two compared: the number of facts and the differences. Option labels are compared after the old
 // one's renaming (D87); values within 1e-9.
-export function comparePickFacts(old: PickFacts, now: PickFacts, hardware: readonly string[]): { counted: number; found: PickDifference[] } {
+// `facts` lists every fact compared, in order, for the record: the differences are those of `found`, the same objects.
+export function comparePickFacts(
+  old: PickFacts,
+  now: PickFacts,
+  hardware: readonly string[],
+): { counted: number; found: PickDifference[]; facts: ComparedFact<PickDifference>[] } {
   const found: PickDifference[] = []
+  const facts: ComparedFact<PickDifference>[] = []
   let counted = 0
-  const same = (fact: string, a: unknown, b: unknown) => {
+  const differ = (fact: string, a: unknown, b: unknown, d: PickDifference | undefined) => {
     counted++
-    if (JSON.stringify(a) !== JSON.stringify(b)) found.push({ fact, old: a, new: b })
+    if (d) found.push(d)
+    facts.push(d ? { fact, old: d.old, new: d.new, found: d, counted: true } : { fact, old: a, new: b, counted: true })
   }
+  const same = (fact: string, a: unknown, b: unknown) => differ(fact, a, b, JSON.stringify(a) !== JSON.stringify(b) ? { fact, old: a, new: b } : undefined)
   for (const k of Object.keys(old.settings) as (keyof PickSettings)[]) same(`settings: ${k}`, old.settings[k], now.settings[k])
   for (const k of ['rngd', 'gpu', 'dev'] as const) same(`option labels: ${k} (shared hardware names, D87)`, old.labels[k].map((l) => renamedOld(l, hardware)), now.labels[k])
   same('"No RNGD results for this task."', old.empty, now.empty)
@@ -164,17 +182,17 @@ export function comparePickFacts(old: PickFacts, now: PickFacts, hardware: reado
   same('the count per model and side', sorted(old.counts), sorted(now.counts))
   same('the runs evaluated at their count, in pool order', old.evaluated.map((e) => e.run), now.evaluated.map((e) => e.run))
   const values = (f: PickFacts) => f.evaluated.map((e) => ('v' in e ? [e.v, e.ge] : null))
-  counted++
   const ov = values(old)
   const nv = values(now)
   const alike = ov.length === nv.length && ov.every((o, i) => {
     const n = nv[i]
     return o === null || n === null || n === undefined ? o === n : near(o[0], n[0]) && o[1] === n[1]
   })
-  if (!alike) found.push({ fact: 'each evaluated run\'s value and bound, or none (within 1e-9)', old: ov, new: nv })
+  const valuesFact = 'each evaluated run\'s value and bound, or none (within 1e-9)'
+  differ(valuesFact, ov, nv, alike ? undefined : { fact: valuesFact, old: ov, new: nv })
   same('each model\'s two runs (a value on both sides)', old.ranked, now.ranked)
   same('each model dropped, and the side it lacks', old.dropped, now.dropped)
-  return { counted, found }
+  return { counted, found, facts }
 }
 
 const sorted = (o: Readonly<Record<string, unknown>>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))

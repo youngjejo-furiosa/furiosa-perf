@@ -726,3 +726,80 @@ describe('carried kw_ keys across Back and Forward (Codex #13 on the slice 6 pla
     expect(store.getRoute().settings).toEqual({ kw_rngd: '6' })
   })
 })
+
+// Feedback round 1, F8 and Codex #9: the shell remembers each region's scroll per history entry, through an identity the
+// store keeps in the entry's history state. It is given lazily (the first time it is asked for on an entry), kept
+// beside the store's mark, and is never the address: two entries with the same address are two entries.
+describe('entry identity in the history state', () => {
+  it('gives the current entry an id once, in its state, without changing the address or adding an entry', () => {
+    const { store, window } = setup('#explorer?model=m')
+    const id = store.entry()
+    expect(typeof id).toBe('string')
+    expect(id.length).toBeGreaterThan(0)
+    expect(store.entry()).toBe(id)
+    expect(window.entries).toEqual(['#explorer?model=m'])
+    expect(window.history.state).toEqual({ entry: id })
+  })
+
+  it('keeps the mark beside the id, and the id through a replace', () => {
+    const { store, window } = setup('#explorer?model=m')
+    store.set({ drawer: 'r1' }, { history: 'push', mark: 'drawer' })
+    const id = store.entry()
+    expect(window.history.state).toEqual({ mark: 'drawer', entry: id })
+    store.set({ b: 64 })
+    expect(store.entry()).toBe(id)
+    expect(window.history.state).toEqual({ mark: 'drawer', entry: id })
+    // leave still finds the mark and goes back.
+    store.leave('drawer', { drawer: null })
+    window.flush()
+    expect(window.index).toBe(0)
+  })
+
+  it('gives each entry its own id, the same address twice included, and finds each again on Back and Forward', () => {
+    const { store, window } = setup('#explorer')
+    const first = store.entry()
+    store.open('data')
+    const second = store.entry()
+    store.open('explorer')
+    const third = store.entry()
+    expect(new Set([first, second, third]).size).toBe(3)
+    expect(window.entries[0]).toBe(window.entries[2])
+    window.back()
+    expect(store.entry()).toBe(second)
+    window.back()
+    expect(store.entry()).toBe(first)
+    window.forward()
+    window.forward()
+    expect(store.entry()).toBe(third)
+  })
+
+  it('an entry a link made (no state) gets its own id; the one before keeps its own', () => {
+    const { store, window } = setup('#data')
+    const data = store.entry()
+    window.navigate('#run?id=r')
+    const run = store.entry()
+    expect(run).not.toBe(data)
+    window.back()
+    expect(store.entry()).toBe(data)
+  })
+
+  it('a reload (a new store over the same window) finds the same id', () => {
+    const window = createFakeWindow('#explorer')
+    const id = createSettingsStore({ window }).entry()
+    expect(createSettingsStore({ window }).entry()).toBe(id)
+  })
+
+  it('asking for the id tells nobody: nothing about the route changed', () => {
+    const { store, changed } = setup('#explorer')
+    store.entry()
+    expect(changed).not.toHaveBeenCalled()
+  })
+})
+
+describe('entry identity leaves the address as written', () => {
+  it('an address the codec would write differently is not rewritten when its id is given', () => {
+    const { store, window } = setup('#data?q=a%20b&q=c%20d')
+    store.entry()
+    expect(window.entries).toEqual(['#data?q=a%20b&q=c%20d'])
+  })
+})

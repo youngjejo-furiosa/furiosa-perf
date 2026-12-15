@@ -16,7 +16,7 @@
 // pages and measurements.md are copied to <out>/crops/<name>/ and listed in the index.
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, run } from './harness.mjs'
 import { openSummary } from './summary-old.mjs'
 import { NEW_READY } from './summary-page.mjs'
 
@@ -125,7 +125,8 @@ await run(async () => {
       if (!state.window) await page.evaluate(() => scrollTo(0, 0))
       await page.waitForTimeout(450)
       const file = `${state.name}-${width}.png`
-      await page.screenshot({ path: join(out, file), fullPage: !state.window })
+      if (state.window) await page.screenshot({ path: join(out, file) })
+      else await fullShot(page, { path: join(out, file) })
       files.push(file)
       await page.close()
     }

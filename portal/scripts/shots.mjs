@@ -9,7 +9,7 @@
 // Explorer (slice 2, plan section 6, "Pictures the orchestrator looks at"), named explorer-*: at 1440 px the fresh
 // default view and the old Explorer with the same two runs ticked; Best per side; hand-picked unequal counts on Output
 // TPS; X as Concurrency; a latency metric; an SLO one curve does not reach; a model with no RTX PRO 6000 run; the
-// column at 2x with greyed chips and their reason; "Across releases" chosen; Power and cost closed and open; the model
+// column at 2x with greyed chips and their reason; "Across releases" chosen; Power and cost (always open); the model
 // list open with a search; Batches with a "more" metric, a failed batch and a selected row; another task chosen;
 // loading and a failed load. One at 375 px, full page.
 //
@@ -40,7 +40,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readLinks } from './explorer-old.mjs'
-import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
+import { fullShot, launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
 
 const PORT_OLD = 5183
 const PORT_NEW = 5184
@@ -124,7 +124,10 @@ await run(async () => {
   /** @param {string} name @param {import('playwright-core').PageScreenshotOptions} [options] */
   async function shot(name, options = { fullPage: true }) {
     const path = join(OUT, name)
-    await page.screenshot({ ...options, path })
+    // The whole page on the tall window (F25): in the app layout a full-page capture shows one window only.
+    const { fullPage, ...rest } = options
+    if (fullPage) await fullShot(page, { ...rest, path })
+    else await page.screenshot({ ...rest, path })
     made.push(name)
     console.log(`  ${name}`)
   }
@@ -247,13 +250,10 @@ await run(async () => {
   await open(NEW + '#explorer?view=releases', explorer)
   await shot('explorer-across-releases-1440.png')
 
-  // Power and cost, closed (its values on the closed row) and open: the column.
+  // Power and cost, always open (feedback round 1, F11): the column.
   await open(NEW + '#explorer', explorer)
   await page.setViewportSize({ width: 1440, height: 1400 })
   await page.waitForTimeout(200)
-  await shot('explorer-power-cost-closed-1440.png', await box('.side-page-column'))
-  await page.getByRole('button', { name: /^Power and cost/ }).click()
-  await page.waitForTimeout(450)
   // The column scrolls by itself: scrolled to its end, so the open group shows whole.
   await page.evaluate(() => {
     for (const e of document.querySelectorAll('.side-page-column *')) if (e.scrollHeight > e.clientHeight + 1) e.scrollTop = e.scrollHeight
@@ -395,7 +395,6 @@ await run(async () => {
     'explorer-no-rtx-run-1440.png',
     'explorer-column-greyed-chips-2x.png',
     'explorer-across-releases-1440.png',
-    'explorer-power-cost-closed-1440.png',
     'explorer-power-cost-open-1440.png',
     'explorer-model-list-search-1440.png',
     'explorer-batches-more-failed-selected-1440.png',

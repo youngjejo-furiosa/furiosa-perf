@@ -3,7 +3,7 @@ import { useRun, type RunLoadable, type RunSummary } from '../data'
 import { RunMethod } from '../blocks/run-method'
 import { buildRunMethod, explorerLink, runLine } from '../domain/run-method'
 import { textParam, useHrefFor, useSetting } from '../settings'
-import { PageEmpty, PageFailed, PageHead, PageLoading } from '../shell'
+import { OnePage, PageEmpty, PageFailed, PageHead, PageLoading } from '../shell'
 
 const TITLE = 'Run details'
 
@@ -34,31 +34,34 @@ export function RunDetailsView({
   if (state.state === 'ready' && state.value) {
     const { run, loaded } = state.value
     return (
-      <Stack gap="xl">
-        <Stack gap="sm">
-          <div>
-            <Link variant="subtle" href={backHref(run)}>
-              ← Explorer · {run.model}
-            </Link>
-          </div>
-          <PageHead title={TITLE} data>
-            {run.model_id}
-            <br />
-            {runLine(run)}
-          </PageHead>
-        </Stack>
+      <OnePage
+        title={TITLE}
+        head={
+          <Stack gap="sm">
+            <div>
+              <Link variant="subtle" href={backHref(run)}>
+                ← Explorer · {run.model}
+              </Link>
+            </div>
+            <PageHead title={TITLE} data>
+              {run.model_id}
+              <br />
+              {runLine(run)}
+            </PageHead>
+          </Stack>
+        }
+      >
         <RunMethod
           model={buildRunMethod(run, loaded, asked)}
           surface="page"
           onBatchChange={onBatchChange}
           onShapeChange={onShapeChange}
         />
-      </Stack>
+      </OnePage>
     )
   }
   return (
-    <Stack gap="xl">
-      <PageHead title={TITLE} />
+    <OnePage title={TITLE}>
       {state.state === 'loading' ? (
         <PageLoading />
       ) : state.state === 'failed' ? (
@@ -67,7 +70,7 @@ export function RunDetailsView({
         // run.js:41
         <PageEmpty title={`No run ${id ?? ''} in this site.`} />
       )}
-    </Stack>
+    </OnePage>
   )
 }
 

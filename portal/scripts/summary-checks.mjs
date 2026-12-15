@@ -16,8 +16,9 @@
 //             from Explorer, the RNGD vs GPU tab carries the kw_ keys and nothing else
 //   metric    SLO only for an SLO metric, Rack power only for the rack metric, server power only for a metric that
 //             divides by it, on every Text metric and an Embedding one (D99)
-//   fold      a typed server power opens the fold on reload; closed, its line holds the figure; the reader's close is
-//             kept while the figure stays changed
+//   power     Server power always open (feedback round 1 task 3, F11): a plain card, every field drawn, each figure
+//             followed by "kW", no button or caret; a typed figure shows in its field and survives a reload; still open
+//             after a metric change that keeps it
 //   pooling   Text → Embedding → Text with Best per side keeps dev=best in the address and shows "Same as RNGD" on
 //             Embedding (D90)
 //   stale     the slow-file check. With one run file held back, the column works (Metric, Task) and no result worked
@@ -29,9 +30,9 @@
 //             calculated", every tile, then the chart, then "more"
 //   note      the method note (task 9): closed at first; opened with Enter; open across metric changes from the ranked
 //             body to the per-batch one and back; never in the address; closed after a reload
-//   narrow    at 375 px nothing is wider than the window: the default, the fold open, the method note open, Embedding,
-//             both empty states, and run files loading; and (task 9) both bodies with the method note open, the ranked
-//             one with the fold open too, and the per-batch chart of one batch
+//   narrow    at 375 px nothing is wider than the window: the default, a changed server power figure, the method note
+//             open, Embedding, both empty states, and run files loading; and (task 9) both bodies with the method note
+//             open, the ranked one with Server power beside it, and the per-batch chart of one batch
 //   units     every number written with a unit on the panel is joined to it (U+202F), on four addresses
 //   ranked    the ranked bars for assistive technology (Codex #22): the table named by the title; three column heads;
 //             each model a row header; the bars and swatches hidden; each value said with its side, count and bound,
@@ -52,14 +53,14 @@
 //
 //   node scripts/summary-checks.mjs                       every check, on the dev server
 //   node scripts/summary-checks.mjs --base <url>          against an app already served there
-//   node scripts/summary-checks.mjs --only fold,stale     only the checks named
+//   node scripts/summary-checks.mjs --only power,stale    only the checks named
 import { explorerApp, launch, run, unitGaps } from './harness.mjs'
 import { openSummary, readSummaryLinks, SUMMARY_LINK_COUNT } from './summary-old.mjs'
 import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'fold', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'perbatch']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'perbatch']
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -122,7 +123,6 @@ await run(async () => {
     await field.fill(value)
     await field.press('Enter')
   }
-  const powerTrigger = (/** @type {Page} */ page) => page.getByRole('button', { name: 'Server power', exact: true })
 
   try {
     // ---- selects ------------------------------------------------------------------------------------------------
@@ -201,17 +201,9 @@ await run(async () => {
       await step('Metric', 'metric=rack', () => choose(page, 'Metric', 'Users per rack at SLO'))
       await step('SLO', 'slo=15', () => type(page, 'SLO · tok/s per user', '15'))
       await step('Rack power', 'rack=13.5', () => type(page, 'Rack power · kW', '13.5'))
-      const openFold = async () => {
-        if ((await powerTrigger(page).getAttribute('aria-expanded')) !== 'true') await powerTrigger(page).click()
-      }
-      await step('server power, RNGD', 'kw_rngd=4', async () => {
-        await openFold()
-        await type(page, 'RNGD', '4')
-      })
-      await step('server power, RTX PRO 6000', 'kw_rtx=8', async () => {
-        await openFold()
-        await type(page, 'RTX PRO 6000', '8')
-      })
+      // Server power is always open (F11): its fields are typed into straight away.
+      await step('server power, RNGD', 'kw_rngd=4', () => type(page, 'RNGD', '4'))
+      await step('server power, RTX PRO 6000', 'kw_rtx=8', () => type(page, 'RTX PRO 6000', '8'))
       await step('RNGD', 'rngd=RNGD|furiosa-llm|2026.3.0', () => choose(page, 'RNGD', 'RNGD · furiosa-llm 2026.3.0'))
       await step('Compare with', 'gpu=hw:H100-80GB-HBM3', () => choose(page, 'Compare with', 'H100 80GB HBM3 · newest per model'))
       await step('Devices', 'dev=4', () => choose(page, 'Devices', '×4 both sides'))
@@ -339,8 +331,8 @@ await run(async () => {
         await settle(page)
         const shown = await page.evaluate(() => {
           const column = document.querySelector('.side-page-column')
-          const labels = [...(column?.querySelectorAll('label') ?? [])].filter((l) => !l.closest('.control-groups-fold')).map((l) => l.textContent)
-          return { slo: labels.includes('SLO · tok/s per user'), rack: labels.includes('Rack power · kW'), power: !!column?.querySelector('.control-groups-fold') }
+          const labels = [...(column?.querySelectorAll('label') ?? [])].filter((l) => !l.closest('[data-group="power"]')).map((l) => l.textContent)
+          return { slo: labels.includes('SLO · tok/s per user'), rack: labels.includes('Rack power · kW'), power: !!column?.querySelector('.control-groups-card[data-group="power"]') }
         })
         const want = { slo: m.uses.slo, rack: m.uses.rack, power: m.uses.serverPower }
         seen.push({ task, metric: m.id, ...shown, ok: JSON.stringify(shown) === JSON.stringify(want) })
@@ -349,29 +341,41 @@ await run(async () => {
       verdict('metric SLO, Rack power and server power show exactly for the metrics that use them (every Text metric, an Embedding one)', seen.every((x) => /** @type {any} */ (x).ok) && seen.length >= 11, seen)
     }
 
-    // ---- fold ---------------------------------------------------------------------------------------------------
-    if (parts.includes('fold')) {
+    // ---- power --------------------------------------------------------------------------------------------------
+    // Feedback round 1 task 3 (F11): Server power is a plain card, always open, every field drawn, each figure followed
+    // by "kW"; nothing to open or close. A typed figure shows in its field and survives a reload; a metric change that
+    // keeps the card keeps it as it is.
+    if (parts.includes('power')) {
       const page = await open('#summary')
-      const closedAtFirst = await powerTrigger(page).getAttribute('aria-expanded')
-      const line = async () => ((await page.locator('.control-groups-fold .control-groups-summary').textContent()) ?? '').replace(/\u202F/g, ' ')
-      const line0 = await line()
-      await powerTrigger(page).click()
+      const card = async () =>
+        page.evaluate(() => {
+          const c = document.querySelector('.side-page-column .control-groups-card[data-group="power"]')
+          const rows = [...(c?.querySelectorAll('.ui-field') ?? [])]
+          return {
+            title: c?.querySelector('h2')?.textContent ?? null,
+            buttons: [...(c?.querySelectorAll('button') ?? [])].filter((b) => !b.closest('[data-slot="number-field"]')).length,
+            expanded: c?.querySelectorAll('[aria-expanded], [data-slot^="collapsible"], [inert]').length ?? 0,
+            rows: rows.map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`.trim()),
+            drawn: rows.length > 0 && rows.every((f) => f.checkVisibility()),
+          }
+        })
+      const first = await card()
       await type(page, 'RTX PRO 6000', '8')
       await waitHash(page, 'kw_rtx=8')
       await page.reload()
       await settle(page)
-      const reopened = await powerTrigger(page).getAttribute('aria-expanded')
-      const field = await page.getByRole('spinbutton', { name: 'RTX PRO 6000', exact: true }).inputValue()
-      // The reader closes it: the line shows the changed figure, and a metric change keeps it closed.
-      await powerTrigger(page).click()
-      await page.waitForTimeout(300)
-      const line1 = await line()
+      const reloaded = await card()
       await choose(page, 'Metric', 'Users per rack at SLO')
       await waitHash(page, 'metric=rack')
       await settle(page)
-      const keptClosed = await powerTrigger(page).getAttribute('aria-expanded')
-      const ok = closedAtFirst === 'false' && line0 === 'RNGD 3 kW · RTX PRO 6000 6.5 kW' && reopened === 'true' && field === '8' && line1 === 'RNGD 3 kW · RTX PRO 6000 8 kW' && keptClosed === 'false'
-      verdict('fold closed at first with its line; a typed figure opens it on reload; the reader\'s close is kept for the visit', ok, { closedAtFirst, line0, reopened, field, line1, keptClosed })
+      const afterMetric = await card()
+      const plain = (/** @type {Awaited<ReturnType<typeof card>>} */ c) => c.title === 'Server power' && c.buttons === 0 && c.expanded === 0 && c.drawn
+      const ok =
+        [first, reloaded, afterMetric].every(plain) &&
+        JSON.stringify(first.rows) === JSON.stringify(['RNGD 3 kW', 'RTX PRO 6000 6.5 kW']) &&
+        JSON.stringify(reloaded.rows) === JSON.stringify(['RNGD 3 kW', 'RTX PRO 6000 8 kW']) &&
+        JSON.stringify(afterMetric.rows) === JSON.stringify(reloaded.rows)
+      verdict('power Server power is a plain card, always open, each figure followed by "kW"; a typed figure shows in its field after a reload and a metric change (F11)', ok, { first, reloaded, afterMetric })
       await page.close()
     }
 
@@ -477,17 +481,15 @@ await run(async () => {
     // ---- keyboard -----------------------------------------------------------------------------------------------
     if (parts.includes('keyboard')) {
       const page = await open('#summary')
-      await page.evaluate(() => {
-        const h = /** @type {HTMLElement} */ (document.querySelector('h1'))
-        h.tabIndex = -1
-        h.focus()
-      })
-      /** @type {{ what: string, ring: boolean }[]} */
-      const stops = []
-      for (let i = 0; i < 11; i++) {
+      // From the bar's current page tab, just before the column (feedback round 1: the title is now in the main area,
+      // after the column). A region itself is a stop while it overflows: read, not one of the controls listed.
+      await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
+      /** @type {{ what: string, ring: boolean, region?: boolean }[]} */
+      const all = []
+      for (let i = 0; i < 16; i++) {
         await page.keyboard.press('Tab')
         await page.waitForTimeout(300)
-        stops.push(
+        all.push(
           await page.evaluate(() => {
             const el = /** @type {HTMLElement} */ (document.activeElement)
             const ringOf = (/** @type {Element | null} */ e) => {
@@ -498,13 +500,14 @@ await run(async () => {
             const ring = ringOf(el) || ringOf(el.closest('.ui-input-group'))
             const byIds = (el.getAttribute('aria-labelledby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent ?? '').join(' ').trim()
             const name = (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || byIds || el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || ''
-            return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.trim(), ring }
+            return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.trim(), ring, region: el.hasAttribute('data-region') }
           }),
         )
       }
+      const stops = all.filter((x) => !x.region)
       const want = [
         'combobox RNGD', 'combobox Compare with', 'combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
-        'button Server power', 'combobox Metric', 'combobox Show', 'button How this is calculated', 'button Show all 32 · 27 more',
+        'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'combobox Metric', 'combobox Show', 'button How this is calculated', 'button Show all 32 · 27 more',
       ]
       const got = stops.slice(0, want.length)
       const orderOk = JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want)
@@ -570,7 +573,7 @@ await run(async () => {
       const seen = []
       const states = [
         ['default', '#summary', null],
-        ['fold open, a changed figure', '#summary?kw_rtx=8', null],
+        ['a changed server power figure', '#summary?kw_rtx=8', null],
         ['method note open', '#summary?metric=tpot', 'note'],
         ['Embedding', '#summary?task=embedding', null],
         ['no RNGD result', '#summary?task=embedding&scen=256%2F0%234', null],
@@ -578,9 +581,9 @@ await run(async () => {
         ['ranked bars, every model', '#summary?show=all', null],
         ['ranked bars, the GPU\'s older versions noted', '#summary?gpu=hw%3AH100-80GB-HBM3&show=all', null],
         ['nothing ranked with "more"', '#summary?gpu=hw%3AMI300X&metric=tps', null],
-        // Task 9: both bodies with the method note open, the ranked one with the fold open too (no per-batch metric
-        // uses server power, so the fold never shows beside the tiles), and the chart of one batch.
-        ['ranked bars, the fold and the method note open', '#summary?kw_rtx=8&show=all', 'note'],
+        // Task 9: both bodies with the method note open, the ranked one with Server power beside it (no per-batch
+        // metric uses server power, so the card never shows beside the tiles), and the chart of one batch.
+        ['ranked bars, Server power and the method note open', '#summary?kw_rtx=8&show=all', 'note'],
         ['per-batch body (Output TPS, every model), the method note open', '#summary?metric=tps&show=all', 'note'],
         ['per-batch body (Embedding), the method note open', '#summary?task=embedding', 'note'],
         ['per-batch chart of one batch, the method note open', '#summary?task=embedding&scen=128%2F0%231&pick=s5-one-batch', 'note'],
@@ -597,13 +600,13 @@ await run(async () => {
           // Task 9: a box that clips (overflow hidden) keeps the page's width while its content runs past the window;
           // so each region's content is measured too: every element's right edge inside the window, apart from the
           // ranked table, which scrolls in its own named box (task 7).
-          const regions = ['.method-note', '.control-groups-fold', '[data-summary-caption]', '[role="group"][aria-label="Models"]', '[data-batch-bars]', '[data-summary-empty]', '.summary-more']
+          const regions = ['.method-note', '.control-groups-card[data-group="power"]', '[data-summary-caption]', '[role="group"][aria-label="Models"]', '[data-batch-bars]', '[data-summary-empty]', '.summary-more']
           const past = regions.flatMap((sel) => [...document.querySelectorAll(sel)].flatMap((r) => [r, ...r.querySelectorAll('*')]))
             .filter((e) => !e.closest('table.ranked-bars') && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > window.innerWidth + 0.5)
             .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${Math.round(e.getBoundingClientRect().right)}`)
           return {
             note: document.querySelector('.method-note [aria-expanded]')?.getAttribute('aria-expanded') ?? null,
-            fold: document.querySelector('.control-groups-fold [data-slot="collapsible-trigger"]')?.getAttribute('aria-expanded') ?? null,
+            power: !!document.querySelector('.control-groups-card[data-group="power"] .server-power-unit'),
             body: document.querySelector('[data-batch-bars]') ? 'per-batch' : document.querySelector('table.ranked-bars') ? 'ranked' : 'none',
             past: [...new Set(past)].slice(0, 4),
           }
@@ -646,11 +649,11 @@ await run(async () => {
       await page.waitForTimeout(800)
       seen.push({ name: 'run files loading', width: await page.evaluate(() => document.documentElement.scrollWidth) })
       await page.close()
-      // The states task 9 adds are what they say: each body, the note open, the fold open where it shows.
+      // The states task 9 adds are what they say: each body, the note open, Server power where it shows.
       const asked = seen.filter((s) => /the method note open/.test(s.name))
       const shapeOk = asked.length === 4 && asked.every((s) => /** @type {any} */ (s).note === 'true') &&
-        asked.filter((s) => /** @type {any} */ (s).body === 'per-batch').length === 3 && asked.some((s) => /** @type {any} */ (s).body === 'ranked' && /** @type {any} */ (s).fold === 'true')
-      verdict('narrow at 375 px nothing is wider than the window, and nothing in the note, the fold, the caption, the tiles, the chart or "more" runs past it (default, fold open, method note open, Embedding, both empty states, ranked bars, both bodies with the method note open and the fold open, one batch, loading)', seen.every((s) => s.width <= 375 && !(/** @type {any} */ (s).past ?? []).length) && shapeOk, seen)
+        asked.filter((s) => /** @type {any} */ (s).body === 'per-batch').length === 3 && asked.some((s) => /** @type {any} */ (s).body === 'ranked' && /** @type {any} */ (s).power === true)
+      verdict('narrow at 375 px nothing is wider than the window, and nothing in the note, Server power, the caption, the tiles, the chart or "more" runs past it (default, a changed figure, method note open, Embedding, both empty states, ranked bars, both bodies with the method note open and Server power, one batch, loading)', seen.every((s) => s.width <= 375 && !(/** @type {any} */ (s).past ?? []).length) && shapeOk, seen)
       verdict(
         'narrow at 375 px every multiple is seen without sideways scroll, and "≥ 20 tok/s" stays on one line',
         ranked.every((r) => /** @type {any} */ (r).cut === 0 && /** @type {any} */ (r).together) && ranked.some((r) => /** @type {any} */ (r).multiples > 20) && ranked.some((r) => /** @type {any} */ (r).bound),

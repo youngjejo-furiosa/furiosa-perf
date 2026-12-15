@@ -2,6 +2,7 @@ import { FuriosaSymbol, NavBar, ScrollArea, Tabs, TabsList, TabsTrigger, ToastPr
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useHrefFor, useOpenPage, type PageId } from '../settings'
 import { NAV_PAGES } from './pages'
+import { usePageKeys } from './use-page-keys'
 
 export type PageTabsVariant = 'underline' | 'segmented'
 
@@ -50,7 +51,7 @@ function PageTabs({ current, variant, row }: { current: PageId | null; variant: 
   return (
     <nav aria-label="Pages" className={`${row ? 'portal-nav-row' : 'portal-nav-in-bar'}${edge ? ' portal-edge' : ''}`} ref={navRef}>
       {row ? (
-        <ScrollArea orientation="horizontal" label="Page tabs" className={edge ? 'portal-edge-scroll' : undefined}>
+        <ScrollArea orientation="horizontal" label="Page tabs" className={edge ? 'portal-nav-row-scroll portal-edge-scroll' : 'portal-nav-row-scroll'}>
           {tabs}
         </ScrollArea>
       ) : (
@@ -60,31 +61,39 @@ function PageTabs({ current, variant, row }: { current: PageId | null; variant: 
   )
 }
 
-// The top bar, the page tabs and the page frame around the page. The kit's ToastProvider wraps it all, once, as the
-// kit's guide asks (slice 4 task 11): it draws the toasts itself, after the page; a page says what an action did with
-// useToast (Explorer's Export menu: "Link copied", D75).
+// The top bar, the page tabs and the page under them. The kit's ToastProvider wraps it all, once, as the kit's guide
+// asks (slice 4 task 11): it draws the toasts itself, after the page; a page says what an action did with useToast
+// (Explorer's Export menu: "Link copied", D75).
+//
+// ui-kit-gap: the app shell (feedback round 1, F1-F8 and F12; kit ask K64, widening K7). At 60rem and wider the shell is
+// as tall as the window: the bar, then the page's regions (regions.tsx), and the document has nothing to scroll
+// (styles.css). The page draws its own regions: SidePage a column and a main area, OnePage a main area alone. The kit's
+// SidebarProvider / Sidebar / SidebarInset is not used (F12): its rail is a 256 px menu with its own collapse and
+// surface, and the column here is a panel of settings cards. The page keys reach the main area (usePageKeys, F7).
 export function AppShell({ current, tabsVariant = 'underline', children }: AppShellProps): React.JSX.Element {
   const hrefFor = useHrefFor()
+  usePageKeys()
   // ui-kit-gap: NavBar tabs: full-height tabs with the underline on the bar's edge. With underline tabs the bar's
   // slots fill its height (styles.css), so the tabs can.
   const barClass = tabsVariant === 'underline' ? 'portal-bar-edge-tabs' : undefined
   return (
     <ToastProvider>
-      <NavBar
-        className={barClass}
-        logo={
-          // As the kit's Apps Hub template: the symbol, then the title, in one link to the default page. The title
-          // names the link; the symbol is hidden from assistive technology. The symbol is red through its own class.
-          <a href={hrefFor('summary')}>
-            <FuriosaSymbol size="lg" className="portal-brand-mark" />
-            Benchmark report
-          </a>
-        }
-        actions={<PageTabs current={current} variant={tabsVariant} row={false} />}
-      />
-      <PageTabs current={current} variant={tabsVariant} row />
-      {/* ui-kit-gap: the page frame (kit ask K7): a width cap and padding around the page, from space tokens. */}
-      <main className="portal-frame">{children}</main>
+      <div className="portal-app">
+        <NavBar
+          className={barClass}
+          logo={
+            // As the kit's Apps Hub template: the symbol, then the title, in one link to the default page. The title
+            // names the link; the symbol is hidden from assistive technology. The symbol is red through its own class.
+            <a href={hrefFor('summary')}>
+              <FuriosaSymbol size="lg" className="portal-brand-mark" />
+              Benchmark report
+            </a>
+          }
+          actions={<PageTabs current={current} variant={tabsVariant} row={false} />}
+        />
+        <PageTabs current={current} variant={tabsVariant} row />
+        <main className="portal-body">{children}</main>
+      </div>
     </ToastProvider>
   )
 }

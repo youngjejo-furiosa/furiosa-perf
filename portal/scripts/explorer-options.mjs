@@ -31,7 +31,7 @@
 //   narrow    at 375 px with "More" open, nothing is wider than the window
 //   rack      (task 5) one click on "On" switches the rack chart on with no Back step, and it survives a reload; the
 //             rack column beside the curve at 1440, its bars in the blob; changing the SLO and typing a rack power each
-//             change the bars and add no Back step, and the typed rack power shows in the closed Power and cost row;
+//             change the bars and add no Back step, and the typed rack power shows in its field with "kW" (F11);
 //             with X as Concurrency the rack column stays and the curve has no guide; on TPS / User with a latency the
 //             guide is drawn (D59); the rack row and the rack power field reached and used by keyboard, with a ring
 //   names     (task 5) at 1440, on every rack link of tests/links/explorer.txt (Image + text's two from task 9), no bar's
@@ -68,13 +68,14 @@
 //   node scripts/explorer-options.mjs [--base <url>] [--only fold,log] [--shots dir]
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, foldLine, launch, readBasis, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, readBasis, run } from './harness.mjs'
 import { readLinks } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
 const SCALE_REASON = 'Does not apply: used with Output TPS, Total TPS and Power'
-const RACK_WHY = 'Used by the rack capacity chart.'
+// What describes the rack power field: its unit, then the note under Power and cost's rows (feedback round 1, F11).
+const RACK_WHY = 'kW Rack power is used by the rack capacity chart.'
 const LOG_WORDS = ', LOG SCALE'
 const FORMULA_TITLE = 'Cost (TCO) or custom metric'
 const CUSTOM_ENTRY = 'Cost (TCO) or custom…'
@@ -228,9 +229,9 @@ await run(async () => {
       await page.keyboard.press('Escape')
       await settle(page)
       const after = { q: await query(page), h: await historyLength(page) }
-      // Not sticky: it moves with the page.
+      // Not sticky: it moves with the main area (the app layout's region from feedback round 1; the page before).
       const top0 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
-      await page.evaluate(() => scrollBy(0, 300))
+      await page.evaluate(() => (document.querySelector('[data-region="main"]') ?? document.scrollingElement)?.scrollBy(0, 300))
       await page.waitForTimeout(300)
       const top1 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
       await page.close()
@@ -288,7 +289,11 @@ await run(async () => {
               width: +card.getBoundingClientRect().width.toFixed(1),
             }
           })
-          return { want, cards, column: +(document.querySelector('.side-page-column')?.getBoundingClientRect().width ?? 0).toFixed(1) }
+          // The column's cards' track: the column's box less the frame's side its region keeps on the left (feedback round
+          // 1, F2).
+          const body = document.querySelector('.side-page-column .portal-column-body')
+          const side = body ? parseFloat(getComputedStyle(body).paddingLeft) : 0
+          return { want, cards, column: +((document.querySelector('.side-page-column')?.getBoundingClientRect().width ?? 0) - side).toFixed(1) }
         })
         await page.close()
         const chart = m.cards[0]
@@ -595,11 +600,8 @@ await run(async () => {
         at30.q.slo === '30' && at30.h === hS && at30.rack.facts?.slo === 30 && barsOf(at30.rack) !== barsOf(before) && at30.rack.heading === 'Users per rack at 30 tok/s per user',
         { q: at30.q, history: [hS, at30.h], before: barsOf(before), after: barsOf(at30.rack), heading: at30.rack.heading })
 
-      // Rack power typed: the bars change, a replace, and the closed Power and cost row says it.
-      const powerFold = page.getByRole('button', { name: /^Power and cost/ })
-      if ((await powerFold.getAttribute('aria-expanded')) !== 'true') await powerFold.click()
-      await settle(page)
-      const field = page.getByRole('spinbutton', { name: 'Rack power · kW' })
+      // Rack power typed: the bars change, a replace, and its field (always open, F11) shows it with "kW".
+      const field = page.getByRole('spinbutton', { name: 'Rack power' })
       const fieldState = await field.evaluate((el) => ({
         disabled: /** @type {HTMLInputElement} */ (el).disabled,
         why: (el.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent).join(' '),
@@ -612,13 +614,9 @@ await run(async () => {
       await waitRack(page)
       await settle(page)
       const at20 = { q: await query(page), h: await historyLength(page), rack: await rackOf(page) }
-      await powerFold.click()
-      await settle(page)
-      // The closed line under the title, which describes the trigger (B2 task 4).
-      const closedRow = await foldLine(page)
+      // The row as drawn: the figure, then "kW" (F11).
+      const closedRow = await field.evaluate((el) => `${/** @type {HTMLInputElement} */ (el).value} ${el.closest('.ui-field')?.querySelector('.server-power-unit')?.textContent ?? ''}`)
       // An emptied field removes the key: 15 again.
-      await powerFold.click()
-      await settle(page)
       await field.fill('')
       await field.press('Enter')
       await page.waitForFunction(() => !/[?&]rack=/.test(location.hash))
@@ -626,10 +624,10 @@ await run(async () => {
       await settle(page)
       const emptied = { q: await query(page), h: await historyLength(page), rack: await rackOf(page) }
       const servers = (/** @type {any} */ r) => (r.facts?.bars ?? []).map((/** @type {any} */ b) => b.servers)
-      verdict('rack power is a working field (D62): typed, the bars change, no Back step, the closed Power and cost row says it; emptied, the key goes and 15 kW shows',
+      verdict('rack power is a working field (D62): typed, the bars change, no Back step, its field shows it with "kW" (F11); emptied, the key goes and 15 kW shows',
         !fieldState.disabled && fieldState.why === RACK_WHY && at20.q.rack === '20' && at20.h === hR && at20.rack.facts?.rackKw === 20 &&
           JSON.stringify(servers(at20.rack)) !== JSON.stringify(servers(at15)) && at20.rack.lines[0] === '20 kW rack, filled with whole 8-card servers' &&
-          / · rack 20 kW$/.test(closedRow) && !('rack' in emptied.q) && emptied.h === hR && emptied.rack.facts?.rackKw === 15,
+          closedRow === '20 kW' && !('rack' in emptied.q) && emptied.h === hR && emptied.rack.facts?.rackKw === 15,
         { fieldState, q: at20.q, history: [hR, at20.h, emptied.h], servers: [servers(at15), servers(at20.rack)], line: at20.rack.lines[0], closedRow, emptied: emptied.q })
       await page.close()
 
@@ -670,9 +668,6 @@ await run(async () => {
       await waitRack(kb).catch(() => {})
       await settle(kb)
       const kq = await query(kb)
-      const pf = kb.getByRole('button', { name: /^Power and cost/ })
-      if ((await pf.getAttribute('aria-expanded')) !== 'true') await pf.click()
-      await settle(kb)
       await kb.getByRole('spinbutton', { name: 'H200' }).focus()
       await kb.keyboard.press('Tab')
       const fieldStop = await ringOn()
@@ -683,7 +678,7 @@ await run(async () => {
       const kq2 = await query(kb)
       await kb.close()
       verdict('keyboard: Tab reaches the rack row with a visible ring and the arrow and Space switch it on; Tab from H200 reaches rack power with a ring, and typing and Enter writes it',
-        rowStop.what === 'radio Off' && rowStop.ring && rowStop.visible && kq.rackview === 'show' && fieldStop.what === 'spinbutton Rack power · kW' && fieldStop.ring && kq2.rack === '13',
+        rowStop.what === 'radio Off' && rowStop.ring && rowStop.visible && kq.rackview === 'show' && fieldStop.what === 'spinbutton Rack power' && fieldStop.ring && kq2.rack === '13',
         { rowStop, q: kq, fieldStop, q2: kq2 })
     }
 
@@ -719,7 +714,7 @@ await run(async () => {
           })
           .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`),
       }))
-      if (shots) await page.screenshot({ path: join(shots, 'rack-375.png'), fullPage: true })
+      if (shots) await fullShot(page, { path: join(shots, 'rack-375.png') })
       await page.close()
       verdict('at 375 px with the rack chart on: the rack column under the curve, nothing wider than the window',
         r.on && r.under && !r.beside && wide.width <= 375 && wide.wide.length === 0, { under: r.under, ...wide })
@@ -904,10 +899,11 @@ await run(async () => {
     // Rack power (task 13), and the SLO and the server power fields (follow-up, 14 Dec): each a kit NumberField that
     // keeps what is typed until the field is left, also across a Back.
     const DRAFTS = [
-      { part: 'rackdraft', name: 'Codex review finding 4: … a rack power', label: 'Rack power · kW', typed: '25', key: 'rack', fold: true },
-      { part: 'slodraft', name: 'follow-up 14 Dec: … the SLO', label: 'SLO · tok/s per user', typed: '35', key: 'slo', fold: false },
-      { part: 'powerdraft', name: 'follow-up 14 Dec: … RNGD’s server power', label: 'RNGD', typed: '4.5', key: 'kw_rngd', fold: true },
-      { part: 'powerdraft', name: 'follow-up 14 Dec: … RTX PRO 6000’s server power', label: 'RTX PRO 6000', typed: '7.5', key: 'kw_rtx', fold: true },
+      // Power and cost is always open (feedback round 1, F11): every field is typed into straight away.
+      { part: 'rackdraft', name: 'Codex review finding 4: … a rack power', label: 'Rack power', typed: '25', key: 'rack' },
+      { part: 'slodraft', name: 'follow-up 14 Dec: … the SLO', label: 'SLO · tok/s per user', typed: '35', key: 'slo' },
+      { part: 'powerdraft', name: 'follow-up 14 Dec: … RNGD’s server power', label: 'RNGD', typed: '4.5', key: 'kw_rngd' },
+      { part: 'powerdraft', name: 'follow-up 14 Dec: … RTX PRO 6000’s server power', label: 'RTX PRO 6000', typed: '7.5', key: 'kw_rtx' },
     ]
     for (const d of DRAFTS.filter((x) => parts.includes(x.part))) {
       const page = await open('#explorer')
@@ -921,11 +917,6 @@ await run(async () => {
       await settle(page)
       const shaped = await page.evaluate(() => location.hash)
       const h1 = await historyLength(page)
-      if (d.fold) {
-        const powerFold = page.getByRole('button', { name: /^Power and cost/ })
-        if ((await powerFold.getAttribute('aria-expanded')) !== 'true') await powerFold.click()
-        await settle(page)
-      }
       const field = page.getByRole('spinbutton', { name: d.label, exact: true })
       await field.click()
       await page.keyboard.press('ControlOrMeta+a')
@@ -1013,7 +1004,7 @@ await run(async () => {
       if (shots) {
         const card = page.locator('[data-formula-panel]').locator('xpath=ancestor::*[@data-slot="card"][1]')
         await card.scrollIntoViewIfNeeded()
-        await page.screenshot({ path: join(shots, 'formula-375.png'), fullPage: true })
+        await fullShot(page, { path: join(shots, 'formula-375.png') })
       }
       await page.close()
       verdict('at 375 px with the formula panel shown (two parameters): nothing wider than the window', p.shown && wide.width <= 375 && wide.wide.length === 0, wide)
@@ -1057,10 +1048,7 @@ await run(async () => {
       }
       await option.click()
       await settle(page)
-      const powerFold = page.getByRole('button', { name: /^Power and cost/ })
-      if ((await powerFold.getAttribute('aria-expanded')) !== 'true') await powerFold.click()
-      await settle(page)
-      const rack = page.getByRole('spinbutton', { name: 'Rack power · kW' })
+      const rack = page.getByRole('spinbutton', { name: 'Rack power' })
       await rack.fill('20')
       await rack.press('Enter')
       await page.waitForFunction(() => location.hash.includes('rack=20'))
@@ -1072,8 +1060,6 @@ await run(async () => {
       await settle(page)
       const rows = Object.fromEntries((await options(page)).rows.map((r) => [r.label, r.value]))
       const after = { q: await query(page), rows, yScale: await page.evaluate(() => JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').yScale), rackShown: (await page.locator('[data-rack]').count()) === 1 }
-      if ((await powerFold.getAttribute('aria-expanded')) !== 'true') await powerFold.click()
-      await settle(page)
       const rackValue = await rack.inputValue()
       await page.close()
       const want = { yscale: 'log', rackview: 'show', scale: '8card', overlay: 'text', rack: '20' }
@@ -1120,16 +1106,13 @@ await run(async () => {
       await page.getByRole('menu', { name: 'Export' }).waitFor({ state: 'visible' })
       await settle(page)
       const seen = { ...(await tooWide(page, false)), cutInChart: (await tooWide(page, true)).wide.filter((x) => /legend|name/.test(x)), bar: (await bar(page).count()) === 1, rack: (await page.locator('[data-rack]').count()) === 1, panel: (await page.locator('[data-formula-panel]').count()) === 1, menu: await page.getByRole('menu', { name: 'Export' }).isVisible() }
-      if (shots) await page.screenshot({ path: join(shots, 'all-open-375.png'), fullPage: true })
+      if (shots) await fullShot(page, { path: join(shots, 'all-open-375.png') })
       await page.close()
       verdict('allnarrow at 375 px with the rack chart on, the formula panel shown and the Export menu open: nothing wider than the window (a legend name the kit runs past the edge inside its chart is K40, listed)', seen.bar && seen.rack && seen.panel && seen.menu && seen.width <= 375 && seen.wide.length === 0, seen)
     }
 
     if (parts.includes('keyorder')) {
       const page = await open(ALL, 1440, 1000)
-      const powerFold = page.getByRole('button', { name: /^Power and cost/ })
-      if ((await powerFold.getAttribute('aria-expanded')) !== 'true') await powerFold.click()
-      await settle(page)
       // From the keyboard, so the ring is the one a keyboard reader sees: focus one stop before the text-only run's
       // Select, then Tab.
       await page.getByRole('combobox', { name: 'Text-only run' }).focus()
@@ -1156,7 +1139,7 @@ await run(async () => {
       }
       await page.close()
       // In this order, each with a ring.
-      const want = [/^combobox Text-only run/, /Rack power · kW$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button More$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
+      const want = [/^combobox Text-only run/, /Rack power$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button More$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
         // The Batches bar (B2 task 8, L15; Codex #21): the table follows the custom Y, so no chip is pressed and the
         // first chip takes the group's stop; "More" names the custom metric; then "Export CSV" at the bar's end.
         /^radio Metric: TPS per kW$/, /^button (Metric: )?Tokens per dollar$/, /^button Export CSV$/]
@@ -1216,7 +1199,7 @@ await run(async () => {
         await settle(p)
         const chart = await p.locator('[data-facts]').locator('xpath=ancestor::*[@data-slot="card"][1]').boundingBox()
         const panel = await p.locator('[data-formula-panel]').locator('xpath=ancestor::*[@data-slot="card"][1]').boundingBox()
-        if (chart && panel) await p.screenshot({ path: join(shots, file), fullPage: true, clip: { x: chart.x, y: chart.y, width: chart.width, height: panel.y + panel.height - chart.y } })
+        if (chart && panel) await fullShot(p, { path: join(shots, file), clip: { x: chart.x, y: chart.y, width: chart.width, height: panel.y + panel.height - chart.y } })
         await p.close()
       }
     }

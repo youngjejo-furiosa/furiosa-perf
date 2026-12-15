@@ -84,7 +84,7 @@ function newDefault() {
       { label: 'Shape · ISL / OSL', key: null, shown: '1024/1024', kind: 'select', disabled: false, described: null },
       { label: 'SLO · tok/s per user', key: null, shown: '20', kind: 'number' },
     ],
-    power: { title: 'Server power', open: false, line: 'RNGD 3 kW', fields: [{ label: 'RNGD', value: '3' }] },
+    power: { title: 'Server power', open: true, fields: [{ label: 'RNGD', value: '3' }], units: ['kW'] },
     bar: [
       { label: 'Metric', key: null, shown: 'TPS per kW at SLO', kind: 'select', disabled: false, described: null },
       { label: 'Sort by', key: null, shown: 'Total', kind: 'select', disabled: false, described: null },
@@ -106,15 +106,17 @@ describe('compareReleasesPage', () => {
     const r = run(oldDefault(), newDefault())
     expect(unexpected(r)).toEqual([])
     expect(r.counted).toBeGreaterThan(30)
-    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'T6 body line'].sort())
+    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'F11 always open', 'T6 body line'].sort())
   })
   for (const [name, change] of /** @type {[string, (n: any) => void][]} */ ([
     ['a select showing another value', (n) => { n.bar[2].shown = 'All models' }],
     ['an option missing from the blob', (n) => { n.blob.controls.metric.options.pop() }],
     ['a label not the shared one', (n) => { n.controls[2].label = 'ISL/OSL' }],
     ['the SLO figure', (n) => { n.controls[3].shown = '25' }],
-    ['the fold open', (n) => { n.power.open = true }],
-    ['the closed line without kW', (n) => { n.power.line = 'RNGD 3' }],
+    // Feedback round 1 task 3 (F11): the card is always open, each figure in its field followed by "kW".
+    ['a field not drawn (the card closed)', (n) => { n.power.open = false }],
+    ['a figure without its "kW"', (n) => { n.power.units = [''] }],
+    ['a field showing another figure than the old closed line', (n) => { n.power.fields = [{ label: 'RNGD', value: '4' }] }],
     ['the title', (n) => { n.panel.title = 'TPS' }],
     ['caption line one', (n) => { n.panel.caption = ['Text.', n.panel.caption[1]] }],
     ['an old method sentence dropped', (n) => { n.panel.method = ['Output tokens/s per kW.', n.panel.method[1]] }],

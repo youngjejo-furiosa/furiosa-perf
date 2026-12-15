@@ -103,13 +103,40 @@ body {
   box-shadow: inset var(--ui-shadow-focus-ring);
 }
 
-/* ui-kit-gap: the page frame (kit ask K7). The kit has no page shell for a width-capped page under a NavBar.
-   The sides take the bar's own side padding (24px), so the page lines up with the logo. The content is at most
-   1392px (87rem) wide, centred: with those sides the frame is 1440px, so up to a 1440px window the title starts
-   exactly under the logo. (The old viewer's 1376px with 32px sides would sit 8px right of the logo at 1440.) */
-.portal-frame {
-  box-sizing: content-box;
-  max-inline-size: 87rem;
-  margin-inline: auto;
-  padding: var(--ui-space-8) var(--ui-space-6) var(--ui-space-16);
+/* ui-kit-gap: the app shell (feedback round 1, F1-F6; kit ask K64, widening K7). The kit has no page shell for regions
+   under a NavBar.
+   - The frame's side: the bar's own side padding (24px), or more once the content reaches its 1392px (87rem) cap,
+     centred. The regions put it inside themselves (regions.css, side-page.css). 100vw is the window's width here: at
+     60rem and wider the document never scrolls, so no scroll bar takes from it; below, the side is 24px either way.
+   - At 60rem and wider the shell is as tall as the window: the bar, then the page's regions in the one row left. The
+     document has nothing to scroll by its sizing alone (F1); `overflow: clip` on the shell is a guard, never
+     `overflow: hidden` on the body, which the browser can still scroll for a focused element. Nothing bounces (F6). The
+     narrow page-tab row is not drawn at these widths, so the grid holds the bar and the page only.
+   - Below 60rem the page scrolls as before the round (F5): the shell is in the normal flow and the bar sticks (the
+     kit's own NavBar rule). */
+:root {
+  --portal-side: max(var(--ui-space-6), (100vw - 87rem) / 2);
+}
+@media (width >= 60rem) {
+  :root {
+    overscroll-behavior: none;
+  }
+  .portal-app {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    block-size: 100dvh;
+    overflow: clip;
+  }
+  .portal-body {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-block-size: 0;
+  }
+}
+/* ui-kit-gap: a sideways scroll area that passes the vertical wheel on (kit ask K69). The kit's ScrollArea contains
+   overscroll on both axes, so a row that can only scroll sideways stops a vertical wheel over it, even with nothing to
+   scroll (task 1: the 375 page-tab row; Explorer's Batches chip row, ChipRow's chip-row.css). Its own axis stays
+   contained. */
+.portal-nav-row-scroll > [data-slot="scroll-area-viewport"] {
+  overscroll-behavior-y: auto;
 }

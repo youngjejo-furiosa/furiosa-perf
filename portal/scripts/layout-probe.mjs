@@ -235,11 +235,8 @@ await run(async () => {
     await page.addScriptTag({ content: lib })
     if (args.plant) await page.addStyleTag({ content: args.plant })
     if (state === 'power-open') {
-      // Power and cost: a Collapsible in its card (B2 task 4); the old accordion is no longer accepted (B2 task 9).
-      const trigger = page.locator('.side-page-column [data-slot="collapsible-trigger"]').filter({ hasText: 'Power and cost' }).first()
-      if (!(await trigger.count())) throw new Error('power-open: no Power and cost trigger in the column')
-      await trigger.click()
-      await page.waitForTimeout(700)
+      // Power and cost: always open since feedback round 1 (F11); nothing to press, the card must be there.
+      if (!(await page.locator('.side-page-column .control-groups-card[data-group="power"]').count())) throw new Error('power-open: no Power and cost card in the column')
     }
     await page.mouse.move(1438, 998)
     await page.waitForTimeout(500)

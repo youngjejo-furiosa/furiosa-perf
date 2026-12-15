@@ -20,9 +20,9 @@ import { ReleasesView } from './releases-page'
 const MAIN = SETS.main
 const scenario = (settings: Record<string, string> = {}): ReleasesScenario => resolveReleases(MAIN.index, MAIN.featured, readReleases(settings), settings)
 const filesOf = (s: ReleasesScenario): Loadable<ReadonlyMap<string, LoadedRun>> => ({ state: 'ready', value: new Map(s.toLoad.map((id) => [id, MAIN.file(id)])) })
-const draw = (settings: Record<string, string> = {}, runs?: Loadable<ReadonlyMap<string, LoadedRun>>, powerChoice?: boolean) => {
+const draw = (settings: Record<string, string> = {}, runs?: Loadable<ReadonlyMap<string, LoadedRun>>) => {
   const s = scenario(settings)
-  return renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={runs ?? filesOf(s)} settings={settings} powerChoice={powerChoice} />)
+  return renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={runs ?? filesOf(s)} settings={settings} />)
 }
 // What the domain works out for an address with every file at hand: what the page must draw from.
 function worked(settings: Record<string, string> = {}) {
@@ -51,7 +51,7 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
   const html = draw()
   const { words, grid, facts: want } = worked()
 
-  it('one level-1 title "Releases", the column cards (RNGD, Scenario, server power folded), then the panel titled by the metric', () => {
+  it('one level-1 title "Releases", the column cards (RNGD, Scenario, Server power), then the panel titled by the metric', () => {
     expect([...html.matchAll(/<h1\b[^>]*>([^<]*)<\/h1>/g)].map((m) => m[1])).toEqual(['Releases'])
     expect(h2s(html)).toEqual(['RNGD', 'Scenario', 'Server power', text(joinUnits(panelTitle(words.title)))])
     expect(html).not.toContain('ui-separator')
@@ -106,7 +106,7 @@ describe('the bar follows the metric and the view (D140; plan review Codex #8)',
     expect(/<button\b[^>]*>Arrows<\/button>/.exec(b)?.[0]).toMatch(/aria-checked="true"|data-state="on"/)
     expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the first release/)
   })
-  it('a per-batch metric: no view switch, `view` kept in the address and ignored; no SLO, no fold for Output TPS', () => {
+  it('a per-batch metric: no view switch, `view` kept in the address and ignored; no SLO, no Server power for Output TPS', () => {
     const html = draw({ metric: 'tps', view: 'arrows' })
     expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Show'])
     expect(bar(html)).not.toContain('view-bar-end')
@@ -116,20 +116,24 @@ describe('the bar follows the metric and the view (D140; plan review Codex #8)',
     expect(main(html)).toMatch(/data-view="per-batch"/)
     expect(facts(html).view).toEqual({ asked: 'arrows', applied: undefined, offered: false })
   })
-  it('Users per rack: SLO and Rack power, and the fold', () => {
+  it('Users per rack: SLO and Rack power, and Server power', () => {
     const html = draw({ metric: 'rack' })
     expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'Rack power · kW', 'RNGD'])
   })
 })
 
-describe('the server power fold (D128)', () => {
-  const trigger = (html: string) => /<button[^>]*data-slot="collapsible-trigger"[^>]*>/.exec(column(html))?.[0] ?? ''
-  it('closed at first, one line "RNGD 3 kW"; open by itself when the figure differs from 3 kW; the reader\'s choice wins', () => {
-    expect(trigger(draw())).toMatch(/aria-expanded="false"/)
-    expect(text(column(draw()))).toContain('RNGD 3 kW')
-    expect(trigger(draw({ kw_rngd: '5' }))).toMatch(/aria-expanded="true"/)
-    expect(trigger(draw({ kw_rngd: '5' }, undefined, false))).toMatch(/aria-expanded="false"/)
-    expect(trigger(draw({}, undefined, true))).toMatch(/aria-expanded="true"/)
+describe('the server power card: always open (feedback round 1, F11; D128 before)', () => {
+  const card = (html: string) => /<div data-slot="card"[^>]*data-group="power"[\s\S]*$/.exec(column(html))?.[0] ?? ''
+  it('a plain card titled "Server power": no button, no caret, no closed line; RNGD\'s field named by the title, its figure followed by "kW"', () => {
+    for (const html of [draw(), draw({ kw_rngd: '5' })]) {
+      const c = card(html)
+      expect(c).not.toMatch(/aria-expanded|collapsible|inert|power-line/)
+      const title = /<h2\b[^>]*id="([^"]+)"[^>]*>Server power<\/h2>/.exec(c)?.[1]
+      expect(c).toMatch(new RegExp(`<fieldset [^>]*aria-labelledby="${title}"`))
+      expect(labels(c)).toEqual(['RNGD'])
+      expect(c.match(/<span class="server-power-unit"[^>]*>kW<\/span>/g)).toHaveLength(1)
+    }
+    expect(/\svalue="([^"]*)"/.exec(card(draw({ kw_rngd: '5' })))?.[1]).toBe('5')
   })
 })
 

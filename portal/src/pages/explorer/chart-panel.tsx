@@ -180,7 +180,8 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
       : [],
   )
   return (
-    <Panel title={metricAxisTitle(y, { scale })} bar={bar} raised description={one === '' ? undefined : <span data-basis="1">{wholeItems(one)}</span>}>
+    // While the view's files load the card keeps its height (F10): the plot drawn with no series is 39 px shorter.
+    <Panel title={metricAxisTitle(y, { scale })} bar={bar} raised busy={loading} description={one === '' ? undefined : <span data-basis="1">{wholeItems(one)}</span>}>
       <ChartFigure rack={rack && <RackColumn rack={rack} loading={loading} refreshing={refreshing} />}>
         <div aria-busy={refreshing || undefined} data-facts={facts} data-basis-lines={lines}>
           {curve}

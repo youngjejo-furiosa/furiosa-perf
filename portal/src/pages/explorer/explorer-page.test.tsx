@@ -107,11 +107,9 @@ describe('ExplorerView', () => {
   it('the control column holds the three groups, always, in order; Model and scenario holds its controls', () => {
     const html = draw(scenario({}))
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    // Each title a level-2 heading; Power and cost's also holds its values while closed: its start is the title.
+    // Each title a level-2 heading, Power and cost's too (F11: nothing folds).
     const titles = [...column.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, ''))
-    expect(titles.slice(0, 2)).toEqual(['Model and scenario', 'Compare'])
-    expect(titles[2]).toMatch(/^Power and cost/)
-    expect(titles).toHaveLength(3)
+    expect(titles).toEqual(['Model and scenario', 'Compare', 'Power and cost'])
     expect([...GROUPS.map((g) => g.title), POWER.title]).toEqual([...titles.slice(0, 2), 'Power and cost'])
     for (const label of ['>Task<', '>Model<', '>Shape · ISL / OSL<', '>SLO · tok/s per user<']) expect(column).toContain(label)
   })
@@ -120,7 +118,7 @@ describe('ExplorerView', () => {
     const html = draw(scenario({}))
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     for (const label of ['vs RTX PRO 6000', 'Across releases', 'Pick runs…', '>Device counts<', '>RNGD<', '>RTX PRO 6000<',
-      '>Server power · kW<', '>Rack power · kW<']) expect(column, label).toContain(label)
+      '>Server power<', '>Rack power<']) expect(column, label).toContain(label)
     for (const label of ['>Y axis · metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', '>Export<'])
       expect(column, label).not.toContain(label)
   })
@@ -184,64 +182,32 @@ describe('ExplorerView', () => {
     expect(draw(scenario({}))).not.toContain('Text-only run')
   })
 
-  // B2 task 4 (L6, question 6; Codex #14, #18 and #24 on the B2 plan): the closed line is the hardware on the chart,
-  // then rack power, under the heading and describing the trigger.
-  const fold = (html: string) => {
+  // Feedback round 1 task 3 (F11; designer, 15 Dec: "I don't understand why Power and Cost panel should be a
+  // dropdown"): Power and cost is a plain card like the others, always open, in every state; the closed line is gone.
+  const powerCard = (html: string) => {
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    const card = column.slice(column.indexOf('control-groups-fold'))
-    const button = /<button [^>]*>/.exec(card)?.[0] ?? ''
-    const id = /aria-describedby="([^"]+)"/.exec(button)?.[1]
-    return {
-      heading: (/<h2\b[^>]*>(.*?)<\/h2>/.exec(card)?.[1] ?? '').replace(/<[^>]+>/g, ''),
-      button,
-      // Its words (each item is a span of its own, B2 task 7).
-      line: id ? words(unHtml((new RegExp(`id="${id}"[^>]*>(.*?)</div>`).exec(card)?.[1] ?? '').replace(/<[^>]+>/g, ''))) || null : null,
-      lineHtml: id ? (new RegExp(`id="${id}"[^>]*>(.*?)</div>`).exec(card)?.[1] ?? '') : '',
-      state: /data-slot="collapsible-content"[^>]*data-state="(open|closed)"/.exec(card)?.[1],
-    }
+    return /<div data-slot="card"[^>]*data-group="power"[\s\S]*$/.exec(column)?.[0] ?? ''
   }
-  it('closed, Power and cost’s one line names the hardware on the chart, then rack power; open, it is gone', () => {
-    const settings = { kw_rngd: '4' }
-    const closed = fold(draw(scenario(settings), NO_RUNS, settings))
-    expect(closed.heading).toBe('Power and cost')
-    expect(closed.line).toBe('RNGD 4 kW · RTX PRO 6000 6.5 kW · rack 15 kW')
-    const open = fold(renderToStaticMarkup(
-      <ExplorerView state={scenario(settings)} runs={NO_RUNS} {...extras(scenario(settings), settings)} powerOpen {...NOOP} />,
-    ))
-    expect(open.line).toBeNull()
-    expect(open.button).not.toContain('aria-describedby')
+  it('nothing folds: Power and cost is a plain card, open, with no button, caret, closed line or inert content', () => {
+    for (const settings of [{}, { kw_rngd: '4' }, { rack: '20' }, { view: 'runs', on: '' }] as Record<string, string>[]) {
+      const html = draw(scenario(settings), NO_RUNS, settings)
+      const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
+      // (Pick runs…'s list folds its hardware groups, inside Compare: a list, not a card of the column.)
+      expect(column, JSON.stringify(settings)).not.toMatch(/control-groups-fold|control-groups-summary|power-line/)
+      expect(powerCard(html)).not.toMatch(/data-slot="collapsible|aria-expanded|\binert=/)
+      // No title holds a button: every heading in the column is a plain title.
+      expect([...column.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].filter((m) => /<button/.test(m[1] ?? ''))).toEqual([])
+      const card = powerCard(html)
+      expect(card).toMatch(/<h2\b[^>]*>Power and cost<\/h2>/)
+      expect(card).toContain('>Rack power<')
+    }
   })
-
-  // Task 6's call, made in task 7: each "hardware N kW" item is kept together, so the line wraps only between items.
-  it('each item of the closed line is kept together (one span that does not wrap); the " · " between items is plain text', () => {
-    const settings = { kw_rngd: '4' }
-    const closed = fold(draw(scenario(settings), NO_RUNS, settings))
-    const items = [...closed.lineHtml.matchAll(/<span class="power-line-item">([^<]*)<\/span>/g)].map((m) => words(m[1] ?? ''))
-    expect(items).toEqual(['RNGD 4 kW', 'RTX PRO 6000 6.5 kW', 'rack 15 kW'])
-    expect(words(closed.lineHtml.replace(/<span class="power-line-item">[^<]*<\/span>/g, '|'))).toBe('| · | · |')
-    const none = { view: 'runs', on: '' }
-    expect(fold(draw(scenario(none), NO_RUNS, none)).lineHtml).toBe('<span class="power-line-item">Rack 15\u202FkW</span>')
-  })
-  it('the closed line follows the runs drawn: the rack power asked, and rack power alone with no run ticked', () => {
-    const rack = { rack: '20' }
-    expect(fold(draw(scenario(rack), NO_RUNS, rack)).line).toBe('RNGD 3 kW · RTX PRO 6000 6.5 kW · rack 20 kW')
-    // The last run unticked: on= with view=runs, "No run ticked" (run-list.ts tickPatch).
-    const none = { view: 'runs', on: '' }
-    const html = draw(scenario(none), NO_RUNS, none)
-    expect(resolved(html).drawn).toEqual([])
-    expect(fold(html).line).toBe('Rack 15 kW')
-  })
-
-  // Designer, 12 Dec: only Power and cost folds. The other groups are always open, with no fold control.
-  it('only Power and cost folds: closed by default, open when the page says; the other groups have no fold control', () => {
-    const column = (html: string) => html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    const closed = column(draw(scenario({})))
-    expect(closed.match(/data-slot="collapsible"/g)).toHaveLength(1)
-    expect(fold(closed).state).toBe('closed')
-    expect([...closed.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].filter((m) => /<button/.test(m[1] ?? '')).map((m) => (m[1] ?? '').replace(/<[^>]+>/g, '')))
-      .toEqual(['Power and cost'])
-    const open = column(renderToStaticMarkup(<ExplorerView state={scenario({})} runs={NO_RUNS} {...extras(scenario({}))} powerOpen {...NOOP} />))
-    expect(fold(open).state).toBe('open')
+  it('its fields show the address\'s figures, each followed by "kW": four server rows, then rack power', () => {
+    const settings = { kw_rngd: '4', rack: '20' }
+    const card = powerCard(draw(scenario(settings), NO_RUNS, settings))
+    expect([...card.matchAll(/<label [^>]*>([^<]+)<\/label>/g)].map((m) => m[1])).toEqual(['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power'])
+    expect([...card.matchAll(/\svalue="([^"]*)"/g)].map((m) => m[1])).toEqual(['4', '6.5', '10.2', '10.2', '20'])
+    expect(card.match(/<span class="server-power-unit"[^>]*>kW<\/span>/g)).toHaveLength(5)
   })
 
   it('the main column: the chart under its Y metric, with basis line 1 (what is shown) under the title (B2 L10), then Batches', () => {
@@ -796,7 +762,7 @@ describe('the rack chart on the page (D59, D70)', () => {
   it('Power and cost: the rack power field is editable (D62)', () => {
     const html = page({ rackview: 'show', rack: '20' })
     const field = /<input [^>]*id="([^"]+)"[^>]*>/g
-    const id = /<label [^>]*for="([^"]+)"[^>]*>Rack power · kW<\/label>/.exec(html)?.[1]
+    const id = /<label [^>]*for="([^"]+)"[^>]*>Rack power<\/label>/.exec(html)?.[1]
     const tag = [...html.matchAll(field)].find((m) => m[1] === id)?.[0] ?? ''
     expect(tag).toMatch(/value="20"/)
     expect(tag).not.toMatch(/\sdisabled=""/)
@@ -1468,19 +1434,17 @@ describe('a number and its unit are joined on the page (B2 task 6)', () => {
     state: 'ready',
     value: new Map(Object.entries(runsSample as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)])),
   }
-  const page = (settings: Record<string, string>, open = false) =>
-    renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={LOADED} {...extras(scenario(settings), settings)} powerOpen={open} {...NOOP} />)
+  const page = (settings: Record<string, string>) =>
+    renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={LOADED} {...extras(scenario(settings), settings)} {...NOOP} />)
   // The text a reader sees: tags out, the blob attributes with them. A tag is a line break here, not a space, so two
   // elements side by side ("1024/1024" over the chart's "TPS PER USER") never read as a number and its unit.
   const shown = (html: string) => html.replace(/<[^>]+>/g, '\n').replace(/&amp;/g, '&')
   const UNIT = /(\d[\d.,]*)( |&nbsp;|\u00A0)+(kW|W|ms|s|tok\/s|TPS\/kW|TPS\/W|TPS)(?![\p{L}\p{N}])/gu
   const gaps = (html: string) => [...shown(html).matchAll(UNIT)].map((m) => m[0])
   const joined = (html: string) => (shown(html).match(/\d\u202F(kW|W|ms|s|tok\/s|TPS)/gu) ?? []).length
-  it('the closed line, the caption’s two lines, and Batches’ SLO line', () => {
+  it('the caption’s two lines, and Batches’ SLO line (the closed Power and cost line is gone, F11)', () => {
     const html = page({ kw_rngd: '10.2' })
     expect(gaps(html)).toEqual([])
-    // The closed line, its items each a span of their own (B2 task 7), read whole.
-    expect(shown(html.replace(/<\/?span[^>]*>/g, ''))).toContain('RNGD 10.2\u202FkW · RTX PRO 6000 6.5\u202FkW · rack 15\u202FkW')
     // The caption keeps line 2's figure and its words where the chart shows no number (B2 L11): X as Concurrency.
     const conc = page({ kw_rngd: '10.2', x: 'conc' })
     expect(gaps(conc)).toEqual([])
@@ -1495,9 +1459,9 @@ describe('a number and its unit are joined on the page (B2 task 6)', () => {
     expect(shown(html)).toContain('20\u202FkW rack, filled with whole 8-card servers')
     expect(shown(html)).toContain('rack power: 20\u202FkW')
   })
-  it('Power and cost open, and Output TPS on X as Concurrency', () => {
-    for (const [settings, open] of [[{ kw_rngd: '4' }, true], [{ x: 'conc', y: 'out' }, false]] as const) {
-      const html = page(settings, open)
+  it('Power and cost (always open, F11), and Output TPS on X as Concurrency', () => {
+    for (const settings of [{ kw_rngd: '4' }, { x: 'conc', y: 'out' }] as Record<string, string>[]) {
+      const html = page(settings)
       expect(gaps(html), JSON.stringify(settings)).toEqual([])
       expect(joined(html), JSON.stringify(settings)).toBeGreaterThan(0)
     }

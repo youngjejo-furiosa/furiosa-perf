@@ -39,12 +39,17 @@ import { explorerParity } from './explorer-parity.mjs'
 import { dataParity } from './data-parity.mjs'
 import { summaryParity } from './summary-parity.mjs'
 import { DATA_LINK_COUNT } from './data-old.mjs'
+import { FactRecord, saveAsked } from './fact-record.mjs'
 import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD, stop } from './harness.mjs'
 import { releasesParity } from './releases-parity.mjs'
 
 const PORT_OLD = 5183
 const PORT_NEW = 5184
 const LINKS = join(PORTAL, 'tests', 'links', 'run-details.txt')
+// Run details' fact record (feedback round 1 task 1): on a full run of its links, every fact read on both sides, link by
+// link, with its outcome and both digests (fact-record.mjs). PARITY_RECORD_SAVE=1 saves it; later full runs must equal
+// it line for line.
+const RUN_RECORD = { base: join(PORTAL, '.local', 'parity', 'run-details-facts.txt'), latest: join(PORTAL, '.local', 'parity', 'run-details-facts.latest.txt') }
 
 /**
  * @typedef {Record<string, unknown>} Facts
@@ -370,6 +375,7 @@ await run(async () => {
   }
 
   let compared = 0, unexpected = 0, failedLinks = 0
+  const runRecord = new FactRecord(RUN_RECORD)
   /** @type {Map<Accepted, number>} */
   const acceptedCount = new Map()
   const factNames = new Set()
@@ -379,6 +385,22 @@ await run(async () => {
     if (process.env.PARITY_SHOW) console.log(JSON.stringify({ link, old, new: now }, null, 1))
     const found = compare(old, now, link)
     compared += new Set([...Object.keys(old), ...Object.keys(now)]).size
+    {
+      const names = [...new Set([...Object.keys(old), ...Object.keys(now)])]
+      runRecord.facts(
+        link.name,
+        'run details',
+        {
+          counted: names.length,
+          facts: names.map((fact) => {
+            const f = found.find((x) => x.fact === fact)
+            const base = { fact, old: old[fact], new: now[fact], counted: true }
+            return f ? { ...base, found: f.accepted ? { fact, old: f.old, new: f.new, accepted: f.accepted.fact } : { fact, old: f.old, new: f.new } } : base
+          }),
+        },
+        (f) => (f.accepted ? `accepted:${f.accepted}` : 'DIFFERENT'),
+      )
+    }
     const bad = found.filter((f) => !f.accepted)
     for (const f of found) if (f.accepted) acceptedCount.set(f.accepted, (acceptedCount.get(f.accepted) ?? 0) + 1)
     if (old.broken !== undefined || now.broken !== undefined) bad.push({ fact: 'page', old: old.broken, new: now.broken })
@@ -396,6 +418,19 @@ await run(async () => {
     console.log(`\nAccepted differences (do not fail the run):`)
     for (const a of ACCEPTED) console.log(`  ${String(acceptedCount.get(a) ?? 0).padStart(3)} × ${a.fact}: ${a.reason}`)
     if (pageErrors.length) console.log(`\nErrors thrown by a page:\n  ${pageErrors.join('\n  ')}`)
+    if (!only) {
+      const r = runRecord.write(saveAsked(process.env))
+      console.log(`\nRun details fact record: ${r.lines} lines -> ${RUN_RECORD.latest}`)
+      if (r.saved) console.log(`  saved as the record later runs must equal: ${RUN_RECORD.base}`)
+      else if (!r.base) {
+        console.log(`DIFFERENT  Run details' fact record is diffed with a saved one\n     old: ${RUN_RECORD.base}\n     new: none saved (PARITY_RECORD_SAVE=1 saves one)`)
+        unexpected++
+      } else if (r.diff.length) {
+        console.log(`DIFFERENT  Run details' fact record equals the saved one line for line (${RUN_RECORD.base})\n   ${r.diff.length} lines differ:`)
+        for (const d of r.diff.slice(0, 20)) console.log(`   ${d}`)
+        unexpected++
+      } else console.log(`  equal line for line to the saved record (${RUN_RECORD.base})`)
+    }
     console.log(
       unexpected || pageErrors.length
         ? `\nRun details FAIL: ${unexpected} unexpected differences on ${failedLinks} of ${links.length} links${pageErrors.length ? `, ${pageErrors.length} page errors` : ''}`

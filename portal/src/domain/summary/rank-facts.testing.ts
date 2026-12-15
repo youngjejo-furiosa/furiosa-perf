@@ -14,7 +14,7 @@ import type { RawSettings } from '../../settings/types'
 import { family, hardwareLabel, backendLabel } from '../platforms'
 import { SERVER_KW } from '../server-power'
 import { batchBars, modelTiles } from './batches'
-import { renamedOld } from './pick-facts.testing'
+import { renamedOld, type ComparedFact } from './pick-facts.testing'
 import { rank } from './rank'
 import { readSummary, resolveSummary } from './state'
 import { panelWords } from './words'
@@ -267,21 +267,13 @@ export function compareRankFacts(
   now: RankFacts,
   hardware: readonly string[],
   runOf: (id: string) => RunSummary,
-): { counted: number; found: RankDifference[] } {
-  const found: RankDifference[] = []
-  let counted = 0
+): { counted: number; found: RankDifference[]; facts: ComparedFact<RankDifference>[] } {
+  const { fact, add, done } = rankTally()
   const rn = (t: string) => renamedOld(t, hardware)
-  // A fact: equal to the old value, or, where a listed change applies, to the old value after it (accepted).
-  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }) => {
-    counted++
-    if (alike(was, is)) return
-    if (changed && alike(changed.to, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
-    else found.push({ fact: name, old: changed ? changed.to : was, new: is })
-  }
   fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.")', old.empty, now.empty)
   if (old.noResults || now.noResults) {
     fact('"No RNGD results for this task."', old.noResults, now.noResults)
-    return { counted, found }
+    return done()
   }
 
   // The ranking (summary.js:89-99): the order, each model's two sides and its ratios, Show and "more".
@@ -310,9 +302,7 @@ export function compareRankFacts(
   }
 
   // The panel's words (summary.js:131-138, common.js:419-438).
-  const w = comparePanelWords(old, now.words, hardware, true)
-  counted += w.counted
-  found.push(...w.found)
+  add(comparePanelWords(old, now.words, hardware, true))
 
   // The tiles, the picked model and its per-batch chart (summary.js:106-112, common.js:336-368).
   if (old.perBatch || now.perBatch) {
@@ -333,7 +323,32 @@ export function compareRankFacts(
     fact('the axis titles, in capitals', o?.axis, n?.axis)
     fact('"No measured batches."', o?.empty, n?.empty)
   }
-  return { counted, found }
+  return done()
+}
+
+// A comparison's tally of facts (feedback round 1 task 3): `fact` compares one, equal to the old value or, where a
+// listed change applies, to the old value after it (accepted); `add` takes in another comparison's tally; `done` gives
+// the count, the differences and every fact compared in order (the differences are the same objects as `found`'s).
+function rankTally() {
+  const found: RankDifference[] = []
+  const facts: ComparedFact<RankDifference>[] = []
+  let counted = 0
+  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }) => {
+    counted++
+    const d: RankDifference | undefined = alike(was, is)
+      ? undefined
+      : changed && alike(changed.to, is)
+        ? { fact: name, old: was, new: is, accepted: changed.reason }
+        : { fact: name, old: changed ? changed.to : was, new: is }
+    if (d) found.push(d)
+    facts.push(d ? { fact: name, old: d.old, new: d.new, found: d, counted: true } : { fact: name, old: was, new: is, counted: true })
+  }
+  const add = (r: { counted: number; found: RankDifference[]; facts: ComparedFact<RankDifference>[] }) => {
+    counted += r.counted
+    found.push(...r.found)
+    facts.push(...r.facts)
+  }
+  return { found, facts, fact, add, done: () => ({ counted, found, facts }) }
 }
 
 // The panel's words, old against new (summary.js:131-138, common.js:419-438): the title, the caption, the method's
@@ -344,17 +359,10 @@ export function comparePanelWords(
   now: { title: string; caption: string; method: readonly string[]; key?: readonly string[] } | null | undefined,
   hardware: readonly string[],
   key: boolean,
-): { counted: number; found: RankDifference[] } {
-  const found: RankDifference[] = []
-  let counted = 0
+): { counted: number; found: RankDifference[]; facts: ComparedFact<RankDifference>[] } {
+  const { fact, done } = rankTally()
   const rn = (t: string) => renamedOld(t, hardware)
-  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }) => {
-    counted++
-    if (alike(was, is)) return
-    if (changed && alike(changed.to, is)) found.push({ fact: name, old: was, new: is, accepted: changed.reason })
-    else found.push({ fact: name, old: changed ? changed.to : was, new: is })
-  }
-  if (!old.words && !now) return { counted, found }
+  if (!old.words && !now) return done()
   const o = old.words
   const n = now ?? undefined
   fact('the title', o?.title, n?.title)
@@ -375,5 +383,5 @@ export function comparePanelWords(
   const hints = oldHintLines(c.point ? [] : old.rows)
   fact('"How this is calculated": the hover hints said once', [], n?.method.slice(1), hints.length ? { to: hints.map(rn), reason: REASONS.hints } : undefined)
   if (key) fact('the key: RNGD and the GPU compared', o?.key.map(rn), n?.key)
-  return { counted, found }
+  return done()
 }

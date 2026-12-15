@@ -5,37 +5,33 @@
 //
 //   address   Task, Model, Shape and SLO each survive a reload; Model and Shape add a history entry and Back undoes
 //             each; Task and SLO replace the address
-//   sticky    with a tall test block put in the main column (the main column holds only titles until Batches, so a
-//             fixture makes it scroll: Codex 23), the control column stays under the bar while the main column moves
-//   scrolls   in a short window the column scrolls by itself, and its scroll area is then a named tab stop
+//   sticky    with a tall test block put in the main column (a fixture makes it scroll far: Codex 23), the wheel over
+//             the main area scrolls the main area's region, the control column stays where it is under the bar, and the
+//             document does not scroll (the app layout, feedback round 1 F1-F2; was: the column sticks)
+//   scrolls   in a short window the column scrolls by itself, inside the window, and its region is then a named tab stop
 //   keyboard  Tab reaches every control of the column, in order, each with a visible ring, then the chart bar's
 //             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, More, Export);
 //             the Task chips move with the arrows and Space picks; the model list is used with typing, the arrows and
 //             Enter; Compare's view switch is one stop, and all four arrows choose the view they move to, wrapping,
 //             each a history entry, Tab then leaving it (B2 task 5; Codex #2)
-//   narrow    at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open; the
+//   narrow    at 375 px nothing is wider than the window; every group open, Power and cost too (feedback round 1, F11); the
 //             Task row stays inside its card's border (B2 task 4; how far it runs into the padding is printed)
-//   whole     at 1440 px every chip, field and title of the column shows whole: no box that clips (the folded
-//             group's content clip, the scroll area) cuts any of it
+//   whole     at 1440 px every chip, field and title of the column shows whole: no box that clips (the scroll area)
+//             cuts any of it
 //   taskrow   the Task row (four chips that do not wrap, K8) at the column's side padding: no chip cut by any box
 //             that clips, and the column's scroll area does not scroll sideways; prints how far the row runs past
 //             the other controls' right edge (designer, 12 Dec: 16 px sides if it fits). Under overlay and under
 //             classic scroll bars, each measured to be in effect, at 1440×900 and 1440×2000 (slice 5 task 2); the box
 //             the row sits in is as wide under classic as under overlay (Codex #19); classic scroll bars are forced
 //             by harness.mjs's launch, and where they still cannot be, the classic lines print SKIP (B2 task 3)
-//   fold      of the groups, only Power and cost folds (designer, 12 Dec): closed at first, its one line of values
-//             under its title (B2 task 4: the hardware drawn, then rack power); the whole title row opens and closes
-//             it, by pointer at either end and by keyboard (Enter, Space), with a visible ring; the title is a level-2
-//             heading holding the button, whose name is the title and whose description is the line; closed, its
-//             fields are in neither the tab order nor the accessibility tree (Codex #18 on the B2 plan); the other two
-//             groups are a title and their controls, with no fold control; its open state is kept when the reader
-//             leaves the page and comes back. The column has no other fold since the Chart group and its Chart options
-//             fold became the chart bar (chart controls placement, option A, 14 Dec; the bar is checked by
-//             explorer-options.mjs)
+//   fold      nothing folds in the column (feedback round 1, F11; designer, 15 Dec): every group is a level-2 title and
+//             its controls, no button and no caret, Power and cost too; its five fields drawn and in the accessibility
+//             tree from the first sight, each figure followed by "kW", and so after the reader leaves and comes back.
+//             (Layout B2 folded Power and cost alone, closed to one line; the round took the fold away.)
 //   cards     the column in layout B2 (L5, L7; B2 task 4): a card per group, the kit's default Card at
 //             --ui-color-surface-muted, 32 px apart, padded 24 px (overlay scroll bars), each title 16 px with its first
 //             field 16 px under it, the fields 24 px apart (Compare's count rows too, ControlStack); the area has no
-//             fill, border or padding
+//             fill or border, and its padding is the region's frame (feedback round 1, F2)
 //   switch    Compare's view switch (L8; B2 task 5): it and each of its rows at the same place in all three views, one
 //             line each, the settings 24 px under it at the same place; pressing the chosen row again writes nothing
 //             (Codex #3); arrows out of Pick runs… and back in, one history entry each, walked by Back and Forward;
@@ -68,7 +64,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { linkLines, readLinks } from './explorer-old.mjs'
-import { checksSummary, explorerApp, foldLine, launch, PORTAL, readBasis, run, SITE_OLD } from './harness.mjs'
+import { checksSummary, explorerApp, fullShot, launch, PORTAL, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -263,9 +259,11 @@ await run(async () => {
     }
 
     // ---- sticky -----------------------------------------------------------------------------------------------
+    // Feedback round 1 (F1, F2): the column no longer sticks in a scrolling page; the page never scrolls, and the main
+    // area is a region of its own beside it. The check keeps its name and fixture.
     if (parts.includes('sticky')) try {
       const page = await open('#explorer')
-      // The test fixture: a 3000 px block at the end of the main column, so the page can scroll.
+      // The test fixture: a 3000 px block at the end of the main column, so the main area can scroll far.
       await page.evaluate(() => {
         const tall = document.createElement('div')
         tall.dataset.testTall = ''
@@ -275,7 +273,8 @@ await run(async () => {
       const boxes = () => page.evaluate(() => {
         const box = (/** @type {string} */ s) => document.querySelector(s)?.getBoundingClientRect()
         const bar = document.querySelector('.ui-navbar')?.getBoundingClientRect()
-        return { scrollY: scrollY, bar: bar?.bottom, column: box('.side-page-column')?.top, columnBottom: box('.side-page-column')?.bottom, main: box('.side-page-main')?.top, height: innerHeight }
+        const main = /** @type {HTMLElement | null} */ (document.querySelector('[data-region="main"]'))
+        return { scrollY: scrollY, documentScrolls: document.documentElement.scrollHeight - innerHeight, mainScroll: main?.scrollTop, bar: bar?.bottom, column: box('.side-page-column')?.top, columnBottom: box('.side-page-column')?.bottom, main: box('.side-page-main')?.top, height: innerHeight }
       })
       const top = await boxes()
       await page.mouse.move(1000, 600)
@@ -283,10 +282,9 @@ await run(async () => {
       await page.waitForTimeout(400)
       const down = await boxes()
       await shot(page, 'sticky-scrolled-1440')
-      const gap = 16
-      verdict('the column sticks under the bar while the main column scrolls (with a tall test block)',
-        down.scrollY > 1000 && down.main !== undefined && top.main !== undefined && down.main < top.main - 1000 &&
-          down.column === (down.bar ?? 0) + gap && (down.columnBottom ?? 1e9) <= down.height,
+      verdict('the column stays under the bar while the main area scrolls by itself; the document does not scroll (with a tall test block)',
+        down.scrollY === 0 && down.documentScrolls <= 0 && (down.mainScroll ?? 0) > 1000 && down.main !== undefined && top.main !== undefined && down.main < top.main - 1000 &&
+          down.column === down.bar && down.column === top.column && (down.columnBottom ?? 1e9) <= down.height,
         { top, down })
       await page.close()
     } catch (e) {
@@ -296,10 +294,7 @@ await run(async () => {
     // ---- scrolls ----------------------------------------------------------------------------------------------
     if (parts.includes('scrolls')) try {
       const page = await open('#explorer', 1440, 420)
-      // The column fits the window once it sticks: scroll the page to its end first.
-      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
-      await page.waitForTimeout(300)
-      const area = page.locator('.side-page-column .ui-scroll-area-viewport')
+      const area = page.locator('[data-region="column"]')
       const facts = await area.evaluate((el) => ({
         scrollHeight: el.scrollHeight,
         clientHeight: el.clientHeight,
@@ -325,12 +320,10 @@ await run(async () => {
     // ---- keyboard ---------------------------------------------------------------------------------------------
     if (parts.includes('keyboard')) try {
       const page = await open('#explorer')
-      // Start just before the column: the page title.
-      await page.locator('h1').evaluate((h) => {
-        h.tabIndex = -1
-        h.focus()
-      })
-      /** @type {{ what: string, ring: boolean, inColumn: boolean }[]} */
+      // Start just before the column: the bar's current page tab (feedback round 1: the title is now in the main area,
+      // after the column).
+      await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
+      /** @type {{ what: string, ring: boolean, inColumn: boolean, region: boolean }[]} */
       const stops = []
       // Past the column, the chart bar's six stops (and nothing else first).
       let after = 0
@@ -349,41 +342,47 @@ await run(async () => {
             return (c.boxShadow !== 'none' && c.boxShadow !== '' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow)) ||
               (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && c.outlineColor !== 'rgba(0, 0, 0, 0)')
           }
-          // A field in a frame (NumberField) has its ring on the frame; a scroll area's on its root.
-          const ring = ringOf(el) || (el.classList.contains('ui-scroll-area-viewport') && ringOf(el.parentElement)) || ringOf(el.closest('.ui-input-group'))
+          // A field in a frame (NumberField) has its ring on the frame; a scroll area's on its root; a region's (the app
+          // layout's column and main area, feedback round 1) inside its root, drawn by the root's ::after.
+          const regionRing = (/** @type {Element | null} */ e) => !!e && /inset/.test(getComputedStyle(e, '::after').boxShadow)
+          const ring = ringOf(el) || (el.classList.contains('ui-scroll-area-viewport') && (ringOf(el.parentElement) || regionRing(el.parentElement))) || ringOf(el.closest('.ui-input-group'))
           const byIds = (el.getAttribute('aria-labelledby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent ?? '').join(' ').trim()
           const name = (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || byIds || el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || ''
-          return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.trim(), ring, inColumn: !!el.closest('.side-page-column'), focusVisible: el.matches(':focus-visible'), css: css.boxShadow.slice(0, 40) }
+          return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.trim(), ring, inColumn: !!el.closest('.side-page-column'), region: el.hasAttribute('data-region'), focusVisible: el.matches(':focus-visible'), css: css.boxShadow.slice(0, 40) }
         })
         stops.push(stop)
-        if (!stop.inColumn && ++after === 6) break
+        // The main area itself is a stop while it overflows (the app layout): not one of the bar's six.
+        if (!stop.inColumn && !stop.region && ++after === 6) break
       }
       // A list a control opened on focus (the combobox does) is closed by Tab; nothing else is expected to open.
       const inColumn = stops.filter((s) => s.inColumn)
       // Model and scenario and Compare are plain titles (no fold control, so no stop of their own). Since 14 Dec the
       // Chart group's controls are on the chart bar, the next stops after the column.
       const want = ['radio Text', 'combobox Model', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
-        'radio vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2', 'button Power and cost']
-      // The closed Power and cost button's name is its title alone; its values describe it (B2 task 4).
+        'radio vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2',
+        // Power and cost, always open (feedback round 1 task 3, F11): its five fields, rack power last, are the column's
+        // last stops; no button for its title.
+        'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'spinbutton H100', 'spinbutton H200', 'spinbutton Rack power']
       const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w
       const reached = want.every((w) => inColumn.some((s) => is(s.what, w)))
       const order = want.map((w) => inColumn.findIndex((s) => is(s.what, w)))
-      const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart)$/.test(s.what))
-      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack|^button More|^button Export/.test(s.what))
-      // Closed, Power and cost's fields are out of the tab order: the closed trigger is the column's last stop (Codex
-      // #18 on the B2 plan).
-      const lastIsFold = inColumn.at(-1)?.what === 'button Power and cost'
+      const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart|Power and cost)$/.test(s.what))
+      // ("Rack chart", the bar's; Power and cost's rack power field is the column's, always open since F11.)
+      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack chart|^radio (On|Off)$|^button More|^button Export/.test(s.what))
+      // Nothing folds (F11): rack power, Power and cost's last field, is the column's last stop.
+      const lastIsRack = inColumn.at(-1)?.what === 'spinbutton Rack power'
       // The view switch is one stop, its chosen row (L8): Tab enters it once and leaves it.
       const viewStops = inColumn.filter((s) => /^radio (vs RTX PRO 6000|Across releases|Pick runs…)$/.test(s.what))
-      verdict('Tab reaches every control of the column in order, each with a visible ring; the view switch one stop; no stop on a plain group title; no chart control in the column; closed Power and cost is the last stop (its fields out of the tab order)',
-        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && viewStops.length === 1 && titleStops.length === 0 && chartStops.length === 0 && lastIsFold,
+      verdict('Tab reaches every control of the column in order, each with a visible ring; the view switch one stop; no stop on a group title (Power and cost\'s too: nothing folds, F11); no chart control in the column; rack power the last stop',
+        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && viewStops.length === 1 && titleStops.length === 0 && chartStops.length === 0 && lastIsRack,
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
       // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words).
       const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'radio Off', 'button More', 'button Export']
-      const outside = stops.filter((s) => !s.inColumn)
-      verdict('after the column, Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, More, Export, in order, each with a visible ring',
-        outside.map((s) => s.what).join(' | ') === barWant.join(' | ') && outside.every((s) => s.ring),
-        outside.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
+      const outside = stops.filter((s) => !s.inColumn && !s.region)
+      const mainStop = stops.filter((s) => !s.inColumn && s.region)
+      verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, More, Export, in order, each with a visible ring',
+        outside.map((s) => s.what).join(' | ') === barWant.join(' | ') && outside.every((s) => s.ring) && mainStop.every((s) => s.ring),
+        [...mainStop, ...outside].map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
 
       // The Task chips: the arrows move, Space picks.
       await page.getByRole('radio', { name: 'Text', exact: true }).focus()
@@ -450,11 +449,9 @@ await run(async () => {
         walked && ring.focusVisible === true && ring.shows && !leftTo.inSwitch && leftTo.what === 'radio Same count',
         { ring, leftTo, walk: walk.map((w) => `${w.key} → ${w.focused} [${w.checked.join()}] ${w.view} +${w.length - walkStart.length} ${w.hash.replace(/^.*\?/, '')}`) })
 
-      // Power and cost, opened: Tab goes through the four server power fields and then rack power, a working field
-      // since slice 4 task 5 (D62), each with a ring.
-      await page.getByRole('button', { name: /^Power and cost/ }).click()
-      await page.waitForTimeout(400)
-      await page.getByRole('button', { name: 'Power and cost', exact: true }).focus()
+      // Power and cost, always open (F11): from the last control before it, Tab goes through the four server power
+      // fields and then rack power, a working field since slice 4 task 5 (D62), each with a ring.
+      await page.getByRole('radiogroup', { name: 'RTX PRO 6000' }).getByRole('radio', { checked: true }).focus()
       /** @type {{ what: string, ring: boolean }[]} */
       const powerStops = []
       for (let i = 0; i < 8; i++) {
@@ -475,7 +472,7 @@ await run(async () => {
         if (!stop.inColumn) break
         powerStops.push(stop)
       }
-      const fieldsReached = ['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power · kW'].map((n) => powerStops.findIndex((x) => x.what === `spinbutton ${n}`))
+      const fieldsReached = ['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power'].map((n) => powerStops.findIndex((x) => x.what === `spinbutton ${n}`))
       verdict('Power and cost: Tab reaches the four server power fields and then rack power, in order, each with a ring (D62)',
         fieldsReached.every((n, i) => n >= 0 && (i === 0 || n > (fieldsReached[i - 1] ?? -1))) && powerStops.every((x) => x.ring),
         powerStops.map((x) => `${x.what}${x.ring ? '' : ' (NO RING)'}`).join(' | '))
@@ -521,7 +518,11 @@ await run(async () => {
             return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5) && !scroller && getComputedStyle(e).visibility !== 'hidden'
           })
           .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`)
-        const states = [...document.querySelectorAll('.side-page-column [data-slot="collapsible"]')].map((e) => e.getAttribute('data-state'))
+        // Nothing folds in the column (F11): no group is a Collapsible (Pick runs…'s list folds its hardware, a list
+        // inside Compare, not shown on this link).
+        const states = [...document.querySelectorAll('.side-page-column .control-groups-card > [data-slot="collapsible"], .side-page-column .control-groups-card [data-slot="card-header"] [aria-expanded]')].map((e) => e.getAttribute('data-state') ?? e.getAttribute('aria-expanded'))
+        const power = document.querySelector('.side-page-column .control-groups-card[data-group="power"]')
+        const powerOpen = !!power && [...power.querySelectorAll('.ui-field')].length === 5 && [...power.querySelectorAll('.ui-field')].every((f) => f.checkVisibility())
         const titles = [...document.querySelectorAll('.side-page-column h2')].map((h) => h.textContent?.trim().slice(0, 18))
         // The Task row against its card (B2 task 4, the plan's gate): its last chip inside the card's content box.
         const label = [...document.querySelectorAll('.side-page-column label')].find((l) => l.textContent === 'Task')
@@ -533,17 +534,15 @@ await run(async () => {
         const borderRight = cb ? cb.right - (card?.clientLeft ?? 0) : 0
         const v = /** @type {HTMLElement | null} */ (document.querySelector('.side-page-column [data-slot="scroll-area-viewport"]'))
         const task = { lastChipRight: +(last?.right ?? 0).toFixed(1), contentRight: +contentRight.toFixed(1), borderRight: +borderRight.toFixed(1), intoPadding: +((last?.right ?? 0) - contentRight).toFixed(1), gutter: v ? v.offsetWidth - v.clientWidth : null }
-        return { scrollWidth: document.documentElement.scrollWidth, width: innerWidth, wide, states, titles, task }
+        return { scrollWidth: document.documentElement.scrollWidth, width: innerWidth, wide, states, powerOpen, titles, task }
       })
       await shot(page, 'page-375')
       // The plan's gate: the row stays inside its card's border. It may run into the card's side padding (K8: four
       // chips that do not wrap, 295 px, in a narrower card); how far is printed (contentRight).
-      verdict('at 375 px nothing is wider than the window; Power and cost starts closed, the other groups open; the Task row inside its card\'s border',
-        facts.scrollWidth <= facts.width && facts.wide.length === 0 && facts.states.length === 1 && facts.states[0] === 'closed' &&
+      verdict('at 375 px nothing is wider than the window; every group open, Power and cost too, nothing to fold (F11); the Task row inside its card\'s border',
+        facts.scrollWidth <= facts.width && facts.wide.length === 0 && facts.states.length === 0 && facts.powerOpen &&
           facts.titles.length === 3 && facts.task.lastChipRight > 0 && facts.task.lastChipRight <= facts.task.borderRight + 0.5, facts)
-      // Power and cost opened at 375, so every control of the column is on the page.
-      await page.getByRole('button', { name: /^Power and cost/ }).click()
-      await page.waitForTimeout(400)
+      // Every control of the column is on the page (Power and cost always open, F11).
       const allWide = await page.evaluate(() => ({
         scrollWidth: document.documentElement.scrollWidth,
         wider: [...document.querySelectorAll('.side-page-column *')]
@@ -551,7 +550,7 @@ await run(async () => {
           .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${e.textContent?.trim().slice(0, 20)}"`),
       }))
       await shot(page, 'page-375-all-open')
-      verdict('at 375 px, Power and cost opened too, nothing in the column is wider than the window', allWide.wider.length === 0 && allWide.scrollWidth <= 375, allWide)
+      verdict('at 375 px, with Power and cost\'s fields and their "kW", nothing in the column is wider than the window', allWide.wider.length === 0 && allWide.scrollWidth <= 375, allWide)
       await page.close()
     } catch (e) {
       verdict('narrow', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
@@ -575,11 +574,8 @@ await run(async () => {
           return clipped.length ? [`${el.getAttribute('role') ?? el.tagName.toLowerCase()} "${el.textContent?.trim() || el.getAttribute('aria-label') || ''}" ${r.left.toFixed(1)}–${r.right.toFixed(1)} cut by ${clipped.join(', ')}`] : []
         })
       })
+      // Every group is open, Power and cost too (F11), so every control of the column is on the page.
       const cut = await cutNow()
-      // Power and cost opened too, so every group's controls are on the page.
-      await page.getByRole('button', { name: /^Power and cost/ }).click()
-      await page.waitForTimeout(500)
-      cut.push(...(await cutNow()))
       verdict('every control of the column shows whole at 1440 px, every group open (nothing cut by a clipping box)', cut.length === 0, cut.length ? cut : 'none cut')
       await page.close()
     } catch (e) {
@@ -706,6 +702,10 @@ await run(async () => {
     }
 
     // ---- fold -------------------------------------------------------------------------------------------------
+    // Feedback round 1 task 3 (F11; designer, 15 Dec: "I don't understand why Power and Cost panel should be a
+    // dropdown"): nothing folds in the column. Every group is a level-2 title and its controls, with no button and no
+    // caret, Power and cost too; its five fields are drawn and in the accessibility tree from the first sight, each
+    // figure followed by "kW"; and it stays so after the reader leaves the page and comes back.
     if (parts.includes('fold')) try {
       const page = await open('#explorer')
       const state = () => page.evaluate(() => {
@@ -714,84 +714,30 @@ await run(async () => {
         // model, shape and Y fields) says so with aria-haspopup or is a combobox, and is not one.
         const folds = [...(column?.querySelectorAll('[aria-expanded]:not([aria-haspopup]):not([role="combobox"])') ?? [])]
           .map((b) => `${b.textContent?.trim().slice(0, 14)}=${b.getAttribute('aria-expanded')}`)
-        const plain = [...(column?.querySelectorAll('h2') ?? [])].slice(0, 2).map((h) => ({
-          title: h.textContent,
-          button: !!h.querySelector('button'),
-          caret: !!h.querySelector('svg'),
-        }))
-        // The RNGD server power field, inside the folded group: shown only while it is open.
-        const label = [...(column?.querySelectorAll('[data-slot="collapsible-content"] label') ?? [])].find((l) => l.textContent === 'RNGD')
-        const rnGd = document.getElementById(label?.getAttribute('for') ?? '')
-        const field = rnGd?.getBoundingClientRect()
-        const button = /** @type {HTMLElement | null | undefined} */ (column?.querySelector('[data-slot="collapsible-trigger"]'))
-        const heading = button?.parentElement
-        const line = (button?.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((i) => document.getElementById(i))
-        return {
-          folds,
-          plain,
-          // The trigger in its heading: the heading level 2, holding the button alone; the button's words the title.
-          heading: heading ? `${heading.tagName}:${heading.children.length}:${heading.textContent}` : null,
-          buttonText: button?.textContent ?? null,
-          // The line it names: visible, under the heading, outside the button.
-          line: line.map((e) => e?.textContent ?? '').join(' '),
-          lineOutside: line.length === 1 && !!line[0] && !button?.contains(line[0]) && !!heading && (heading.compareDocumentPosition(line[0]) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 && line[0].checkVisibility(),
-          fieldShown: !!rnGd && !!field && field.height > 0 && getComputedStyle(rnGd).visibility === 'visible',
-        }
+        const titles = [...(column?.querySelectorAll('h2') ?? [])].map((h) => ({ title: h.textContent, button: !!h.querySelector('button'), caret: !!h.querySelector('svg') }))
+        const card = column?.querySelector('.control-groups-card[data-group="power"]')
+        const rows = [...(card?.querySelectorAll('.ui-field') ?? [])].map((f) => {
+          const input = f.querySelector('input')
+          const b = input?.getBoundingClientRect()
+          return { label: f.querySelector('label')?.textContent, unit: f.querySelector('.server-power-unit')?.textContent, shown: !!b && b.height > 0 && !!input?.checkVisibility() && !f.closest('[inert]') }
+        })
+        return { folds, titles, rows, collapsibles: card?.querySelectorAll('[data-slot^="collapsible"]').length ?? -1 }
       })
-      // Chrome's accessibility tree: the trigger's name and description, and whether the RNGD field is in the tree.
+      // Chrome's accessibility tree: no button named Power and cost; its heading at level 2; every field in the tree.
       const tree = async () => {
         const cdp = await page.context().newCDPSession(page)
         const { nodes } = await cdp.send('Accessibility.getFullAXTree')
         await cdp.detach()
         const shown = nodes.filter((n) => !n.ignored)
-        const trigger = shown.find((n) => n.role?.value === 'button' && /^Power and cost/.test(String(n.name?.value ?? '')))
         const heading = shown.find((n) => n.role?.value === 'heading' && n.name?.value === 'Power and cost')
         return {
-          name: trigger?.name?.value ?? null,
-          description: trigger?.description?.value ?? null,
+          button: shown.some((n) => n.role?.value === 'button' && /^Power and cost/.test(String(n.name?.value ?? ''))),
           headingLevel: heading?.properties?.find((p) => p.name === 'level')?.value.value ?? null,
-          rngdField: shown.some((n) => n.role?.value === 'spinbutton' && n.name?.value === 'RNGD'),
+          fields: ['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power'].filter((name) => shown.some((n) => n.role?.value === 'spinbutton' && n.name?.value === name)),
         }
       }
-      // As drawn, and as the accessibility tree describes the button: each figure joined to its unit by a narrow
-      // no-break space (B2 task 6).
-      const WANT = 'RNGD 3\u202FkW · RTX PRO 6000 6.5\u202FkW · rack 15\u202FkW'
       /** @typedef {Awaited<ReturnType<typeof state>>} FoldState */
       const first = { ...(await state()), tree: await tree() }
-      const trigger = page.getByRole('button', { name: 'Power and cost', exact: true })
-      // The whole title row is the trigger: a click near its left end opens it, one near its caret closes it.
-      // The column scrolls at 1440×900: the card is brought into its view first, as a reader would scroll to it.
-      await trigger.scrollIntoViewIfNeeded()
-      const box = await trigger.boundingBox()
-      if (!box) throw new Error('no Power and cost trigger')
-      await page.mouse.click(box.x + 6, box.y + box.height / 2)
-      await page.waitForTimeout(500)
-      const clickOpen = { ...(await state()), tree: await tree() }
-      const box2 = await trigger.boundingBox()
-      await page.mouse.click((box2?.x ?? 0) + (box2?.width ?? 0) - 6, (box2?.y ?? 0) + (box2?.height ?? 0) / 2)
-      await page.waitForTimeout(500)
-      const clickClosed = await state()
-      // By keyboard, with the ring the keyboard reader sees.
-      await page.mouse.move(2, 2)
-      await page.getByRole('button', { name: /^Power and cost/ }).focus()
-      await page.keyboard.press('Shift+Tab')
-      await page.keyboard.press('Tab')
-      await page.waitForTimeout(400)
-      const ring = await page.evaluate(() => {
-        const el = /** @type {Element} */ (document.activeElement)
-        const c = getComputedStyle(el)
-        return { on: el.getAttribute('data-slot'), focusVisible: el.matches(':focus-visible'), shows: c.boxShadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow) }
-      })
-      if (shots) await shot(page, 'power-focus-ring', '.side-page-column')
-      await page.keyboard.press('Enter')
-      await page.waitForTimeout(500)
-      const enterOpen = await state()
-      await page.keyboard.press('Space')
-      await page.waitForTimeout(500)
-      const spaceClosed = await state()
-      await page.keyboard.press('Space')
-      await page.waitForTimeout(500)
-      const spaceOpen = await state()
       // Kept for the visit: leave for another page and come back.
       await page.evaluate(() => { location.hash = '#summary' })
       await page.waitForTimeout(400)
@@ -799,30 +745,18 @@ await run(async () => {
       await page.waitForSelector('[data-resolved] .side-page')
       await page.waitForTimeout(400)
       const back = await state()
-      // One fold again since the chart bar (14 Dec): Power and cost. Chart options, slice 4's fold inside Chart, left
-      // the column with the Chart group.
-      const powerFold = (/** @type {FoldState} */ s) => s.folds.filter((f) => f.startsWith('Power and cos'))
-      const foldsOk = (/** @type {FoldState} */ s, /** @type {string} */ open) =>
-        s.folds.length === 1 && powerFold(s).length === 1 && powerFold(s)[0]?.endsWith(`=${open}`)
-      const shape = (/** @type {FoldState} */ s) => s.heading === 'H2:1:Power and cost' && s.buttonText === 'Power and cost'
-      const closed = (/** @type {FoldState} */ s) => foldsOk(s, 'false') && !s.fieldShown && shape(s) && s.line === WANT && s.lineOutside
-      const opened = (/** @type {FoldState} */ s) => foldsOk(s, 'true') && s.fieldShown && shape(s) && s.line === ''
-      verdict('Power and cost: closed at first with its one line under its title; the whole title row opens and closes it by pointer, and Enter and Space by keyboard; kept when the reader comes back',
-        closed(first) && opened(clickOpen) && closed(clickClosed) && opened(enterOpen) && closed(spaceClosed) && opened(spaceOpen) && opened(back),
-        { first, clickOpen: clickOpen.folds, clickClosed: clickClosed.folds, enterOpen: enterOpen.folds, spaceClosed: spaceClosed.folds, spaceOpen: spaceOpen.folds, back: back.folds })
-      verdict('Power and cost’s trigger: a level-2 heading, the button named by the title alone and described by the closed line; closed, its fields are not in the accessibility tree; a visible ring by keyboard (Codex #18)',
-        first.tree.name === 'Power and cost' && first.tree.description === WANT && first.tree.headingLevel === 2 && !first.tree.rngdField &&
-          clickOpen.tree.rngdField && !clickOpen.tree.description && ring.on === 'collapsible-trigger' && ring.focusVisible && ring.shows,
-        { closed: first.tree, open: clickOpen.tree, ring })
-      verdict('Model and scenario and Compare: a title and their controls, with no fold control (no button, no caret)',
-        first.plain.length === 2 && first.plain.every((p) => !p.button && !p.caret) &&
-          first.plain.map((p) => p.title).join('|') === 'Model and scenario|Compare',
-        first.plain)
+      const ROWS = 'RNGD kW|RTX PRO 6000 kW|H100 kW|H200 kW|Rack power kW'
+      const isOpen = (/** @type {FoldState} */ x) =>
+        x.folds.length === 0 && x.collapsibles === 0 && x.rows.map((r) => `${r.label} ${r.unit}`).join('|') === ROWS && x.rows.every((r) => r.shown)
+      verdict('nothing folds in the column (F11): no fold control; Power and cost\'s five fields drawn, each figure followed by "kW", at first and after the reader comes back',
+        isOpen(first) && isOpen(back), { first: { folds: first.folds, rows: first.rows }, back: { folds: back.folds, rows: back.rows } })
+      verdict('every group is a level-2 title and its controls, with no button and no caret, Power and cost too; its fields in the accessibility tree from the first sight (F11)',
+        first.titles.map((t) => t.title).join('|') === 'Model and scenario|Compare|Power and cost' && first.titles.every((t) => !t.button && !t.caret) &&
+          !first.tree.button && first.tree.headingLevel === 2 && first.tree.fields.length === 5,
+        { titles: first.titles, tree: first.tree })
       await page.close()
       if (shots) {
         const sharp = await open('#explorer', 1440, 1800, 2)
-        await sharp.getByRole('button', { name: /^Power and cost/ }).click()
-        await sharp.waitForTimeout(500)
         await shot(sharp, 'power-open-1440-2x', '.side-page-column')
         await sharp.close()
       }
@@ -855,7 +789,9 @@ await run(async () => {
         const cards = [...col.querySelectorAll('[data-slot="card"]')]
         return {
           gutter: (() => { const v = /** @type {HTMLElement} */ (col.querySelector('[data-slot="scroll-area-viewport"]')); return v.offsetWidth - v.clientWidth })(),
-          area: { fill: getComputedStyle(area).backgroundColor, border: getComputedStyle(area).borderTopWidth, padding: getComputedStyle(body).padding },
+          // The area's own padding is the region's frame (feedback round 1, F2): 32 px under the bar and at the column's end,
+          // the frame's side on the left (24 px, or more once the content is at its 1392 px cap), none on the right.
+          area: { fill: getComputedStyle(area).backgroundColor, border: getComputedStyle(area).borderTopWidth, padding: getComputedStyle(body).padding, frame: `32px 0px 32px ${Math.max(24, (innerWidth - 1392) / 2)}px` },
           muted,
           between: gaps(cards),
           cards: cards.map((c) => {
@@ -882,16 +818,15 @@ await run(async () => {
           }),
         }
       })
+      // Power and cost is always open (feedback round 1, F11): one measure holds every card as the reader sees it.
       const closed = await measure()
-      await page.getByRole('button', { name: 'Power and cost', exact: true }).click()
-      await page.waitForTimeout(600)
-      const opened = await measure()
+      const opened = closed
       await ctx.close()
       const plain = closed.cards.slice(0, 2)
       const fold = opened.cards[2]
       const every24 = (/** @type {number[][]} */ g) => g.length > 0 && g.every((xs) => xs.every((x) => x === 24))
       const ok = closed.gutter === 0 && closed.cards.length === 3 &&
-        closed.area.fill === 'rgba(0, 0, 0, 0)' && closed.area.border === '0px' && closed.area.padding === '0px' &&
+        closed.area.fill === 'rgba(0, 0, 0, 0)' && closed.area.border === '0px' && closed.area.padding === closed.area.frame &&
         closed.between.every((g) => g === 32) && opened.between.every((g) => g === 32) &&
         closed.cards.every((c) => c.variant === 'default' && c.fill === closed.muted && c.padding === '24px 24px 24px 24px' && c.titleSize === '16px' && c.titleTop === 24) &&
         plain.every((c) => c.titleToField === 16 && every24(c.fieldGaps) && c.lastToEdge === 24) &&
@@ -1295,21 +1230,19 @@ await run(async () => {
     if (parts.includes('power')) try {
       // At 2x, in a window tall enough for the whole column: the pictures are of the column.
       const page = await open('#explorer', 1440, 1800, 2)
-      await shot(page, 'power-closed-1440-2x', '.side-page-column')
-      const closedName = await foldLine(page)
-      await page.getByRole('button', { name: /^Power and cost/ }).click()
-      await page.waitForTimeout(500)
+      // Power and cost is always open (feedback round 1, F11): the RNGD field shows the figure in use, "kW" after it.
       await shot(page, 'power-open-1440-2x', '.side-page-column')
+      const rngdRow = async () =>
+        page.getByRole('spinbutton', { name: 'RNGD', exact: true }).evaluate((el) => `${/** @type {HTMLInputElement} */ (el).value} ${el.closest('.ui-field')?.querySelector('.server-power-unit')?.textContent ?? ''}`)
+      const shownFirst = await rngdRow()
       const start = await at(page)
       const field = page.getByRole('spinbutton', { name: 'RNGD', exact: true })
       await field.fill('4')
       await field.press('Enter')
       await waitHash(page, 'kw_rngd=4')
       const typed = await at(page)
-      await page.getByRole('button', { name: 'Power and cost', exact: true }).click()
-      await page.waitForTimeout(500)
-      const summary = await foldLine(page)
-      await shot(page, 'power-closed-changed-1440-2x', '.side-page-column')
+      const shownTyped = await rngdRow()
+      await shot(page, 'power-changed-1440-2x', '.side-page-column')
       // The next page: the RNGD vs GPU tab.
       await page.getByRole('tab', { name: 'RNGD vs GPU' }).click()
       await page.waitForFunction(() => location.hash.startsWith('#summary'))
@@ -1318,8 +1251,6 @@ await run(async () => {
       await page.waitForSelector('[data-resolved] .side-page')
       await page.waitForTimeout(300)
       // Emptied: the key goes, the default shows.
-      await page.getByRole('button', { name: /^Power and cost/ }).click()
-      await page.waitForTimeout(500)
       const again = page.getByRole('spinbutton', { name: 'RNGD', exact: true })
       await again.fill('')
       await again.press('Enter')
@@ -1344,17 +1275,15 @@ await run(async () => {
       await again.press('Enter')
       await page.waitForTimeout(300)
       const fromDefault = { hash: (await at(page)).hash, field: await again.inputValue() }
-      verdict('server power replaces the address with kw_rngd, shows on the closed group, is in the next page’s address; emptied, 0 or below zero, the key goes and the default shows',
-        typed.length === start.length && typed.hash.includes('kw_rngd=4') && /RNGD 4 kW/.test(summary) && /RNGD 3 kW/.test(closedName) &&
+      verdict('server power replaces the address with kw_rngd, shows in its field with "kW" (F11), is in the next page’s address; emptied, 0 or below zero, the key goes and the default shows',
+        typed.length === start.length && typed.hash.includes('kw_rngd=4') && shownTyped === '4 kW' && shownFirst === '3 kW' &&
           next.hash.startsWith('#summary') && next.hash.includes('kw_rngd=4') && !emptied.hash.includes('kw_rngd') && emptied.field === '3' &&
           [zero, negative, fromDefault].every((r) => !r.hash.includes('kw_rngd') && r.field === '3'),
-        { closed: closedName.replace(/\n/g, ' / '), typed: typed.hash, historyAdded: typed.length - start.length, summary: summary.replace(/\n/g, ' / '), next: next.hash, emptied, zero, negative, fromDefault })
+        { first: shownFirst, typed: typed.hash, historyAdded: typed.length - start.length, shownTyped, next: next.hash, emptied, zero, negative, fromDefault })
       await page.close()
       // The fields show the figures the page computes with, at every digit the address gives (the old inputs held
       // the full value, common.js:157-158, :284-285); the kit's default format stops at three decimals (Codex, task 11).
       const fine = await open('#explorer?slo=20.12345&kw_rngd=3.12345&kw_rtx=0.0001', 1440, 1800)
-      await fine.getByRole('button', { name: /^Power and cost/ }).click()
-      await fine.waitForTimeout(500)
       const shown = {
         slo: await fine.getByRole('spinbutton', { name: 'SLO · tok/s per user' }).inputValue(),
         rngd: await fine.getByRole('spinbutton', { name: 'RNGD', exact: true }).inputValue(),
@@ -1379,15 +1308,14 @@ await run(async () => {
       const seen = []
       for (const c of cases) {
         const page = await open(c.hash)
-        await page.getByRole('button', { name: /^Power and cost/ }).click()
-        await page.waitForTimeout(400)
-        const f = await page.getByRole('spinbutton', { name: 'Rack power · kW' }).evaluate((el) => ({
+        // Power and cost is always open (F11): rack power is a row of its own, "kW" after the figure.
+        const f = await page.getByRole('spinbutton', { name: 'Rack power' }).evaluate((el) => ({
           value: /** @type {HTMLInputElement} */ (el).value,
           disabled: /** @type {HTMLInputElement} */ (el).disabled,
           why: (el.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent).join(' '),
         }))
-        const summary = await page.getByRole('button', { name: 'Power and cost', exact: true }).count()
-        seen.push({ name: c.name, want: c.want, ...f, ok: Number(f.value) === c.want && !f.disabled && f.why === 'Used by the rack capacity chart.' && summary === 1 })
+        const fold = await page.getByRole('button', { name: 'Power and cost', exact: true }).count()
+        seen.push({ name: c.name, want: c.want, ...f, ok: Number(f.value) === c.want && !f.disabled && f.why === 'kW Rack power is used by the rack capacity chart.' && fold === 0 })
         await page.close()
       }
       verdict('rack power: 15 kW by default, an override above zero, else 15, equal to the old page; a working field saying what uses it (Codex 11, D62)',
@@ -1618,7 +1546,8 @@ await run(async () => {
         // A click can scroll the page (a radio into view); a full-page picture taken then draws the sticky bar where
         // the scroll left it. Full-page pictures start from the top.
         if (full) await page.evaluate(() => scrollTo(0, 0))
-        await page.screenshot({ path, fullPage: full })
+        if (full) await fullShot(page, { path })
+        else await page.screenshot({ path })
       }
     }
   } finally {

@@ -1,5 +1,6 @@
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle, Heading } from '@furiosa-ai/ui-kit/components'
 import type { ReactNode } from 'react'
+import { useKeptHeight } from './use-kept-height'
 import './panel.css'
 
 export interface PanelProps {
@@ -17,15 +18,20 @@ export interface PanelProps {
   // RNGD vs GPU's. Without it the card is the kit's plain one, on the page's colour: Run details, whose command blocks
   // are surface-muted themselves and would not show on a raised card (L4).
   raised?: boolean
+  // The card's view is loading (F10, feedback round 1): the card keeps the height it had when last drawn in full, so
+  // nothing under it moves while the files are on their way. On a first load there is none to keep; a failure is not
+  // busy, so it lets go.
+  busy?: boolean
   children: ReactNode
 }
 
 // One titled block of a page: a card whose title is a level-2 heading at 16 px (the kit's subhead), in both looks
 // (layout B2, L4). CardTitle is a <div>, so the heading goes inside it. A chart inside draws on the card's fill: the
 // kit's Card hands it on as --ui-chart-surface, so its markers' rings match with no rule here (L3).
-export function Panel({ title, description, action, note, bar, raised = false, children }: PanelProps): React.JSX.Element {
+export function Panel({ title, description, action, note, bar, raised = false, busy = false, children }: PanelProps): React.JSX.Element {
+  const kept = useKeptHeight<HTMLDivElement>(busy)
   return (
-    <Card variant={raised ? 'default' : 'plain'}>
+    <Card ref={kept} variant={raised ? 'default' : 'plain'}>
       {bar !== undefined && <div className="panel-bar">{bar}</div>}
       <CardHeader>
         <CardTitle>

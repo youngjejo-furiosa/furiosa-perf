@@ -51,7 +51,7 @@
 //   --shots also saves task 11's pictures and the exported files into dir.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, readBasis, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, readBasis, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').BrowserContext} Context */
@@ -171,7 +171,8 @@ await run(async () => {
     if (!shots) return
     // The menu and the toasts fade in: picture them once they have.
     await page.waitForTimeout(500)
-    await page.screenshot({ path: join(shots, name), fullPage: full })
+    if (full) await fullShot(page, { path: join(shots, name) })
+    else await page.screenshot({ path: join(shots, name) })
   }
   const pngSize = (/** @type {Buffer} */ b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) })
   const svgSize = (/** @type {string} */ s) => {

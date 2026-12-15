@@ -59,14 +59,14 @@ describe('every reference link: the controls equal the old page\'s, after the re
         expect(now === undefined, key).toBe(old === undefined)
         if (old && now) expect([now.label, now.value]).toEqual([LABEL[old.label as string] ?? old.label, Number(old.value)])
       }
-      // The server power fold: RNGD's field alone, opening by itself when its figure is changed (D128).
+      // The server power card: RNGD's field alone, with the old field's figure, where the old page drew its fold;
+      // always open, so no closed line and no open state (feedback round 1, F11; D128 before).
       const old = oldControl(link, 'power')
       expect(c.power === undefined).toBe(old === undefined)
       if (old && c.power) {
         expect(c.power.title).toBe('Server power')
-        expect(c.power.fields.map((f) => [f.family, String(f.kw), f.changed])).toEqual(old.fields?.map((f) => ['rngd', f.value, f.changed]))
-        expect(c.power.changed).toBe(old.open)
-        expect(c.power.line).toBe((old.line as string).replace(' ✎ Edit', ' kW'))
+        expect(c.power.fields.map((f) => [f.family, String(f.kw)])).toEqual(old.fields?.map((f) => ['rngd', f.value]))
+        expect(Object.keys(c.power)).toEqual(['title', 'fields'])
       }
       // The view switch: offered for the at-SLO metrics only (D140); the asked value stays in the address.
       expect(c.view === undefined).toBe(link.facts.settings.point)

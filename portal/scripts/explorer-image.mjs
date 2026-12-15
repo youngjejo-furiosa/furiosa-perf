@@ -26,7 +26,7 @@
 //   --shots also takes task 9's pictures (1440 and 375), and, with --old, the old page on the default (served on 5183).
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, readBasis, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, fullShot, launch, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /**
@@ -144,7 +144,8 @@ await run(async () => {
     if (!shots) return
     await page.evaluate(() => scrollTo(0, 0))
     await page.waitForTimeout(300)
-    await page.screenshot({ path: join(shots, `${name}.png`), fullPage: full })
+    if (full) await fullShot(page, { path: join(shots, `${name}.png`) })
+    else await page.screenshot({ path: join(shots, `${name}.png`) })
     console.log(`  picture ${name}.png`)
   }
 

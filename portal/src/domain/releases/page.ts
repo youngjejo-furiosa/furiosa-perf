@@ -4,13 +4,13 @@
 // the arrows (arrows.ts), the per-batch body (batches.ts) and the words (words.ts), and draws from these.
 //
 // The controls are the old page's (releases.js:34-37) with the shared names and labels (D149 (11)): RNGD (Devices) and
-// Scenario (Task, Shape, SLO, Rack power, the server power fold) in the column; Metric, Sort by and Show on the result
+// Scenario (Task, Shape, SLO, Rack power, the server power card) in the column; Metric, Sort by and Show on the result
 // panel's bar, and the view switch at its end (D128, D140).
 import type { NumberControl, SelectControl } from '../controls'
 import { batchLine } from '../batch-chart'
 import { shapeChoices } from '../run-method'
 import { taskName } from '../scenario'
-import { powerFold, type PowerFold } from '../server-power'
+import { powerCard, type PowerCard } from '../server-power'
 import { showChoices } from '../show'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { Arrows } from './arrows'
@@ -24,12 +24,12 @@ export type ReleasesKey = 'dev' | 'task' | 'scen' | 'metric' | 'sort' | 'show' |
 export interface ReleasesControls {
   /** The RNGD card: Devices alone (D128). */
   dev: SelectControl<'dev'>
-  /** Scenario: Task (chips), Shape, SLO and Rack power where the metric uses them, and the server power fold. */
+  /** Scenario: Task (chips), Shape, SLO and Rack power where the metric uses them, and the server power card (always open, F11). */
   task: SelectControl<'task'>
   shape: SelectControl<'scen'>
   slo: NumberControl<'slo'> | undefined
   rack: NumberControl<'rack'> | undefined
-  power: PowerFold | undefined
+  power: PowerCard | undefined
   /** The bar: Metric, Sort by, Show. */
   metric: SelectControl<'metric'>
   /** Fixed to Total in the arrows view, with the reason (plan review Codex #8); the asked sort stays in the address. */
@@ -59,7 +59,7 @@ export function releasesControls(s: ReleasesScenario, settings: RawSettings): Re
     shape: { key: 'scen', label: 'Shape · ISL / OSL', value: s.shape ?? '', options: shapeChoices(s.shapes, task).map((c) => ({ value: c.key, label: c.label })) },
     slo: s.metric.uses.slo ? { key: 'slo', label: 'SLO · tok/s per user', value: s.slo } : undefined,
     rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power · kW', value: s.rackKw } : undefined,
-    power: powerFold(s.powerFamilies, settings),
+    power: powerCard(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
     sort: { key: 'sort', label: 'Sort by', value: s.sort.fixed ? s.sort.applied : s.sort.shown, options: RELEASE_SORTS, fixed: s.sort.fixed ? SORT_FIXED : undefined },
     show: { key: 'show', label: 'Show', value: String(s.show), options: showChoices(s.featured) },

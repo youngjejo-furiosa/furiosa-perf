@@ -35,7 +35,7 @@
 //   node scripts/explorer-chart.mjs --only hover     only the checks named, comma-separated
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, readBasis, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, fullShot, launch, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -158,8 +158,8 @@ async function main() {
         const numbers = want.numbers === 'task2' ? [now.facts.multiple === null ? 'none' : `${now.facts.multiple.toFixed(1)}×`] : want.numbers
         const ok = now.guides === want.guides && now.arrows === want.arrows && JSON.stringify(now.numbers) === JSON.stringify(numbers)
         verdict(name, ok, { hash, guides: now.guides, arrows: now.arrows, numbers: now.numbers, multiple: now.facts.multiple, callout: now.facts.callout })
-        if (shots && hash === '#explorer?slo=500') await page.screenshot({ path: join(shots, 'slo-unreached-1440.png'), fullPage: true })
-        if (shots && hash === '#explorer?slo=76') await page.screenshot({ path: join(shots, 'nearly-equal-1440.png'), fullPage: true })
+        if (shots && hash === '#explorer?slo=500') await fullShot(page, { path: join(shots, 'slo-unreached-1440.png') })
+        if (shots && hash === '#explorer?slo=76') await fullShot(page, { path: join(shots, 'nearly-equal-1440.png') })
       }
     }
 
@@ -393,11 +393,11 @@ async function main() {
         ['out-of-order-slo-81-4-1440.png', '#explorer?counts=hand&rn=8&gn=2&slo=81.4'],
       ]) {
         await openChart(page, base + hash)
-        await page.screenshot({ path: join(shots, file), fullPage: true })
+        await fullShot(page, { path: join(shots, file) })
       }
       const narrow = await browser.newPage({ viewport: { width: 375, height: 900 } })
       await openChart(narrow, base + '#explorer')
-      await narrow.screenshot({ path: join(shots, 'default-pair-375.png'), fullPage: true })
+      await fullShot(narrow, { path: join(shots, 'default-pair-375.png') })
       await narrow.close()
       const old = await oldPage(browser)
       const oldBase = await serve(SITE_OLD, PORT_OLD)

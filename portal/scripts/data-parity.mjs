@@ -27,6 +27,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'vite'
 import { DATA_LINK_COUNT, dataOldPage, oldFile, oldFileBytes, readDataLinks, readDataOld, readDataOldManifest, sameIdentities } from './data-old.mjs'
+import { FactRecord, saveAsked, tally } from './fact-record.mjs'
 import { download, PORTAL, recordSaves, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('./data-old.mjs').DataLink} DataLink */
@@ -71,9 +72,19 @@ export const DIFFERENCES = [
   { id: 'names', from: 6, decided: 'the plan\'s Codex review, #16 and #17', held: [{ file: 'scripts/data-checks.mjs', has: 'verdict(`table ${hash} at ${width}: named "Runs" (#16)' }, { file: 'scripts/data-checks.mjs', has: "verdict('names every tile" }], reason: 'for assistive technology only: the table and its scroll box are named "Runs", Model is each row\'s header, each Details and JSON link is named with its run id ("Details, <run id>"), and each tile group is named by its panel\'s title; the old page\'s links were all named "Details" and "JSON". The words seen are the same' },
 ]
 
+// ---- the fact record (feedback round 1 task 1; the round plan's Codex review, #3, as portal-orch called it) ----------
+// The suite printed only counts and differences, so a comparison that compared one row twice and skipped another could
+// print the same. A full run (every link, no filter) now writes every fact each comparison compares, link by link: its
+// name, its outcome (same, accepted:<id> or DIFFERENT) and the digest of both values it held together, then the
+// comparison's count line (fact-record.mjs). PARITY_RECORD_SAVE=1 saves it as DATA_RECORD_BASE; every later full run
+// diffs the latest with it line for line and fails on any difference. A task that changes a fact proves it through
+// scripts/record-rename.mjs --prove.
+export const DATA_RECORD_BASE = join(PORTAL, '.local', 'parity', 'data-facts.txt')
+export const DATA_RECORD_LATEST = join(PORTAL, '.local', 'parity', 'data-facts.latest.txt')
+
 /**
  * One comparison: for a link, the facts it compared and the differences it found.
- * @typedef {{ name: string, from: number, compare: (o: { link: DataLink, ctx: Context }) => Promise<{ counted: number, found: Found[] }> }} Comparison
+ * @typedef {{ name: string, from: number, compare: (o: { link: DataLink, ctx: Context }) => Promise<{ counted: number, found: Found[], facts: import('./fact-record.mjs').TallyFact[] }> }} Comparison
  * @typedef {{
  *   old: (address: string) => Promise<Record<string, any>>,
  *   now: (address: string) => Promise<Record<string, any>>,
@@ -86,6 +97,15 @@ export const DIFFERENCES = [
  */
 
 const A = Object.fromEntries(DIFFERENCES.map((d) => [d.id, d.id]))
+
+/**
+ * The one fact a comparison compares when the old page drew no page. @param {ReturnType<typeof tally>} t
+ * @param {Record<string, any>} old @param {Record<string, any>} now
+ */
+function drewNot(t, old, now) {
+  t.count('the old page drew the page', old.status, now.title, { fact: 'the old page drew the page', old: old.status, new: now.title })
+  return t.done()
+}
 
 /** The new page's facts, read in the page once it is drawn (D123). */
 const READ_NEW = () => {
@@ -213,27 +233,24 @@ export const COMPARISONS = [
       const old = await ctx.old(link.old)
       const now = await ctx.now(link.new)
       const { hardwareLabel, taskName, compareHardware, tasksInOrder } = ctx.lib
-      /** @type {Found[]} */
-      const found = []
-      let counted = 0
-      const same = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ n, /** @type {string | undefined} */ id = undefined) => {
-        counted++
-        if (JSON.stringify(o) !== JSON.stringify(n)) found.push(id ? { fact, old: o, new: n, accepted: id } : { fact, old: o, new: n })
-      }
+      const t = tally()
+      const same = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ n, /** @type {string | undefined} */ id = undefined) => t.same(fact, o, n, id)
       // A fact the new page must show as D125 renames it: anything but the renamed words differs, even the old words, so
       // a renaming that quietly goes back to the old page's way fails on the link itself. Equal to the renamed words and
       // not to the old ones, it is accepted with its reason.
-      const renamed = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ want, /** @type {unknown} */ n, /** @type {string} */ id) => {
-        counted++
-        if (JSON.stringify(n) !== JSON.stringify(want)) found.push({ fact: `${fact} (renamed by ${id}: ${JSON.stringify(want)})`, old: o, new: n })
-        else if (JSON.stringify(want) !== JSON.stringify(o)) found.push({ fact, old: o, new: n, accepted: id })
-      }
-      if (old.status !== undefined || !old.shown) return { counted: 1, found: [{ fact: 'the old page drew the page', old: old.status, new: now.title }] }
+      const renamed = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ want, /** @type {unknown} */ n, /** @type {string} */ id) =>
+        t.count(fact, o, n, JSON.stringify(n) !== JSON.stringify(want) ? { fact: `${fact} (renamed by ${id}: ${JSON.stringify(want)})`, old: o, new: n } : JSON.stringify(want) !== JSON.stringify(o) ? { fact, old: o, new: n, accepted: id } : undefined)
+      if (old.status !== undefined || !old.shown) return drewNot(t, old, now)
       same('title', old.shown.title, now.title)
       // The filter card (D107): the old page had its controls beside the title; the new page's are on one raised card.
-      counted++
-      if (JSON.stringify(now.filters) !== JSON.stringify({ toolbar: 'Filters', raised: 'default', button: 'outline' })) found.push({ fact: 'the filters sit on one raised card, its bar named "Filters", "Download CSV" an outline button', old: 'beside the title', new: now.filters })
-      else found.push(accept({ fact: 'the filters\' place', old: 'beside the title, the button filled', new: 'one raised card under the head, the button outline' }, A['filter card']))
+      t.count(
+        "the filters' place",
+        'beside the title, the button filled',
+        now.filters,
+        JSON.stringify(now.filters) !== JSON.stringify({ toolbar: 'Filters', raised: 'default', button: 'outline' })
+          ? { fact: 'the filters sit on one raised card, its bar named "Filters", "Download CSV" an outline button', old: 'beside the title', new: now.filters }
+          : accept({ fact: 'the filters\' place', old: 'beside the title, the button filled', new: 'one raised card under the head, the button outline' }, A['filter card']),
+      )
       same('the button', old.shown.button, now.button)
       const oldControls = old.shown.controls
       same('the controls, by key, in order', oldControls.map((/** @type {any} */ c) => c.key), now.controls.map((/** @type {any} */ c) => c.key))
@@ -270,24 +287,33 @@ export const COMPARISONS = [
         const n = now.totals[i]
         same(`total ${o.label}: label`, o.label, n?.label)
         // The kit's capitals (D113): the words the old page's, set in capitals where the old page set none.
-        counted++
-        if (o.labelCase !== 'none' || n?.labelCase !== 'uppercase') found.push({ fact: `total ${o.label}: the label's case`, old: o.labelCase, new: n?.labelCase })
-        else found.push(accept({ fact: `total ${o.label}: the label's case`, old: o.labelCase, new: n.labelCase }, A.capitals))
+        t.count(
+          `total ${o.label}: the label's case`,
+          o.labelCase,
+          n?.labelCase,
+          o.labelCase !== 'none' || n?.labelCase !== 'uppercase' ? { fact: `total ${o.label}: the label's case`, old: o.labelCase, new: n?.labelCase } : accept({ fact: `total ${o.label}: the label's case`, old: o.labelCase, new: n.labelCase }, A.capitals),
+        )
         if (pair) {
-          counted++
           const fallback = want[i]?.value
-          if (n?.value !== fallback) found.push({ fact: `total ${o.label}: the old page's at the fallback ${pair.old}`, old: fallback, new: n?.value })
-          else if (o.value !== n.value) found.push(accept({ fact: `total ${o.label}`, old: o.value, new: n.value }, A['D125 (3) unknown']))
+          t.count(
+            `total ${o.label}: the old page's at the fallback`,
+            { own: o.value, fallback },
+            n?.value,
+            n?.value !== fallback ? { fact: `total ${o.label}: the old page's at the fallback ${pair.old}`, old: fallback, new: n?.value } : o.value !== n.value ? accept({ fact: `total ${o.label}`, old: o.value, new: n.value }, A['D125 (3) unknown']) : undefined,
+          )
         } else same(`total ${o.label}: value`, o.value, n?.value)
       }
       same('totals, by key', ['runs', 'points', 'models', 'failed'], now.totals.map((/** @type {any} */ x) => x.key))
       // Failed points' colour (D114): the old page tinted it; the new one is in the colour of the other three.
       const plain = now.totals.slice(0, 3).map((/** @type {any} */ x) => x.color)
-      counted++
       const oldTint = old.shown.totals[3]?.color
-      if (new Set(plain).size !== 1 || now.totals[3]?.color !== plain[0]) found.push({ fact: 'Failed points in the colour of the other totals', old: plain[0], new: now.totals[3]?.color })
-      else if (oldTint) found.push(accept({ fact: "Failed points' colour", old: oldTint, new: 'the other totals\' colour' }, A['D125 (4) colour']))
-      return { counted, found }
+      t.count(
+        'Failed points in the colour of the other totals',
+        oldTint,
+        { plain, failed: now.totals[3]?.color },
+        new Set(plain).size !== 1 || now.totals[3]?.color !== plain[0] ? { fact: 'Failed points in the colour of the other totals', old: plain[0], new: now.totals[3]?.color } : oldTint ? accept({ fact: "Failed points' colour", old: oldTint, new: 'the other totals\' colour' }, A['D125 (4) colour']) : undefined,
+      )
+      return t.done()
     },
   },
   {
@@ -298,43 +324,56 @@ export const COMPARISONS = [
     async compare({ link, ctx }) {
       const old = await ctx.old(link.old)
       const now = await ctx.now(link.new)
-      /** @type {Found[]} */
-      const found = []
-      let counted = 0
-      const same = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ n) => {
-        counted++
-        if (JSON.stringify(o) !== JSON.stringify(n)) found.push({ fact, old: o, new: n })
-      }
-      if (old.status !== undefined || !old.shown) return { counted: 1, found: [{ fact: 'the old page drew the page', old: old.status, new: now.title }] }
+      const t = tally()
+      const same = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ n) => t.same(fact, o, n)
+      if (old.status !== undefined || !old.shown) return drewNot(t, old, now)
       const runs = now.runs
-      if (!runs) return { counted: 1, found: [{ fact: 'the runs table is drawn', old: 'a table', new: null }] }
+      if (!runs) {
+        t.count('the runs table is drawn', 'a table', null, { fact: 'the runs table is drawn', old: 'a table', new: null })
+        return t.done()
+      }
       const { hardwareLabel, taskName } = ctx.lib
       // The panel's title (D125 (7)): the old panel had none.
-      counted++
-      if (runs.title !== 'Runs') found.push({ fact: 'the table\'s panel is titled "Runs"', old: null, new: runs.title })
-      else found.push(accept({ fact: 'the table\'s panel title', old: null, new: runs.title }, A['D125 (7) Runs title']))
+      t.count(
+        "the table's panel title",
+        null,
+        runs.title,
+        runs.title !== 'Runs' ? { fact: 'the table\'s panel is titled "Runs"', old: null, new: runs.title } : accept({ fact: 'the table\'s panel title', old: null, new: runs.title }, A['D125 (7) Runs title']),
+      )
       same('the table is named by its panel\'s title', 'Runs', runs.name)
       same('the heads', old.shown.heads, runs.heads)
       // The kit's capitals (D116): the heads' words the old page's, set in capitals where the old page set none.
-      counted++
-      if (!old.shown.headCase?.every((/** @type {string} */ c) => c === 'none') || runs.headCase.length !== old.shown.heads.length || !runs.headCase.every((/** @type {string} */ c) => c === 'uppercase')) found.push({ fact: 'the heads\' case', old: old.shown.headCase, new: runs.headCase })
-      else found.push(accept({ fact: 'the heads\' case', old: 'none', new: 'uppercase' }, A.capitals))
+      t.count(
+        "the heads' case",
+        old.shown.headCase,
+        runs.headCase,
+        !old.shown.headCase?.every((/** @type {string} */ c) => c === 'none') || runs.headCase.length !== old.shown.heads.length || !runs.headCase.every((/** @type {string} */ c) => c === 'uppercase')
+          ? { fact: 'the heads\' case', old: old.shown.headCase, new: runs.headCase }
+          : accept({ fact: 'the heads\' case', old: 'none', new: 'uppercase' }, A.capitals),
+      )
       same('the caption', old.shown.caption, runs.caption)
       // The rows: the old page's at this address, or at the fallback for an unknown value (D110).
       const pair = ctx.pairOf(link)
       const want = pair ? (await ctx.old(pair.old)).shown : old.shown
       if (pair) {
-        counted++
-        if (JSON.stringify(old.shown.rows.map((/** @type {any} */ r) => r.id)) !== JSON.stringify(want.rows.map((/** @type {any} */ r) => r.id)))
-          found.push(accept({ fact: 'the rows at the same address', old: `${old.shown.rows.length} rows`, new: `${runs.rows.length} rows, the old page's at ${pair.old}` }, A['D125 (3) unknown']))
+        const own = old.shown.rows.map((/** @type {any} */ r) => r.id)
+        const fallback = want.rows.map((/** @type {any} */ r) => r.id)
+        t.count('the rows at the same address', own, fallback, JSON.stringify(own) !== JSON.stringify(fallback) ? accept({ fact: 'the rows at the same address', old: `${old.shown.rows.length} rows`, new: `${runs.rows.length} rows, the old page's at ${pair.old}` }, A['D125 (3) unknown']) : undefined)
       }
       same(`the rows, by run id, in order${pair ? ` (the old page's at ${pair.old})` : ''}`, want.rows.map((/** @type {any} */ r) => r.id), runs.rows.map((/** @type {any} */ r) => r.id))
       // No rows: one line under the head (D125 (6)); the old page showed a bare head.
-      counted++
-      if (want.rows.length === 0) {
-        if (runs.noRows !== 'No run matches these filters.') found.push({ fact: 'no rows: the line under the head', old: null, new: runs.noRows })
-        else found.push(accept({ fact: 'no rows: the line under the head', old: null, new: runs.noRows }, A['D125 (6) no rows']))
-      } else if (runs.noRows !== null) found.push({ fact: 'rows: no line for no rows', old: null, new: runs.noRows })
+      t.count(
+        'the line for no rows',
+        want.rows.length,
+        runs.noRows,
+        want.rows.length === 0
+          ? runs.noRows !== 'No run matches these filters.'
+            ? { fact: 'no rows: the line under the head', old: null, new: runs.noRows }
+            : accept({ fact: 'no rows: the line under the head', old: null, new: runs.noRows }, A['D125 (6) no rows'])
+          : runs.noRows !== null
+            ? { fact: 'rows: no line for no rows', old: null, new: runs.noRows }
+            : undefined,
+      )
       // Each row, by id: its cells after D125's renaming, the Failed cell's tone, its two links.
       const kw = Object.entries(Object.fromEntries(new URLSearchParams(link.new.split('?').slice(1).join('?')))).filter(([k]) => k.startsWith('kw_'))
       const hwOf = (/** @type {string} */ cell, /** @type {string} */ raw) => (cell.startsWith(`${raw} ×`) ? hardwareLabel(raw) + cell.slice(raw.length) : null)
@@ -348,23 +387,36 @@ export const COMPARISONS = [
         cells[1] = taskName(o.cells[1])
         cells[3] = hwOf(o.cells[3], raw)
         for (const [i, c] of cells.entries()) {
-          counted++
           const head = old.shown.heads[i]
-          if (n.cells[i] !== c) found.push({ fact: `${at}: ${head}${c !== o.cells[i] ? ` (renamed: ${JSON.stringify(c)})` : ''}`, old: o.cells[i], new: n.cells[i] })
-          else if (c !== o.cells[i]) found.push(accept({ fact: `${at}: ${head}`, old: o.cells[i], new: n.cells[i] }, i === 1 ? A['D125 (2) tasks'] : A['D125 (1) names']))
+          t.count(
+            `${at}: ${head}`,
+            o.cells[i],
+            n.cells[i],
+            n.cells[i] !== c
+              ? { fact: `${at}: ${head}${c !== o.cells[i] ? ` (renamed: ${JSON.stringify(c)})` : ''}`, old: o.cells[i], new: n.cells[i] }
+              : c !== o.cells[i]
+                ? accept({ fact: `${at}: ${head}`, old: o.cells[i], new: n.cells[i] }, i === 1 ? A['D125 (2) tasks'] : A['D125 (1) names'])
+                : undefined,
+          )
         }
         // The Failed cell (D114): above 0 the text colour, where the old was orange (D125 (4)); at 0 dimmed on both.
-        counted++
         const tone = o.failedColor === 'var(--fail)' ? 'text' : o.failedColor === 'var(--faint)' ? 'muted' : null
-        if (n.failed !== tone) found.push({ fact: `${at}: the Failed cell's tone`, old: o.failedColor, new: n.failed })
-        else if (tone === 'text') found.push(accept({ fact: `${at}: the Failed cell's colour above 0`, old: o.failedColor, new: 'the text colour' }, A['D125 (4) colour']))
+        t.count(
+          `${at}: the Failed cell's tone`,
+          o.failedColor,
+          n.failed,
+          n.failed !== tone
+            ? { fact: `${at}: the Failed cell's tone`, old: o.failedColor, new: n.failed }
+            : tone === 'text'
+              ? accept({ fact: `${at}: the Failed cell's colour above 0`, old: o.failedColor, new: 'the text colour' }, A['D125 (4) colour'])
+              : undefined,
+        )
         same(`${at}: the last cell's words`, o.lastCell, n.lastCell)
         // The links: Details carries the address's kw_ keys (D125 (8)); JSON as the old one.
         const [od, oj] = o.links
         const [nd, nj] = n.links
         same(`${at}: two links`, o.links.length, n.links.length)
         same(`${at}: JSON`, oj, nj)
-        counted++
         // With kw_ keys, the address is compared decoded: its page, and its settings as a set (the store writes the
         // carried keys first). Without, word for word.
         const decoded = (/** @type {any} */ l) => {
@@ -372,10 +424,18 @@ export const COMPARISONS = [
           return { ...l, href: [page, [...new URLSearchParams(query)].map(([k, v]) => `${k}=${v}`).sort()] }
         }
         const details = kw.length ? decoded({ ...od, href: `${od.href}&${new URLSearchParams(kw)}` }) : od
-        if (JSON.stringify(kw.length ? decoded(nd) : nd) !== JSON.stringify(details)) found.push({ fact: `${at}: Details${kw.length ? ' (with the kw_ keys, D125 (8))' : ''}`, old: od, new: nd })
-        else if (kw.length) found.push(accept({ fact: `${at}: Details`, old: od.href, new: nd.href }, A['D125 (8) kw_']))
+        t.count(
+          `${at}: Details`,
+          od,
+          nd,
+          JSON.stringify(kw.length ? decoded(nd) : nd) !== JSON.stringify(details)
+            ? { fact: `${at}: Details${kw.length ? ' (with the kw_ keys, D125 (8))' : ''}`, old: od, new: nd }
+            : kw.length
+              ? accept({ fact: `${at}: Details`, old: od.href, new: nd.href }, A['D125 (8) kw_'])
+              : undefined,
+        )
       }
-      return { counted, found }
+      return t.done()
     },
   },
   {
@@ -389,22 +449,24 @@ export const COMPARISONS = [
       const pair = ctx.pairOf(link)
       const ref = oldFile(ctx.manifest, (pair ?? link).name, 'runs', '')
       const sha = createHash('sha256').update(f.bytes).digest('hex')
-      /** @type {Found[]} */
-      const found = []
-      if (f.name !== ref.name) found.push({ fact: 'runs CSV: the name the browser gave it', old: ref.name, new: f.name })
-      if (f.anchor !== ref.anchor) found.push({ fact: 'runs CSV: the name the page asked for', old: ref.anchor, new: f.anchor })
+      const t = tally()
+      t.count('runs CSV: the name the browser gave it', ref.name, f.name, f.name !== ref.name ? { fact: 'runs CSV: the name the browser gave it', old: ref.name, new: f.name } : undefined)
+      t.count('runs CSV: the name the page asked for', ref.anchor, f.anchor, f.anchor !== ref.anchor ? { fact: 'runs CSV: the name the page asked for', old: ref.anchor, new: f.anchor } : undefined)
+      /** @type {Found | undefined} */
+      let bytes
       if (sha !== ref.sha256) {
         const want = oldFileBytes(ref).toString('utf8')
         const got = f.bytes.toString('utf8')
         let at = 0
         while (at < want.length && want[at] === got[at]) at++
-        found.push({ fact: `runs CSV: bytes${pair ? `, against the old page's at ${pair.old}` : ''} (first difference at ${at})`, old: `${ref.size} bytes: …${want.slice(at, at + 80)}`, new: `${f.bytes.length} bytes: …${got.slice(at, at + 80)}` })
+        bytes = { fact: `runs CSV: bytes${pair ? `, against the old page's at ${pair.old}` : ''} (first difference at ${at})`, old: `${ref.size} bytes: …${want.slice(at, at + 80)}`, new: `${f.bytes.length} bytes: …${got.slice(at, at + 80)}` }
       }
+      t.count('runs CSV: bytes', ref.sha256, sha, bytes)
       if (pair) {
         const own = oldFile(ctx.manifest, link.name, 'runs', '')
-        if (own.sha256 !== sha) found.push(accept({ fact: 'runs CSV at the same address', old: `${own.lines} lines`, new: `${f.bytes.toString('utf8').split('\n').length - 1} lines` }, A['D125 (3) unknown']))
+        if (own.sha256 !== sha) t.extra('runs CSV at the same address', own.sha256, sha, accept({ fact: 'runs CSV at the same address', old: `${own.lines} lines`, new: `${f.bytes.toString('utf8').split('\n').length - 1} lines` }, A['D125 (3) unknown']))
       }
-      return { counted: 3, found }
+      return t.done()
     },
   },
   {
@@ -416,30 +478,24 @@ export const COMPARISONS = [
     async compare({ link, ctx }) {
       const old = await ctx.old(link.old)
       const now = await ctx.now(link.new)
-      /** @type {Found[]} */
-      const found = []
-      let counted = 0
-      const same = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ n) => {
-        counted++
-        if (JSON.stringify(o) !== JSON.stringify(n)) found.push({ fact, old: o, new: n })
-      }
-      if (old.status !== undefined || !old.shown) return { counted: 1, found: [{ fact: 'the old page drew the page', old: old.status, new: now.title }] }
+      const t = tally()
+      const same = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ n) => t.same(fact, o, n)
+      if (old.status !== undefined || !old.shown) return drewNot(t, old, now)
       const { hardwareLabel } = ctx.lib
       const pair = ctx.pairOf(link)
       const want = pair ? (await ctx.old(pair.old)).shown : old.shown
       const kinds = (/** @type {any[]} */ ps) => ps.map((p) => p.tiles[0]?.kind ?? p.kind)
-      if (pair) {
-        counted++
-        if (JSON.stringify(old.shown.panels) !== JSON.stringify(want.panels))
-          found.push(accept({ fact: 'the tile panels at the same address', old: `${old.shown.panels.length} panels`, new: `${now.panels.length} panels, the old page's at ${pair.old}` }, A['D125 (3) unknown']))
-      }
+      if (pair)
+        t.count(
+          'the tile panels at the same address',
+          old.shown.panels,
+          want.panels,
+          JSON.stringify(old.shown.panels) !== JSON.stringify(want.panels) ? accept({ fact: 'the tile panels at the same address', old: `${old.shown.panels.length} panels`, new: `${now.panels.length} panels, the old page's at ${pair.old}` }, A['D125 (3) unknown']) : undefined,
+        )
       same(`the tile panels, by kind, in order${pair ? ` (the old page's at ${pair.old})` : ''}`, kinds(want.panels), now.panels.map((/** @type {any} */ p) => p.kind))
       // A renamed fact: the new page must show the renamed words; equal to them and not to the old ones, it is accepted.
-      const renamed = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ wanted, /** @type {unknown} */ n, /** @type {string} */ id) => {
-        counted++
-        if (JSON.stringify(n) !== JSON.stringify(wanted)) found.push({ fact: `${fact} (renamed by ${id}: ${JSON.stringify(wanted)})`, old: o, new: n })
-        else if (JSON.stringify(wanted) !== JSON.stringify(o)) found.push({ fact, old: o, new: n, accepted: id })
-      }
+      const renamed = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ wanted, /** @type {unknown} */ n, /** @type {string} */ id) =>
+        t.count(fact, o, n, JSON.stringify(n) !== JSON.stringify(wanted) ? { fact: `${fact} (renamed by ${id}: ${JSON.stringify(wanted)})`, old: o, new: n } : JSON.stringify(wanted) !== JSON.stringify(o) ? { fact, old: o, new: n, accepted: id } : undefined)
       for (const o of want.panels) {
         const kind = o.tiles[0]?.kind
         const n = now.panels.find((/** @type {any} */ p) => p.kind === kind)
@@ -460,7 +516,7 @@ export const COMPARISONS = [
           renamed(`${at}: line`, ot.line, line, nt.line, A['D125 (5) plurals'])
         }
       }
-      return { counted, found }
+      return t.done()
     },
   },
   {
@@ -474,37 +530,49 @@ export const COMPARISONS = [
     async compare({ link, ctx }) {
       const pair = ctx.pairOf(link)
       const ref = ctx.manifest.links.find((l) => l.name === (pair ?? link).name)
-      if (!ref) return { counted: 1, found: [{ fact: 'the old page\'s files are kept for the link', old: (pair ?? link).name, new: null }] }
+      const t = tally()
+      if (!ref) {
+        t.count("the old page's files are kept for the link", (pair ?? link).name, null, { fact: 'the old page\'s files are kept for the link', old: (pair ?? link).name, new: null })
+        return t.done()
+      }
       const want = ref.files.filter((f) => f.kind !== 'runs').map((f) => ({ kind: f.kind, key: f.key }))
       const { files, clicks, saved } = await ctx.tileFiles(link.new)
-      /** @type {Found[]} */
-      const found = []
-      let counted = 2
-      if (saved !== clicks) found.push({ fact: 'files saved while the link was open: one per tile clicked, none more', old: clicks, new: saved })
+      t.count('files saved while the link was open: one per tile clicked, none more', clicks, saved, saved !== clicks ? { fact: 'files saved while the link was open: one per tile clicked, none more', old: clicks, new: saved } : undefined)
       const ids = sameIdentities(want, files)
-      if (ids.length) found.push({ fact: `one file for every tile the old page offered${pair ? ` at ${pair.old}` : ''}, none missing or extra`, old: want.length, new: ids })
+      t.count(
+        'one file for every tile the old page offered, none missing or extra',
+        want,
+        files.map((f) => ({ kind: f.kind, key: f.key })),
+        ids.length ? { fact: `one file for every tile the old page offered${pair ? ` at ${pair.old}` : ''}, none missing or extra`, old: want.length, new: ids } : undefined,
+      )
       for (const f of files) {
         const r = ref.files.find((x) => x.kind === f.kind && x.key === f.key)
         if (!r) continue
         const at = `${f.kind} ${f.key}`
-        counted += 3
-        if (f.name !== r.name) found.push({ fact: `${at}: the name the browser gave the file`, old: r.name, new: f.name })
-        if (f.anchor !== r.anchor) found.push({ fact: `${at}: the name the page asked for`, old: r.anchor, new: f.anchor })
+        t.count(`${at}: the name the browser gave the file`, r.name, f.name, f.name !== r.name ? { fact: `${at}: the name the browser gave the file`, old: r.name, new: f.name } : undefined)
+        t.count(`${at}: the name the page asked for`, r.anchor, f.anchor, f.anchor !== r.anchor ? { fact: `${at}: the name the page asked for`, old: r.anchor, new: f.anchor } : undefined)
         const sha = createHash('sha256').update(f.bytes).digest('hex')
+        /** @type {Found | undefined} */
+        let bytes
         if (sha !== r.sha256) {
           const wantText = oldFileBytes(r).toString('utf8')
           const got = f.bytes.toString('utf8')
           let i = 0
           while (i < wantText.length && wantText[i] === got[i]) i++
-          found.push({ fact: `${at}: bytes${pair ? `, against the old page's at ${pair.old}` : ''} (first difference at ${i})`, old: `${r.size} bytes: …${wantText.slice(i, i + 80)}`, new: `${f.bytes.length} bytes: …${got.slice(i, i + 80)}` })
+          bytes = { fact: `${at}: bytes${pair ? `, against the old page's at ${pair.old}` : ''} (first difference at ${i})`, old: `${r.size} bytes: …${wantText.slice(i, i + 80)}`, new: `${f.bytes.length} bytes: …${got.slice(i, i + 80)}` }
         }
+        t.count(`${at}: bytes`, r.sha256, sha, bytes)
       }
       if (pair) {
-        counted++
         const own = ctx.manifest.links.find((l) => l.name === link.name)?.files.filter((f) => f.kind !== 'runs') ?? []
-        if (own.length !== want.length) found.push(accept({ fact: 'the points CSVs at the same address', old: `${own.length} files`, new: `${files.length} files, the old page's at ${pair.old}` }, A['D125 (3) unknown']))
+        t.count(
+          'the points CSVs at the same address',
+          own.length,
+          want.length,
+          own.length !== want.length ? accept({ fact: 'the points CSVs at the same address', old: `${own.length} files`, new: `${files.length} files, the old page's at ${pair.old}` }, A['D125 (3) unknown']) : undefined,
+        )
       }
-      return { counted, found }
+      return t.done()
     },
   },
 ]
@@ -658,9 +726,12 @@ export async function dataParity({ browser, oldBase, newBase, filter, tally }) {
     let wanted = 0
     newPage.on('download', () => void pageSaves++)
     const ids = listed.map((d) => d.id)
+    const record = new FactRecord({ base: DATA_RECORD_BASE, latest: DATA_RECORD_LATEST })
     for (const link of links) {
       for (const c of on) {
-        const { counted, found } = await c.compare({ link, ctx })
+        const result = await c.compare({ link, ctx })
+        const { counted, found } = result
+        record.facts(link.name, c.name, result, (f) => (!f.accepted ? 'DIFFERENT' : ids.includes(f.accepted) ? `accepted:${f.accepted}` : `DIFFERENT, accepted as ${f.accepted}, not on the list`))
         compared += counted
         ran.set(c.name, (ran.get(c.name) ?? 0) + 1)
         if (counted === 0) empty.set(c.name, (empty.get(c.name) ?? 0) + 1)
@@ -693,6 +764,17 @@ export async function dataParity({ browser, oldBase, newBase, filter, tally }) {
       for (const d of listed) if (d.shown === 'link' && !seen.has(d.id)) fail(`an accepted difference a link shows is seen on some link: ${d.id}`, 'seen', 'on no link')
     }
     for (const p of listProblems(DIFFERENCES, DATA_TASK, filter ? undefined : DATA_LAST_TASK)) fail(p.what, p.want, p.got)
+    // A full run writes the record and holds it to the saved one, line for line (feedback round 1 task 1).
+    if (!filter) {
+      const r = record.write(saveAsked(process.env))
+      console.log(`\nData fact record: ${r.lines} lines -> ${DATA_RECORD_LATEST}`)
+      if (r.saved) console.log(`  saved as the record later runs must equal: ${DATA_RECORD_BASE}`)
+      else if (!r.base) fail("Data's fact record is diffed with a saved one", DATA_RECORD_BASE, 'none saved (PARITY_RECORD_SAVE=1 saves one)')
+      else if (r.diff.length) {
+        fail(`Data's fact record equals the saved one line for line (${DATA_RECORD_BASE})`, 'equal', `${r.diff.length} lines differ`)
+        for (const d of r.diff.slice(0, process.env.PARITY_ALL ? r.diff.length : 20)) console.log(`   ${d}`)
+      } else console.log(`  equal line for line to the saved record (${DATA_RECORD_BASE})`)
+    }
     console.log(`\nData, accepted differences one by one (task ${DATA_TASK}; each with its reason, where it was decided, and the links it is seen on or the test that holds it):`)
     for (const d of DIFFERENCES) {
       const e = seen.get(d.id)

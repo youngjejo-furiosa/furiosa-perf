@@ -742,7 +742,8 @@ await run(async () => {
               if (how === 'focus')
                 for (let p = a.parentElement; p && p !== document.documentElement; p = p.parentElement) {
                   const o = getComputedStyle(p)
-                  if (o.overflowX === 'visible' && o.overflowY === 'visible') continue
+                  // A box set aside (display: contents: the app layout's main area below 60rem) clips nothing.
+                  if ((o.overflowX === 'visible' && o.overflowY === 'visible') || o.display === 'contents') continue
                   const r = p.getBoundingClientRect()
                   for (const b of boxes)
                     if (b.left - spread < r.left - 0.5 || b.right + spread > r.right + 0.5 || b.top - spread < r.top - 0.5 || b.bottom + spread > r.bottom + 0.5)
