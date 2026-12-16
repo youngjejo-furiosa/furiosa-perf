@@ -16,6 +16,8 @@
     "site:six": "PORTAL_SITE=.local/site-six-old node scripts/site.mjs .local/site-six-new",
     "parity": "npm run build && npm run site && npm run site:six && node scripts/parity.mjs",
     "checks": "npm run build && npm run site && node scripts/browser-checks.mjs",
+    "gates": "node scripts/gates.mjs",
+    "plant": "node scripts/plant.mjs",
     "shots": "npm run build && npm run site && node scripts/shots.mjs",
     "measure": "npm run build && npm run site && node scripts/measure.mjs"
   },

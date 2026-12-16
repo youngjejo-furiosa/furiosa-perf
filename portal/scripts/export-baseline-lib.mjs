@@ -8,7 +8,18 @@
 // - PNG (#12): decoded here (8-bit RGB or RGBA, not interlaced: what a canvas writes) and compared pixel by pixel under
 //   PNG_TOLERANCE, not by its size or its colour count.
 // - CSV (#13): byte for byte, nothing normalised; its own baseline, apart from the picture's.
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
+
+// The baseline the round's gate compares with (--raw), for export-baseline.mjs and `npm run gates` alike: re-saved at
+// feedback round 1 task 4, on the tree after task 3, whose only change to the files was one generated SVG id per drawing
+// (the fold's two useId calls gone); and again at task 6 (explorer-exports-fr1t6), whose only change was the arrow
+// gradient's generated id one place on in the 10 drawings with an arrow (the method note's Popover in the chart's head
+// mounts before the chart); and again at task 7 (explorer-exports-fr1t7), whose only change was that id two places on in
+// the 2 drawings on Output TPS (the Batches bar's "Copy all metrics" now mounts with the card, before the chart's arrow;
+// "More" no longer mounts on the others).
+export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-fr1t7')
 
 // A pixel differs when any channel (R, G, B or A) is more than `delta` away; at most `pixels` such pixels pass.
 // Measured in task 1: one build's PNGs are byte-steady run to run; a change to the canvas code (a planted clearRect at the

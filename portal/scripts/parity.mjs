@@ -40,7 +40,7 @@ import { dataParity } from './data-parity.mjs'
 import { summaryParity } from './summary-parity.mjs'
 import { DATA_LINK_COUNT } from './data-old.mjs'
 import { FactRecord, saveAsked } from './fact-record.mjs'
-import { launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD, stop } from './harness.mjs'
+import { launch, needSites, noteConditions, PORTAL, run, serve, SITE_NEW, SITE_OLD, stop } from './harness.mjs'
 import { releasesParity } from './releases-parity.mjs'
 
 const PORT_OLD = 5183
@@ -363,6 +363,8 @@ await run(async () => {
   console.log(`old viewer ${OLD} (${SITE_OLD})\nnew app    ${NEW} (${SITE_NEW})\n${links.length} links from ${LINKS}\n`)
 
   const browser = await launch()
+  // Tooling task 1 (process speed plan, change 1): a full run begins with the test conditions, kept beside the records.
+  if (part === undefined && !only) await noteConditions(browser, join(PORTAL, '.local', 'parity'), saveAsked(process.env))
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   for (const origin of [OLD, NEW]) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
   await context.addInitScript(RECORD_COPIES)

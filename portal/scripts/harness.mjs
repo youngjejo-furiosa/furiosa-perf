@@ -4,12 +4,19 @@
 //
 // The servers are Node's own http module, in this process, so nothing outlives the script: a port already taken is
 // an error (no other port is tried, as Vite's strictPort), and every server and the browser are closed by `stop`.
-import { chmodSync, createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+//
+// Tooling task 1 (process speed plan, change 4's first part, and reports/fr1-edge-blind.md section 4): every port given
+// to `serve` is moved by PORTAL_PORT_OFFSET (ports.mjs), and `serve` refuses an assembled site that is not this build of
+// this source (gate-lib.mjs siteStaleness), so a failed build can no longer leave a check testing the code before it.
+import { spawnSync } from 'node:child_process'
+import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { conditionsLine, siteStaleness } from './gate-lib.mjs'
+import { PORTS, shifted } from './ports.mjs'
 
 export const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // The old viewer's reference site (`npm run site:old`) and the new app assembled beside the same data (`npm run site`).
@@ -56,14 +63,19 @@ for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
 }
 
 /**
- * Serves a folder on 127.0.0.1:<port>. Fails if the port is taken.
+ * Serves a folder on 127.0.0.1:<port>, the port moved by PORTAL_PORT_OFFSET (ports.mjs). Fails if the port is taken,
+ * and refuses a site `npm run site` assembled that is stale: dist/ older than the source, or the site not dist's
+ * newest build (gate-lib.mjs siteStaleness).
  * @param {string} folder
- * @param {number} port
+ * @param {number} fixedPort one of the fixed ports (ports.mjs PORTS)
  * @param {{ refuse?: RegExp }} [options] paths answered with 404, e.g. /^\/data\// for a site whose data is missing
  * @returns {Promise<string>} the base address, ending in "/"
  */
-export async function serve(folder, port, options = {}) {
+export async function serve(folder, fixedPort, options = {}) {
   if (!existsSync(join(folder, 'index.html'))) throw new Error(`no index.html in ${folder}`)
+  const stale = siteStaleness(PORTAL, folder)
+  if (stale) throw new Error(stale)
+  const port = shifted(fixedPort)
   const server = createServer((req, res) => {
     let path = '/'
     try {
@@ -369,7 +381,7 @@ export async function explorerApp(args) {
   const dev = await createServer({ configFile: join(PORTAL, 'vite.config.ts'), root: PORTAL, logLevel: 'warn' })
   stops.push(() => dev.close())
   await dev.listen()
-  return { base: 'http://127.0.0.1:5181/', load: (path) => dev.ssrLoadModule(path), served: 'dev' }
+  return { base: `http://127.0.0.1:${shifted(PORTS.dev)}/`, load: (path) => dev.ssrLoadModule(path), served: 'dev' }
 }
 
 // ---- saved files (slice 7 task 1; the slice 7 plan's D122, and its Codex review, #1, #2 and #19) --------------------
@@ -456,6 +468,53 @@ export async function download(page, act, options = {}) {
   const file = /** @type {{ name: string, bytes: Buffer }} */ (files[0])
   if (anchors && anchors.length !== 1) throw new Error(`${file.name}: ${anchors.length} anchors clicked for one file: ${anchors.join(', ')}`)
   return { ...file, anchor: anchors ? (anchors[0] ?? null) : null }
+}
+
+// ---- the test conditions (tooling task 1; process speed plan, change 1) ---------------------------------------------
+
+/**
+ * The conditions every check runs under, as one line (gate-lib.mjs conditionsLine): Chrome's version, the system's
+ * scroll bar setting, the gutter under the forced overlay and classic scroll bars, and the window a 1440×900 page gets.
+ * @param {import('playwright-core').Browser} browser one from `launch()`
+ */
+export async function testConditions(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  /** @type {{ outer: [number, number], inner: [number, number], dpr: number }} */
+  let w
+  try {
+    w = await page.evaluate(() => ({ outer: /** @type {[number, number]} */ ([outerWidth, outerHeight]), inner: /** @type {[number, number]} */ ([innerWidth, innerHeight]), dpr: devicePixelRatio }))
+  } finally {
+    await page.close()
+  }
+  const overlay = await stableGutter(browser)
+  /** @type {number | string} */
+  let classic
+  try {
+    const c = await launch({ classicScrollbars: true })
+    classic = await scrollbarGutter(c)
+    await c.close()
+  } catch (e) {
+    classic = `not measured (${e instanceof Error ? e.message : e})`
+  }
+  const system = process.platform === 'darwin' ? spawnSync('defaults', ['read', '-g', 'AppleShowScrollBars'], { encoding: 'utf8' }).stdout?.trim() || 'Automatic (not set)' : 'n/a'
+  return conditionsLine({ chrome: browser.version(), platform: `${process.platform} ${process.arch}`, node: process.version, system, overlay, classic, window: { outer: w.outer, inner: w.inner }, dpr: w.dpr })
+}
+
+/**
+ * At the start of a full run: prints the test conditions line and writes it beside the run's records as
+ * conditions.latest.txt. Against conditions.txt (written when none is saved, or when the run saves its records) a
+ * difference is printed as a NOTE, so a changed machine is one line to read before any red is diagnosed. It fails nothing.
+ * @param {import('playwright-core').Browser} browser @param {string} folder @param {boolean} save
+ */
+export async function noteConditions(browser, folder, save) {
+  const line = await testConditions(browser)
+  console.log(line)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'conditions.latest.txt'), `${line}\n`)
+  const savedFile = join(folder, 'conditions.txt')
+  const saved = existsSync(savedFile) ? readFileSync(savedFile, 'utf8').trim() : null
+  if (saved === null || save) writeFileSync(savedFile, `${line}\n`)
+  else if (saved !== line) console.log(`NOTE  the test conditions differ from those saved with the records (${savedFile}):\n   saved: ${saved}\n   now:   ${line}`)
 }
 
 /** The site folders both scripts need, or a message saying how to make them. */

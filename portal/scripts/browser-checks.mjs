@@ -121,31 +121,117 @@
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
 //   npm run checks -- explorer-layout --only views   one Explorer script, with its own arguments
+//   node scripts/browser-checks.mjs --lanes          every check, the scripts in lanes (tooling task 1; process speed
+//                                          plan, change 3): the lanes of checks-list.mjs run at once, each script after
+//                                          another, beside this script's own checks, against the one served site. Each
+//                                          script's output is printed whole when it ends. Two more guards, outside the
+//                                          verdict list: every script ran in a lane, and the verdict list equals the one
+//                                          a serial run saved, name for name, all PASS. A full run only.
+//   CHECKS_VERDICTS_SAVE=1 npm run checks  a serial full run that passes saves its verdict list as the one lanes must equal
+//
+// A full run (no name given) begins with the test conditions line and keeps it beside the verdict list, and writes the
+// verdict list, every verdict's script, status and name (gate-lib.mjs verdictList), to .local/checks/verdicts.latest.txt.
 import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CHECK_SCRIPTS, LANES, OWN } from './checks-list.mjs'
 import { linkLines } from './explorer-old.mjs'
-import { checksSummary, launch, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
+import { compareVerdicts, lanesProblems, verdictList } from './gate-lib.mjs'
+import { checksSummary, launch, noteConditions, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
 
 const PORT = 5187
 const TEXT = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
 const OTHER = 'RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300'
 const runLink = (/** @type {string} */ id, extra = '') => `#run?id=${encodeURIComponent(id)}${extra}`
-const [only, ...passed] = process.argv.slice(2)
+const argv = process.argv.slice(2)
+const lanes = argv[0] === '--lanes'
+if (lanes) argv.shift()
+const [only, ...passed] = argv
+const CHECKS_DIR = join(PORTAL, '.local', 'checks')
+const VERDICTS = { base: join(CHECKS_DIR, 'verdicts.txt'), latest: join(CHECKS_DIR, 'verdicts.latest.txt') }
+const saveVerdicts = process.env['CHECKS_VERDICTS_SAVE'] === '1'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').Browser} Browser */
 
 await run(async () => {
+  if (lanes && only !== undefined) throw new Error('--lanes runs every check; it takes no name')
+  if (lanes && saveVerdicts) throw new Error('CHECKS_VERDICTS_SAVE=1 saves the verdict list from a serial run only (npm run checks)')
+  const laneTrouble = lanesProblems(CHECK_SCRIPTS.map(([n]) => n), LANES)
+  if (lanes && laneTrouble.length) throw new Error(`the lanes do not hold every check script once (checks-list.mjs): ${laneTrouble.join('; ')}`)
   const base = await serve(SITE_NEW, PORT)
   const browser = await launch()
+  if (only === undefined) await noteConditions(browser, CHECKS_DIR, saveVerdicts)
   let failed = 0
   let ran = 0
+  /** This script's own verdict lines, its checks' and one per script, for the verdict list. @type {string[]} */
+  const ownLines = []
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     ran++
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    const line = `${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`
+    ownLines.push(line)
+    console.log(line)
   }
+
+  // ---- the scripts of tasks 5 to 9 and later, each run against this site (checks-list.mjs) -------------------------
+  /** @typedef {{ name: string, file: string, own: readonly string[], code: number | null, seen: string[], ms: number }} ScriptRun */
+  /** @type {Set<import('node:child_process').ChildProcess>} */
+  const children = new Set()
+  process.on('exit', () => {
+    for (const c of children) c.kill('SIGKILL')
+  })
+  /**
+   * One script against this site. Live: its lines printed as they come (a serial run). Otherwise printed whole when it
+   * ends, so lanes running at once don't interleave.
+   * @param {string} name @param {string} file @param {readonly string[]} own @param {boolean} live
+   * @returns {Promise<ScriptRun>}
+   */
+  const runScript = (name, file, own, live) =>
+    new Promise((done) => {
+      const header = `\n---- ${name}: node scripts/${file} ${own.join(' ')} --base ${base}`
+      if (live) console.log(header)
+      /** @type {string[]} */
+      const seen = []
+      const out = [header]
+      const t = Date.now()
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', base], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'] })
+      children.add(child)
+      // Whole lines only, each indented, so the script's own PASS, FAIL and SKIP lines can be counted.
+      let rest = ''
+      const take = (/** @type {string} */ line) => {
+        if (live) console.log(`  | ${line}`)
+        else out.push(`  | ${line}`)
+        seen.push(line)
+      }
+      child.stdout?.on('data', (/** @type {Buffer} */ chunk) => {
+        const all = (rest + chunk.toString()).split('\n')
+        rest = all.pop() ?? ''
+        for (const line of all) take(line)
+      })
+      child.on('close', (c) => {
+        children.delete(child)
+        if (rest) take(rest)
+        const ms = Date.now() - t
+        if (!live) console.log([...out, `  (${name}: ${(ms / 1000).toFixed(0)} s in its lane)`].join('\n'))
+        done({ name, file, own, code: c, seen, ms })
+      })
+    })
+  /** @type {Map<string, ScriptRun>} */
+  const results = new Map()
+  // Lanes start now, beside this script's own checks below; each lane runs its scripts one after another.
+  const byName = new Map(CHECK_SCRIPTS.map((s) => [s[0], s]))
+  const lanesDone = lanes
+    ? Promise.all(
+        LANES.map(async (lane) => {
+          for (const n of lane) {
+            const [name, file, defaults] = /** @type {readonly [string, string, readonly string[]]} */ (byName.get(n))
+            results.set(name, await runScript(name, file, defaults, false))
+          }
+        }),
+      )
+    : null
   const wanted = (/** @type {string} */ name) => !only || name.startsWith(only)
 
   // A fresh window whose clipboard writes are kept in window.__copied, so a Copy can be read back.
@@ -947,52 +1033,56 @@ await run(async () => {
     verdict('explorer-narrow at 375 px no Explorer page is wider than the window (a row selected where named)', seen.every((x) => x.width <= 375), seen)
   }
 
-  // The scripts of tasks 5 to 9, run against this site. Each prints its own PASS, FAIL and SKIP lines.
+  // The scripts' verdicts: one per script, from its own PASS, FAIL and SKIP lines. A serial run gives each as its script
+  // ends; a lanes run, once every lane has ended, in the list's order, so both give the same verdict list.
   /** @type {{ script: string, line: string }[]} */
   const skipped = []
-  /** @type {[string, string, string[]][]} */
-  const scripts = [
-    ['explorer-layout', 'explorer-layout.mjs', []],
-    ['explorer-batches', 'explorer-batches.mjs', []],
-    ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links,caption,note']],
-    ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
-    ['explorer-views', 'explorer-views.mjs', []],
-    ['explorer-drawer', 'explorer-drawer.mjs', []],
-    ['explorer-options', 'explorer-options.mjs', []],
-    ['explorer-image', 'explorer-image.mjs', []],
-    ['explorer-export', 'explorer-export.mjs', []],
-    ['summary-checks', 'summary-checks.mjs', []],
-    ['data-checks', 'data-checks.mjs', []],
-    ['releases-checks', 'releases-checks.mjs', []],
-    ['scroll-checks', 'scroll-checks.mjs', ['--gated']],
-  ]
-  for (const [name, file, defaults] of scripts) {
-    if (!wanted(name)) continue
-    const own = only === name && passed.length ? passed : defaults
-    console.log(`\n---- ${name}: node scripts/${file} ${own.join(' ')} --base ${base}`)
-    /** @type {string[]} */
-    const seen = []
-    const code = await new Promise((done) => {
-      const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', base], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'] })
-      // Whole lines only, each indented, so the script's own PASS, FAIL and SKIP lines can be counted.
-      let rest = ''
-      const take = (/** @type {string} */ line) => {
-        console.log(`  | ${line}`)
-        seen.push(line)
-      }
-      child.stdout.on('data', (/** @type {Buffer} */ chunk) => {
-        const all = (rest + chunk.toString()).split('\n')
-        rest = all.pop() ?? ''
-        for (const line of all) take(line)
-      })
-      child.on('close', (c) => {
-        if (rest) take(rest)
-        done(c)
-      })
-    })
-    const lines = tallyLines(seen)
-    for (const line of lines.skipped) skipped.push({ script: name, line })
-    verdict(`${name} (scripts/${file}${own.length ? ` ${own.join(' ')}` : ''})`, code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, ${lines.skip} SKIP, exit ${code}`)
+  const scriptVerdict = (/** @type {ScriptRun} */ r) => {
+    const lines = tallyLines(r.seen)
+    for (const line of lines.skipped) skipped.push({ script: r.name, line })
+    verdict(`${r.name} (scripts/${r.file}${r.own.length ? ` ${r.own.join(' ')}` : ''})`, r.code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, ${lines.skip} SKIP, exit ${r.code}`)
+  }
+  /** A guard of the lanes run, kept out of the verdict list (a serial run has none). @type {(name: string, ok: boolean, saw: string) => void} */
+  const guard = (name, ok, saw) => {
+    if (!ok) failed++
+    console.log(`${ok ? 'PASS' : 'FAIL'}  lanes: ${name}: ${saw}`)
+  }
+  if (lanesDone) {
+    await lanesDone
+    for (const [name] of CHECK_SCRIPTS) {
+      const r = results.get(name)
+      if (r) scriptVerdict(r)
+    }
+  } else {
+    for (const [name, file, defaults] of CHECK_SCRIPTS) {
+      if (!wanted(name)) continue
+      const own = only === name && passed.length ? passed : defaults
+      const r = await runScript(name, file, own, true)
+      results.set(name, r)
+      scriptVerdict(r)
+    }
+  }
+
+  // The verdict list of a full run: this script's verdicts, then each script's, in the list's order.
+  if (only === undefined) {
+    const list = verdictList([{ script: OWN, lines: ownLines }, ...CHECK_SCRIPTS.map(([n]) => ({ script: n, lines: results.get(n)?.seen ?? [] }))])
+    const text = list.join('\n') + '\n'
+    mkdirSync(CHECKS_DIR, { recursive: true })
+    writeFileSync(VERDICTS.latest, text)
+    const saved = existsSync(VERDICTS.base) ? readFileSync(VERDICTS.base, 'utf8') : null
+    const c = saved === null ? null : compareVerdicts(saved, text)
+    console.log(`\nverdict list: ${list.length} verdicts -> ${VERDICTS.latest}`)
+    if (lanes) {
+      const missing = CHECK_SCRIPTS.filter(([n]) => !results.has(n)).map(([n]) => n)
+      guard('every check script ran in a lane', missing.length === 0, missing.length ? `not run: ${missing.join(', ')}` : `${results.size} of ${CHECK_SCRIPTS.length}, in ${LANES.length} lanes: ${LANES.map((l) => l.map((n) => `${n} ${((results.get(n)?.ms ?? 0) / 1000).toFixed(0)} s`).join(' + ')).join(' | ')}`)
+      if (!c) guard('the verdict list equals the one a serial run saved', false, `none saved at ${VERDICTS.base}; save one: CHECKS_VERDICTS_SAVE=1 npm run checks`)
+      else guard('the verdict list equals the one a serial run saved, name for name', c.diff.length === 0, c.diff.length ? `${c.diff.length} lines differ:\n   ${c.diff.slice(0, 12).join('\n   ')}` : `${list.length} verdicts`)
+    } else if (saveVerdicts) {
+      if (failed || skipped.length) throw new Error('CHECKS_VERDICTS_SAVE=1 saves only a run with every check passed and none skipped')
+      writeFileSync(VERDICTS.base, text)
+      console.log(`  saved as the list a lanes run must equal: ${VERDICTS.base}`)
+    } else if (!c) console.log(`  (none saved; CHECKS_VERDICTS_SAVE=1 npm run checks saves one)`)
+    else console.log(c.diff.length ? `  ${c.diff.length} lines differ from the saved list (${VERDICTS.base}); a lanes run would fail on that` : `  equal to the saved list (${VERDICTS.base})`)
   }
 
   // Task 10, Codex code review 12: a run that ran no check passes nothing (an `only` that names no check or script).

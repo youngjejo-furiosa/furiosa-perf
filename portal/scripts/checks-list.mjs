@@ -1,0 +1,41 @@
+// The check scripts `npm run checks` runs against the assembled site, and the lanes `--lanes` runs them in (tooling
+// task 1; process speed plan, change 3). browser-checks.mjs reads both from here, so a script added to the list and
+// to no lane stops a lanes run before it starts (gate-lib.mjs lanesProblems).
+
+/** Each script: its name (what `npm run checks -- <name>` selects), its file, and the arguments a full run gives it. */
+/** @type {readonly (readonly [string, string, readonly string[]])[]} */
+export const CHECK_SCRIPTS = [
+  ['explorer-layout', 'explorer-layout.mjs', []],
+  ['explorer-batches', 'explorer-batches.mjs', []],
+  ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links,caption,note']],
+  ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
+  ['explorer-views', 'explorer-views.mjs', []],
+  ['explorer-drawer', 'explorer-drawer.mjs', []],
+  ['explorer-options', 'explorer-options.mjs', []],
+  ['explorer-image', 'explorer-image.mjs', []],
+  ['explorer-export', 'explorer-export.mjs', []],
+  ['summary-checks', 'summary-checks.mjs', []],
+  ['data-checks', 'data-checks.mjs', []],
+  ['releases-checks', 'releases-checks.mjs', []],
+  ['scroll-checks', 'scroll-checks.mjs', ['--gated']],
+]
+
+/**
+ * The lanes, each run one script after another, all lanes at once, beside browser-checks.mjs's own checks (about 45 s,
+ * in its own process meanwhile). The scroll checks have a lane to themselves, and the scripts that time the method
+ * note's 150 ms hover rest (explorer-chart's `note`, summary-checks, releases-checks) have lanes of their own, as the
+ * plan asks. The rest are balanced by the seconds each took in a serial run on 16 Dec at c78d202 (tooling-1 report):
+ * scroll 338; summary 155 + chart 46; releases 168; layout 56 + options 73 + drawer 71 + batches 34 + resolved 16;
+ * data 89 + export 54 + views 33 + image 22.
+ * @type {readonly (readonly string[])[]}
+ */
+export const LANES = [
+  ['scroll-checks'],
+  ['summary-checks', 'explorer-chart'],
+  ['releases-checks'],
+  ['explorer-layout', 'explorer-options', 'explorer-drawer', 'explorer-batches', 'explorer-resolved'],
+  ['data-checks', 'explorer-export', 'explorer-views', 'explorer-image'],
+]
+
+/** The name browser-checks.mjs's own checks go under in the verdict list. */
+export const OWN = 'browser-checks'

@@ -3,6 +3,7 @@ import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { PORTS, shifted } from './scripts/ports.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 
@@ -71,6 +72,7 @@ export default defineConfig({
     // No file is inlined or split off: fonts come from the theme, and the app has no other assets.
     assetsInlineLimit: 0,
   },
-  server: { host: '127.0.0.1', port: 5181, strictPort: true },
-  preview: { host: '127.0.0.1', port: 5182, strictPort: true },
+  // The fixed ports, moved by PORTAL_PORT_OFFSET for a second port set (scripts/ports.mjs; tooling task 1).
+  server: { host: '127.0.0.1', port: shifted(PORTS.dev), strictPort: true },
+  preview: { host: '127.0.0.1', port: shifted(PORTS.preview), strictPort: true },
 })

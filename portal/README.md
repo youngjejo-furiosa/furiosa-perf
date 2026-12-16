@@ -25,3 +25,7 @@ The theme's font files (ABC Favorit, licensed to Furiosa) are not in the repo; t
 | `npm run dev` | Dev server on http://127.0.0.1:5181/, reading data and theme from `.local/site-old` |
 | `npm test`, `npm run typecheck`, `npm run build`, `npm run check` | Unit tests, types, the build, the kit's check |
 | `npm run parity`, `npm run checks`, `npm run shots` | Old against new on the same data; browser checks; pictures |
+| `npm run gates` | The full gates of a task's end built once and run side by side: parity, the checks in lanes and the export comparison, with their guards (`scripts/gates.mjs`). Opt-in beside `checks` and `parity` |
+| `npm run plant -- …` | A planted fault, run only once it is proven built into the served bundle (`scripts/plant.mjs`) |
+
+Every server a script starts is on a fixed port (`scripts/ports.mjs`); `PORTAL_PORT_OFFSET=100` moves the whole set. A site assembled by `npm run site` is served only while it is the newest build of the newest source.

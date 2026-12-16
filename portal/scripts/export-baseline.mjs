@@ -28,18 +28,14 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
-import { compareFiles, comparePixels, decodePng, normaliseSvgIds, PNG_TOLERANCE, filesToClear, rawOnly } from './export-baseline-lib.mjs'
+import { compareFiles, comparePixels, decodePng, EXPORTS_BASELINE, normaliseSvgIds, PNG_TOLERANCE, filesToClear, rawOnly } from './export-baseline-lib.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
 const PORT = 5184
-// The baseline the round's gate compares with (--raw): re-saved at feedback round 1 task 4, on the tree after task 3,
-// whose only change to the files was one generated SVG id per drawing (the fold's two useId calls gone); and again at
-// task 6 (explorer-exports-fr1t6), whose only change was the arrow gradient's generated id one place on in the 10
-// drawings with an arrow (the method note's Popover in the chart's head mounts before the chart); and again at task 7
-// (explorer-exports-fr1t7), whose only change was that id two places on in the 2 drawings on Output TPS (the Batches
-// bar's "Copy all metrics" now mounts with the card, before the chart's arrow; "More" no longer mounts on the others).
-const DEFAULT_DIR = join(PORTAL, '.local', 'parity', 'explorer-exports-fr1t7')
+// The baseline the round's gate compares with (--raw): export-baseline-lib.mjs EXPORTS_BASELINE, where its history is
+// kept, so `npm run gates` compares with the same one.
+const DEFAULT_DIR = EXPORTS_BASELINE
 const PICKS = 'model=s3-picks&scen=1024%2F1024'
 const enc = encodeURIComponent
 const P4 = ['RNGD_4_furiosa-llm_2026.4.0', 'RNGD_2_furiosa-llm_2026.3.0', 'H100-80GB-HBM3_1_vllm_0.12.0', 'RTX-PRO-6000_2_vllm_0.12.0'].map((r) => `${r}--baseline--text--s3-picks--${r.startsWith('RNGD_2') ? '202609150300' : r.startsWith('RNGD') ? '202611240300' : '202611250300'}`)
