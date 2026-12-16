@@ -18,7 +18,7 @@
 //            value cell selects that row; pressing the selected one's button again clears it; one row at most is
 //            selected. Slice 3, task 2: the selection is `b` in the address, written with a replace, so it survives a
 //            reload and the history never grows (it said "the address does not change" in slice 2)
-//   copy     (part 2) "copy all metrics" on the selected row: the text handed to the clipboard and read back from it
+//   copy     (part 2) "copy all metrics" (on the Batches bar since F16) with a row selected: the text handed to the clipboard and read back from it
 //            equals shownCopyText (run here through the dev server); independently, its first three lines are the
 //            chart's head as shown, and each raw value, formatted, is the cell the table shows for that metric; the
 //            label reads "Copied", then "Copy all metrics" again
@@ -43,7 +43,18 @@
 //            picked then writes `table` (a replace) and the table opens on it; the bar does not move when the table
 //            arrives. Failed: the bar with its chips, no "Export CSV" (the chart's failed card has no Export either).
 //
+//   still    (part 4; feedback round 1 task 7, F16, Codex #18 on the round's plan) at 1440 and 375, nothing in the
+//            Batches card moves, to the pixel (every element's box and every piece of text's, the bar's and the table's,
+//            equal to 0.01 px, and the main area's scroll): selecting a row, changing it, clearing it, "Copy all metrics" turning to "Copied"
+//            and back after its moment. "Copy all metrics" is disabled with its reason with no row, and its tooltip
+//            names the batch with one. "Copied" never outlives what it copied: a copy whose clipboard write lands
+//            after the row changed (even back to the row it was pressed on), or after the comparison changed at the
+//            same batch, shows nothing; a success
+//            shown goes as soon as the comparison changes (server power, the same batch); and it does not come back
+//            when the row is selected again
+//
 //   node scripts/explorer-batches.mjs                every check
+//   node scripts/explorer-batches.mjs --only still   one part (swatch, slo, two, three, still)
 //   node scripts/explorer-batches.mjs --base <url>   against an app already served there, not the dev server
 //                                    (`npm run checks` passes the assembled site's address; task 10)
 //   node scripts/explorer-batches.mjs --shots dir    also the pictures: the SLO line's four cases at 1440 px (the
@@ -116,6 +127,9 @@ async function main() {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
+  const onlyAt = args.indexOf('--only')
+  const parts = onlyAt >= 0 ? (args.splice(onlyAt, 2)[1] ?? '').split(',') : undefined
+  const only = (/** @type {string} */ part) => parts === undefined || parts.includes(part)
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -144,7 +158,7 @@ async function main() {
     // top): the IDs in paint order are worked out from the chart's blob, and the number of paths must equal theirs
     // before any stroke is read. A run with no drawable curve has no stroke; its swatch must still be the colour the
     // blob gives its series (swatchColor), as every other swatch must.
-    for (const hash of SWATCH_HASHES) {
+    for (const hash of only('swatch') ? SWATCH_HASHES : []) {
       await openBatches(page, base + hash)
       const seen = await page.evaluate(() => {
         const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
@@ -196,7 +210,7 @@ async function main() {
     }
 
     // slo: the rule and the line, against batches.ts on the same runs.
-    for (const [file, hash, written] of CASES) {
+    for (const [file, hash, written] of only('slo') ? CASES : []) {
       await openBatches(page, base + hash)
       const seen = await readBatches(page)
       const resolved = JSON.parse((await page.locator('[data-resolved]').getAttribute('data-resolved')) ?? '{}')
@@ -230,8 +244,9 @@ async function main() {
         console.log(`picture ${file}: line "${seen.slo}"; rule ${JSON.stringify(seen.ruled)}; failed ${JSON.stringify(seen.failed)}`)
       }
     }
-    await partTwo({ browser, base, dev, verdict, shots })
-    await partThree({ browser, base, verdict, shots })
+    if (only('two')) await partTwo({ browser, base, dev, verdict, shots })
+    if (only('three')) await partThree({ browser, base, verdict, shots })
+    if (only('still')) await partFour({ browser, base, verdict })
     verdict('no page error', errors.length === 0, errors)
   } finally {
     await dev.close()
@@ -389,9 +404,10 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     await openBatches(page, base + hash)
     await page.evaluate(() => navigator.clipboard.writeText('placeholder'))
     await page.locator(`tr[data-batch="${conc}"] th button`).click()
-    const copyButton = page.locator(`tr[data-batch="${conc}"]`).getByRole('button', { name: /Copy all metrics|Copied/ })
+    // On the Batches bar since F16; its label as shown is its innerText (the other label is held hidden for width).
+    const copyButton = page.getByRole('toolbar', { name: 'Batches controls' }).locator('[data-copy-all]')
     await copyButton.click()
-    await page.waitForFunction(() => /Copied/.test(document.querySelector('tbody tr[aria-selected="true"]')?.textContent ?? ''))
+    await page.waitForFunction(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-copy-all]'))?.innerText.trim() === 'Copied')
     if (shots) await card(page).screenshot({ path: join(shots, `${file}-copied-1440.png`) })
     const got = await page.evaluate(async () => ({ read: await navigator.clipboard.readText(), // @ts-ignore
       handed: window.__handed.at(-1) }))
@@ -423,7 +439,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
       cellsOk.push({ metric: m.id, ok: JSON.stringify(asShown) === JSON.stringify(shown), asShown, shown })
     }
     await page.waitForTimeout(1400)
-    const label = await page.locator(`tr[data-batch="${conc}"]`).getByRole('button', { name: /Copy all metrics|Copied/ }).textContent()
+    const label = (await copyButton.innerText()).trim()
     verdict(`copy all metrics, ${hash} b${conc}: read back equals shownCopyText; head as shown; every value is the table’s cell; "Copied" then back`,
       got.read === want && got.handed === want && JSON.stringify(lines.slice(0, 3)) === JSON.stringify(head) && headDiffers.length === 0 && cellsOk.every((c) => c.ok) && label === 'Copy all metrics',
       { lines: lines.length, head: lines.slice(0, 4), headDiffers, bad: cellsOk.filter((c) => !c.ok), label })
@@ -883,6 +899,177 @@ async function partThree({ browser, base, verdict, shots }) {
   }
   verdict('no page error (part 3)', errors.length === 0, errors)
   await context.close()
+}
+
+// ---- part 4: nothing in the card moves (feedback round 1 task 7, F16; Codex #18) ------------------------------------
+
+/**
+ * Every element's box in the Batches card, in document order, and the main area's scroll: what must not move. The
+ * floating parts (a tooltip's bubble, a menu's panel) are not the card's layout and are left out.
+ * @param {Page} page
+ */
+const cardBoxes = (page) =>
+  page.evaluate(() => {
+    const bar = document.querySelector('[role="toolbar"][aria-label="Batches controls"]')
+    const c = bar?.closest('[data-slot="card"]')
+    if (!c) return null
+    const main = document.querySelector('[data-region="main"]')
+    const boxes = [c, ...c.querySelectorAll('*')]
+      .filter((e) => !e.closest('[role="tooltip"], [role="menu"]'))
+      .map((e) => {
+        const r = e.getBoundingClientRect()
+        return { what: `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? `.${e.className.split(' ').join('.')}` : ''}`, box: [r.left, r.top, r.width, r.height] }
+      })
+    // And every piece of text drawn, where it is drawn (a value pushed along inside a cell of the same size moves
+    // too). Left out: the copy button's own labels (which of the two shows is the point of it; the button's box and
+    // both labels' boxes are held above) and the words out of sight for assistive technology (its description and
+    // status, whose words follow the selection; their boxes are held above).
+    const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const parent = t.parentElement
+      if (!parent || parent.closest('[role="tooltip"], [role="menu"], .batches-copy-labels, .batches-hidden') || !(t.textContent ?? '').trim()) continue
+      const range = document.createRange()
+      range.selectNodeContents(t)
+      const r = range.getBoundingClientRect()
+      boxes.push({ what: `text "${(t.textContent ?? '').trim().slice(0, 20)}"`, box: [r.left, r.top, r.width, r.height] })
+    }
+    return { boxes, scroll: main ? main.scrollTop : document.scrollingElement?.scrollTop ?? 0 }
+  })
+/** The boxes that differ between two readings (0.01 px), and whether the count or scroll changed. */
+const moved = (/** @type {Awaited<ReturnType<typeof cardBoxes>>} */ a, /** @type {Awaited<ReturnType<typeof cardBoxes>>} */ b) => {
+  if (!a || !b) return ['no card']
+  /** @type {string[]} */
+  const out = []
+  if (a.boxes.length !== b.boxes.length) out.push(`elements ${a.boxes.length} -> ${b.boxes.length}`)
+  if (Math.abs(a.scroll - b.scroll) > 0.01) out.push(`scroll ${a.scroll} -> ${b.scroll}`)
+  a.boxes.forEach((x, i) => {
+    const y = b.boxes[i]
+    if (!y || x.what !== y.what) out.push(`#${i} ${x.what} -> ${y?.what}`)
+    else if (x.box.some((v, k) => Math.abs(v - (y.box[k] ?? NaN)) > 0.01)) out.push(`#${i} ${x.what} ${x.box.map((v) => v.toFixed(2)).join(',')} -> ${y.box.map((v) => v.toFixed(2)).join(',')}`)
+  })
+  return out
+}
+
+/**
+ * Part 4 (F16; Codex #18): selecting, changing and clearing a row, and "Copied" coming and going, move nothing in the
+ * card; the button's reason, tooltip and "Copied" belong to what it would copy now.
+ * @param {{ browser: import('playwright-core').Browser, base: string, verdict: (n: string, ok: boolean, saw: unknown) => void }} o
+ */
+async function partFour({ browser, base, verdict }) {
+  const REASON = 'Select a batch to copy its metrics'
+  const ABOUT = (/** @type {number} */ c) => `Every metric at b${c} for each run, tab-separated, after the three lines that describe the comparison`
+  for (const [w, h] of /** @type {const} */ ([[1440, 1000], [375, 800]])) {
+    const context = await browser.newContext({ viewport: { width: w, height: h } })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base.replace(/\/$/, '') })
+    // The clipboard's write can be held (window.__hold = ms) to land late, as a slow clipboard would.
+    await context.addInitScript(() => {
+      if (!navigator.clipboard) return
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard)
+      navigator.clipboard.writeText = (t) => {
+        const hold = /** @type {any} */ (window).__hold ?? 0
+        return hold ? new Promise((done) => setTimeout(() => done(write(t)), hold)) : write(t)
+      }
+    })
+    const page = await context.newPage()
+    const errors = /** @type {string[]} */ ([])
+    page.on('pageerror', (e) => errors.push(e.message))
+    const copy = page.getByRole('toolbar', { name: 'Batches controls' }).locator('[data-copy-all]')
+    const button = () =>
+      copy.evaluate((e) => ({
+        label: /** @type {HTMLElement} */ (e).innerText.trim(),
+        disabled: /** @type {HTMLButtonElement} */ (e).disabled,
+        about: document.getElementById(e.getAttribute('aria-describedby') ?? '')?.textContent ?? null,
+        tip: e.closest('[data-slot="tooltip"]')?.querySelector('[role="tooltip"]')?.textContent ?? null,
+        width: e.getBoundingClientRect().width,
+      }))
+    const settle = () => page.waitForTimeout(250)
+    const clickCell = async (/** @type {number} */ c) => {
+      await page.locator(`tr[data-batch="${c}"] td`).first().click()
+      await settle()
+    }
+    // The pointer is put away from the card before each reading, so no hover look differs.
+    const read = async () => {
+      await page.mouse.move(w - 2, 2)
+      await page.waitForTimeout(250)
+      return cardBoxes(page)
+    }
+
+    await openBatches(page, base + '#explorer')
+    await page.locator('table[aria-label^="Batches"] tbody tr[data-batch="1"]').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    await settle()
+    const none = await button()
+    const r0 = await read()
+    await clickCell(32)
+    const b32 = await button()
+    const r1 = await read()
+    await clickCell(64)
+    const r2 = await read()
+    await page.locator('tr[data-batch="64"] th button').click()
+    await settle()
+    const r3 = await read()
+    const steps = { select: moved(r0, r1), change: moved(r1, r2), clear: moved(r2, r3) }
+    verdict(`still ${w}: selecting b32, changing to b64 and clearing move nothing in the Batches card (${r0?.boxes.length} boxes and texts, 0.01 px) or the main area's scroll`,
+      Object.values(steps).every((m) => m.length === 0) && (r0?.boxes.length ?? 0) > 50, { steps, boxes: r0?.boxes.length })
+    verdict(`still ${w}: "Copy all metrics" disabled with its reason and no row; with b32 its description and tooltip name the batch`,
+      none.label === 'Copy all metrics' && none.disabled && none.about === REASON && none.tip === REASON &&
+        b32.label === 'Copy all metrics' && !b32.disabled && b32.about === ABOUT(32) && b32.tip === ABOUT(32),
+      { none, b32 })
+
+    // "Copied" and back: nothing moves, the button keeps its width.
+    await clickCell(32)
+    const r4 = await read()
+    await copy.click()
+    await page.waitForFunction(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-copy-all]'))?.innerText.trim() === 'Copied', null, { timeout: 3000 }).catch(() => {})
+    const on = await button()
+    const r5 = await read()
+    await page.waitForTimeout(1400)
+    const off = await button()
+    const r6 = await read()
+    verdict(`still ${w}: "Copied" comes and goes after its moment; the button keeps its width and nothing in the card moves`,
+      on.label === 'Copied' && off.label === 'Copy all metrics' && on.width === off.width && moved(r4, r5).length === 0 && moved(r5, r6).length === 0,
+      { on: on.label, off: off.label, width: [on.width, off.width], toCopied: moved(r4, r5), back: moved(r5, r6) })
+
+    // Stale success (Codex #18). 1: a write that lands after the row changed.
+    await page.evaluate(() => { /** @type {any} */ (window).__hold = 600 })
+    await copy.click()
+    await clickCell(64)
+    await page.waitForTimeout(900)
+    const lateRow = await button()
+    // Back on the row it was pressed on: still nothing.
+    await clickCell(32)
+    const backRow = await button()
+    // A write that lands after the row changed and came back to the one it was pressed on: still nothing (the
+    // selection changed in between).
+    await page.evaluate(() => { /** @type {any} */ (window).__hold = 900 })
+    await copy.click()
+    await clickCell(64)
+    await clickCell(32)
+    await page.waitForTimeout(900)
+    const roundTrip = await button()
+    await page.evaluate(() => { /** @type {any} */ (window).__hold = 600 })
+    // 2: a write that lands after the comparison changed at the same batch (server power, so the values change).
+    await copy.click()
+    await page.evaluate(() => { location.hash = location.hash.replace('#explorer?', '#explorer?kw_rngd=4&') })
+    await page.waitForFunction(() => location.hash.includes('kw_rngd=4'))
+    await page.waitForTimeout(900)
+    const lateComparison = await button()
+    // 3: a success shown, then the comparison changes at the same batch: it goes at once.
+    await page.evaluate(() => { /** @type {any} */ (window).__hold = 0 })
+    await copy.click()
+    await page.waitForFunction(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-copy-all]'))?.innerText.trim() === 'Copied', null, { timeout: 3000 }).catch(() => {})
+    const shown = await button()
+    await page.evaluate(() => { location.hash = location.hash.replace('kw_rngd=4', 'kw_rngd=5') })
+    await page.waitForFunction(() => location.hash.includes('kw_rngd=5'))
+    await page.waitForTimeout(150)
+    const afterChange = await button()
+    const selectedNow = await page.evaluate(() => [...document.querySelectorAll('table[aria-label^="Batches"] tbody tr[aria-selected="true"]')].map((tr) => /** @type {HTMLElement} */ (tr).dataset.batch))
+    verdict(`still ${w}: "Copied" never outlives what it copied: a late write after the row changed, or after the comparison changed at b32, shows nothing; a success goes at once when the comparison changes; reselecting the row does not bring it back`,
+      lateRow.label === 'Copy all metrics' && backRow.label === 'Copy all metrics' && roundTrip.label === 'Copy all metrics' && lateComparison.label === 'Copy all metrics' && shown.label === 'Copied' &&
+        afterChange.label === 'Copy all metrics' && JSON.stringify(selectedNow) === '["32"]',
+      { lateRow: lateRow.label, backRow: backRow.label, roundTrip: roundTrip.label, lateComparison: lateComparison.label, shown: shown.label, afterChange: afterChange.label, selectedNow })
+    verdict(`still ${w}: no page error`, errors.length === 0, errors)
+    await context.close()
+  }
 }
 
 await run(main)

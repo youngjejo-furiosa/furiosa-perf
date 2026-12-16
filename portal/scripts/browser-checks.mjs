@@ -40,7 +40,7 @@
 //               axis, Y scale, Rack chart, "More") and its Export menu's button (chart controls placement, option A,
 //               14 Dec), the method note's trigger (feedback round 1 task 6), the caption's run links, the Batches
 //               bar (its pressed chip, "More", then "Export CSV" at its end: B2 task 8), the column heads' run links
-//               and every batch row in document order, each with a visible ring; Enter selects a row, and Tab then reaches "Copy all metrics", whose Enter copies; the menu opens
+//               and every batch row in document order, each with a visible ring; Enter selects a row, and "Copy all metrics" on the Batches bar is then a stop, whose Enter copies; the menu opens
 //               and picks from the keyboard
 //   explorer-narrow  at 375 px, eight Explorer states (a row selected on four; Pick runs… with its list and a stale
 //               ID's warning) are no wider than the window
@@ -110,8 +110,9 @@
 //
 // Scrolling (feedback round 1, F26; task 1), on the same assembled site:
 //   scroll-checks     scripts/scroll-checks.mjs --gated: the parts the round's gates hold by now (task 1: the page keys;
-//               task 2 adds fit, tab, wheel, back and narrow; task 4 jump and load). Every part is red-or-green on its
-//               own with --only; on the build before the round the parts that measure a reported fault go red
+//               task 2 adds fit, tab, wheel, back and narrow; task 4 jump and load; the overlay and 720 report edge,
+//               under overlay and classic scroll bars). Every part is red-or-green on its own with --only; on the build
+//               before the round the parts that measure a reported fault go red
 //
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
@@ -706,7 +707,8 @@ await run(async () => {
         const head = [...note, ...[...document.querySelectorAll('[data-chart-caption] [data-caption="compared"] a')].map(name)]
         // The Batches bar (layout B2 task 8, L15; Codex #21 on the B2 plan): its stops written out here, not read off
         // the page, so a missing "More" or "Export CSV" cannot shrink what is wanted. The pressed chip (the table
-        // follows Y: TPS per kW), "More", then "Export CSV" at the bar's end, before the table's heads.
+        // follows Y: TPS per kW), "More", then "Export CSV" at the bar's end, before the table's heads. "Copy all
+        // metrics" (F16) sits before "Export CSV" but is disabled with no row selected, so it is no stop yet.
         const batchesBar = [pressed, 'button "More"', 'button "Export CSV"']
         const cols = [...document.querySelectorAll('table.batches-table thead th[data-run] a')].map(name)
         const rows = [...document.querySelectorAll('table.batches-table tbody th button')].map(name)
@@ -733,18 +735,20 @@ await run(async () => {
       const names = reached.map((r) => r.name)
       const inOrder = JSON.stringify(names) === JSON.stringify(want)
       const rings = reached.every((r) => r.ring)
-      // Enter on b32 selects its row; Tab then reaches "Copy all metrics", with its ring; Enter copies.
+      // Enter on b32 selects its row; "Copy all metrics" on the Batches bar (F16) is then a stop, the one before
+      // "Export CSV", with its ring; Enter copies.
       const b32 = page.locator('table.batches-table tbody th button', { hasText: /^b32$/ })
       await b32.focus()
       await page.keyboard.press('Enter')
       await page.waitForTimeout(200)
       const selected = await page.locator('tr[data-batch="32"]').getAttribute('data-state')
-      await page.keyboard.press('Tab')
+      await page.getByRole('toolbar', { name: 'Batches controls' }).getByRole('button', { name: 'Export CSV', exact: true }).focus()
+      await page.keyboard.press('Shift+Tab')
       await page.waitForTimeout(150)
       const copy = await page.evaluate(() => {
         const e = /** @type {HTMLElement} */ (document.activeElement)
         const cs = getComputedStyle(e)
-        return { name: (e.textContent ?? '').trim(), ring: e.matches(':focus-visible') && (cs.outlineStyle !== 'none' || cs.boxShadow !== 'none') }
+        return { name: (e.innerText ?? '').trim(), ring: e.matches(':focus-visible') && (cs.outlineStyle !== 'none' || cs.boxShadow !== 'none') }
       })
       await page.keyboard.press('Enter')
       await page.waitForTimeout(150)

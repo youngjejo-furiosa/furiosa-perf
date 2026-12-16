@@ -8,7 +8,7 @@
 //   bar       the chart bar is the chart card's first part (in Panel's own box), above its title with no rule under it
 //             and the head 24 px under it (layout B2, L10), named "Chart
 //             controls": Y axis · metric, X axis, Y scale, Rack chart, "More", then Export at its end; the column holds
-//             no chart control; "More" opens by pointer, Enter and Space and closes with Esc, focus back on it, and
+//             no chart control; on Output TPS "More" opens by pointer, Enter and Space and closes with Esc, focus back on it, and
 //             opening it writes nothing to the address; the bar is not sticky (it moves with the page)
 //   panels    (layout B2 task 3, L2-L4, L7) on the default view and with the formula panel: every card of the main column
 //             is the kit's default Card, its fill computing to --ui-color-surface-muted, its title a level-2 heading at
@@ -18,12 +18,15 @@
 //             text-only run's Select fits the column. Prints whether the bar is one row at 1280 too (not a check)
 //   address   Log, Linear, Per 8-card server and As measured each replace the address (no Back step), the default
 //             removes its key, and each survives a reload, drawn as chosen
-//   disabled  Scale where it does not apply (TPS per kW): in "More", its items disabled, its asked value still checked,
-//             its reason under them as plain text; a click changes nothing and the arrows skip it; the accessibility
-//             tree gives each item the reason as its description. Tab along the bar goes Y scale, Rack chart, More,
+//   more      (feedback round 1, F15) "More" is drawn exactly where Scale applies: Output TPS, Total TPS and Power, on
+//             each of the ten Y entries opened with scale=8card, Scale live in it, the asked value kept everywhere;
+//             nothing else on the bar moves when it comes or goes (every other control's box, Output TPS against TPS
+//             per kW)
+//   disabled  Scale where it does not apply (TPS per kW): since F15 no "More", no Scale row and no reason drawn, the
+//             asked value kept in the address and the page's facts; Tab along the bar goes Y scale, Rack chart,
 //             Export. The text-only run on Text: not drawn, its asked value kept in the address
-//   keep      with Output TPS per 8-card server, choosing TPS per kW greys Scale and keeps `scale=8card` in the address;
-//             choosing Output TPS again draws it per 8-card server
+//   keep      with Output TPS per 8-card server, choosing TPS per kW takes "More" away and keeps `scale=8card` in the
+//             address and the facts, after a reload too; choosing Output TPS again draws it per 8-card server
 //   log       Codex 11, read from the drawing: on TPS per kW and on TTFT p50, the y ticks are placed by their logarithm
 //             (and on linear by their value), the axis title ends with the kit's words; the blob's points, the
 //             multiple, the header's line 2 and the arrow's number equal the linear chart's; a point at zero is left
@@ -88,7 +91,7 @@ await run(async () => {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'panels', 'fit', 'address', 'disabled', 'keep', 'log', 'narrow', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'panels', 'fit', 'address', 'more', 'disabled', 'keep', 'log', 'narrow', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -184,7 +187,7 @@ await run(async () => {
   try {
     // ---- bar -------------------------------------------------------------------------------------------------------
     if (parts.includes('bar')) {
-      const page = await open('#explorer')
+      const page = await open('#explorer?y=out')
       const place = await page.evaluate(() => {
         const t = /** @type {HTMLElement} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"]'))
         const card = t.closest('[data-slot="card"]')
@@ -381,52 +384,62 @@ await run(async () => {
       verdict('Log and Per 8-card server each replace the address (no Back step), survive a reload drawn as chosen, and the default chosen again removes the key', ok, seen)
     }
 
+    // ---- more (feedback round 1, F15) -----------------------------------------------------------------------------
+    // "More" is drawn exactly where Scale applies (dependsOn.deviceCount: Output TPS, Total TPS and Power), on every
+    // entry of the Y list, each opened from its address; where it is drawn, Scale in it is live. Nothing else on the
+    // bar moves when it comes or goes: every other control's box is the same on Output TPS as on TPS per kW.
+    if (parts.includes('more')) {
+      const ys = ['tps_kw', 'tpw', 'out', 'total', 'ttft50', 'ttft99', 'tpot50', 'tpot99', 'power', 'custom']
+      const CUSTOM_Y = 'y=custom&fy=a&p.a.RNGD.4=1e3&p.a.RTX-PRO-6000.2=1e-3'
+      /** @type {Record<string, unknown>} */
+      const seen = {}
+      /** @type {Record<string, { what: string, box: number[] }[]>} */
+      const places = {}
+      for (const y of ys) {
+        const page = await open(`#explorer?${y === 'custom' ? CUSTOM_Y : `y=${y}`}&scale=8card`)
+        const drawnMore = (await moreButton(page).count()) === 1
+        const scale = drawnMore ? (await openMore(page), await rowOf(page, 'Scale')) : undefined
+        if (drawnMore) await closeMore(page)
+        const blob = await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}'))
+        seen[y] = { more: drawnMore, scale: scale ? { value: scale.value, disabled: scale.disabled } : null, asked: blob.options?.scale, q: (await query(page)).scale }
+        if (y === 'out' || y === 'tps_kw')
+          places[y] = await bar(page).evaluate((t) =>
+            // Export is found by its words, wherever it is drawn.
+            [...t.querySelectorAll('[data-slot="select-trigger"], [role="radiogroup"], label'), ...[...t.querySelectorAll('[data-slot="dropdown-menu-trigger"]')].filter((e) => e.textContent === 'Export')].map((e) => {
+              const r = e.getBoundingClientRect()
+              // Named by its part, not its words (the Y trigger shows the metric, which differs on purpose).
+              return { what: e.matches('label') ? `label ${e.textContent}` : `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`, box: [r.left, r.top, r.width, r.height] }
+            }),
+          )
+        await page.close()
+      }
+      const want = new Set(['out', 'total', 'power'])
+      const rule = ys.every((y) => {
+        const v = /** @type {{ more: boolean, scale: { value: string, disabled: boolean } | null, asked: string, q: string }} */ (seen[y])
+        return v.more === want.has(y) && (!v.more || (v.scale?.value === 'Per 8-card server' && v.scale.disabled === false)) && v.asked === '8card' && v.q === '8card'
+      })
+      verdict('more "More" is drawn exactly on Output TPS, Total TPS and Power of the ten Y entries (custom included), Scale live in it; scale=8card asked and kept in the address on all ten (F15)', rule, seen)
+      const a = places.out ?? []
+      const b = places.tps_kw ?? []
+      const still = a.length === 9 && a.length === b.length && a.every((x, i) => x.what === b[i]?.what && x.box.every((v, k) => Math.abs(v - (b[i]?.box[k] ?? NaN)) <= 0.01))
+      verdict('more nothing else on the bar moves when "More" comes or goes: Y axis · metric, X axis, Y scale, Rack chart and Export in the same boxes on Output TPS and TPS per kW (0.01 px)', still, { out: a, tpsKw: b })
+    }
+
     // ---- disabled --------------------------------------------------------------------------------------------------
+    // Since feedback round 1 (F15) Scale where it does not apply is not drawn at all: no "More", no greyed group, no
+    // reason on the page (Codex #17 on the round's plan: the visibility assertion migrated, the asked value checked on
+    // its own). The asked value stays in the address and the page's facts.
     if (parts.includes('disabled')) {
       const page = await open('#explorer?scale=8card&overlay=text')
       const { rows } = await options(page)
       const q0 = await query(page)
-      await openMore(page)
-      const whyShown = await moreMenu(page).getByText(SCALE_REASON, { exact: true }).isVisible()
-      // The accessibility tree, the menu open: each disabled item's description is the reason.
-      const cdp = await page.context().newCDPSession(page)
-      const { nodes } = /** @type {{ nodes: any[] }} */ (await cdp.send('Accessibility.getFullAXTree'))
-      const ax = (/** @type {string} */ role, /** @type {string} */ name) => {
-        const n = nodes.find((x) => x.role?.value === role && x.name?.value === name)
-        return n ? { description: n.description?.value ?? null, disabled: !!n.properties?.find((/** @type {any} */ p) => p.name === 'disabled')?.value?.value } : null
-      }
-      const itemsAx = [ax('menuitemradio', 'As measured'), ax('menuitemradio', 'Per 8-card server')]
-      // Every item disabled, focus stays on the button: the button is described by the group's name and reason
-      // (Codex code review of this change, finding 2).
-      const buttonAx = ax('button', 'More')
-      // A click on a disabled item (forced past Playwright's own wait) changes nothing; the arrows reach no item, and
-      // focus stays on the button with the menu still open. (The group's name is drawn in capitals, so the tree reads
-      // it so: compared without case.)
-      const where = () => page.evaluate(() => ({ active: `${document.activeElement?.getAttribute('role') ?? document.activeElement?.tagName}:${document.activeElement?.textContent}`, open: !!document.querySelector('[role="menu"][aria-label="More"]')?.matches(':popover-open') }))
-      await moreMenu(page).getByRole('menuitemradio', { name: 'As measured', exact: true }).click({ force: true })
-      await settle(page)
-      await page.keyboard.press('ArrowDown')
-      await page.keyboard.press('ArrowDown')
-      const afterArrows = await where()
-      // Escape closes it, focus on the button; opened again, Tab closes it and moves on to Export (finding 1).
-      await page.keyboard.press('Escape')
-      await settle(page)
-      const afterEscape = await where()
-      await page.keyboard.press('Enter')
-      await settle(page)
-      const reopened = await where()
-      await page.keyboard.press('Tab')
-      await settle(page)
-      const afterTab = await where()
-      const keys = { afterArrows, afterEscape, reopened, afterTab }
-      const keysOk = afterArrows.active === 'BUTTON:More' && afterArrows.open && afterEscape.active === 'BUTTON:More' && !afterEscape.open &&
-        reopened.open && afterTab.active === 'BUTTON:Export' && !afterTab.open
-      const q1 = await query(page)
-      // Tab along the bar: Y scale, Rack chart, More, Export.
+      const shown = await page.evaluate((why) => ({ more: [...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] [data-slot="dropdown-menu-trigger"]')].some((b) => b.textContent === 'More'), menu: !!document.querySelector('[role="menu"][aria-label="More"]'), reason: (document.body.textContent ?? '').includes(why) }), SCALE_REASON)
+      const asked = await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').options?.scale)
+      // Tab along the bar: Y scale, Rack chart, Export.
       await page.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
       /** @type {string[]} */
       const tabs = []
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         await page.keyboard.press('Tab')
         tabs.push(await page.evaluate(() => {
           const a = document.activeElement
@@ -435,20 +448,18 @@ await run(async () => {
           return `${name ? `${name}: ` : ''}${a?.textContent?.trim() ?? ''}`
         }))
       }
+      const q1 = await query(page)
       await page.close()
-      const scale = rows.find((r) => r.label === 'Scale')
-      verdict('Scale where it does not apply: in "More", disabled, its asked value still checked, its reason under it; a click changes nothing; the reason is each item\'s description in the accessibility tree, and the button\'s with the group\'s name; Tab along the bar goes Rack chart, More, Export',
-        scale?.place === 'more' && scale.disabled === true && scale.value === 'Per 8-card server' && scale.note === SCALE_REASON && whyShown &&
-          itemsAx.every((a) => a?.description === SCALE_REASON && a.disabled) && buttonAx?.description?.toLowerCase() === `scale ${SCALE_REASON}`.toLowerCase() && JSON.stringify(q0) === JSON.stringify(q1) &&
-          tabs.join(' | ') === 'Rack chart: Off | More | Export',
-        { scale, whyShown, itemsAx, buttonAx, q0, q1, tabs })
-      verdict('"More" with every item disabled, from the keyboard: the arrows reach no item and focus stays on its button, the menu open; Escape closes it there; opened again, Tab closes it and moves on to Export',
-        keysOk, keys)
+      verdict('Scale where it does not apply (TPS per kW, scale=8card): no "More", no Scale row and no reason drawn; scale=8card kept in the address and the page\'s facts; Tab along the bar goes Rack chart, Export (F15)',
+        !shown.more && !shown.menu && !shown.reason && !rows.some((r) => r.label === 'Scale') && q0.scale === '8card' && q1.scale === '8card' && asked === '8card' && tabs.join(' | ') === 'Rack chart: Off | Export',
+        { shown, rows: rows.map((r) => r.label), q: [q0.scale, q1.scale], asked, tabs })
       verdict('the text-only run on Text: not drawn anywhere, its asked value kept in the address',
         !rows.some((r) => r.label === 'Text-only run') && q0.overlay === 'text' && q1.overlay === 'text', { rows: rows.map((r) => r.label), overlay: q1.overlay })
     }
 
     // ---- keep ------------------------------------------------------------------------------------------------------
+    // The plan's gate for F15: scale=8card survives a metric change to one where Scale does not apply, and a reload
+    // there; back on Output TPS it is drawn per 8-card server again, Scale live in "More".
     if (parts.includes('keep')) {
       const page = await open('#explorer?y=out&scale=8card')
       const pick = async (/** @type {string} */ name) => {
@@ -457,15 +468,26 @@ await run(async () => {
         await drawn(page)
         await settle(page)
       }
+      const look = async () => ({
+        q: await query(page),
+        more: (await moreButton(page).count()) === 1,
+        asked: await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').options?.scale),
+        title: await page.evaluate(() => document.querySelectorAll('[data-facts] .ui-pareto-chart-axis-title')[1]?.textContent ?? ''),
+      })
       await pick('TPS per kW')
-      const greyed = { q: await query(page), row: await rowOf(page, 'Scale'), title: await page.evaluate(() => document.querySelectorAll('[data-facts] .ui-pareto-chart-axis-title')[1]?.textContent ?? '') }
+      const gone = await look()
+      await page.reload()
+      await drawn(page)
+      await settle(page)
+      const reloaded = await look()
       await pick('Output TPS')
-      const back = { q: await query(page), row: await rowOf(page, 'Scale'), title: await page.evaluate(() => document.querySelectorAll('[data-facts] .ui-pareto-chart-axis-title')[1]?.textContent ?? '') }
+      const back = { ...(await look()), row: (await openMore(page), await rowOf(page, 'Scale')) }
+      await closeMore(page)
       await page.close()
-      verdict('choosing TPS per kW greys Scale and keeps scale=8card in the address; Output TPS again is drawn per 8-card server',
-        greyed.q.scale === '8card' && (greyed.q.y ?? 'tps_kw') === 'tps_kw' && greyed.row?.disabled === true && greyed.row.value === 'Per 8-card server' && !/8-CARD/.test(greyed.title) &&
-          back.q.scale === '8card' && back.q.y === 'out' && back.row?.disabled === false && / · PER 8-CARD SERVER$/.test(back.title),
-        { greyed, back })
+      const kept = (/** @type {{ q: Record<string, string>, more: boolean, asked: string, title: string }} */ x) => x.q.scale === '8card' && (x.q.y ?? 'tps_kw') === 'tps_kw' && !x.more && x.asked === '8card' && !/8-CARD/.test(x.title)
+      verdict('keep choosing TPS per kW takes "More" away and keeps scale=8card in the address and the facts, after a reload too; Output TPS again is drawn per 8-card server, Scale live in "More"',
+        kept(gone) && kept(reloaded) && back.q.scale === '8card' && back.q.y === 'out' && back.more && back.row?.disabled === false && back.row.value === 'Per 8-card server' && / · PER 8-CARD SERVER$/.test(back.title),
+        { gone, reloaded, back })
     }
 
     // ---- log (Codex 11) --------------------------------------------------------------------------------------------
@@ -1139,7 +1161,8 @@ await run(async () => {
       }
       await page.close()
       // In this order, each with a ring.
-      const want = [/^combobox Text-only run/, /Rack power$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button More$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
+      // A custom Y: Scale does not apply, so the chart bar has no "More" (feedback round 1, F15).
+      const want = [/^combobox Text-only run/, /Rack power$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
         // The Batches bar (B2 task 8, L15; Codex #21): the table follows the custom Y, so no chip is pressed and the
         // first chip takes the group's stop; "More" names the custom metric; then "Export CSV" at the bar's end.
         /^radio Metric: TPS per kW$/, /^button (Metric: )?Tokens per dollar$/, /^button Export CSV$/]
@@ -1154,8 +1177,8 @@ await run(async () => {
           at++
         }
       }
-      const scaleReached = stops.some((st) => /^(radio|menuitemradio) (Scale: )?(As measured|Per 8-card server)$/.test(st.what))
-      verdict('keyorder Tab from the text-only run reaches it, rack power, the bar\'s Y axis · metric, X axis, Y scale, Rack chart, More and Export (Scale, in "More", no Tab stop), the formula\'s Name, Formula and a parameter, then the Batches bar\'s first chip, More (named for the custom metric) and Export CSV, in order, each with a ring', at === want.length && !scaleReached, { reached, scaleReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
+      const scaleReached = stops.some((st) => /^(radio|menuitemradio) (Scale: )?(As measured|Per 8-card server)$/.test(st.what) || /^button More$/.test(st.what))
+      verdict('keyorder Tab from the text-only run reaches it, rack power, the bar\'s Y axis · metric, X axis, Y scale, Rack chart and Export (no "More" on a custom Y, F15; Scale never a stop), the formula\'s Name, Formula and a parameter, then the Batches bar\'s first chip, More (named for the custom metric) and Export CSV, in order, each with a ring', at === want.length && !scaleReached, { reached, scaleReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
     }
 
     // ---- pictures (not checks) -------------------------------------------------------------------------------------
@@ -1167,7 +1190,7 @@ await run(async () => {
         await page.screenshot({ path: join(shots, file), clip: /** @type {any} */ (await page.locator('[data-facts]').locator('xpath=ancestor::*[@data-slot="card"][1]').boundingBox()) })
         await page.close()
       }
-      await head('#explorer', 'more-open-tps-kw-1440.png')
+      await head('#explorer?y=power', 'more-open-power-1440.png')
       await head('#explorer?y=out&scale=8card', 'more-open-out-scaled-1440.png')
       const page = await open('#explorer?yscale=log', 1440, 1000)
       await page.screenshot({ path: join(shots, 'page-log-tps-kw-1440.png') })

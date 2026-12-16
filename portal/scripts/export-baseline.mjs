@@ -23,7 +23,7 @@
 //   --base <url>      a site already served there, rather than .local/site-new on 5184 (the new site's fixed port)
 //   --delta <n>, --pixels <n>   another PNG tolerance (the default is the lib's PNG_TOLERANCE)
 //
-// Default <dir>: .local/parity/explorer-exports-fr1t6. Run `npm run build` and `npm run site` first.
+// Default <dir>: .local/parity/explorer-exports-fr1t7. Run `npm run build` and `npm run site` first.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -36,8 +36,10 @@ const PORT = 5184
 // The baseline the round's gate compares with (--raw): re-saved at feedback round 1 task 4, on the tree after task 3,
 // whose only change to the files was one generated SVG id per drawing (the fold's two useId calls gone); and again at
 // task 6 (explorer-exports-fr1t6), whose only change was the arrow gradient's generated id one place on in the 10
-// drawings with an arrow (the method note's Popover in the chart's head mounts before the chart).
-const DEFAULT_DIR = join(PORTAL, '.local', 'parity', 'explorer-exports-fr1t6')
+// drawings with an arrow (the method note's Popover in the chart's head mounts before the chart); and again at task 7
+// (explorer-exports-fr1t7), whose only change was that id two places on in the 2 drawings on Output TPS (the Batches
+// bar's "Copy all metrics" now mounts with the card, before the chart's arrow; "More" no longer mounts on the others).
+const DEFAULT_DIR = join(PORTAL, '.local', 'parity', 'explorer-exports-fr1t7')
 const PICKS = 'model=s3-picks&scen=1024%2F1024'
 const enc = encodeURIComponent
 const P4 = ['RNGD_4_furiosa-llm_2026.4.0', 'RNGD_2_furiosa-llm_2026.3.0', 'H100-80GB-HBM3_1_vllm_0.12.0', 'RTX-PRO-6000_2_vllm_0.12.0'].map((r) => `${r}--baseline--text--s3-picks--${r.startsWith('RNGD_2') ? '202609150300' : r.startsWith('RNGD') ? '202611240300' : '202611250300'}`)

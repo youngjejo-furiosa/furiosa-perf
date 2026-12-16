@@ -47,12 +47,24 @@
   cursor: pointer;
 }
 
-/* The copy column holds the selected row's button only, at the row's end. No width of its own: a percentage width
- * would take a share of the table's width from the run columns. It holds the hidden status texts, which
- * are placed against it: unplaced, they sat past the table's scrolled edge and widened the page at 375 px. */
-.batches-action {
+/* "Copy all metrics" on the bar (F16). Its box holds the hidden texts (what describes it, the "Copied" status), which
+ * are placed against it, so they never widen the bar or the page. */
+.batches-copy {
   position: relative;
-  white-space: nowrap;
+  display: inline-flex;
+}
+/* ui-kit-gap: a button whose label changes for a moment keeps its width (kit ask candidate K73). Both labels share one
+ * grid cell, so the button is as wide as the longer one whichever is shown; the other is hidden, and out of the
+ * accessible name (visibility, and aria-hidden in the markup). */
+.batches-copy-labels {
+  display: inline-grid;
+}
+.batches-copy-labels > * {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.batches-copy-labels > [aria-hidden='true'] {
+  visibility: hidden;
 }
 
 /* ui-kit-gap: a menu button ending a ToggleGroup, pressed while one of its metrics is shown (plan question 8). The

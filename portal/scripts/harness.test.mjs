@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { basisDiffers, basisOf, captionWords, checksSummary, classicChromeWrapper, download, downloads, kitCase, lineOneOf, tallyLines, unitGaps, tallHeight } from './harness.mjs'
+import { basisDiffers, basisOf, captionWords, checksSummary, classicChromeWrapper, download, overlayChromeWrapper, downloads, kitCase, lineOneOf, tallyLines, unitGaps, tallHeight } from './harness.mjs'
 
 /** @param {...{ kind: string, text: string, runId?: string, value?: number }[]} lines */
 const blob = (...lines) => JSON.stringify(lines)
@@ -195,6 +195,21 @@ describe('classicChromeWrapper: the launcher that asks macOS for classic scroll 
   })
   it('quotes a path holding a single quote', () => {
     expect(classicChromeWrapper("/x/it's/Chrome")).toContain(`exec '/x/it'\\''s/Chrome' "$@"`)
+  })
+})
+
+// Overlay scroll bars made the same on every machine (feedback round 1, overlay and 720 report). Every saved record and
+// baseline was made under overlay scroll bars; with a mouse attached macOS's Automatic gives classic ones, and the kit's
+// `scrollbar-gutter: stable` then takes 11 px even under `--hide-scrollbars`. `launch` pins overlay the same way as
+// classic: a per-process default, "WhenScrolling", for that Chrome only.
+describe('overlayChromeWrapper: the launcher that asks macOS for overlay scroll bars', () => {
+  it('runs the given Chrome with every argument it was given, then the per-process default', () => {
+    expect(overlayChromeWrapper('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')).toBe(
+      "#!/bin/sh\nexec '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \"$@\" -AppleShowScrollBars WhenScrolling\n",
+    )
+  })
+  it('quotes a path holding a single quote', () => {
+    expect(overlayChromeWrapper("/x/it's/Chrome")).toContain(`exec '/x/it'\\''s/Chrome' "$@"`)
   })
 })
 

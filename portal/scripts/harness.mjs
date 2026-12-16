@@ -106,14 +106,22 @@ export async function serve(folder, port, options = {}) {
 /**
  * One headless Chrome (the installed one, as every earlier check used), closed by `stop`.
  *
+ * Overlay scroll bars by default, on every machine (feedback round 1, overlay and 720 report). Every saved record and
+ * baseline was made under them. On macOS every Chrome follows the system's "Show scroll bars", and its default,
+ * Automatic, switches to classic scroll bars while a mouse is attached. Playwright's `--hide-scrollbars` hides them,
+ * but the kit's viewports keep `scrollbar-gutter: stable`, and headless Chrome then still takes the classic bar's room
+ * (11 px): the chart card read 997 px for 1,008 and RNGD vs GPU's record moved on its measured widths, depending on
+ * what was plugged in. So on macOS this Chrome is started through a wrapper that passes the per-process default
+ * `-AppleShowScrollBars WhenScrolling`: overlay scroll bars for this Chrome only, with no system or Chrome setting
+ * changed. That overlay took effect is measured here (`stableGutter`, 0 px), and `launch` throws if not, so a record
+ * can't silently change with the machine.
+ *
  * `classicScrollbars`: scroll bars as Windows draws them, and macOS with a mouse: always shown, taking room beside
  * the content. Playwright starts headless Chrome with `--hide-scrollbars`, so that switch is left out. That is enough
- * on Windows and Linux, but not on macOS: there every Chrome follows the system's "Show scroll bars", and its default,
- * Automatic, draws overlay scroll bars (no room taken) while no mouse is attached (B2 task 2 found four checks failing
- * on unchanged code for that reason). So on macOS this Chrome is started through a wrapper that passes the
- * per-process default `-AppleShowScrollBars Always`: classic scroll bars for this Chrome only, with no system or
- * Chrome setting changed. Playwright refuses a bare `-Key Value` pair among its `args` (it reads one as a page to
- * open), hence the wrapper, written to a temporary folder and removed by `stop` (B2 task 3).
+ * on Windows and Linux, but not on macOS, where the system's setting decides (B2 task 2 found four checks failing on
+ * unchanged code for that reason). So on macOS the wrapper passes `-AppleShowScrollBars Always` instead. Playwright
+ * refuses a bare `-Key Value` pair among its `args` (it reads one as a page to open), hence the wrapper, written to a
+ * temporary folder and removed by `stop` (B2 task 3).
  *
  * Whether classic scroll bars took effect is still for the check to measure (a scrolling box's gutter): a Chrome found
  * elsewhere than macOS's usual place, or `PORTAL_CHROME` naming the wrong file, gives no wrapper, and a check that
@@ -123,24 +131,29 @@ export async function serve(folder, port, options = {}) {
  * @param {{ classicScrollbars?: boolean }} [options]
  */
 export async function launch(options = {}) {
+  const classic = !!options.classicScrollbars
   /** @type {import('playwright-core').LaunchOptions} */
   const how = { channel: 'chrome', headless: true }
-  if (options.classicScrollbars) {
-    how.ignoreDefaultArgs = ['--hide-scrollbars']
-    const chrome = process.env.PORTAL_CHROME ?? MAC_CHROME
-    if (process.platform === 'darwin' && existsSync(chrome)) {
-      const folder = mkdtempSync(join(tmpdir(), 'portal-classic-chrome-'))
-      stops.push(async () => rmSync(folder, { recursive: true, force: true }))
-      const wrapper = join(folder, 'chrome')
-      writeFileSync(wrapper, classicChromeWrapper(chrome))
-      chmodSync(wrapper, 0o755)
-      delete how.channel
-      how.executablePath = wrapper
-    }
+  if (classic) how.ignoreDefaultArgs = ['--hide-scrollbars']
+  const chrome = process.env.PORTAL_CHROME ?? MAC_CHROME
+  if (process.platform === 'darwin' && existsSync(chrome)) {
+    const folder = mkdtempSync(join(tmpdir(), classic ? 'portal-classic-chrome-' : 'portal-overlay-chrome-'))
+    stops.push(async () => rmSync(folder, { recursive: true, force: true }))
+    const wrapper = join(folder, 'chrome')
+    writeFileSync(wrapper, (classic ? classicChromeWrapper : overlayChromeWrapper)(chrome))
+    chmodSync(wrapper, 0o755)
+    delete how.channel
+    how.executablePath = wrapper
   }
   const browser = await chromium.launch(how)
   stops.push(() => browser.close())
-  return withWindowRoom(browser)
+  const roomy = withWindowRoom(browser)
+  if (!classic) {
+    const gutter = await stableGutter(roomy)
+    if (gutter !== 0)
+      throw new Error(`overlay scroll bars could not be forced: a stable scroll bar gutter of ${gutter} px, where every saved record has 0 (see harness.mjs launch)`)
+  }
+  return roomy
 }
 
 // The room each headless window gets below its viewport. Chrome 159's headless window keeps 87 px of it for the
@@ -212,6 +225,25 @@ export async function scrollbarGutter(browser) {
 }
 
 /**
+ * The room the kit's viewports keep for a scroll bar (`scrollbar-gutter: stable`), measured on a blank page: 0 under
+ * overlay scroll bars, the classic bar's width under classic ones, even when Playwright's `--hide-scrollbars` hides
+ * the bar itself (which `scrollbarGutter` then reads as 0).
+ * @param {import('playwright-core').Browser} browser
+ */
+export async function stableGutter(browser) {
+  const page = await browser.newPage()
+  try {
+    await page.setContent('<div style="inline-size:100px;block-size:50px;overflow:auto;scrollbar-gutter:stable"><div style="block-size:200px"></div></div>')
+    return await page.evaluate(() => {
+      const box = /** @type {HTMLElement} */ (document.querySelector('div'))
+      return box.offsetWidth - box.clientWidth
+    })
+  } finally {
+    await page.close()
+  }
+}
+
+/**
  * For a tool run with --classic: classic scroll bars, measured in effect, or an error (B2 task 3). A sheet or probe
  * record that says "classic" when the gutter is 0 would be an overlay one under the wrong name.
  */
@@ -231,7 +263,24 @@ const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
  * @param {string} chrome
  */
 export function classicChromeWrapper(chrome) {
-  return `#!/bin/sh\nexec '${chrome.replaceAll("'", "'\\''")}' "$@" -AppleShowScrollBars Always\n`
+  return chromeWrapper(chrome, 'Always')
+}
+
+/**
+ * The wrapper `launch` starts on macOS by default: the same, with the per-process default that makes macOS draw
+ * overlay scroll bars in it whatever the system's setting and whatever is plugged in.
+ * @param {string} chrome
+ */
+export function overlayChromeWrapper(chrome) {
+  return chromeWrapper(chrome, 'WhenScrolling')
+}
+
+/**
+ * @param {string} chrome
+ * @param {'Always' | 'WhenScrolling'} show
+ */
+function chromeWrapper(chrome, show) {
+  return `#!/bin/sh\nexec '${chrome.replaceAll("'", "'\\''")}' "$@" -AppleShowScrollBars ${show}\n`
 }
 
 /**

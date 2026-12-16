@@ -45,8 +45,9 @@ describe('BatchesPanel', () => {
     expect(button(barOf(on))).toMatch(/data-variant="outline"/)
     expect(button(barOf(on))).not.toMatch(/disabled/)
     expect(button(barOf(off))).toMatch(/disabled=""/)
-    // At the bar's end, after the chips and "More".
-    expect(barOf(on)).toMatch(/<div class="view-bar-end"><button[^>]*>Export CSV<\/button><\/div>/)
+    // At the bar's end, after the chips, "More" and "Copy all metrics" (F16).
+    const end = barOf(on).slice(barOf(on).indexOf('<div class="view-bar-end">'))
+    expect(end).toMatch(/^<div class="view-bar-end">.*Copy all metrics.*<button[^>]*>Export CSV<\/button>(<\/div>)+<div $/)
     for (const h of [on, off]) expect(h).not.toContain('card-action')
     expect(button(renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={undefined} {...NOOP} />))).toBeUndefined()
   })
@@ -62,12 +63,12 @@ describe('BatchesPanel', () => {
       const bar = barOf(html)
       expect(bar.match(/role="toolbar"/g)).toHaveLength(1)
       expect(bar).toMatch(/role="toolbar"[^>]*aria-label="Batches controls"|aria-label="Batches controls"[^>]*role="toolbar"/)
-      const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="toggle-group-item"[^>]*>([^<]+)<|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)<|<button[^>]*>(Export CSV)<\/button>/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4])
-      expect(along).toEqual(['Metric', 'TPS per kW', 'Output TPS', 'TTFT p50', 'TPOT p50', 'Power', 'More', 'Export CSV'])
+      const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="toggle-group-item"[^>]*>([^<]+)<|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)<|<button[^>]*>(Export CSV)<\/button>|<span data-shown="">(Copy all metrics)<\/span>/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5])
+      expect(along).toEqual(['Metric', 'TPS per kW', 'Output TPS', 'TTFT p50', 'TPOT p50', 'Power', 'More', 'Copy all metrics', 'Export CSV'])
       // No rule in the bar or the head.
       expect(card.slice(0, card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="separator"|<hr\b/)
       // Nothing of the bar is left in the card's content.
-      expect(card.slice(card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="toggle-group-item"|Export CSV|batches-more/)
+      expect(card.slice(card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="toggle-group-item"|Export CSV|batches-more|Copy all metrics|Copied/)
     }
   })
 
@@ -181,27 +182,95 @@ describe('BatchesPanel: the metric chips, "more" and the follow line', () => {
   })
 })
 
-describe('BatchesPanel: row selection and "copy all metrics"', () => {
+// F16 (designer, 15 Dec: "when I click on a row, the 'copy all metrics' ghost button emerges and everything in the table
+// jumps"; Q7, the designer: on the Batches bar, disabled with a reason until a row is selected).
+const REASON = 'Select a batch to copy its metrics'
+const ABOUT = (conc: number) => `Every metric at b${conc} for each run, tab-separated, after the three lines that describe the comparison`
+// The copy button in the bar: its markup, whether it is disabled, its visible words, the words it holds out of sight,
+// what describes it, and the tooltip's words.
+const copyOf = (html: string) => {
+  const card = html.slice(html.indexOf('data-slot="card"'))
+  const bar = card.slice(0, card.indexOf('data-slot="card-header"'))
+  const button = /<button[^>]*data-copy-all[^>]*>.*?<\/button>/.exec(bar)?.[0]
+  if (button === undefined) return undefined
+  const describedBy = /aria-describedby="([^"]+)"/.exec(button)?.[1]
+  return {
+    button,
+    disabled: /\sdisabled=""/.test(button),
+    variant: /data-variant="([^"]+)"/.exec(button)?.[1],
+    size: /data-size="([^"]+)"/.exec(button)?.[1],
+    shown: [...button.matchAll(/<span data-shown="">([^<]*)<\/span>/g)].map((m) => m[1]),
+    held: [...button.matchAll(/<span aria-hidden="true">([^<]*)<\/span>/g)].map((m) => m[1]),
+    description: describedBy ? plain(new RegExp(`id="${describedBy}"[^>]*>([^<]*)<`).exec(bar)?.[1] ?? '') : undefined,
+    tooltip: plain(/role="tooltip"[^>]*>([^<]*)</.exec(bar)?.[1] ?? ''),
+  }
+}
+// The table with the selection's own marks taken out: the kit's selected row (aria-selected, data-state) and the pressed
+// batch button. What is left must not depend on the selection.
+const unmarked = (html: string) =>
+  (/<table.*<\/table>/.exec(html)?.[0] ?? '').replace(/ aria-selected="true"/g, '').replace(/ data-state="selected"/g, '').replace(/aria-pressed="true"/g, 'aria-pressed="false"')
+
+describe('BatchesPanel: row selection and "copy all metrics" (F16)', () => {
   const batchButtons = (html: string) => [...html.matchAll(/<th[^>]*scope="row"[^>]*>\s*<button[^>]*aria-pressed="(true|false)"[^>]*>(b\d+)<\/button>/g)].map((m) => [m[2], m[1] === 'true'])
-  it('a button in each batch cell, so a row can be chosen from the keyboard; none pressed and no copy with nothing selected', () => {
+  it('a button in each batch cell, so a row can be chosen from the keyboard; none pressed with nothing selected', () => {
     const { model, html } = draw(link('the default pair'))
     expect(batchButtons(html)).toEqual(model.rows.map((r) => [`b${r.conc}`, false]))
     expect(html).not.toContain('aria-selected')
-    expect(plain(html)).not.toContain('Copy all metrics')
   })
-  it('the selected row is the kit’s selected row, its button pressed, and holds "copy all metrics"', () => {
+  it('the selected row is the kit’s selected row, its button pressed', () => {
     const { html } = draw(link('the default pair'), undefined, undefined, { selected: 32 })
     expect(batchButtons(html).filter(([, on]) => on)).toEqual([['b32', true]])
     const row = /<tr[^>]*data-batch="32"[^>]*>.*?<\/tr>/.exec(html)?.[0] ?? ''
     expect(row).toMatch(/aria-selected="true"/)
     expect(row).toMatch(/data-state="selected"/)
-    expect(plain(row)).toContain('Copy all metrics')
-    expect((html.match(/Copy all metrics/g) ?? []).length).toBe(1)
   })
-  it('a selected batch the table lacks selects nothing', () => {
+  it('"Copy all metrics" is on the Batches bar, before "Export CSV": an outline button of the bar\'s size, always drawn with the same words, "Copied" held in it out of sight', () => {
+    for (const selected of [undefined, 32]) {
+      const { html } = draw(link('the default pair'), undefined, undefined, { selected })
+      const c = copyOf(html)
+      expect(c, String(selected)).toBeDefined()
+      expect(c!.variant).toBe('outline')
+      expect(c!.size).toBe('default')
+      expect(c!.shown).toEqual(['Copy all metrics'])
+      expect(c!.held).toEqual(['Copied'])
+      // Once, and nowhere in the table.
+      expect(html.match(/Copy all metrics/g)).toHaveLength(1)
+      expect(/<table.*<\/table>/.exec(html)?.[0]).not.toMatch(/Copy all metrics|Copied/)
+    }
+  })
+  it('with no row selected it is disabled, its reason describing it and in its tooltip', () => {
+    const c = copyOf(draw(link('the default pair')).html)
+    expect(c?.disabled).toBe(true)
+    expect(c?.description).toBe(REASON)
+    expect(c?.tooltip).toBe(REASON)
+  })
+  it('with a row selected it can be pressed, and what describes it, and its tooltip, name the batch', () => {
+    const c = copyOf(draw(link('the default pair'), undefined, undefined, { selected: 32 }).html)
+    expect(c?.disabled).toBe(false)
+    expect(c?.description).toBe(ABOUT(32))
+    expect(c?.tooltip).toBe(ABOUT(32))
+  })
+  it('a selected batch the table lacks selects nothing, and copy stays disabled with its reason', () => {
     const { html } = draw(link('the default pair'), undefined, undefined, { selected: 3 })
     expect(html).not.toContain('aria-selected')
-    expect(plain(html)).not.toContain('Copy all metrics')
+    expect(copyOf(html)).toMatchObject({ disabled: true, description: REASON })
+  })
+  it('the table has no action column: a head per run and the Batch column only; the selection changes no cell but its own marks', () => {
+    for (const l of [link('the default pair'), link('RTX ×4 has a failed batch with a reason')]) {
+      const { model, html } = draw(l)
+      expect(html).not.toContain('batches-action')
+      expect(/<thead.*<\/thead>/.exec(html)?.[0]?.match(/<th\b/g)).toHaveLength(model.columns.length + 1)
+      for (const r of [...html.matchAll(/<tr[^>]*data-batch="\d+"[^>]*>(.*?)<\/tr>/g)]) expect((r[1] as string).match(/<t[hd]\b/g)).toHaveLength(model.columns.length + 1)
+      for (const conc of model.rows.map((r) => r.conc)) {
+        const selected = draw(l, undefined, undefined, { selected: conc }).html
+        expect(unmarked(selected), `b${conc}`).toBe(unmarked(html))
+      }
+    }
+  })
+  it('with no run drawn ("No run to show"), copy is drawn disabled with its reason', () => {
+    const model = buildBatches([], findMetric('tps_kw') as MetricDef, true, 20, CTX)
+    const html = renderToStaticMarkup(<BatchesPanel model={model} runHref={HREF} selected={32} {...NOOP} csvReady={false} onCsv={() => {}} />)
+    expect(copyOf(html)).toMatchObject({ disabled: true, description: REASON })
   })
 })
 
@@ -225,6 +294,8 @@ describe('BatchesStandIn: the Batches card while the files load or a file failed
       const html = standIn(metric, follows, { onCsv: () => {} })
       expect(ids(barOf(html)), metric).toBe(ids(barOf(drawn)))
       expect(barOf(html)).toMatch(/<button[^>]*disabled=""[^>]*>Export CSV<\/button>/)
+      // "Copy all metrics" where it will be, disabled with its reason, so the bar does not move when the table arrives.
+      expect(copyOf(html)).toMatchObject({ disabled: true, description: REASON, shown: ['Copy all metrics'] })
       expect(plain(html).includes('Follows the chart’s Y axis until you pick a metric.'), metric).toBe(follows)
       expect(html).toContain('<p>Waiting</p>')
       expect(html).not.toContain('<table')
@@ -244,10 +315,11 @@ describe('BatchesStandIn: the Batches card while the files load or a file failed
     expect(more?.[1]?.replace(/<[^>]+>/g, '')).toBe('Cost per token')
     expect(more?.[0]).toContain('data-active')
   })
-  it('a failed file: the chips, and no Export CSV, as the chart\'s failed card keeps its bar without Export', () => {
+  it('a failed file: the chips, and no Export CSV and no copy, as the chart\'s failed card keeps its bar without Export', () => {
     const html = standIn('tps_kw', true)
     expect(barOf(html)).toMatch(/aria-label="Batches controls"/)
     expect(barOf(html)).toMatch(/data-slot="toggle-group-item"[^>]*aria-checked="true"[^>]*>TPS per kW</)
     expect(html).not.toContain('Export CSV')
+    expect(html).not.toMatch(/Copy all metrics|data-copy-all/)
   })
 })

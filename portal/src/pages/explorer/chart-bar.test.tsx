@@ -6,7 +6,7 @@ import sample from '../../data/samples/explorer-scenario.sample.json'
 import { customMetric, readCustomY } from '../../domain/custom-y'
 import { chartOptions } from '../../domain/explorer/options'
 import { readExplorer, resolveScenario } from '../../domain/explorer/state'
-import { findMetric, type MetricDef } from '../../domain/metrics'
+import { findMetric, isYChoice, metricGroups, type MetricDef } from '../../domain/metrics'
 import { ChartBar, barRows } from './chart-bar'
 
 // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title, the
@@ -75,13 +75,34 @@ describe('barRows', () => {
     expect(barRows(s).map((r) => r.key)).toEqual(['yscale', 'rackview', 'scale'])
     expect(barRows(s)).toEqual(chartOptions(s).slice(0, 3))
   })
+  it('Scale stays in the rows where "More" is not drawn (F15): its asked value and its reason, so the address keeps it', () => {
+    const scale = barRows(scenario({ scale: '8card' })).find((r) => r.key === 'scale')
+    expect(scale).toMatchObject({ value: '8card', applies: false, reason: 'Does not apply: used with Output TPS, Total TPS and Power' })
+  })
 })
 
 describe('ChartBar', () => {
-  it('one toolbar, "Chart controls": Y axis · metric, X axis, Y scale, Rack chart, then "More", then the actions at its end', () => {
-    const h = draw()
+  it('one toolbar, "Chart controls": Y axis · metric, X axis, Y scale, Rack chart, then "More" where Scale applies, then the actions at its end', () => {
+    const h = draw({ y: 'out' })
     expect(h).toMatch(/^<div [^>]*aria-label="Chart controls"[^>]*role="toolbar"|^<div [^>]*role="toolbar"[^>]*aria-label="Chart controls"/)
     expect(along(h)).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'EXPORT'])
+    expect(along(draw())).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'EXPORT'])
+  })
+
+  // F15 (designer, 15 Dec: "More button isn't really necessary on other metrics than output tps and total tps"; Q6,
+  // portal-orch: it follows Scale's rule, dependsOn.deviceCount). Every entry of the Y list, the custom one included.
+  it('"More" is drawn exactly where Scale applies: Output TPS, Total TPS and Power, and on no other entry of the Y list (F15)', () => {
+    const drawn = metricGroups()
+      .flatMap((g) => g.metrics)
+      .filter((m) => isYChoice(m.id))
+      .map((m) => {
+        const s = scenario({ y: m.id, scale: '8card' })
+        const h = renderToStaticMarkup(<ChartBar y={m} x={s.x} rows={barRows(s)} onY={noop} onX={noop} onOption={noop} end={<span>EXPORT</span>} />)
+        return [m.id, h.includes('data-slot="dropdown-menu-trigger"') && /role="menu"[^>]*aria-label="More"|aria-label="More"[^>]*role="menu"/.test(h)]
+      })
+    expect(drawn.filter(([, more]) => more).map(([id]) => id)).toEqual(['out', 'total', 'power'])
+    expect(drawn.length).toBeGreaterThan(8)
+    for (const [id, more] of drawn) expect(more, String(id)).toBe(findMetric(String(id))?.dependsOn.deviceCount === true)
   })
 
   it('Y axis · metric: a labelled Select showing the metric drawn', () => {
@@ -130,13 +151,14 @@ describe('ChartBar', () => {
     ])
   })
 
-  it('where Scale does not apply: disabled, its asked value still checked, its reason under it describing each item (D55)', () => {
-    const h = draw({ scale: '8card' })
-    const items = menuItems(h)
-    expect(items.map((i) => [i.text, i.checked, i.disabled])).toEqual([['As measured', false, true], ['Per 8-card server', true, true]])
-    const id = items[0]!.describedBy
-    expect(items[1]!.describedBy).toBe(id)
-    expect(h).toMatch(new RegExp(`id="${id}"[^>]*>Does not apply: used with Output TPS, Total TPS and Power<`))
+  it('where Scale does not apply: no "More", no Scale item and no reason drawn; the asked value is still the row\'s (F15, replacing D55\'s greyed group)', () => {
+    for (const y of ['tps_kw', 'tpw', 'ttft50', 'tpot99']) {
+      const s = scenario({ y, scale: '8card' })
+      const h = draw({ y, scale: '8card' })
+      expect(h, y).not.toContain('data-slot="dropdown-menu-trigger"')
+      expect(h, y).not.toMatch(/role="menu"|menuitemradio|Per 8-card server|As measured|Does not apply/)
+      expect(barRows(s).find((r) => r.key === 'scale')?.value, y).toBe('8card')
+    }
   })
 
   it('reports a metric ("Cost (TCO) or custom…" included), an axis and each option; never an unknown value, nor "" from the chips', () => {

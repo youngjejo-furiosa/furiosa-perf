@@ -200,7 +200,8 @@ export function ViewBarMenu({ label, groups, onChoose }: ViewBarMenuProps): Reac
           when it opens, since the kit focuses the first item that can be chosen, and the kit closes a menu on Escape
           and on Tab only from inside its panel: Escape on the trigger left it open, and Tab left it open behind the
           focus. The trigger closes it on Escape (focus stays on it) and on Tab and Shift+Tab (focus moves on as
-          usual). explorer-options.mjs "bar" and "disabled" check both on the default view, where Scale is disabled. */}
+          usual). Since feedback round 1 (F15) Explorer draws "More" only where Scale applies, so no page draws a menu
+          of disabled items today; view-bar.test.tsx still holds the behaviour. */}
       <DropdownMenuTrigger
         aria-describedby={described}
         caret

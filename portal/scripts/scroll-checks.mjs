@@ -43,6 +43,15 @@
 //           Explorer's column and main area after the Data tab
 //   narrow  below 60rem (375 and 959 px): one vertical scroller, nothing wider than the window, and the wheel over
 //           every nested surface (the column, each scroll area) moves the document: no dead zone (Codex #4)
+//   edge    a mouse click on a Select whose trigger sits at a region's edge opens its list, and choosing an option
+//           with the mouse closes it with focus back on the trigger; nothing scrolls at either step, under overlay and
+//           classic scroll bars (feedback round 1, overlay and 720 report). The reported case first: RNGD vs GPU at
+//           1280x720 with both regions at their end, where classic scroll bars leave the Metric trigger 2 px under the
+//           main area's top edge, inside the region's 16 px scroll padding (F7). Then the Metric trigger and the
+//           column's first Select placed 2 px inside the region's top edge and 8 px under it (partly hidden), clicked on
+//           their visible part. Red before select-focus.ts: the kit put focus back with a plain focus(), which scrolled
+//           the trigger to the padding (14 or 24 px). The click is a reader's (a pointer press at a point):
+//           Playwright's locator.click scrolls its target into view first, which no mouse does
 //
 //   node scripts/scroll-checks.mjs                        serves .local/site-new on 5187 (npm run site first)
 //   node scripts/scroll-checks.mjs --base <url>           an app already served there (npm run checks passes this)
@@ -51,17 +60,19 @@
 //                                                         that removes one (the report's overscroll-behavior: auto)
 //   node scripts/scroll-checks.mjs --gated                only the parts the round's gates hold by now (GATES,
 //                                                         ROUND_TASK): what `npm run checks` runs
+//   node scripts/scroll-checks.mjs --classic              every part under classic scroll bars (launchClassic) instead
+//                                                         of overlay ones (a probe: the records and gates are overlay's)
 import { launch, launchClassic, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
 
 const PORT = 5187
-const PARTS = ['fit', 'wheel', 'fold', 'jump', 'load', 'tab', 'keys', 'back', 'narrow']
+const PARTS = ['fit', 'wheel', 'fold', 'jump', 'load', 'tab', 'keys', 'back', 'narrow', 'edge']
 // The round's task each part is a gate from (plan section 5: the parts task 2 names from task 2 on, every part from
 // task 4 on). `keys` holds before the round (the document is the main area) and must keep holding, so from task 1.
 // Each task that switches a part on raises ROUND_TASK; `npm run checks` runs `--gated`.
 // Task 3 switches on `fold`: the report's fold scenarios (454 and 80 px, the 25 px wobble) can no longer be set up,
 // because nothing folds. `tab` (on from task 2) now runs through Power and cost's and Server power's fields, always
 // open, so it holds the Tab-through-the-column jump (0 -> 477 on the fold's button) on every column page.
-const GATES = /** @type {Record<string, number>} */ ({ keys: 1, fit: 2, tab: 2, wheel: 2, back: 2, narrow: 2, fold: 3, jump: 4, load: 4 })
+const GATES = /** @type {Record<string, number>} */ ({ keys: 1, fit: 2, tab: 2, wheel: 2, back: 2, narrow: 2, fold: 3, jump: 4, load: 4, edge: 4 })
 const ROUND_TASK = 4
 // The gate's windows and pages (plan section 5, task 2): every page at three desktop sizes, a Run details link among them.
 const RUN = '#run?id=' + encodeURIComponent('H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300')
@@ -130,13 +141,14 @@ await run(async () => {
   const onlyArg = take('--only')
   const scenarioArg = take('--scenario')
   const gated = args.includes('--gated')
+  const classicAll = args.includes('--classic')
   const css = take('--css')
   const parts = onlyArg ? onlyArg.split(',') : gated ? PARTS.filter((p) => (GATES[p] ?? 99) <= ROUND_TASK) : PARTS
   const unknown = parts.filter((p) => !PARTS.includes(p))
   if (unknown.length) throw new Error(`--only takes ${PARTS.join(', ')}; got ${unknown.join(', ')}`)
   if (!base) base = await serve(SITE_NEW, PORT)
   if (!base.endsWith('/')) base += '/'
-  const browser = await launch()
+  const browser = classicAll ? await launchClassic() : await launch()
 
   let ran = 0
   let failed = 0
@@ -154,9 +166,12 @@ await run(async () => {
     console.log(`FIGURE  ${what}: measured ${r1(measured)}, report ${report}${near(measured, report) ? ' (within 1 px)' : ' (NOT within 1 px)'}`)
   }
 
-  /** A fresh window at a size, the address opened and drawn. @param {string} hash @param {number} w @param {number} h */
-  const open = async (hash, w, h) => {
-    const context = await browser.newContext({ viewport: { width: w, height: h } })
+  /**
+   * A fresh window at a size, the address opened and drawn.
+   * @param {string} hash @param {number} w @param {number} h @param {import('playwright-core').Browser} [maker] another browser
+   */
+  const open = async (hash, w, h, maker = browser) => {
+    const context = await maker.newContext({ viewport: { width: w, height: h } })
     await context.addInitScript(INIT)
     const page = await context.newPage()
     await page.goto(`${base}#${hash}`)
@@ -557,9 +572,12 @@ await run(async () => {
     }
     // RNGD vs GPU: Metric on the bar set to the first metric that does not divide by server power, so the Server power
     // card leaves the column. The Metric trigger is the control whose place is watched; the option is what is clicked.
-    const metricWithoutPower = async (/** @type {Page} */ page) => {
-      const trigger = page.getByRole('combobox', { name: 'Metric' }).first()
-      await trigger.click()
+    // The trigger is pressed where the pointer is (`at`), as a reader's mouse does. Playwright's locator.click first
+    // scrolls its target into view, to the region's 16 px scroll padding; under classic scroll bars this scenario leaves
+    // the trigger 2 px under the main area's top edge, so that scroll moved it 14 px, its event came after the list had
+    // opened, and the kit Select closed the list (feedback round 1, overlay and 720 report). No mouse scrolls on a press.
+    const metricWithoutPower = async (/** @type {Page} */ page, /** @type {{ x: number, y: number }} */ at) => {
+      await page.mouse.click(at.x, at.y)
       await page.waitForTimeout(300)
       const names = await page.getByRole('option').allInnerTexts()
       const choice = names.findIndex((n) => !/kW|rack|power/i.test(n) && !/TPS per kW/i.test(n))
@@ -1227,6 +1245,145 @@ await run(async () => {
         }
       await classic.close()
     }
+  }
+
+  // ---- edge ----------------------------------------------------------------------------------------------------------
+  // A Select at a region's edge opens on a reader's click, and choosing from it moves nothing (feedback round 1, overlay
+  // and 720 report). Under classic scroll bars, RNGD vs GPU at 1280x720 with both regions at their end leaves the Metric
+  // trigger 2 px under the main area's top edge, inside the 16 px scroll padding (F7). Playwright's locator.click
+  // scrolled it 14 px into view before pressing, the scroll event came after the list had opened, and the kit Select
+  // closed it. A pointer press scrolls nothing in Chrome, so the click here is one at a point, on the trigger's visible
+  // part. Choosing an option then scrolled the region by the same 14 px (24 px partly under the edge): the kit's
+  // return of focus to the trigger, until select-focus.ts (K74).
+  if (parts.includes('edge')) {
+    /** @type {import('playwright-core').Browser | null} */
+    let classic = null
+    try {
+      classic = classicAll ? browser : await launchClassic()
+    } catch (e) {
+      console.log(`SKIP  edge under classic scroll bars: ${e instanceof Error ? e.message : e}`)
+    }
+    /** Each region's scroll sampled every frame for 700 ms from now; `__edgeMoved` the most either moved. @param {Page} page */
+    const sampleRegions = (page) =>
+      page.evaluate(() => {
+        const w = /** @type {any} */ (window)
+        const r = w.__regions()
+        const read = () => ({ main: r.main.scrollTop, col: r.column ? r.column.scrollTop : 0 })
+        const s0 = read()
+        w.__edgeMoved = 0
+        const t0 = performance.now()
+        const tick = () => {
+          const s = read()
+          w.__edgeMoved = Math.max(w.__edgeMoved, Math.abs(s.main - s0.main), Math.abs(s.col - s0.col))
+          if (performance.now() - t0 < 700) requestAnimationFrame(tick)
+        }
+        tick()
+      })
+    /**
+     * Choose the open list's second option with the mouse, as a reader does; read how far each region scrolled at any
+     * frame up to 700 ms after, and where focus went (the kit puts it back on the trigger).
+     * @param {Page} page
+     */
+    const chooseWithMouse = async (page) => {
+      // No list open (the press before failed to open it): nothing to choose, and the verdict fails without waiting.
+      const option = page.getByRole('option').nth(1)
+      const b = (await option.count()) ? await option.boundingBox() : null
+      if (!b) return { chose: false, moved: -1, focusOnTrigger: false, triggerOffset: null }
+      await sampleRegions(page)
+      await page.mouse.click(b.x + Math.min(20, b.width / 2), b.y + b.height / 2)
+      await page.waitForTimeout(700)
+      return page.evaluate(() => {
+        const r = /** @type {any} */ (window).__regions()
+        const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
+        const region = /** @type {HTMLElement} */ (r.column && r.column.contains(t) ? r.column : r.main)
+        return {
+          chose: t.getAttribute('aria-expanded') === 'false',
+          moved: Math.round(/** @type {any} */ (window).__edgeMoved * 10) / 10,
+          focusOnTrigger: document.activeElement === t,
+          triggerOffset: Math.round((t.getBoundingClientRect().top - region.getBoundingClientRect().top) * 10) / 10,
+        }
+      })
+    }
+    /**
+     * Click the marked trigger at the middle of what shows of it inside its region; read whether its list opened and
+     * how far each region scrolled at any frame up to 700 ms after the press.
+     * @param {Page} page
+     */
+    const pressAtEdge = async (page) => {
+      const at = await page.evaluate(() => {
+        const r = /** @type {any} */ (window).__regions()
+        const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
+        const region = /** @type {HTMLElement} */ (r.column && r.column.contains(t) ? r.column : r.main)
+        const v = region.getBoundingClientRect()
+        const b = t.getBoundingClientRect()
+        const top = Math.max(b.top, v.top)
+        const bottom = Math.min(b.bottom, v.bottom)
+        const x = Math.round(b.left + Math.min(20, b.width / 2))
+        const y = (top + bottom) / 2
+        const e = document.elementFromPoint(x, y)
+        return { x, y, hit: !!e && (e === t || t.contains(e)), offsetTop: Math.round((b.top - v.top) * 10) / 10, offsetBottom: Math.round((v.bottom - b.bottom) * 10) / 10 }
+      })
+      await sampleRegions(page)
+      await page.mouse.click(at.x, at.y)
+      await page.waitForTimeout(700)
+      const after = await page.evaluate(() => {
+        const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
+        const list = document.getElementById(t.getAttribute('aria-controls') ?? '')
+        return { expanded: t.getAttribute('aria-expanded'), listShown: !!list && list.matches(':popover-open') && list.getBoundingClientRect().height > 0, moved: Math.round(/** @type {any} */ (window).__edgeMoved * 10) / 10 }
+      })
+      return { at, ...after }
+    }
+    for (const [kind, maker] of /** @type {const} */ ([['overlay', classicAll ? null : browser], ['classic', classic]])) {
+      if (!maker) continue
+      // The reported case: both regions at their end, by the wheel, as a reader gets there.
+      {
+        const page = await open('summary', 1280, 720, maker)
+        const label = `edge ${kind}: #summary 1280x720, both regions at their end, a click on Metric`
+        try {
+          await toEnd(page, 'main')
+          await toEnd(page, 'column')
+          await page.getByRole('combobox', { name: 'Metric' }).first().evaluate((el) => el.setAttribute('data-sc-target', ''))
+          const r = await pressAtEdge(page)
+          // Under classic scroll bars the trigger must be where the report found it, inside the scroll padding, or the
+          // case is not set up; under overlay ones it sits lower (18 px), and the click must open it all the same.
+          const fixture = r.at.hit && (kind === 'overlay' || (r.at.offsetTop >= 0 && r.at.offsetTop < 16))
+          verdict(`${label}: the fixture holds (the trigger hit${kind === 'classic' ? ', its top inside the 16 px scroll padding' : ''})`, fixture, r.at)
+          verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1, r)
+          const c = await chooseWithMouse(page)
+          verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1, c)
+        } finally {
+          await page.context().close()
+        }
+      }
+      // Placed: 2 px inside the region's top edge, and 8 px under it (partly hidden). A window low enough that both
+      // regions have the room (1280x560, still at 60rem and wider). Placing is set-up, by script.
+      for (const where of /** @type {const} */ (['main', 'column'])) {
+        for (const offset of [2, -8]) {
+          const page = await open('summary', 1280, 560, maker)
+          const what = where === 'main' ? 'Metric (the main area)' : "the column's first Select"
+          const label = `edge ${kind}: #summary 1280x560, ${what} ${offset >= 0 ? `${offset} px inside` : `${-offset} px under`} the region's top edge`
+          try {
+            const trigger = where === 'main' ? page.getByRole('combobox', { name: 'Metric' }).first() : page.locator('[data-region="column"] [role="combobox"]').first()
+            await trigger.evaluate((el) => el.setAttribute('data-sc-target', ''))
+            await page.evaluate(({ where, offset }) => {
+              const r = /** @type {any} */ (window).__regions()
+              const region = where === 'main' ? r.main : r.column
+              const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
+              region.scrollTop += t.getBoundingClientRect().top - (region.getBoundingClientRect().top + offset)
+            }, { where, offset })
+            await page.waitForTimeout(400)
+            const r = await pressAtEdge(page)
+            verdict(`${label}: the fixture holds (placed within 0.5 px, the trigger hit)`, r.at.hit && Math.abs(r.at.offsetTop - offset) <= 0.5, r.at)
+            verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1, r)
+            const c = await chooseWithMouse(page)
+            verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1, c)
+          } finally {
+            await page.context().close()
+          }
+        }
+      }
+    }
+    if (classic && classic !== browser) await classic.close()
   }
 
   if (figures.length) {

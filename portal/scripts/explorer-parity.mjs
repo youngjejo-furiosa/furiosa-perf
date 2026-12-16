@@ -1697,6 +1697,13 @@ export const CUSTOM_LINK_COUNT = 14
  * by its button and reads its groups, then the text-only run, and gives them the fold's names ("Rack chart" is read
  * as "Rack capacity chart"); a text-only run that is not drawn is read as the fold's disabled row (it applied nowhere
  * else). The fact record is identical line for line (portal/.local/parity/explorer-facts.txt).
+ *
+ * Feedback round 1 task 7 (F15; Codex #17 on the round's plan): "More" is drawn only where Scale applies. Where it is
+ * not drawn, Scale is read as the fold's disabled row, as the text-only run is, so the four rows stay accounted for;
+ * whether "More" is drawn is read on its own (`moreDrawn`), and compareOptions' visibility fact is replaced by one
+ * that requires "More" drawn, with Scale live in it, exactly where the old control showed (a listed replacement, proved
+ * with record-rename.mjs --prove). The asked value is compared on its own by compareScale ("scale asked, kept where it
+ * does not apply") from the page's facts.
  * @param {Page} page @param {string} base @param {string} hash
  */
 async function readOptionsAndFile(page, base, hash) {
@@ -1705,7 +1712,8 @@ async function readOptionsAndFile(page, base, hash) {
   // "More" opened through its button, as a reader opens it, so a menu that cannot be opened reads as no Scale.
   const more = page.getByRole('toolbar', { name: 'Chart controls' }).getByRole('button', { name: 'More', exact: true })
   let menuShown = false
-  if ((await more.count()) === 1) {
+  const moreDrawn = (await more.count()) === 1
+  if (moreDrawn) {
     await more.click()
     menuShown = await page.getByRole('menu', { name: 'More' }).waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)
   }
@@ -1729,7 +1737,7 @@ async function readOptionsAndFile(page, base, hash) {
         disabled: radios.every((r) => /** @type {HTMLButtonElement} */ (r).disabled),
       })
     }
-    // The open "More" menu's groups, in its order.
+    // The open "More" menu's groups, in its order. "More" not drawn (F15): Scale as the fold's disabled row.
     const menu = bar.querySelector('[role="menu"][aria-label="More"]')
     if (shown && menu?.matches(':popover-open'))
       for (const group of menu.querySelectorAll('[role="group"]')) {
@@ -1740,6 +1748,7 @@ async function readOptionsAndFile(page, base, hash) {
           disabled: items.length > 0 && items.every((r) => r.getAttribute('aria-disabled') === 'true'),
         })
       }
+    else if (![...bar.querySelectorAll('[data-slot="dropdown-menu-trigger"]')].some((b) => b.textContent === 'More')) out.push({ label: 'Scale', value: '', disabled: true })
     // The text-only run's Select in the column; not drawn (any task but Image + text): the fold's disabled row.
     const l = [...document.querySelectorAll('.side-page-column label')].find((x) => x.textContent === 'Text-only run')
     const trigger = l ? /** @type {HTMLButtonElement | null} */ (document.getElementById(l.getAttribute('for') ?? '')) : null
@@ -1774,7 +1783,7 @@ async function readOptionsAndFile(page, base, hash) {
       const [d] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }).catch(() => null), svgItem.click({ timeout: 5000 }).catch(() => null)])
       if (!d) {
         const toasts = await page.evaluate(() => [...document.querySelectorAll('[data-slot="toast"]')].map((t) => t.textContent ?? '').join(' | '))
-        return { rows, screen, screenDiffers, file: null, why: `no download (${toasts || 'no toast'})`, csv: await readCsv(page) }
+        return { rows, moreDrawn, screen, screenDiffers, file: null, why: `no download (${toasts || 'no toast'})`, csv: await readCsv(page) }
       }
       const svg = readFileSync(/** @type {string} */ (await d.path()), 'utf8')
       const read = await page.evaluate((s) => {
@@ -1788,7 +1797,7 @@ async function readOptionsAndFile(page, base, hash) {
       file = { name: d.suggestedFilename(), words: read.error ? '' : read.words, lines: read.lines }
     }
   }
-  return { rows, screen, screenDiffers, file, why, csv: await readCsv(page) }
+  return { rows, moreDrawn, screen, screenDiffers, file, why, csv: await readCsv(page) }
 }
 
 /**
@@ -1845,10 +1854,13 @@ function compareOptions(old4, seen, now) {
   const r = row('Rack capacity chart')
   const oldR = c.rackview === 'show' ? 'On' : 'Off'
   fact('Rack capacity chart (the old control)', oldR, r, r?.value === oldR && !r.disabled)
-  // The old page hid Scale where it does not apply; the new page greys it with the asked value (D55).
+  // The old page hid Scale where it does not apply; since feedback round 1 (F15) the new page draws "More", and Scale
+  // in it, only there too (D55's greyed group is gone). Replaces "Scale applies exactly where the old control showed"
+  // (Codex #17): "More" must be drawn exactly where the old control showed, and Scale live in it wherever it is.
   const s = row('Scale')
   const oldS = c.scale === null || c.scale === undefined ? null : c.scale === '8card' ? 'Per 8-card server' : 'As measured'
-  fact('Scale applies exactly where the old control showed', oldS !== null, s && !s.disabled, (oldS !== null) === !!(s && !s.disabled))
+  const nowS = { more: seen.moreDrawn, live: !!(seen.moreDrawn && s && !s.disabled) }
+  fact('Scale: "More" drawn, with Scale live in it, exactly where the old control showed (F15)', oldS !== null, nowS, (oldS !== null) === nowS.more && nowS.more === nowS.live)
   if (oldS !== null) fact('Scale (the old control)', oldS, s?.value, s?.value === oldS)
   const t = row('Text-only run')
   const oldT = c.overlay === null || c.overlay === undefined ? null : OVERLAY_WORDS[c.overlay]

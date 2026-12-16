@@ -6,8 +6,10 @@
 // name as a link that opens the run drawer (runHref, onRunOpen; slice 3 task 9). A failed batch says "failed",
 // and the reasons are listed under the table. The SLO is text only (decision 5; designer, 12 Dec): one line under the
 // table naming the pair each run was read between. A row is selected with the button in its batch cell (or a click
-// on the row); the selected row holds "copy all metrics" (decision 7). Every word and number here comes from
-// batches.ts; the copied text from the page (copyRowText). While the files load, or when one failed, the page shows
+// on the row). "Copy all metrics" (decision 7) is on the bar, before "Export CSV" (feedback round 1, F16; the designer,
+// Q7): always drawn with the same words, disabled with its reason until a row is selected, so the table's shape never
+// depends on the selection. Every word and number here comes from batches.ts; the copied text from the page
+// (copyRowText). While the files load, or when one failed, the page shows
 // BatchesStandIn: the same card and bar, from the scenario (Codex #20 on the B2 plan).
 import {
   Button,
@@ -26,7 +28,7 @@ import {
   Tooltip,
 } from '@furiosa-ai/ui-kit/components'
 import { RunLink } from '../../blocks/run-link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChipRow, revealLeft } from '../../blocks/chip-row'
 import { COPIED_MS } from '../../blocks/command-block'
 import { SeriesSwatch } from '../../blocks/series-swatch'
@@ -135,17 +137,28 @@ function MetricChips({ metric, scale, metrics, onMetric }: ChipsFor) {
   )
 }
 
-// The bar (L15): the chips, then "Export CSV" at its end, as the chart's bar ends in Export. Without onCsv, no button
-// (a failed file: the chart's failed card drops its Export too).
-function BatchesBar({ csvReady = false, onCsv, ...chips }: ChipsFor & { csvReady?: boolean; onCsv?(): void }): React.JSX.Element {
-  const csv =
-    onCsv === undefined ? undefined : (
-      <Button type="button" variant="outline" disabled={!csvReady} onClick={onCsv}>
-        Export CSV
-      </Button>
+// What "Copy all metrics" copies: the batch drawn selected, if any, and the text for a batch.
+interface CopyFor {
+  conc: number | undefined
+  copyText(conc: number): string
+}
+
+// The bar (L15): the chips, then the card's actions at its end, as the chart's bar ends in Export: "Copy all metrics"
+// (F16), then "Export CSV". Without onCsv, neither (a failed file: the chart's failed card drops its Export too).
+function BatchesBar({ csvReady = false, onCsv, copy, ...chips }: ChipsFor & { csvReady?: boolean; onCsv?(): void; copy: CopyFor | undefined }): React.JSX.Element {
+  const actions =
+    copy === undefined && onCsv === undefined ? undefined : (
+      <Stack direction="row" gap="sm">
+        {copy !== undefined && <CopyAll {...copy} />}
+        {onCsv !== undefined && (
+          <Button type="button" variant="outline" disabled={!csvReady} onClick={onCsv}>
+            Export CSV
+          </Button>
+        )}
+      </Stack>
     )
   return (
-    <ViewBar label="Batches controls" end={csv}>
+    <ViewBar label="Batches controls" end={actions}>
       <div className="view-bar-item">
         <MetricChips {...chips} />
       </div>
@@ -172,48 +185,87 @@ export function BatchesStandIn(props: BatchesStandInProps): React.JSX.Element {
 // BatchesBar as the drawn card in the same places.
 // While the files load (children is the loading line) the card keeps the height it had with its table (F10); a failed
 // file (nothing under the bar) lets go.
+// "Copy all metrics" is drawn disabled while the files load, where the drawn card has it, so the bar does not move when
+// the table arrives; with a failed file it goes with "Export CSV".
+const NO_TEXT = () => ''
 function standInCard({ follows, onCsv, children, ...chips }: BatchesStandInProps): React.JSX.Element {
+  const copy = onCsv === undefined ? undefined : { conc: undefined, copyText: NO_TEXT }
   return (
-    <Panel title="Batches" bar={<BatchesBar {...chips} onCsv={onCsv} csvReady={false} />} description={batchesFollowText({ follows })} raised busy={children !== null && children !== undefined}>
+    <Panel title="Batches" bar={<BatchesBar {...chips} onCsv={onCsv} csvReady={false} copy={copy} />} description={batchesFollowText({ follows })} raised busy={children !== null && children !== undefined}>
       {children}
     </Panel>
   )
 }
 
-// "Copy all metrics" on the selected row: a ghost button with a tooltip; its label reads "Copied" for a moment, as
-// slice 1's Copy does (D11), and a hidden status says so for assistive technology.
-function CopyAll({ conc, copyText }: { conc: number; copyText(conc: number): string }) {
-  const [copied, setCopied] = useState<number | null>(null)
+// Why "Copy all metrics" cannot be pressed with no row selected (F16), and what it copies once one is.
+export const COPY_REASON = 'Select a batch to copy its metrics'
+export const copyAbout = (conc: number): string => `Every metric at b${conc} for each run, tab-separated, after the three lines that describe the comparison`
+
+// "Copy all metrics" on the Batches bar (F16): an outline button of the bar's size, with a tooltip. Disabled with its
+// reason while no row is drawn selected; with one, the tooltip names its batch. On success its label reads "Copied"
+// for a moment, as slice 1's Copy does (D11), and a hidden status says so for assistive technology.
+// - Its width never changes (Codex #18 on the round's plan): both labels are laid in the same grid cell, the one not
+//   shown hidden, so the button is as wide as the longer one whichever shows, and nothing on the bar moves or wraps.
+// - "Copied" belongs to the text it copied, never to a batch number (Codex #18): it shows only while the button would
+//   copy that same text. Any change of what it would copy (another row, none, another comparison at the same batch)
+//   forgets the success, and a clipboard write still on its way when that happens shows nothing when it lands.
+function CopyAll({ conc, copyText }: CopyFor) {
+  const id = useId()
+  const text = conc === undefined ? undefined : copyText(conc)
+  const [copied, setCopied] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Bumped by every change of the text; a write that lands under an older one is stale.
+  const epoch = useRef(0)
+  useEffect(() => {
+    epoch.current += 1
+    clearTimeout(timer.current)
+    setCopied(null)
+  }, [text])
   useEffect(() => () => clearTimeout(timer.current), [])
   const copy = () => {
-    navigator.clipboard.writeText(copyText(conc)).then(
+    if (text === undefined) return
+    const written = text
+    const at = epoch.current
+    navigator.clipboard.writeText(written).then(
       () => {
+        if (epoch.current !== at) return
         clearTimeout(timer.current)
-        setCopied(conc)
+        setCopied(written)
         timer.current = setTimeout(() => setCopied(null), COPIED_MS)
       },
       () => {},
     )
   }
-  const done = copied === conc
+  const done = text !== undefined && copied === text
+  const about = conc === undefined ? COPY_REASON : copyAbout(conc)
   return (
-    <>
-      <Tooltip label={`Every metric at b${conc} for each run, tab-separated, after the three lines that describe the comparison`}>
-        <Button size="xs" type="button" variant="ghost" onClick={copy}>
-          {done ? 'Copied' : 'Copy all metrics'}
+    // ui-kit-gap: a button whose label turns to "Copied" for a moment keeps its width (kit ask candidate K73); the
+    // kit's Button keeps its width only for its arrow.
+    <span className="batches-copy">
+      <Tooltip label={about}>
+        <Button aria-describedby={`${id}-about`} data-copy-all="" disabled={conc === undefined} onClick={copy} type="button" variant="outline">
+          <span className="batches-copy-labels">
+            {done ? <span aria-hidden="true">Copy all metrics</span> : <span data-shown="">Copy all metrics</span>}
+            {done ? <span data-shown="">Copied</span> : <span aria-hidden="true">Copied</span>}
+          </span>
         </Button>
       </Tooltip>
+      {/* What describes the button itself: the kit's Tooltip describes its own wrapper, which takes no focus. */}
+      <span className="batches-hidden" id={`${id}-about`}>
+        {about}
+      </span>
       <span role="status" className="batches-hidden">
         {done ? 'Copied' : ''}
       </span>
-    </>
+    </span>
   )
 }
 
 export function BatchesPanel({ model, waiting, metrics, runHref, onRunOpen, selected, onSelect, onMetric, copyText, csvReady = false, onCsv }: BatchesPanelProps): React.JSX.Element {
   if (model === undefined) return standInCard({ metric: waiting.metric, scale: waiting.scale, follows: waiting.follows, metrics, onMetric, onCsv, children: waiting.children })
-  const bar = <BatchesBar metric={model.metric} scale={model.scale} metrics={metrics} onMetric={onMetric} csvReady={csvReady} onCsv={onCsv} />
+  // The batch drawn selected: a batch the table lacks selects nothing, and copies nothing (Codex #18).
+  const shown = model.rows.some((r) => r.conc === selected) ? selected : undefined
+  const bar = <BatchesBar metric={model.metric} scale={model.scale} metrics={metrics} onMetric={onMetric} csvReady={csvReady} onCsv={onCsv} copy={{ conc: shown, copyText }} />
   // The follow line (batches.ts), the card's description under its title.
   const follow = batchesFollowText(model)
   const failed = batchesFailureText(model)
@@ -224,12 +276,11 @@ export function BatchesPanel({ model, waiting, metrics, runHref, onRunOpen, sele
         <p className="batches-note">No run to show.</p>
       </Panel>
     )
-  const shown = model.rows.some((r) => r.conc === selected) ? selected : undefined
   const pick = (conc: number) => onSelect(conc === shown ? undefined : conc)
   return (
     <Panel title="Batches" bar={bar} description={follow} raised>
       <Stack gap="sm">
-        <BatchesTable model={model} runHref={runHref} onRunOpen={onRunOpen} shown={shown} pick={pick} copyText={copyText} />
+        <BatchesTable model={model} runHref={runHref} onRunOpen={onRunOpen} shown={shown} pick={pick} />
         <p className="batches-note" data-batches-slo="">
           {joinUnits(batchesSloText(model))}
         </p>
@@ -264,11 +315,11 @@ interface BatchesTableProps {
   // The selected batch, if the table has it; pick toggles a row.
   shown: number | undefined
   pick(conc: number): void
-  copyText(conc: number): string
 }
 
-// The table (L15): as wide as its card, the Batch column narrow and on the title's edge (batches-panel.css).
-function BatchesTable({ model, runHref, onRunOpen, shown, pick, copyText }: BatchesTableProps): React.JSX.Element {
+// The table (L15): as wide as its card, the Batch column narrow and on the title's edge (batches-panel.css). Its shape
+// never depends on the selection (F16): selecting a row only marks it.
+function BatchesTable({ model, runHref, onRunOpen, shown, pick }: BatchesTableProps): React.JSX.Element {
   const name = `Batches · ${model.label}`
   return (
     // ui-kit-gap: a table's scroll box that brings a focused cell's link or button whole into view (kit ask K53).
@@ -292,9 +343,6 @@ function BatchesTable({ model, runHref, onRunOpen, shown, pick, copyText }: Batc
               <span className="batches-sub">{c.sub}</span>
             </TableHead>
           ))}
-          <TableHead className="batches-action">
-            <span className="batches-hidden">Copy</span>
-          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -304,7 +352,7 @@ function BatchesTable({ model, runHref, onRunOpen, shown, pick, copyText }: Batc
             data-batch={r.conc}
             selected={r.conc === shown}
             className="batches-row"
-            // A click anywhere on the row selects it too; its buttons do their own work.
+            // A click anywhere on the row selects it too; its buttons and links do their own work.
             onClick={(e) => {
               if (!(e.target instanceof Element && e.target.closest('button, a'))) pick(r.conc)
             }}
@@ -319,7 +367,6 @@ function BatchesTable({ model, runHref, onRunOpen, shown, pick, copyText }: Batc
                 {cellText(c)}
               </TableCell>
             ))}
-            <TableCell className="batches-action">{r.conc === shown && <CopyAll conc={r.conc} copyText={copyText} />}</TableCell>
           </TableRow>
         ))}
       </TableBody>

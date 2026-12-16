@@ -10,7 +10,7 @@
 //             document does not scroll (the app layout, feedback round 1 F1-F2; was: the column sticks)
 //   scrolls   in a short window the column scrolls by itself, inside the window, and its region is then a named tab stop
 //   keyboard  Tab reaches every control of the column, in order, each with a visible ring, then the chart bar's
-//             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, More, Export);
+//             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, Export; "More" only where Scale applies, F15);
 //             the Task chips move with the arrows and Space picks; the model list is used with typing, the arrows and
 //             Enter; Compare's view switch is one stop, and all four arrows choose the view they move to, wrapping,
 //             each a history entry, Tab then leaving it (B2 task 5; Codex #2)
@@ -325,7 +325,7 @@ await run(async () => {
       await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
       /** @type {{ what: string, ring: boolean, inColumn: boolean, region: boolean }[]} */
       const stops = []
-      // Past the column, the chart bar's six stops (and nothing else first).
+      // Past the column, the chart bar's five stops on TPS per kW (and nothing else first; no "More" there, F15).
       let after = 0
       for (let i = 0; i < 50; i++) {
         await page.keyboard.press('Tab')
@@ -351,8 +351,8 @@ await run(async () => {
           return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.trim(), ring, inColumn: !!el.closest('.side-page-column'), region: el.hasAttribute('data-region'), focusVisible: el.matches(':focus-visible'), css: css.boxShadow.slice(0, 40) }
         })
         stops.push(stop)
-        // The main area itself is a stop while it overflows (the app layout): not one of the bar's six.
-        if (!stop.inColumn && !stop.region && ++after === 6) break
+        // The main area itself is a stop while it overflows (the app layout): not one of the bar's stops.
+        if (!stop.inColumn && !stop.region && ++after === 5) break
       }
       // A list a control opened on focus (the combobox does) is closed by Tab; nothing else is expected to open.
       const inColumn = stops.filter((s) => s.inColumn)
@@ -376,11 +376,12 @@ await run(async () => {
       verdict('Tab reaches every control of the column in order, each with a visible ring; the view switch one stop; no stop on a group title (Power and cost\'s too: nothing folds, F11); no chart control in the column; rack power the last stop',
         reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && viewStops.length === 1 && titleStops.length === 0 && chartStops.length === 0 && lastIsRack,
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
-      // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words).
-      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'radio Off', 'button More', 'button Export']
+      // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words). No "More" on
+      // TPS per kW, where Scale does not apply (feedback round 1, F15).
+      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'radio Off', 'button Export']
       const outside = stops.filter((s) => !s.inColumn && !s.region)
       const mainStop = stops.filter((s) => !s.inColumn && s.region)
-      verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, More, Export, in order, each with a visible ring',
+      verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, Export (no More on TPS per kW, F15), in order, each with a visible ring',
         outside.map((s) => s.what).join(' | ') === barWant.join(' | ') && outside.every((s) => s.ring) && mainStop.every((s) => s.ring),
         [...mainStop, ...outside].map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
 
@@ -1369,9 +1370,9 @@ await run(async () => {
       await page.waitForFunction(() => /rn=8/.test(location.hash), null, { timeout: 5000 }).catch(() => {})
       await settle()
       const swapped = await view()
-      // "Copy all metrics" on b32 carries the note in its basis lines.
+      // "Copy all metrics" on b32 carries the note in its basis lines (the button on the Batches bar since F16).
       await page.locator('tr[data-batch="32"] button').first().click()
-      await page.locator('tr[data-batch="32"]').getByRole('button', { name: /Copy all metrics/ }).click()
+      await page.getByRole('toolbar', { name: 'Batches controls' }).getByRole('button', { name: 'Copy all metrics', exact: true }).click()
       await page.waitForTimeout(300)
       // @ts-ignore
       const copied = await page.evaluate(() => window.__handed.at(-1) ?? '')

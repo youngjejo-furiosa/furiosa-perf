@@ -117,7 +117,8 @@ await run(async () => {
       for (const [name, hash, unfold] of /** @type {[string, string, boolean][]} */ ([
         ['options-closed', '#explorer', false],
         ['options-open', '#explorer?task=image-text&model=s4-image&y=out', true],
-        ['options-open-disabled-rows', '#explorer', true],
+        // ('options-open-disabled-rows' went with feedback round 1, F15: "More" is not drawn where Scale does not
+        // apply, so there is no menu of disabled rows to picture.)
       ])) {
         // The options are on the chart bar since 14 Dec: the window, with "More" open where asked.
         const page = await open(hash, width, width === 1440 ? { scale } : {})

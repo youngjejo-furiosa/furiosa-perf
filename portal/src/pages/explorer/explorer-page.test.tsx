@@ -123,28 +123,30 @@ describe('ExplorerView', () => {
       expect(column, label).not.toContain(label)
   })
 
-  it('the chart bar: first in the chart card, in its own box above its title, no rule under it; Y axis · metric, X axis, Y scale, Rack chart, More, then Export at its end (B2 L10)', () => {
-    const html = draw(scenario({}))
-    const main = html.slice(html.indexOf('side-page-main'))
-    const from = main.indexOf('data-slot="card"')
-    // The chart's card alone, up to the next card (Batches).
-    const card = main.slice(from, main.indexOf('data-slot="card"', from + 1))
-    // The bar's box is the card's first child and holds only the toolbar; the head follows it straight away.
-    expect(card).toMatch(/^data-slot="card" class="ui-card" [^>]*><div class="panel-bar"><div [^>]*role="toolbar"/)
-    const head = card.indexOf('<div data-slot="card-header"')
-    expect(head).toBeGreaterThan(0)
-    expect(card.slice(0, head)).toMatch(/<\/div><\/div>$/)
-    const bar = card.slice(0, head)
-    expect(bar).toMatch(/aria-label="Chart controls"/)
-    expect(bar.match(/role="toolbar"/g)).toHaveLength(1)
-    // No rule in the bar, between the bar and the head, or in the head (the menus' own separators, inside their
-    // closed lists, are not rules on the card).
-    expect(card.slice(0, card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="separator"|role="separator"(?![^>]*dropdown-menu-separator)|<hr\b/)
-    expect(head).toBeLessThan(card.indexOf('<h2'))
-    const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)</g)].map((m) => m[1] ?? m[2])
-    expect(along).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'Export'])
-    // Export is no longer at the right of the title's head.
-    expect(card).not.toContain('card-action')
+  it('the chart bar: first in the chart card, in its own box above its title, no rule under it; Y axis · metric, X axis, Y scale, Rack chart, More (where Scale applies, F15), then Export at its end (B2 L10)', () => {
+    for (const [y, want] of [['out', ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'Export']], ['tps_kw', ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Export']]] as const) {
+      const html = draw(scenario({ y }))
+      const main = html.slice(html.indexOf('side-page-main'))
+      const from = main.indexOf('data-slot="card"')
+      // The chart's card alone, up to the next card (Batches).
+      const card = main.slice(from, main.indexOf('data-slot="card"', from + 1))
+      // The bar's box is the card's first child and holds only the toolbar; the head follows it straight away.
+      expect(card).toMatch(/^data-slot="card" class="ui-card" [^>]*><div class="panel-bar"><div [^>]*role="toolbar"/)
+      const head = card.indexOf('<div data-slot="card-header"')
+      expect(head).toBeGreaterThan(0)
+      expect(card.slice(0, head)).toMatch(/<\/div><\/div>$/)
+      const bar = card.slice(0, head)
+      expect(bar).toMatch(/aria-label="Chart controls"/)
+      expect(bar.match(/role="toolbar"/g)).toHaveLength(1)
+      // No rule in the bar, between the bar and the head, or in the head (the menus' own separators, inside their
+      // closed lists, are not rules on the card).
+      expect(card.slice(0, card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="separator"|role="separator"(?![^>]*dropdown-menu-separator)|<hr\b/)
+      expect(head).toBeLessThan(card.indexOf('<h2'))
+      const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)</g)].map((m) => m[1] ?? m[2])
+      expect(along, y).toEqual(want)
+      // Export is no longer at the right of the title's head.
+      expect(card).not.toContain('card-action')
+    }
   })
 
   it('every card in the main column is raised, the kit’s default Card, with a 16 px title, in every state (B2 L2, L4)', () => {
@@ -474,19 +476,24 @@ describe('Batches of the pair (plan task 9)', () => {
     expect(table({ y: 'out', table: 'tpot99' })).toBe('TPOT p99')
     expect(table({ y: 'ttft50', table: 'tpot99' })).toBe('TPOT p99')
   })
-  it('the selected batch is the page’s: its row selected, with "copy all metrics" whose text is copyRowText', () => {
+  // The Batches card from its bar ("Copy all metrics" is on the bar since F16).
+  const batchesCard = (html: string) => html.slice(html.lastIndexOf('data-slot="card"', html.indexOf('aria-label="Batches controls"')))
+  const copyButton = (html: string) => /<button[^>]*data-copy-all[^>]*>/.exec(batchesCard(html))?.[0]
+  it('the selected batch is the page’s: its row selected, and "copy all metrics" on the bar can be pressed; its text is copyRowText', () => {
     const s = scenario({})
-    const html = batches(renderToStaticMarkup(<ExplorerView state={s} runs={LOADED} {...extras(s)} selected={32} {...NOOP} />))
+    const full = renderToStaticMarkup(<ExplorerView state={s} runs={LOADED} {...extras(s)} selected={32} {...NOOP} />)
+    const html = batches(full)
     expect(/<tr[^>]*data-batch="32"[^>]*>/.exec(html)?.[0]).toMatch(/aria-selected="true"/)
-    expect(html).toContain('Copy all metrics')
+    expect(copyButton(full)).toBeDefined()
+    expect(copyButton(full)).not.toMatch(/\sdisabled=""/)
     expect(batchesCopy(s, 32)).toMatch(/^gemma-4-31B-it-FP8-block · Text · 1024\/1024\n.*\n.*\nMetric at b32\tRNGD ×4 · furiosa-llm 2026.4.0\tRTX PRO 6000 ×2 · vLLM 0.12.0\nTPS per kW\t/)
   })
   it('a selected batch the table lacks selects nothing (b=512 on the default pair)', () => {
     const s = scenario({ b: '512' })
     if (s.state !== 'ready') throw new Error('not ready')
-    const html = batches(renderToStaticMarkup(<ExplorerView state={s} runs={LOADED} {...extras(s)} selected={readExplorer({ b: '512' }).b} {...NOOP} />))
-    expect(html).not.toContain('aria-selected="true"')
-    expect(html).not.toContain('Copy all metrics')
+    const full = renderToStaticMarkup(<ExplorerView state={s} runs={LOADED} {...extras(s)} selected={readExplorer({ b: '512' }).b} {...NOOP} />)
+    expect(batches(full)).not.toContain('aria-selected="true"')
+    expect(copyButton(full)).toMatch(/\sdisabled=""/)
   })
   // Slice 3, task 2: `b` (a row selected) and `drawer` are in the address now, and changing either does not end the
   // swap note; any other key does.

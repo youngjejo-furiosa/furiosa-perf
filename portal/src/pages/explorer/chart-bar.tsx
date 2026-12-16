@@ -3,9 +3,11 @@
 // lines, curve, rack chart) stays one block under it. In order: "Y axis · metric" (the kit's Select, one group per kind
 // of metric and "Cost (TCO) or custom…" last, after a rule, which draws the address's formula and opens the formula
 // panel under the chart; slice 4 task 7, D64), "X axis", "Y scale" and "Rack chart" as chips, and "More" holding Scale;
-// the page's actions (Export, D71) at its end. Every option row comes from options.ts as the fold had it (D55): Scale,
-// where it does not apply, stays disabled with its value and its reason. Pure drawing: what a choice writes is the
-// page's (CHANGES).
+// the page's actions (Export, D71) at its end. Every option row comes from options.ts as the fold had it (D55). "More"
+// is drawn only where Scale applies (feedback round 1, F15: Output TPS, Total TPS and Power, dependsOn.deviceCount);
+// elsewhere it is not drawn at all, and the Scale row stays in the rows with its asked value and reason, so
+// `scale=8card` stays in the address and works again once Y is one of those. Export is in the bar's end slot, so
+// nothing moves when "More" comes or goes. Pure drawing: what a choice writes is the page's (CHANGES).
 import { SelectGroup, SelectItem, SelectLabel, SelectSeparator } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, type ReactNode } from 'react'
 import { ViewBar, ViewBarChips, ViewBarMenu, ViewBarSelect } from '../../blocks/view-bar'
@@ -38,7 +40,8 @@ export function barRows(s: ExplorerScenario): OptionRow[] {
 }
 
 export function ChartBar({ y, x, onY, onX, rows, onOption, end }: ChartBarProps): React.JSX.Element {
-  const more = rows.filter((r) => IN_MORE.has(r.key))
+  // Only the rows that apply (F15): a menu of nothing but disabled items is not drawn.
+  const more = rows.filter((r) => IN_MORE.has(r.key) && r.applies)
   return (
     <ViewBar label={LABEL} end={end}>
       <ViewBarSelect
@@ -72,7 +75,7 @@ export function ChartBar({ y, x, onY, onX, rows, onOption, end }: ChartBarProps)
       {more.length > 0 && (
         <ViewBarMenu
           label={MORE}
-          groups={more.map((r) => ({ key: r.key, label: r.label, choices: r.choices, value: r.value, disabled: !r.applies, reason: r.reason }))}
+          groups={more.map((r) => ({ key: r.key, label: r.label, choices: r.choices, value: r.value }))}
           onChoose={(key, value) => {
             const row = more.find((r) => r.key === key)
             if (row !== undefined) onOption(row.key, value)
