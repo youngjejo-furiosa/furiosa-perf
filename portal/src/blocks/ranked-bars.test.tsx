@@ -82,6 +82,14 @@ describe('RankedBars', () => {
     expect(heads.every((h) => /tabindex="-1"/.test(h))).toBe(true)
     expect(heads.map((h) => /data-shown-row="([^"]*)"/.exec(h)?.[1])).toEqual(ROWS.map((r) => r.model))
   })
+  it('each model name takes the shared row title (F19: 16 px medium); the column head "Model" stays a column head', () => {
+    const heads = [...html.matchAll(/<th ([^>]*scope="row"[^>]*)>/g)].map((m) => m[1] ?? '')
+    expect(heads.every((h) => /class="[^"]*\brow-title\b[^"]*"/.test(h))).toBe(true)
+    const colHeads = [...html.matchAll(/<th ([^>]*scope="col"[^>]*)>/g)].map((m) => m[1] ?? '')
+    expect(colHeads.some((h) => /\brow-title\b/.test(h))).toBe(false)
+    // The notes after a name keep their own type (12 px mono), not the title's.
+    expect(html).toMatch(/<span class="ranked-bars-note">/)
+  })
   it('the multiple in its own cell, as shown and said; muted below 1× only', () => {
     const cells = bodyRows(html).map((r) => /<td [^>]*class="[^"]*ranked-bars-multiple-cell[^"]*"[^>]*>([\s\S]*?)<\/td>/.exec(r)?.[1] ?? '')
     expect(cells.map((c) => text(seen(c)))).toEqual(['≥2.98×', '0.85×', '—'])

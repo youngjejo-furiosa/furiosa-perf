@@ -38,6 +38,18 @@ describe('ModelTiles', () => {
   })
 })
 
+// F19 (feedback round 1 task 9): the model name is the main information, so a tile's title is the kit Item's own title
+// at the md size, 16 px (the Item's knob, set on the tile's own class; the kit's title is already medium).
+describe('ModelTiles, the name size (F19)', () => {
+  it("the tile's own class sets the kit Item's title size to the kit's md size, and nothing else of the title", async () => {
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync(new URL('./model-tiles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = /\.model-tiles-tile\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule).toMatch(/--ui-item-title-size:\s*var\(--ui-font-size-md\)/)
+    expect(css).not.toMatch(/\.ui-item-title/)
+  })
+})
+
 // Slice 6 D146 (Codex #15 on its plan): a tile is picked by an id of its own, apart from its title. Releases' tiles are a
 // model and a count (`model|n`), so one model can have two tiles. This fixture's ids differ from its titles.
 describe('ModelTiles, picked by id', () => {

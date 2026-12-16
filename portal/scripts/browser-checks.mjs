@@ -92,7 +92,8 @@
 //               power only for their metrics; Server power always open with "kW" (F11), a typed figure kept; dev=best kept across
 //               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units;
 //               Models and Show (F17): Show only under All, the bar unmoved as it comes and goes, the Featured line (F18),
-//               no step under Featured, "Show all models" on the empty line
+//               no step under Featured, "Show all models" on the empty line; model names 16 px medium on the rows and
+//               tiles, none cut at 1440 (F19)
 //
 // Data (slice 7 task 5), on the same assembled site:
 //   data-checks       scripts/data-checks.mjs: the filters through a reload with no Back step, "All" and an emptied

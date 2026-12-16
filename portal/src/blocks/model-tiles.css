@@ -2,6 +2,9 @@
 
 /* A tile fills its cell, so a row of tiles lines up, its text from the top. */
 .model-tiles-tile {
+  /* The model name is the tile's main information: the kit Item's own title knob at the md size, 16 px, its weight
+   * already the kit's medium (F19; designer, 15 Dec). */
+  --ui-item-title-size: var(--ui-font-size-md);
   block-size: 100%;
   align-items: start;
   text-align: start;

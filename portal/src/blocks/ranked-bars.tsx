@@ -1,6 +1,7 @@
 // RNGD vs GPU's ranked bars (D95; designer, 10 Dec: option A, the roomier rows, the multiple dimmed below 1×; slice 5
 // task 7): a kit Table at its default size, one row per model, best multiple first.
-//   - Model: the row's header (scope="row"), its notes after it in the subtle colour (D97).
+//   - Model: the row's header (scope="row"), in the shared row title, 16 px medium (F19), its notes after it in the
+//     subtle colour (D97).
 //   - Multiple: two decimals with its bound's mark, mono, in the text colour from 1×, muted below (no red); a dash where
 //     there is none (D100 (9)).
 //   - The bars: two per row, RNGD's over the GPU's, the lengths given (the old scale over the rows shown, rank.ts). They
@@ -15,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Fragment } from 'react'
 import type { RankedBarRow } from '../domain/summary/page'
 import './ranked-bars.css'
+import './row-title.css'
 
 export interface RankedBarsProps {
   rows: readonly RankedBarRow[]
@@ -51,7 +53,8 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
         {rows.map((r) => (
           <TableRow key={r.model}>
             {/* tabIndex -1 and data-shown-row: the page sends focus here when a last "more" step shows this row first. */}
-            <TableHead className="ranked-bars-model" scope="row" tabIndex={-1} data-shown-row={r.model}>
+            {/* row-title: the model name is the row's main information, 16 px medium (F19); its notes keep their own type. */}
+            <TableHead className="ranked-bars-model row-title" scope="row" tabIndex={-1} data-shown-row={r.model}>
               {r.model}
               {r.notes.map((n, i) => (
                 <Fragment key={i}>

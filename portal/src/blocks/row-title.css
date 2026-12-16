@@ -1,0 +1,9 @@
+/* The shared row title (feedback round 1, F19): the name a table row is about, as the model on RNGD vs GPU's ranked rows
+ * and, when its table comes, on Releases'. The designer, 15 Dec: "the model name should become larger in size as they
+ * are the main information". The kit's row-title look (its Item title at lg, its job and model rows): the subhead's
+ * 16 px in the sans, at the kit's one emphasis weight. Put on the row's header cell with className; what follows the
+ * name in the cell (a row's notes) keeps its own type. Tokens only, and no rule aims at a kit class. */
+.row-title {
+  font: var(--ui-text-subhead);
+  font-weight: var(--ui-font-weight-medium);
+}

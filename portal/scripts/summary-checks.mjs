@@ -45,6 +45,10 @@
 //             goes to the first row or tile it showed (task 8; Codex #15)
 //   models    feedback round 1 task 8 (F17, F18): the Models chips pressed by pointer, Show comes and goes after them
 //             with Metric and Models unmoved, at 1440 and 375; the Featured line exactly under Featured; no step
+//   names     feedback round 1 task 9 (F19): at 1440 and 375, every ranked row's model name and every tile's title is
+//             16 px medium in the kit's sans (rows: the shared row-title class, 16/24; tiles: the kit Item's title at
+//             the md size, 16/22.4); a row's notes stay 12 px mono, regular; at 1440 no name is cut and the table
+//             doesn't scroll sideways. Names that wrap are listed, not failed
 //   race      the stale-result race (Codex #24): a run file of comparison A held, B chosen and drawn, then A answers
 //             late (or fails late, or Back is pressed while A loads): the page ends showing B, its controls, run IDs,
 //             values, tiles and chart those of B opened fresh
@@ -64,7 +68,7 @@ import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'models', 'perbatch']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'models', 'names', 'perbatch']
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -890,6 +894,65 @@ await run(async () => {
       const t = await read(tiles)
       verdict('models no step under Featured on the per-batch body (F17)', t.step === 0 && !t.show && t.line === t.featured && t.line !== null, t)
       await tiles.close()
+    }
+
+    // ---- names (feedback round 1 task 9, F19) ---------------------------------------------------------------------
+    if (parts.includes('names')) {
+      // The model names are the main information: 16 px medium in the kit's sans on every ranked row (the shared
+      // row-title class: the subhead's 16/24, at the medium weight) and every tile (the kit Item's title at the md
+      // size: 16, its own line height 1.4). A row's notes stay 12 px mono, regular. At 1440 no name is cut and the
+      // table doesn't scroll sideways; a long name wraps (listed, not failed).
+      /** @param {Page} page */
+      const read = (page) =>
+        page.evaluate(() => {
+          const root = getComputedStyle(document.documentElement)
+          const first = (/** @type {string} */ f) => f.split(',')[0]?.trim().replace(/^["']|["']$/g, '') ?? ''
+          const sans = first(root.getPropertyValue('--ui-font-sans'))
+          const mono = first(root.getPropertyValue('--ui-font-mono'))
+          const lines = (/** @type {Node} */ node) => {
+            const r = document.createRange()
+            r.selectNodeContents(node)
+            return new Set([...r.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top))).size
+          }
+          const type = (/** @type {Element} */ e) => {
+            const s = getComputedStyle(e)
+            return { size: s.fontSize, weight: s.fontWeight, lineHeight: s.lineHeight, family: first(s.fontFamily) }
+          }
+          const cut = (/** @type {Element} */ e) => e.scrollWidth > e.clientWidth + 0.5 || getComputedStyle(e).textOverflow === 'ellipsis'
+          const rows = [...document.querySelectorAll('.ranked-bars tbody th[scope="row"]')].map((th) => {
+            const name = [...th.childNodes].find((n) => n.nodeType === 3)
+            return { name: name?.textContent ?? '', ...type(th), lines: name ? lines(name) : 0, cut: cut(th), notes: [...th.querySelectorAll('.ranked-bars-note')].map(type) }
+          })
+          const tiles = [...document.querySelectorAll('.model-tiles [data-slot="item-title"]')].map((t) => ({ name: t.textContent ?? '', ...type(t), lines: lines(t), cut: cut(t), notes: [] }))
+          const box = document.querySelector('.ranked-bars')?.closest('[data-slot="table-container"]')
+          return { sans, mono, rows, tiles, sideways: box ? box.scrollWidth > box.clientWidth + 0.5 : null }
+        })
+      for (const [w, h] of [[1440, 1000], [375, 800]]) {
+        for (const [what, hash] of [['ranked rows', '#summary?show=all'], ['tiles', '#summary?metric=tps&show=all']]) {
+          const page = await open(hash, w, h)
+          const r = await read(page)
+          const names = what === 'tiles' ? r.tiles : r.rows
+          const lh = what === 'tiles' ? '22.4px' : '24px'
+          const isName = (/** @type {{ size: string, weight: string, lineHeight: string, family: string }} */ n) => n.size === '16px' && n.weight === '500' && n.lineHeight === lh && n.family === r.sans
+          const notes = r.rows.flatMap((x) => x.notes)
+          const ok =
+            names.length > 0 &&
+            names.every(isName) &&
+            notes.every((n) => n.size === '12px' && n.weight === '400' && n.family === r.mono) &&
+            (what === 'tiles' || notes.length > 0) &&
+            (w < 600 || (names.every((n) => !n.cut) && r.sideways !== true))
+          const odd = names.filter((n) => !isName(n) || (w >= 600 && n.cut))
+          verdict(`names ${what} at ${w}: every name 16 px medium in ${r.sans}${what === 'tiles' ? '' : ', its notes 12 px mono'}${w < 600 ? '' : ', none cut, no sideways scroll'} (F19)`, ok, {
+            names: names.length,
+            first: { ...names[0], notes: undefined },
+            notes: notes.length,
+            odd: odd.slice(0, 3).map((n) => ({ ...n, notes: undefined })),
+            wrapped: names.filter((n) => n.lines > 1).map((n) => n.name),
+            sideways: r.sideways,
+          })
+          await page.close()
+        }
+      }
     }
 
     // ---- race (Codex #24) ---------------------------------------------------------------------------------------
