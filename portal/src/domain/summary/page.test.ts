@@ -6,7 +6,8 @@ import { readSummary, resolveSummary } from './state'
 import { HARDWARE, INDEX, LINKS, SITE_FEATURED, sampleFile, settingsOf } from './summary.testing'
 import { rank } from './rank'
 import { panelWords } from './words'
-import { pageFacts, perBatchBody, pickPatch, pickTiles, rankedBarRows, selectPatch, summaryControls } from './page'
+import { featuredCount, pageFacts, perBatchBody, pickPatch, pickTiles, rankedBarRows, selectPatch, showDrawn, summaryControls } from './page'
+import { featuredLine } from '../show'
 import { batchLine, labelsInFull } from '../batch-chart'
 import { numberPatch } from '../controls'
 import { powerCard } from '../server-power'
@@ -44,11 +45,16 @@ describe('the controls, on every reference link, as the old page drew them (D87:
       expect(c.rack?.value ?? null).toBe(s.metric.uses.rack ? o.rackKw : null)
       // Server power: the two families in use, only for a metric that divides by it (summary.js:49, D99).
       expect(c.power?.fields.map((f) => f.family) ?? []).toEqual(o.powerFamilies)
-      // Show (task 7, on the panel's bar): "Featured models" only with a featured list, then Top 10, 20, 50 and All
-      // (common.js:404-407), the value the old page settled on.
+      // Models and Show (F17, on the panel's bar): the Models chips only with a featured list, on Featured where the old
+      // page settled on its featured list; Show with Top 10, 20, 50 and All models, holding the value the old page
+      // settled on. Together they write exactly the old select's values (common.js:404-407).
+      expect(c.models?.key).toBe(o.featured.length ? 'show' : undefined)
+      expect(c.models?.value).toBe(o.featured.length ? (o.show === 'featured' ? 'featured' : 'all') : undefined)
+      expect(c.models?.options.map((x) => x.value)).toEqual(o.featured.length ? ['featured', 'all'] : undefined)
       expect(c.show.key).toBe('show')
       expect(c.show.value).toBe(String(o.show))
-      expect(c.show.options.map((x) => x.value)).toEqual([...(o.featured.length ? ['featured'] : []), '10', '20', '50', 'all'])
+      expect(c.show.options.map((x) => x.value)).toEqual(['10', '20', '50', 'all'])
+      expect(showDrawn(c)).toBe(!o.featured.length || o.show !== 'featured')
     })
   }
 })
@@ -60,8 +66,10 @@ describe('labels (D87: the shared ones)', () => {
     expect(c.shape.label).toBe('Shape · ISL / OSL')
     expect(c.slo?.label).toBe('SLO · tok/s per user')
     expect(c.metric.label).toBe('Metric')
+    expect(c.models?.label).toBe('Models')
+    expect(c.models?.options.map((x) => x.label)).toEqual(['Featured', 'All'])
     expect(c.show.label).toBe('Show')
-    expect(c.show.options.map((x) => x.label)).toEqual(['Featured models', 'Top 10', 'Top 20', 'Top 50', 'All models'])
+    expect(c.show.options.map((x) => x.label)).toEqual(['Top 10', 'Top 20', 'Top 50', 'All models'])
     // portal-orch's call for task 8: the fold's title is "Server power"; its closed line says kW on each figure.
     expect(c.power?.title).toBe('Server power')
     expect(summaryControls(resolve({ metric: 'rack' }), {}).rack?.label).toBe('Rack power · kW')
@@ -123,6 +131,11 @@ describe('what a control writes (D83: every change replaces; D84)', () => {
     expect(selectPatch(s, 'show', 'featured')).toEqual({ show: 'featured' })
     expect(selectPatch(s, 'show', '20')).toEqual({ show: '20' })
     expect(selectPatch(s, 'show', 'all')).toEqual({ show: 'all' })
+    // F17: each of the five values is reached by the chips or the select, and written as it is.
+    const c = summaryControls(s, {})
+    const reached = [...(c.models?.options ?? []), ...c.show.options].map((o) => o.value)
+    expect([...new Set(reached)].sort()).toEqual(['10', '20', '50', 'all', 'featured'])
+    for (const v of reached) expect(selectPatch(s, 'show', v)).toEqual({ show: v })
   })
   it('a value that is not among the options writes nothing', () => {
     expect(selectPatch(s, 'metric', 'nope')).toBeUndefined()
@@ -155,6 +168,9 @@ describe('the facts blob (D105): what the page shows, for parity and the checks'
     const row = facts.rows[0]
     expect(row && Object.keys(row)).toEqual(['model', 'rngd', 'gpu', 'ratio', 'bound', 'multiple', 'dimmed', 'bars'])
     expect(facts.more).toEqual(ranking?.more ?? null)
+    // F18: under Featured, the count line; the default link is on Featured.
+    expect(s.show).toBe('featured')
+    expect(facts.featured).toBe(featuredLine(ranking?.rows.length ?? -1, ranking?.total ?? -1))
     expect(row?.rngd).toEqual({ run: ranking?.rows[0]?.rngd.run.id, n: ranking?.rows[0]?.rngd.n, v: ranking?.rows[0]?.rngd.v, ge: ranking?.rows[0]?.rngd.ge })
     expect(row?.ratio).toBe(ranking?.rows[0]?.ratio)
   })
@@ -162,6 +178,22 @@ describe('the facts blob (D105): what the page shows, for parity and the checks'
     const s = resolve({})
     const facts = pageFacts(s, {}, { state: 'loading', ranking: undefined, words: panelWords(s, undefined) })
     expect([facts.state, facts.total, facts.rows]).toEqual(['loading', null, []])
+    expect(facts.featured).toBeNull()
+  })
+  it('the Featured line (F18): the featured shown of every model ranked, under Featured only, once ranked', () => {
+    const at = (settings: Record<string, string>) => {
+      const s = resolve(settings)
+      const ranking = rank(s, new Map(s.toLoad.map((id) => [id, sampleFile(id)])))
+      return { s, ranking, line: featuredCount(s, ranking) }
+    }
+    const f = at({})
+    expect(f.line).toMatch(/^\d+ featured models? of \d+ ranked\.$/)
+    expect(f.line).toBe(featuredLine(f.ranking?.rows.length ?? -1, f.ranking?.total ?? -1))
+    expect(f.ranking?.more).toBeUndefined()
+    for (const show of ['10', 'all']) expect(at({ show }).line, show).toBeUndefined()
+    expect(featuredCount(resolve({}), undefined)).toBeUndefined()
+    // Embedding has no featured list: Show alone, no line.
+    expect(at({ task: 'embedding' }).line).toBeUndefined()
   })
   it('no RNGD result: the state says so', () => {
     const settings = { task: 'embedding', scen: '256/0#4' }

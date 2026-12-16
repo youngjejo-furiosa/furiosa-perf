@@ -42,13 +42,13 @@ const failOne = async (/** @type {Page} */ page) => {
 
 /** @type {State[]} */
 const STATES = [
-  { name: 'default', hash: '#summary', shows: 'The default: TPS per kW at SLO 20, featured models, RTX PRO 6000 newest per model, Same as RNGD; the nearest-count notes ("· GPU ×8 not measured"), "≥" on four multiples, "more"' },
+  { name: 'default', hash: '#summary', shows: 'The default: TPS per kW at SLO 20, featured models (Models on Featured, the count line, no step; F17, F18), RTX PRO 6000 newest per model, Same as RNGD; the nearest-count notes ("· GPU ×8 not measured"), "≥" on four multiples' },
   { name: 'show-all', hash: '#summary?show=all', shows: 'Every model (Show: All models): 32 rows, a dash where a row has no multiple' },
   { name: 'bounds-older-version', hash: '#summary?gpu=hw%3AH100-80GB-HBM3&show=all', shows: 'H100 newest per model, every model: "≥" (RNGD a bound), "≤" (the GPU a bound), both bounds unmarked, the older-version notes ("· vLLM 0.11.0"), a multiple below 1' },
   { name: 'no-multiple', hash: '#summary?slo=200&show=all', shows: 'SLO 200: no row has a multiple; dashes, bars at zero, values still shown' },
   { name: 'all-below-1', hash: '#summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.11.0&metric=users&show=all', shows: 'Users at SLO against H100 0.11.0: every multiple below 1×, all muted' },
   { name: 'cap-88', hash: '#summary?show=10', shows: 'Top 10: two rows whose RNGD bar is capped at 88 %' },
-  { name: 'show-open', hash: '#summary', shows: 'The Show list open on the bar (the selected value marked)', window: true, act: async (page) => {
+  { name: 'show-open', hash: '#summary?show=10', shows: 'The Show list open on the bar under Models: All (the selected value marked; F17)', window: true, act: async (page) => {
     await page.getByRole('combobox', { name: 'Show', exact: true }).click()
     await page.waitForTimeout(400)
   } },
@@ -64,7 +64,7 @@ const STATES = [
   { name: 'fold-and-note-open', hash: '#summary?kw_rtx=8&show=all', shows: 'The fold open (a changed figure) and the method note open, every model: the most the page holds at once', act: note, window: true },
   { name: 'empty-no-rngd', hash: '#summary?task=embedding&scen=256%2F0%234', shows: 'No RNGD result at the shape: "No RNGD results for this task."; the RNGD select disabled, reading "None"' },
   { name: 'empty-nothing-ranked', hash: '#summary?gpu=hw:MI300X', shows: 'MI300X: nothing ranked, "No RNGD points for this task and ISL/OSL."' },
-  { name: 'empty-nothing-ranked-more', hash: '#summary?gpu=hw%3AMI300X&metric=tps', shows: 'Featured, none ranked: the empty line with "Show all 1 · 1 more" under it' },
+  { name: 'empty-nothing-ranked-more', hash: '#summary?gpu=hw%3AMI300X&metric=tps', shows: 'Featured, none ranked: the empty line with "Show all models" under it (F17), the count line "0 featured models of 1 ranked."' },
   { name: 'loading', hash: '#summary', shows: 'Run files loading (Text files held): the column usable, the kit spinner in the panel', route: holdText, ready: 'blob', old: false },
   { name: 'failed', hash: '#summary', shows: 'A run file failed (500): the shared failure alert in the panel', route: failOne, ready: 'blob', old: false },
   { name: 'focus-tile', hash: '#summary?metric=tps', shows: 'Keyboard focus on a tile (its ring), reached with Tab', window: true, old: false, act: async (page) => {

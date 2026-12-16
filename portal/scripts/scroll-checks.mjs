@@ -1256,6 +1256,7 @@ await run(async () => {
   // part. Choosing an option then scrolled the region by the same 14 px (24 px partly under the edge): the kit's
   // return of focus to the trigger, until select-focus.ts (K74).
   if (parts.includes('edge')) {
+    const REPORTED_H = 684
     /** @type {import('playwright-core').Browser | null} */
     let classic = null
     try {
@@ -1335,10 +1336,12 @@ await run(async () => {
     }
     for (const [kind, maker] of /** @type {const} */ ([['overlay', classicAll ? null : browser], ['classic', classic]])) {
       if (!maker) continue
-      // The reported case: both regions at their end, by the wheel, as a reader gets there.
+      // The reported case: both regions at their end, by the wheel, as a reader gets there. Reported at 1280x720; since
+      // feedback round 1 task 8 (F17, F18) the default page under Featured is 36 px shorter (no step button, the count
+      // line), so the reported geometry (Metric 2 px inside the padding under classic scroll bars) is now at 684 px.
       {
-        const page = await open('summary', 1280, 720, maker)
-        const label = `edge ${kind}: #summary 1280x720, both regions at their end, a click on Metric`
+        const page = await open('summary', 1280, REPORTED_H, maker)
+        const label = `edge ${kind}: #summary 1280x${REPORTED_H}, both regions at their end, a click on Metric`
         try {
           await toEnd(page, 'main')
           await toEnd(page, 'column')

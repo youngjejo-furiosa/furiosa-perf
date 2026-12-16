@@ -21,7 +21,7 @@
  *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
  *   bar: DrawnControl[],
  *   view: { label: string, options: string[], pressed: string[] } | null,
- *   panel: { title: string, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean } | null,
+ *   panel: { title: string, description: string | null, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean } | null,
  *   more: string | null,
  *   failed: string | null,
  * }} DrawnReleases
@@ -120,7 +120,7 @@ export function drawnReleases() {
   const card = side?.querySelector('.ui-card')
   const toolbar = card?.querySelector('[role="toolbar"]')
   const end = toolbar?.querySelector('.view-bar-end')
-  // The bar's selects, in order (the view switch at its end is read on its own).
+  // The bar's controls, in order: the selects and the Models chips (F17); the view switch at its end is read on its own.
   const bar = [...(toolbar?.querySelectorAll('.ui-field') ?? [])].filter((f) => !f.closest('.view-bar-end')).flatMap((f) => {
     const c = control(f)
     return c ? [c] : []
@@ -133,6 +133,9 @@ export function drawnReleases() {
   const panel = card
     ? {
         title: t(card.querySelector('h2')),
+        // The Featured line (feedback round 1, F18): the panel's description while Models is Featured; not its held
+        // blank place while the runs load.
+        description: card.querySelector('[data-featured-line]:not([aria-hidden="true"])') ? t(card.querySelector('[data-featured-line]')) : null,
         method: [...card.querySelectorAll('.method-note-body > *')].map((e) => t(e)),
         caption: [...card.querySelectorAll('[data-releases-caption] p')].map((p) => t(p)),
         body: card.querySelector('[data-releases-body]') ? t(card.querySelector('[data-releases-body]')) : null,

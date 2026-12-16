@@ -1,11 +1,13 @@
 // RNGD vs GPU (slice 5 tasks 6 and 7), in layout B2 (decisions.md, 14-15 Dec; question 9 of the B2 plan): the control
 // column holds what is compared, as raised cards, Compare (RNGD, Compare with, Devices) and Scenario (Task, Shape, SLO,
 // Rack power), then Server power in its own card for a metric that divides by it, always open, each figure followed by
-// "kW" (feedback round 1, F11; the shared rows of blocks/server-power-fields.tsx, as Explorer's); the result is one raised panel, its view controls (Metric, Show) on its bar,
+// "kW" (feedback round 1, F11; the shared rows of blocks/server-power-fields.tsx, as Explorer's); the result is one raised panel, its view controls (Metric, Models, Show) on its bar,
 // its head the metric's title and "How this is calculated", the caption under the result. The body: the ranked bars
 // for the three at-SLO metrics (task 7); for a per-batch metric, the model tiles and the picked model's chart at every
-// batch (task 8); with the "more" button under either while Show hides models. When the last "more" step takes its
-// button away, focus goes to the first row or tile it showed (portal-orch's call for task 8).
+// batch (task 8); with the "more" button under either while Top N hides models. When the last "more" step takes its
+// button away, focus goes to the first row or tile it showed (portal-orch's call for task 8). Feedback round 1 (F17,
+// F18): Models (Featured, All) and Show (while Models is All) on the bar; no step under Featured, but "Show all
+// models" on the line where Featured hides every ranked model; the Featured line as the panel's description.
 //
 // What is compared comes from the address and the index (state.ts), the ranking from the run files (rank.ts), the words
 // from words.ts, the controls and what each writes from page.ts. Every change replaces the address (D84); arriving
@@ -17,6 +19,7 @@ import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '.
 import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ControlSelect } from '../../blocks/control-select'
 import { ModelTiles } from '../../blocks/model-tiles'
+import { featuredLine, ModelsAndShow } from '../../blocks/models-show'
 import { RankedBars } from '../../blocks/ranked-bars'
 import { ScenarioGroup } from '../../blocks/scenario-group'
 import { ServerPowerFields } from '../../blocks/server-power-fields'
@@ -127,14 +130,16 @@ export function SummaryView({
       ]}
     />
   )
-  // The view controls, on the result panel's bar (chart controls placement, option A): Metric, then Show (D94).
+  // The view controls, on the result panel's bar (chart controls placement, option A): Metric, then Models and Show
+  // (D94; F17).
   const bar = (
     <ViewBar label="View controls">
       <ViewBarControl control={controls.metric} onChange={onSelect} />
-      <ViewBarControl control={controls.show} onChange={onSelect} />
+      <ModelsAndShow models={controls.models} show={controls.show} onChange={onSelect} />
     </ViewBar>
   )
-  // "Show top 20 · 14 more" while Show hides ranked models: it writes the next Show (D94), replacing the address.
+  // "Show top 20 · 14 more" while Top N hides ranked models, or "Show all models" where Featured hides every one (F17):
+  // it writes the next Show (D94), replacing the address.
   const more = ranking?.more && (
     <Button
       className="summary-more"
@@ -190,6 +195,8 @@ export function SummaryView({
       <SidePage title={TITLE} controls={column}>
         <Panel
           title={panelTitle(words.title)}
+          // F18: what Featured holds, as a count, while Models is Featured.
+          description={featuredLine(facts.featured, busy && controls.models?.value === 'featured')}
           bar={bar}
           note={
             // Nothing is compared with no RNGD platform at the shape: no method and no caption, only the line.

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { featuredFor } from './featured'
 import { oldViewer } from './old-viewer.testing'
-import { applyShow, moreStep, showChoices, showOf, type Show } from './show'
+import { applyShow, featuredLine, listChoices, listOf, moreStep, rowChoices, SHOW_ALL_MODELS, showChoices, showOf, stepOf, type Show } from './show'
 
 const OLD = oldViewer()
 
@@ -95,7 +95,6 @@ describe('applyShow and moreStep: the rows shown and the next step (common.js:40
     expect(moreStep(10, 120, 10)).toEqual({ value: '20', text: 'Show top 20 · 110 more' })
     expect(moreStep(20, 120, 20)).toEqual({ value: '50', text: 'Show top 50 · 100 more' })
     expect(moreStep(50, 120, 50)).toEqual({ value: 'all', text: 'Show all 120 · 70 more' })
-    expect(moreStep(5, 24, 'featured')).toEqual({ value: 'all', text: 'Show all 24 · 19 more' })
     expect(moreStep(24, 24, 'all')).toBeUndefined()
     expect(moreStep(5, 5, 10)).toBeUndefined()
   })
@@ -106,10 +105,12 @@ describe('applyShow and moreStep: the rows shown and the next step (common.js:40
   it('with 50 shown, Top 50 is not offered again (the step must be above what is shown)', () => {
     expect(moreStep(50, 51, 50)).toEqual({ value: 'all', text: 'Show all 51 · 1 more' })
   })
-  it('featured always steps straight to all, even when none of the featured models is ranked (Codex 17)', () => {
-    expect(moreStep(0, 1, 'featured')).toEqual({ value: 'all', text: 'Show all 1 · 1 more' })
+  it('no step under Featured (F17): a hand-picked list does not lead to another list, whatever it hides', () => {
+    expect(moreStep(5, 24, 'featured')).toBeUndefined()
+    expect(moreStep(0, 1, 'featured')).toBeUndefined()
+    expect(moreStep(3, 3, 'featured')).toBeUndefined()
   })
-  it('equals the old applyShow and moreButton for 0, 5, 10, 20, 24, 50, 51 and 120 models, every Show, with and without a featured list', () => {
+  it('equals the old applyShow for every Show, and the old moreButton under Top N and All, for 0, 5, 10, 20, 24, 50, 51 and 120 models, with and without a featured list', () => {
     let n = 0
     for (const total of [0, 5, 10, 20, 24, 50, 51, 120])
       for (const featured of [FEATURED, ['m000', 'm005', 'm010', 'm020', 'm050', 'm119'], []])
@@ -120,9 +121,71 @@ describe('applyShow and moreStep: the rows shown and the next step (common.js:40
           const rows = applyShow(ranked(total), show, featured)
           const at = `${total} ${JSON.stringify(featured)} ${asked}`
           expect(rows, at).toEqual(oldList)
-          expect(moreStep(rows.length, total, show), at).toEqual(oldMore(oldList.length, total, show))
+          if (show !== 'featured') expect(moreStep(rows.length, total, show), at).toEqual(oldMore(oldList.length, total, show))
           n++
         }
     expect(n).toBe(8 * 3 * 6)
+  })
+})
+
+describe('Models and Show (F17): two questions, two controls', () => {
+  it('Models is Featured only for the featured list; every number and "all" is All', () => {
+    expect(listOf('featured')).toBe('featured')
+    for (const s of [10, 20, 50, 'all'] as const) expect(listOf(s)).toBe('all')
+  })
+  it('the Models chips: Featured, then All; their values are the address\'s own', () => {
+    expect(listChoices()).toEqual([
+      { value: 'featured', label: 'Featured' },
+      { value: 'all', label: 'All' },
+    ])
+  })
+  it('the Show select under All: Top 10, 20, 50 and All models, the old select less its Featured option', () => {
+    expect(rowChoices()).toEqual([
+      { value: '10', label: 'Top 10' },
+      { value: '20', label: 'Top 20' },
+      { value: '50', label: 'Top 50' },
+      { value: 'all', label: 'All models' },
+    ])
+    expect(rowChoices()).toEqual(oldChoices(FEATURED).filter((c) => c.value !== 'featured'))
+    expect(rowChoices()).toEqual(showChoices([]))
+  })
+  it('the two controls together offer every value the old select did, and no other', () => {
+    const together = [...new Set([...listChoices().map((c) => c.value), ...rowChoices().map((c) => c.value)])].sort()
+    expect(together).toEqual(oldChoices(FEATURED).map((c) => c.value).sort())
+  })
+})
+
+describe('stepOf: the one button the list or its empty line draws (F17; Codex #14)', () => {
+  it('under Top N and All, the "more" step as before', () => {
+    expect(stepOf(10, 24, 10)).toEqual(moreStep(10, 24, 10))
+    expect(stepOf(50, 120, 50)).toEqual({ value: 'all', text: 'Show all 120 · 70 more' })
+    expect(stepOf(24, 24, 'all')).toBeUndefined()
+  })
+  it('under Featured with featured rows shown: no button, however many are hidden', () => {
+    expect(stepOf(5, 24, 'featured')).toBeUndefined()
+    expect(stepOf(1, 120, 'featured')).toBeUndefined()
+  })
+  it('under Featured hiding every ranked model: "Show all models", writing show=all', () => {
+    expect(stepOf(0, 1, 'featured')).toEqual({ value: 'all', text: SHOW_ALL_MODELS })
+    expect(stepOf(0, 24, 'featured')).toEqual({ value: 'all', text: 'Show all models' })
+  })
+  it('a ranking that is genuinely empty has no button under any Show', () => {
+    for (const s of ['featured', 10, 20, 50, 'all'] as const) expect(stepOf(0, 0, s), String(s)).toBeUndefined()
+  })
+})
+
+describe('featuredLine: what Featured holds, as a count (F18)', () => {
+  it('counts the featured models shown against every model ranked', () => {
+    expect(featuredLine(5, 32)).toBe('5 featured models of 32 ranked.')
+    expect(featuredLine(0, 24)).toBe('0 featured models of 24 ranked.')
+    expect(featuredLine(3, 3)).toBe('3 featured models of 3 ranked.')
+  })
+  it('one is said in the singular, on either side', () => {
+    expect(featuredLine(1, 32)).toBe('1 featured model of 32 ranked.')
+    expect(featuredLine(1, 1)).toBe('1 featured model of 1 ranked.')
+  })
+  it('counts rows where the page ranks rows (Releases: a model at each device count; Codex #16)', () => {
+    expect(featuredLine(5, 13, 'row')).toBe('5 featured rows of 13 ranked.')
+    expect(featuredLine(1, 13, 'row')).toBe('1 featured row of 13 ranked.')
   })
 })

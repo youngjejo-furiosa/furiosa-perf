@@ -46,6 +46,9 @@ export interface GroupFact {
   label: string
 }
 export interface RankFacts {
+  /** The old page's Show for the address (feedback round 1 task 8, F17: what the step button is held to). Only the old
+   *  page's facts carry it, so what the new page worked out, which the record digests, is as before. */
+  show?: string
   /** What the expectations of the listed differences read: the old page's settings for the address. */
   context: {
     task: string | null
@@ -92,6 +95,7 @@ export function oldRankFacts(f: any): RankFacts {
   const side = (x: any): SideFact => ({ run: x.run, n: x.n, v: x.v, ge: x.ge })
   const gpuHardware: string | null = s.gpuHw ?? (s.gpu && !String(s.gpu).startsWith('hw:') ? String(s.gpu).split('|')[0] : null)
   return {
+    ...(s.show === undefined ? {} : { show: String(s.show) }),
     context: {
       task: s.task ?? null,
       higher: !!s.higher,
@@ -194,6 +198,9 @@ export function newRankFacts(index: SiteIndex, featured: Featured, settings: Raw
 
 // ---- the comparison --------------------------------------------------------------------------------------------------
 
+// The step button's fact (feedback round 1 task 8): renamed from 'the "more" step', which it replaces in the record.
+export const STEP_FACT = 'the step button: "more" under Top N as before; none under Featured, or "Show all models" where Featured hides every ranked model (F17)'
+
 // The listed differences (plan D100), by the reason printed with each.
 export const REASONS = {
   space: 'D100 (10): one space, not two, between a value and its count',
@@ -204,6 +211,7 @@ export const REASONS = {
   series: "D100 (3), D96: the chart's series are named with their platform and version, the chart's legend being the body's key",
   legend: 'D100 (3), (4), D96: the legend is the two series; the "× = A vs B" item goes and "lower is better" moves to the caption',
   label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 · 2.30×")',
+  step: 'F17 (feedback round 1 task 8; the designer, 15 Dec): no step button under Featured, since "Show all 32 · 27 more" led from the hand-picked list to another list; where Featured hides every ranked model, the line keeps one button, "Show all models", writing show=all (Codex #14). Under Top N the step is as before',
   method:
     '"How this is calculated" says how a per-batch metric is ranked: the old "Ranked at batch 1" was wrong, the ranking uses the geometric mean over the batches where both sides have a value above zero (wording of task 10, Codex code review 4; slice 5 task 5\'s open item; portal-orch, 14 Dec)',
 } as const
@@ -285,7 +293,9 @@ export function compareRankFacts(
   }
   fact('the ranked total', old.total, now.total)
   fact('the models shown after Show', old.rows.map((r) => r.model), now.rows.map((r) => r.model))
-  fact('the "more" step', old.more, now.more)
+  // F17: under Featured no step; "Show all models" where Featured hid every ranked model. The old step elsewhere.
+  const featuredStep = old.show === 'featured' && old.more ? (old.rows.length === 0 ? { text: 'Show all models', value: 'all' } : null) : undefined
+  fact(STEP_FACT, old.more, now.more, featuredStep === undefined ? undefined : { to: featuredStep, reason: REASONS.step }, true)
   fact('the bar scale over the rows shown: the largest multiple and the GPU bar (within 1e-9)', old.scale, now.scale)
 
   // Each row shown (summary.js:105-127), in order.
@@ -333,9 +343,12 @@ function rankTally() {
   const found: RankDifference[] = []
   const facts: ComparedFact<RankDifference>[] = []
   let counted = 0
-  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }) => {
+  // `required` (feedback round 1 task 8): where the listed difference applies, the old page's way fails too.
+  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }, required = false) => {
     counted++
-    const d: RankDifference | undefined = alike(was, is)
+    const d: RankDifference | undefined = required && changed && !alike(changed.to, is)
+      ? { fact: name, old: changed.to, new: is }
+      : alike(was, is)
       ? undefined
       : changed && alike(changed.to, is)
         ? { fact: name, old: was, new: is, accepted: changed.reason }

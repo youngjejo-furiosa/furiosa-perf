@@ -931,12 +931,14 @@ export async function openNote(page, how = 'press') {
  * - 375: the panel is inside the window and no wider than the window less 32 px; a note made to scroll in a short
  *   window scrolls by keyboard from the panel, and Esc then puts focus on the trigger;
  * - never in the address.
- * @param {{ browser: import('playwright-core').Browser, base: string, ready: () => boolean, hash: string, scrollHash: string, shortHash?: string, tabsOnward?: number, field: string, lines: (page: import('playwright-core').Page) => Promise<string[]>, verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[] }} o
+ * @param {{ browser: import('playwright-core').Browser, base: string, ready: () => boolean, hash: string, scrollHash: string, shortHash?: string, tabsOnward?: number, escHeight?: number, field: string, lines: (page: import('playwright-core').Page) => Promise<string[]>, verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[] }} o
  *   hash: the page to check; scrollHash: one whose main area scrolls at 1440x1000; field: the name of a number field
  *   (spinbutton) on the page; lines: the method lines the page's facts hold; shortHash (feedback round 1 task 6): one
  *   whose note is taller than a 375x170 window, where the hash's isn't (Explorer's default note fits); tabsOnward
  *   (task 6): more Tabs past the panel before the second Esc, where the next stop owns Esc (Explorer's chart closes
- *   its own read-out first; explorer-chart.mjs checks that order)
+ *   its own read-out first; explorer-chart.mjs checks that order); escHeight (feedback round 1 task 8): the window's
+ *   height for the Esc-elsewhere case, where the control after the note sits within the main area's scroll padding at
+ *   1000 px, so that Tab onto it would scroll the region and close the note by design (RNGD vs GPU's step at Top 10)
  */
 export async function noteChecks(o) {
   const { browser, base, verdict } = o
@@ -1109,7 +1111,7 @@ export async function noteChecks(o) {
 
   // ---- Esc with focus elsewhere (Codex #11) -----------------------------------------------------------------------
   {
-    const page = await open(o.hash)
+    const page = await open(o.hash, { height: o.escHeight })
     const field = page.getByRole('spinbutton', { name: o.field, exact: true })
     await field.click()
     const before = await note(page)

@@ -7,7 +7,7 @@ import { formatNumber } from '../format'
 import { boundOf, comparisonMultipleText, type Bound } from '../multiple'
 import { backendLabel, hardwareLabel } from '../platforms'
 import { pairRatio } from '../run-metrics'
-import { applyShow, moreStep } from '../show'
+import { applyShow, stepOf } from '../show'
 import { compareRuns } from './pick'
 import type { Dev, SummaryScenario } from './state'
 
@@ -141,5 +141,5 @@ export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>)
       tile: comparison + (x.ratio === null ? '' : ` · ${comparisonMultipleText(x.ratio, m.higher)}`),
     }
   })
-  return { ranked, rows, total: ranked.length, more: moreStep(rows.length, ranked.length, s.show), scale }
+  return { ranked, rows, total: ranked.length, more: stepOf(rows.length, ranked.length, s.show), scale }
 }

@@ -2,7 +2,7 @@
 // whole and once less the server power fold's open state and closed line, so the second line holds every other value
 // on the page while the fold goes.
 import { describe, expect, it } from 'vitest'
-import { lessFold } from './summary-parity.mjs'
+import { lessFold, lessShow, lessStep, pageTally } from './summary-parity.mjs'
 
 /** @param {string} family @param {string} name @param {number} kw @param {Record<string, unknown>} [extra] */
 const field = (family, name, kw, extra = {}) => ({ family, name, kw, placeholder: false, ...extra })
@@ -53,5 +53,121 @@ describe('lessFold', () => {
     a.power.fields[0].value = '4.5'
     a.blob.controls.power.fields[0].kw = 4.5
     expect(JSON.stringify(lessFold(a))).not.toBe(JSON.stringify(open()))
+  })
+})
+
+// Feedback round 1 task 8 (F17, F18): the page once more less Models and Show, the step button and the Featured line,
+// so this line holds every other value on the page while those change. Written before the projection.
+describe('lessShow', () => {
+  /** The page as read before task 8: one Show select on the bar, the "more" button under the list. */
+  const before = () => ({
+    blob: {
+      state: 'ready',
+      controls: { metric: { value: 'tpkw' }, show: { key: 'show', label: 'Show', value: 'featured', options: [{ value: 'featured', label: 'Featured models' }] } },
+      total: 32,
+      more: { value: 'all', text: 'Show all 32 · 27 more' },
+      rows: [{ model: 'a' }],
+    },
+    cards: ['Compare', 'Scenario'],
+    controls: [],
+    power: null,
+    bar: [
+      { label: 'Metric', key: null, shown: 'TPS per kW', kind: 'select' },
+      { label: 'Show', key: null, shown: 'Featured models', kind: 'select' },
+    ],
+    panel: { title: 'TPS per kW', method: ['m'], caption: 'c', body: 'b', empty: null },
+    mainEmpty: null,
+    ranked: null,
+    more: 'Show all 32 · 27 more',
+    perBatch: null,
+  })
+  /** The same page after task 8: the Models chips, no Show under Featured, no step, the Featured line. */
+  const after = () => ({
+    blob: {
+      state: 'ready',
+      controls: {
+        metric: { value: 'tpkw' },
+        models: { key: 'show', label: 'Models', value: 'featured', options: [{ value: 'featured', label: 'Featured' }, { value: 'all', label: 'All' }] },
+      },
+      total: 32,
+      featured: '5 featured models of 32 ranked.',
+      more: null,
+      rows: [{ model: 'a' }],
+    },
+    cards: ['Compare', 'Scenario'],
+    controls: [],
+    power: null,
+    bar: [
+      { label: 'Metric', key: null, shown: 'TPS per kW', kind: 'select' },
+      { label: 'Models', key: null, shown: 'Featured', kind: 'chips', options: ['Featured', 'All'] },
+    ],
+    panel: { title: 'TPS per kW', description: '5 featured models of 32 ranked.', method: ['m'], caption: 'c', body: 'b', empty: null },
+    mainEmpty: null,
+    ranked: null,
+    more: null,
+    perBatch: null,
+  })
+  it('gives the page before and after task 8 the same JSON', () => {
+    expect(JSON.stringify(lessShow(after()))).toBe(JSON.stringify(lessShow(before())))
+  })
+  it('keeps every other key, in its place', () => {
+    const p = lessShow(before())
+    expect(Object.keys(p)).toEqual(['blob', 'cards', 'controls', 'power', 'bar', 'panel', 'mainEmpty', 'ranked', 'perBatch'])
+    expect(Object.keys(p.blob)).toEqual(['state', 'controls', 'total', 'rows'])
+    expect(Object.keys(p.blob.controls)).toEqual(['metric'])
+    expect(p.bar.map((/** @type {any} */ c) => c.label)).toEqual(['Metric'])
+    expect(Object.keys(p.panel)).toEqual(['title', 'method', 'caption', 'body', 'empty'])
+  })
+  it('keeps a change anywhere else, so it still changes the digest', () => {
+    for (const change of [
+      (/** @type {any} */ p) => (p.blob.total = 31),
+      (/** @type {any} */ p) => (p.bar[0].shown = 'Output TPS'),
+      (/** @type {any} */ p) => (p.panel.caption = 'other'),
+      (/** @type {any} */ p) => (p.blob.rows = []),
+    ]) {
+      const a = after()
+      change(a)
+      expect(JSON.stringify(lessShow(a))).not.toBe(JSON.stringify(lessShow(before())))
+    }
+  })
+  it('takes nothing from a page with no panel and no blob controls', () => {
+    const bare = { blob: { state: 'loading' }, cards: [], controls: [], power: null, bar: [], panel: null, mainEmpty: null, ranked: null, perBatch: null }
+    expect(JSON.stringify(lessShow({ ...bare, more: null }))).toBe(JSON.stringify(bare))
+  })
+})
+
+describe('lessStep', () => {
+  it('takes the step button from what rank.ts worked out, and nothing else', () => {
+    const r = { context: { task: 'text' }, empty: null, total: 32, more: { value: 'all', text: 'Show all 32 · 27 more' }, scale: [2, 50], rows: [] }
+    expect(JSON.stringify(lessStep(r))).toBe(JSON.stringify({ context: { task: 'text' }, empty: null, total: 32, scale: [2, 50], rows: [] }))
+    expect(JSON.stringify(lessStep({ ...r, more: null }))).toBe(JSON.stringify(lessStep(r)))
+    expect(JSON.stringify(lessStep({ ...r, total: 31 }))).not.toBe(JSON.stringify(lessStep(r)))
+  })
+})
+
+// Feedback round 1 task 8: a listed difference the page must show (F17, F18) is required: the old page's way fails, as
+// Releases' comparator does it (the round plan, section 3). Written before `required`.
+describe('pageTally: a required listed difference', () => {
+  const run = (/** @type {(fact: any) => void} */ f) => {
+    const t = pageTally()
+    f(t.fact)
+    return t.done()
+  }
+  const change = { to: null, reason: 'F17' }
+  it('the listed form is accepted', () => {
+    const r = run((fact) => fact('step', { text: 'Show all 32 · 27 more' }, null, change, true))
+    expect(r.found).toEqual([{ fact: 'step', old: { text: 'Show all 32 · 27 more' }, new: null, accepted: 'F17' }])
+  })
+  it('the old way fails where the difference is required, and passes silently where it is not', () => {
+    const old = { text: 'Show all 32 · 27 more' }
+    expect(run((fact) => fact('step', old, old, change, true)).found).toEqual([{ fact: 'step', old: null, new: old }])
+    expect(run((fact) => fact('step', old, old, change)).found).toEqual([])
+  })
+  it('a third form fails either way', () => {
+    expect(run((fact) => fact('line', null, 'x', { to: 'y', reason: 'F18' }, true)).found).toEqual([{ fact: 'line', old: 'y', new: 'x' }])
+  })
+  it('with no listed difference, required changes nothing', () => {
+    expect(run((fact) => fact('v', 1, 1, undefined, true)).found).toEqual([])
+    expect(run((fact) => fact('v', 1, 2, undefined, true)).found).toEqual([{ fact: 'v', old: 1, new: 2 }])
   })
 })

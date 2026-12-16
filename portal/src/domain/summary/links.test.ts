@@ -5,7 +5,7 @@
 // differences allowed are D100's, each named by its reason.
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../../data/types'
-import { asksPoolingBest, compareRankFacts, newRankFacts, poolingBestApplied, REASONS, type RankDifference } from './rank-facts.testing'
+import { asksPoolingBest, compareRankFacts, newRankFacts, poolingBestApplied, REASONS, STEP_FACT, type RankDifference } from './rank-facts.testing'
 import { RANK_LINKS } from './rank-sample.testing'
 import { HARDWARE, INDEX, sampleFile } from './summary.testing'
 
@@ -29,6 +29,18 @@ describe('every reference link: the ranking, the bars and the words equal the ol
       expect(unexpected(found)).toEqual([])
     })
   }
+})
+
+describe('F17: no step under Featured is required, not only allowed (feedback round 1 task 8)', () => {
+  it('on the default link (Featured hiding most models), the old step fails the comparison', () => {
+    const link = RANK_LINKS.find((l) => l.name === 'default')
+    expect(link?.old.show).toBe('featured')
+    expect(link?.old.more).not.toBeNull()
+    const now = newRankFacts(INDEX, link?.featured as never, link?.settings ?? {}, sampleFile)
+    expect(unexpected(compareRankFacts(link?.old as never, now, HARDWARE, runOf).found)).toEqual([])
+    const oldWay = { ...now, more: link?.old.more ?? null }
+    expect(unexpected(compareRankFacts(link?.old as never, oldWay, HARDWARE, runOf).found).map((f) => f.fact)).toEqual([STEP_FACT])
+  })
 })
 
 describe('the comparison covers the gate\'s cases', () => {

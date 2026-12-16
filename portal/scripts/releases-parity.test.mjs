@@ -67,11 +67,15 @@ function newDefault() {
       shape: { key: 'scen', value: '1024/1024', options: opts('scen') },
       metric: { key: 'metric', value: 'tpkw', options: opts('metric') },
       sort: { key: 'sort', value: 'total', options: opts('sort'), fixed: undefined },
-      show: { key: 'show', value: 'featured', options: opts('show') },
+      // F17: Models (chips) and Show (the counts, here All models alone, as the fixture's old select less Featured).
+      models: { key: 'show', value: 'featured', options: [{ value: 'featured', label: 'Featured' }, { value: 'all', label: 'All' }] },
+      show: { key: 'show', value: 'featured', options: opts('show').filter((o) => o.value !== 'featured') },
       view: { key: 'view', value: 'table', options: [{ value: 'table', label: 'Table' }, { value: 'arrows', label: 'Arrows' }] },
     },
     words: { caption: ['Text, 1024/1024 ISL/OSL. Every RNGD device count. ≥ = lower bound.', '▲ better, ▼ worse than the previous release that measured the model.'], method: [`${HOW} ${BOUNDS}`, 'A figure within ±2% …'] },
-    more: { text: 'Show all 13 · 8 more', value: 'all' },
+    // F17: no step under Featured. F18: the Featured line, counting rows.
+    more: null,
+    featured: '5 featured rows of 13 ranked.',
     total: 13,
   }
   return {
@@ -88,11 +92,11 @@ function newDefault() {
     bar: [
       { label: 'Metric', key: null, shown: 'TPS per kW at SLO', kind: 'select', disabled: false, described: null },
       { label: 'Sort by', key: null, shown: 'Total', kind: 'select', disabled: false, described: null },
-      { label: 'Show', key: null, shown: 'Featured models', kind: 'select', disabled: false, described: null },
+      { label: 'Models', key: null, shown: 'Featured', kind: 'chips', options: ['Featured', 'All'] },
     ],
     view: { label: 'View', options: ['Table', 'Arrows'], pressed: ['Table'] },
-    panel: { title: 'TPS by furiosa-llm release', method: [`${HOW} ${BOUNDS}`, 'A figure within ±2% …'], caption: blob.words.caption, body: '13 rows ranked.', empty: null, view: 'table', failed: null, spinner: false },
-    more: 'Show all 13 · 8 more',
+    panel: { title: 'TPS by furiosa-llm release', description: '5 featured rows of 13 ranked.', method: [`${HOW} ${BOUNDS}`, 'A figure within ±2% …'], caption: blob.words.caption, body: '13 rows ranked.', empty: null, view: 'table', failed: null, spinner: false },
+    more: null,
     failed: null,
   }
 }
@@ -106,7 +110,46 @@ describe('compareReleasesPage', () => {
     const r = run(oldDefault(), newDefault())
     expect(unexpected(r)).toEqual([])
     expect(r.counted).toBeGreaterThan(30)
-    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'F11 always open', 'T6 body line'].sort())
+    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'F11 always open', 'T6 body line', 'F17 Models and Show', 'F17 no step under Featured', 'F18 the Featured line'].sort())
+  })
+  // Feedback round 1 task 8: the old page's way fails, and so does any other change to the three.
+  for (const [name, change] of /** @type {[string, (n: any) => void][]} */ ([
+    ['the old Show select under Featured', (n) => { n.bar[2] = { label: 'Show', key: null, shown: 'Featured models', kind: 'select', disabled: false, described: null }; delete n.blob.controls.models }],
+    ['Show drawn under Featured beside the chips', (n) => { n.bar.push({ label: 'Show', key: null, shown: 'All models', kind: 'select', disabled: false, described: null }) }],
+    ['the chips on All at a Featured address', (n) => { n.bar[2].shown = 'All' }],
+    ['the old step under Featured', (n) => { n.more = 'Show all 13 · 8 more'; n.blob.more = { text: 'Show all 13 · 8 more', value: 'all' } }],
+    ['"Show all models" under a Featured list that shows rows', (n) => { n.more = 'Show all models'; n.blob.more = { text: 'Show all models', value: 'all' } }],
+    ['no Featured line', (n) => { n.panel.description = null }],
+    ['the Featured line counting models, not rows (Codex #16)', (n) => { n.panel.description = '4 featured models of 13 ranked.' }],
+    ['a value the controls write lost', (n) => { n.blob.controls.models.options = [{ value: 'all', label: 'All' }] }],
+  ])) {
+    it(`fails on ${name} (F17, F18)`, () => {
+      const now = newDefault()
+      change(now)
+      expect(unexpected(run(oldDefault(), now)).length).toBeGreaterThan(0)
+    })
+  }
+  it('under Top N: Models on All, Show on the choice, the old step, no Featured line (F17, F18)', () => {
+    const old = oldDefault()
+    const view = old.shown.groups[2]
+    view.controls[2] = sel('show', 'Show', 'all')
+    old.shownCount = 13
+    old.more = null
+    old.shown.panel.more = null
+    const now = newDefault()
+    now.blob.controls.models.value = 'all'
+    now.blob.controls.show.value = 'all'
+    now.bar[2].shown = 'All'
+    now.bar.push({ label: 'Show', key: null, shown: 'All models', kind: 'select', disabled: false, described: null })
+    now.panel.description = null
+    now.blob.featured = null
+    const r = run(old, now)
+    expect(unexpected(r)).toEqual([])
+    expect(acceptedIds(r)).not.toContain('F18 the Featured line')
+    expect(acceptedIds(r)).not.toContain('F17 no step under Featured')
+    const lined = structuredClone(now)
+    lined.panel.description = '13 featured rows of 13 ranked.'
+    expect(unexpected(run(old, lined)).length).toBeGreaterThan(0)
   })
   for (const [name, change] of /** @type {[string, (n: any) => void][]} */ ([
     ['a select showing another value', (n) => { n.bar[2].shown = 'All models' }],
@@ -204,9 +247,16 @@ describe('compareReleasesPage', () => {
     now.panel.empty = 'No featured model was measured on two or more releases for this selection.'
     now.panel.caption = [now.panel.caption[0]]
     now.blob.words.caption = now.panel.caption
+    // F17, Codex #14: the one button "Show all models"; F18: none of the 13 rows is featured.
+    now.more = 'Show all models'
+    now.blob.more = { text: 'Show all models', value: 'all' }
+    now.panel.description = '0 featured rows of 13 ranked.'
     const r = run(old, now)
     expect(unexpected(r)).toEqual([])
     expect(acceptedIds(r)).toContain('D149 (8) featured hides all')
+    const gone = structuredClone(now)
+    gone.more = null
+    expect(unexpected(run(old, gone)).length).toBeGreaterThan(0)
     const same = structuredClone(now)
     same.panel.empty = 'No RNGD model was measured on two or more releases for this selection.'
     expect(unexpected(run(old, same)).length).toBeGreaterThan(0)

@@ -46,6 +46,8 @@ const bar = (html: string) => /<div class="panel-bar">([\s\S]*?)<\/div><div[^>]*
 const caption = (html: string) => /<div class="panel-caption"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
 const captionLines = (html: string) => [...caption(html).matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => text(m[1] ?? ''))
 const LOADING: Loadable<never> = { state: 'loading' }
+// The chips drawn in a bar, each with its words and whether it is pressed.
+const chips = (b: string) => [...b.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].filter((m) => /data-state="(on|off)"/.test(m[1] ?? '')).map((m) => [m[2], /data-state="on"/.test(m[1] ?? '') ? 'on' : 'off'])
 
 describe('ReleasesView: the page in layout B2 (D128)', () => {
   const html = draw()
@@ -59,11 +61,13 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
   it('the column holds what is compared: Devices; Task, Shape, the SLO; then server power with RNGD\'s field alone', () => {
     expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD'])
   })
-  it('the bar: Metric, Sort by and Show, then the view switch "View" (Table, Arrows) at its end, Table pressed (D140)', () => {
+  it('the bar: Metric, Sort by and Models (no Show under Featured, F17), then the view switch "View" (Table, Arrows) at its end, Table pressed (D140)', () => {
     const b = bar(html)
     expect(b).toMatch(/role="toolbar"/)
     expect(b).toMatch(/aria-label="View controls"/)
-    expect(labels(b)).toEqual(['Metric', 'Sort by', 'Show', 'View'])
+    expect(labels(b)).toEqual(['Metric', 'Sort by', 'Models', 'View'])
+    expect(chips(b)).toEqual([['Featured', 'on'], ['All', 'off'], ['Table', 'on'], ['Arrows', 'off']])
+    expect(b).toContain('data-models-switch')
     const end = /<div class="view-bar-end">([\s\S]*)$/.exec(b)?.[1] ?? ''
     expect(labels(end)).toEqual(['View'])
     expect([...end.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)].map((m) => [m[1], /aria-checked="true"|data-state="on"/.test(m[0])])).toEqual([
@@ -80,11 +84,28 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect(words.caption.length).toBe(2)
     expect(caption(html)).toContain('3 kW')
   })
-  it('the body, until tasks 7 to 9: the rows ranked, then the "more" button; the body says which view it stands for', () => {
+  it('the body, until tasks 7 to 9: the rows ranked; no step under Featured (F17); the body says which view it stands for', () => {
     expect(text(main(html))).toContain(rowsLine(grid))
     expect(main(html)).toMatch(/data-view="table"/)
-    expect(text(main(html))).toContain(grid.more?.text)
-    expect(main(html)).toMatch(/<button[^>]*class="[^"]*releases-more/)
+    expect(grid.rows.length).toBeLessThan(grid.ranked.length)
+    expect(main(html)).not.toContain('releases-more')
+  })
+  it('under Top N and All: Models on All, then Show with the choice; the step button under Top N with its old words (F17)', () => {
+    for (const [show, shown] of [['10', 'Top 10'], ['all', 'All models']]) {
+      const b = bar(draw({ show }))
+      expect(labels(b), show).toEqual(['Metric', 'Sort by', 'Models', 'Show', 'View'])
+      expect(chips(b).slice(0, 2), show).toEqual([['Featured', 'off'], ['All', 'on']])
+      expect(text(b), show).toContain(shown)
+    }
+    const { grid: g10 } = worked({ show: '10' })
+    expect(g10.more?.text).toMatch(/^Show all \d+ · \d+ more$/)
+    expect(text(main(draw({ show: '10' })))).toContain(g10.more?.text)
+  })
+  it('the Featured line under the title while Models is Featured, counting rows (F18; Codex #16); none under Top N and All', () => {
+    const line = `${grid.rows.length} featured ${grid.rows.length === 1 ? 'row' : 'rows'} of ${grid.ranked.length} ranked.`
+    const head = /class="ui-card-header[\s\S]*?<\/h2>[\s\S]*?How this is calculated/.exec(main(html))?.[0] ?? ''
+    expect(text(head)).toContain(line)
+    for (const show of ['10', 'all']) expect(main(draw({ show })), show).not.toContain('card-description')
   })
   it('the blob is what the domain worked out, ready (D148)', () => {
     expect(facts(html)).toEqual(JSON.parse(JSON.stringify(want)))
@@ -108,7 +129,8 @@ describe('the bar follows the metric and the view (D140; plan review Codex #8)',
   })
   it('a per-batch metric: no view switch, `view` kept in the address and ignored; no SLO, no Server power for Output TPS', () => {
     const html = draw({ metric: 'tps', view: 'arrows' })
-    expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Show'])
+    // Featured is the default: Models, no Show (F17).
+    expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Models'])
     expect(bar(html)).not.toContain('view-bar-end')
     expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL'])
     expect(h2s(html).slice(0, 2)).toEqual(['RNGD', 'Scenario'])
@@ -149,7 +171,11 @@ describe('the states (D145) and the empty lines (D143)', () => {
   it('run files loading: the column, the panel with its bar, title, note and caption line one, and the kit\'s spinner; no result drawn', () => {
     const html = draw({}, LOADING)
     expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD'])
-    expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Show', 'View'])
+    expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Models', 'View'])
+    // The Featured line's place is held, blank and hidden, until the count comes (F18).
+    const held = /<[^>]*data-featured-line[^>]*>([\s\S]*?)<\//.exec(main(html))
+    expect(held?.[0]).toContain('aria-hidden="true"')
+    expect(text(held?.[1] ?? 'x')).toBe('')
     expect(main(html)).toMatch(/data-slot="spinner"|ui-spinner/)
     expect(text(main(html))).not.toMatch(/ranked\.|Show all/)
     expect(captionLines(html)).toHaveLength(1)
@@ -169,12 +195,14 @@ describe('the states (D145) and the empty lines (D143)', () => {
     expect(main(html)).not.toContain('releases-more')
     expect(captionLines(html)).toHaveLength(1)
   })
-  it('featured, none of them ranked: the true line, and the "more" button under it (D143)', () => {
+  it('featured, none of them ranked: the true line, and one button under it, "Show all models" (D143; F17; Codex #14)', () => {
     const { grid } = worked({ task: 'image-text' })
     const html = draw({ task: 'image-text' })
     expect(text(main(html))).toContain(NONE_FEATURED)
-    expect(text(main(html))).toContain(grid.more?.text)
-    expect(grid.more).toBeDefined()
+    expect(grid.more).toEqual({ value: 'all', text: 'Show all models' })
+    expect([...main(html).matchAll(/class="[^"]*releases-more/g)].length).toBe(1)
+    expect(text(main(html))).toContain('Show all models')
+    expect(text(main(html))).toContain(`0 featured rows of ${grid.ranked.length} ranked.`)
   })
   it('no shape at the count: "No RNGD results."; the column stays; no method and no caption', () => {
     const s = resolveReleases({ generated: '', runs: [] }, {}, {}, {})

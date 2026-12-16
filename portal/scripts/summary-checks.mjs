@@ -25,8 +25,9 @@
 //             out for other controls is ever drawn, no row, tile or chart: the panel waits under the controls it is
 //             for. With one run file answering 2.5 s late, on both bodies, the spinner shows until it lands, and then
 //             the page is the one opened with every file at hand (task 9)
-//   keyboard  Tab reaches every control of the column, then the bar's Metric and Show, "How this is calculated", and
-//             "more", in order, each with a visible ring; on the per-batch body (task 9), after "How this is
+//   keyboard  Tab reaches every control of the column, then the bar's Metric and Models (Featured: then "How this is
+//             calculated", and nothing after it in the panel), or Metric, Models, Show, the note and "more" (Top 10),
+//             in order, each with a visible ring (F17); on the per-batch body at Top 10 (task 9), after "How this is
 //             calculated", every tile, then the chart, then "more"
 //   note      the method note as a hover-and-press panel (feedback round 1 task 5, F13; Codex #11), by pointer, keyboard
 //             and touch: harness.mjs noteChecks, shared with Releases
@@ -38,9 +39,12 @@
 //             each model a row header; the bars and swatches hidden; each value said with its side, count and bound,
 //             and the bounds in words, in the accessibility tree; at 375 the scroll box is a named region, a tab stop,
 //             and the arrow keys scroll it
-//   more      "more" steps featured → all and Top 10 → 20 → all, each replacing the address (no Back step), the rows
-//             following; under the nothing-ranked line it shows the hidden model. While the button stays it keeps
-//             focus; when the last step takes it away, focus goes to the first row or tile it showed (task 8)
+//   more      no step under Featured (F17); "more" steps Top 10 → 20 → all, each replacing the address (no Back step),
+//             the rows following; under the nothing-ranked line one button, "Show all models", writes show=all and
+//             shows the hidden model. While the button stays it keeps focus; when the last step takes it away, focus
+//             goes to the first row or tile it showed (task 8; Codex #15)
+//   models    feedback round 1 task 8 (F17, F18): the Models chips pressed by pointer, Show comes and goes after them
+//             with Metric and Models unmoved, at 1440 and 375; the Featured line exactly under Featured; no step
 //   race      the stale-result race (Codex #24): a run file of comparison A held, B chosen and drawn, then A answers
 //             late (or fails late, or Back is pressed while A loads): the page ends showing B, its controls, run IDs,
 //             values, tiles and chart those of B opened fresh
@@ -60,7 +64,7 @@ import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'perbatch']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'models', 'perbatch']
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -117,6 +121,14 @@ await run(async () => {
     await page.getByRole('combobox', { name, exact: true }).click()
     await page.getByRole('option', { name: option, exact: true }).click()
   }
+  /** A Models chip (F17), pressed by the pointer at its centre, as a reader presses. @param {Page} page @param {string} name */
+  const chip = async (page, name) => {
+    const target = page.locator('[data-models-switch]').getByRole('radio', { name, exact: true })
+    // A reader scrolls to the chips first where they are out of sight (below 60rem the page scrolls).
+    await target.scrollIntoViewIfNeeded()
+    const box = await target.boundingBox()
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
   /** A number field typed into and left with Enter. @param {Page} page @param {string} name @param {string} value */
   const type = async (page, name, value) => {
     const field = page.getByRole('spinbutton', { name, exact: true })
@@ -127,19 +139,25 @@ await run(async () => {
   try {
     // ---- selects ------------------------------------------------------------------------------------------------
     if (parts.includes('selects')) {
-      const links = ['#summary', '#summary?task=embedding', '#summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.12.0&metric=tps', '#summary?task=embedding&scen=256%2F0%234']
+      const links = ['#summary', '#summary?show=10', '#summary?task=embedding', '#summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.12.0&metric=tps', '#summary?task=embedding&scen=256%2F0%234']
       /** @type {unknown[]} */
       const bad = []
       let opened = 0
       for (const hash of links) {
         const page = await open(hash)
         const b = await blob(page)
+        // F17: Show is drawn unless Models is Featured; the Models chips are drawn with a featured list, as the blob's.
+        const showDrawn = b.controls.models?.value !== 'featured'
         const want = [
           ...b.controls.compare.map((/** @type {any} */ c) => [c.label, c.options]),
           [b.controls.shape.label, b.controls.shape.options],
           [b.controls.metric.label, b.controls.metric.options],
-          [b.controls.show.label, b.controls.show.options],
+          ...(showDrawn ? [[b.controls.show.label, b.controls.show.options]] : []),
         ]
+        const chips = await page.locator('[data-models-switch] [role="radio"]').evaluateAll((xs) => xs.map((x) => [x.textContent, x.getAttribute('aria-checked')]))
+        const wantChips = (b.controls.models?.options ?? []).map((/** @type {any} */ o) => [o.label, String(o.value === b.controls.models.value)])
+        const showCount = await page.getByRole('combobox', { name: 'Show', exact: true }).count()
+        if (JSON.stringify(chips) !== JSON.stringify(wantChips) || showCount !== (showDrawn ? 1 : 0)) bad.push({ hash, chips, wantChips, showCount, showDrawn })
         for (const [name, options] of want) {
           const trigger = page.getByRole('combobox', { name, exact: true })
           if (!options.length) {
@@ -162,7 +180,7 @@ await run(async () => {
         }
         await page.close()
       }
-      verdict('selects every select, opened, lists the blob\'s options in order with the value selected (4 links); one with nothing to choose is disabled', bad.length === 0 && opened >= 22, { opened, bad })
+      verdict('selects every select, opened, lists the blob\'s options in order with the value selected (5 links); one with nothing to choose is disabled; the Models chips as the blob\'s, and Show only while Models is not Featured (F17)', bad.length === 0 && opened >= 26, { opened, bad })
     }
 
     // ---- address ------------------------------------------------------------------------------------------------
@@ -192,7 +210,13 @@ await run(async () => {
         const again = await at(page)
         steps.push({ step: name, hash: now.hash, added: now.length - start.length, reloaded: again.hash === now.hash && kept(await blob(page)) === before && holds(now.hash, pair) })
       }
-      await step('"more"', 'show=all', () => page.locator('.summary-more').click())
+      // F17: each of the five values of `show`, reached by Models, Show or the step, and written exactly.
+      await step('Models: All', 'show=all', () => chip(page, 'All'))
+      await step('Show: Top 50', 'show=50', () => choose(page, 'Show', 'Top 50'))
+      await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
+      await step('"more"', 'show=20', () => page.locator('.summary-more').click())
+      await step('Models: Featured', 'show=featured', () => chip(page, 'Featured'))
+      await step('Models: All, again', 'show=all', () => chip(page, 'All'))
       await step('Show', 'show=10', () => choose(page, 'Show', 'Top 10'))
       await step('Metric (to a per-batch metric)', 'metric=tps', () => choose(page, 'Metric', 'Output TPS'))
       const tile = page.locator('[data-shown-row][aria-pressed="false"]').first()
@@ -217,7 +241,7 @@ await run(async () => {
       const all = ['rngd=RNGD|furiosa-llm|2026.3.0', 'gpu=hw:H100-80GB-HBM3', 'dev=4', 'show=10', 'metric=rack', 'slo=15', 'rack=13.5', 'kw_rngd=4', 'kw_rtx=8', 'scen=128/128', 'task=image-text', `pick=${other}`].every((k) => holds(end.hash, k))
       verdict(
         'address every control replaces the address (no Back step) and survives a reload; one Back then leaves for Explorer',
-        steps.length === 14 && steps.every((x) => x.added === 0 && x.reloaded) && all && back.hash.startsWith('#explorer'),
+        steps.length === 19 && steps.every((x) => x.added === 0 && x.reloaded) && all && back.hash.startsWith('#explorer'),
         { steps: steps.map((x) => `${x.step}: ${x.added === 0 ? 'replace' : `+${x.added}`}, ${x.reloaded ? 'kept on reload' : 'NOT kept on reload'}`), end: end.hash, back: back.hash },
       )
       await page.close()
@@ -237,8 +261,9 @@ await run(async () => {
       await page.keyboard.type(was, { delay: 30 })
       await field.press('Enter')
       await field.press('Tab')
-      await choose(page, 'Show', 'Top 10')
-      await waitPair(page, 'show=10').catch(() => {})
+      // Another control: Models' All (F17; under Featured, Show is not drawn).
+      await chip(page, 'All')
+      await waitPair(page, 'show=all').catch(() => {})
       await settle(page)
       await field.locator('xpath=ancestor::*[@data-slot="number-field"][1]').getByRole('button', { name: 'Increase' }).click()
       const want = `slo=${Number(was) + 1}`
@@ -480,7 +505,14 @@ await run(async () => {
 
     // ---- keyboard -----------------------------------------------------------------------------------------------
     if (parts.includes('keyboard')) {
-      const page = await open('#summary')
+      // F17: under Featured the bar's stops are Metric and the Models chips (one stop, the pressed chip) and no step
+      // follows the note; under Top N, Models, Show, and the step after the note.
+      const head = ['combobox RNGD', 'combobox Compare with', 'combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user', 'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'combobox Metric']
+      for (const [hash, tail] of /** @type {[string, string[]][]} */ ([
+        ['#summary', ['radio Featured', 'button How this is calculated']],
+        ['#summary?show=10', ['radio All', 'combobox Show', 'button How this is calculated', 'button Show top 20 · 22 more']],
+      ])) {
+      const page = await open(hash)
       // From the bar's current page tab, just before the column (feedback round 1: the title is now in the main area,
       // after the column). A region itself is a stop while it overflows: read, not one of the controls listed.
       await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
@@ -505,17 +537,17 @@ await run(async () => {
         )
       }
       const stops = all.filter((x) => !x.region)
-      const want = [
-        'combobox RNGD', 'combobox Compare with', 'combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
-        'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'combobox Metric', 'combobox Show', 'button How this is calculated', 'button Show all 32 · 27 more',
-      ]
+      const want = [...head, ...tail]
       const got = stops.slice(0, want.length)
       const orderOk = JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want)
       const ringsOk = got.every((s) => s.ring)
-      verdict('keyboard Tab reaches the column\'s controls, then Metric, Show, "How this is calculated" and "more", in order, each with a ring', orderOk && ringsOk, stops)
+      // Under Featured nothing after the note in the panel: the next stop is not in the main area's panel.
+      verdict(`keyboard ${hash}: Tab reaches the column's controls, then Metric, ${tail.slice(0, -1).join(', ').replace(/(radio|combobox|button) /g, '')}${tail.length > 2 ? ', and the step' : ''}, in order, each with a ring (F17)`, orderOk && ringsOk, stops)
       await page.close()
-      // The per-batch body (task 9): after "How this is calculated", every tile in order, then the chart, then "more".
-      const pb = await open('#summary?metric=tps')
+      }
+      // The per-batch body (task 9): after "How this is calculated", every tile in order, then the chart, then "more"
+      // (under Top N; F17: no step under Featured).
+      const pb = await open('#summary?metric=tps&show=10')
       const models = (await blob(pb)).perBatch.tiles.map((/** @type {any} */ t) => t.model)
       await pb.getByRole('button', { name: 'How this is calculated', exact: true }).focus()
       /** @type {{ what: string, ring: boolean }[]} */
@@ -542,7 +574,12 @@ await run(async () => {
         browser,
         base: app.base,
         ready: NEW_READY,
-        hash: '#summary',
+        // Under Top N, so a control (the step) follows the note: its Esc check Tabs on past a pinned note to it. Under
+        // Featured nothing follows the note in the panel (F17: no step).
+        hash: '#summary?show=10',
+        // At Top 10 the step sits at 957-993 px, inside the main area's 16 px scroll padding at 1000: Tab onto it scrolls
+        // the region, which closes the note by design. The Esc case is read in a window 1,100 px tall.
+        escHeight: 1100,
         scrollHash: '#summary?show=all',
         field: 'SLO · tok/s per user',
         lines: async (page) => (await blob(page)).words?.method ?? [],
@@ -743,16 +780,17 @@ await run(async () => {
       const featured = await walk('#summary', ['all'])
       const top = await walk('#summary?show=10', ['20', 'all'])
       const steady = (/** @type {any[]} */ xs) => xs.every((x) => x.added === 0 && x.button === x.more && (x.drawn === x.shown))
-      const okFeatured = featured.length === 2 && /show=all/.test(featured[1].hash) && steady(featured) && featured[0].shown === 5 && featured[1].shown === featured[1].total && featured[1].button === null
+      // F17: under Featured no step, though Featured hides most ranked models.
+      const okFeatured = featured.length === 1 && steady(featured) && featured[0].shown === 5 && featured[0].total > 5 && featured[0].button === null && featured[0].more === null
       const okTop = top.length === 3 && /show=20/.test(top[1].hash) && /show=all/.test(top[2].hash) && steady(top) && top.map((x) => x.shown).join() === `10,20,${top[0].total}` && top[2].button === null
       steps.push({ featured, top })
-      verdict('more steps featured → all and Top 10 → 20 → all, each replacing the address; the rows follow; the button goes once all are shown', okFeatured && okTop, steps)
-      // Focus (portal-orch's call for task 8): while the button stays it keeps focus; when the last step takes it away,
-      // focus goes to the first row or tile the step showed (the first not shown before: from featured the order
-      // changes). Pressed by keyboard (Enter), on the ranked bars (Top 10 → 20 → all) and the tiles (featured → all).
+      verdict('more: no step under Featured (F17); Top 10 → 20 → all, each replacing the address; the rows follow; the button goes once all are shown', okFeatured && okTop, steps)
+      // Focus (portal-orch's call for task 8; Codex #15 on the round's plan): an intermediate step (Top 10 → 20) keeps
+      // its button, so focus stays on it; the last step (→ all) takes the button away and sends focus to the first row
+      // or tile it showed. Pressed by keyboard (Enter), on the ranked bars and the tiles (Top 10 → 20 → all each).
       /** @type {unknown[]} */
       const focus = []
-      for (const [hash, presses] of /** @type {[string, number][]} */ ([['#summary?show=10', 2], ['#summary?metric=tps', 1]])) {
+      for (const [hash, presses] of /** @type {[string, number][]} */ ([['#summary?show=10', 2], ['#summary?metric=tps&show=10', 2]])) {
         const p = await open(hash)
         for (let i = 0; i < presses; i++) {
           const shown = await p.locator('[data-shown-row]').count()
@@ -774,20 +812,84 @@ await run(async () => {
         }
         await p.close()
       }
-      const okFocus = focus.every((f) => /** @type {any} */ (f).gone ? /** @type {any} */ (f).index >= 0 && /** @type {any} */ (f).index === /** @type {any} */ (f).firstNew : /** @type {any} */ (f).button) && focus.filter((f) => /** @type {any} */ (f).gone).length === 2
-      verdict('more keeps focus while it stays; the last step sends focus to the first row or tile it showed', okFocus, focus)
+      const okFocus = focus.every((f) => /** @type {any} */ (f).gone ? /** @type {any} */ (f).index >= 0 && /** @type {any} */ (f).index === /** @type {any} */ (f).firstNew : /** @type {any} */ (f).button) && focus.filter((f) => /** @type {any} */ (f).gone).length === 2 && focus.filter((f) => !(/** @type {any} */ (f).gone)).length === 2
+      verdict('more keeps focus while it stays (Top 10 → 20); the last step sends focus to the first row or tile it showed (→ all)', okFocus, focus)
       // Under the nothing-ranked line (Codex #17): featured, none of them ranked.
+      // F17, Codex #14: the line keeps one button, "Show all models", writing exactly show=all; pressed by keyboard, focus
+      // goes to the first tile it showed.
       const page = await open('#summary?gpu=hw%3AMI300X&metric=tps')
       const line = await page.locator('[data-summary-empty]').textContent()
-      const button = (await more(page).count()) ? await more(page).textContent() : null
+      const buttons = await more(page).count()
+      const button = buttons ? await more(page).textContent() : null
+      const base = (await at(page)).length
       if (button !== null) {
-        await more(page).click()
-        await page.waitForFunction(() => location.hash.includes('show=all'), null, { timeout: 5000 }).catch(() => {})
+        await more(page).focus()
+        await page.keyboard.press('Enter')
+        await waitPair(page, 'show=all').catch(() => {})
         await settle(page)
       }
       const after = await blob(page)
-      verdict('more under "No RNGD points for this task and ISL/OSL." shows the hidden model', line === 'No RNGD points for this task and ISL/OSL.' && button === 'Show all 1 · 1 more' && after.rows.length === 1 && after.more === null, { line, button, rows: after.rows.length })
+      const end = await at(page)
+      const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-shown-row') ?? document.activeElement?.tagName ?? null)
+      verdict(
+        'more under "No RNGD points for this task and ISL/OSL.": one button, "Show all models", writes show=all (replacing), shows the hidden model, focus on its tile (F17; Codex #14)',
+        line === 'No RNGD points for this task and ISL/OSL.' && buttons === 1 && button === 'Show all models' && holds(end.hash, 'show=all') && end.length === base && after.rows.length === 1 && after.more === null && focused === after.rows[0]?.model,
+        { line, buttons, button, hash: end.hash, added: end.length - base, rows: after.rows.length, focused },
+      )
       await page.close()
+    }
+
+    // ---- models (feedback round 1 task 8, F17, F18) ------------------------------------------------------------
+    if (parts.includes('models')) {
+      // Models and Show: pressing the chips by pointer, Show comes and goes after Models, and nothing before it on the
+      // bar moves (Metric's and Models' boxes equal to 0.5 px), at 1440 and 375. The Featured line is drawn exactly
+      // while Models is Featured, as the blob says it. No step under Featured on either body.
+      /** @param {Page} page */
+      const read = (page) =>
+        page.evaluate(() => {
+          const box = (/** @type {Element | null | undefined} */ e) => {
+            const b = e?.getBoundingClientRect()
+            return b ? [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100) : null
+          }
+          const items = [...document.querySelectorAll('[role="toolbar"] .view-bar-item')]
+          const named = (/** @type {string} */ n) => items.find((i) => i.querySelector('label')?.textContent === n)
+          const b = JSON.parse(document.querySelector('[data-summary]')?.getAttribute('data-facts') ?? '{}')
+          const line = document.querySelector('[data-featured-line]')
+          return {
+            hash: location.hash,
+            metric: box(named('Metric')),
+            models: box(document.querySelector('[data-models-switch]')),
+            show: !!named('Show'),
+            line: line && line.getAttribute('aria-hidden') !== 'true' ? line.textContent : null,
+            featured: b.featured ?? null,
+            step: document.querySelectorAll('.summary-more').length,
+            scroll: document.querySelector('[data-region="main"]')?.scrollTop ?? null,
+          }
+        })
+      for (const [w, h] of [[1440, 1000], [375, 800]]) {
+        const page = await open('#summary', w, h)
+        await page.locator('[data-models-switch]').scrollIntoViewIfNeeded()
+        const seen = [await read(page)]
+        for (const [name, pair] of [['All', 'show=all'], ['Featured', 'show=featured']]) {
+          await chip(page, name)
+          await waitPair(page, pair).catch(() => {})
+          await settle(page)
+          seen.push(await read(page))
+        }
+        const [f1, all, f2] = /** @type {any[]} */ (seen)
+        const same = (/** @type {any} */ a, /** @type {any} */ b) => !!a && !!b && a.every((/** @type {number} */ v, /** @type {number} */ i) => Math.abs(v - b[i]) <= 0.5)
+        const ok =
+          seen.every((x) => same(x.metric, f1.metric) && same(x.models, f1.models)) &&
+          !f1.show && all.show && !f2.show &&
+          /^\d+ featured models? of \d+ ranked\.$/.test(f1.line ?? '') && f1.line === f1.featured && f2.line === f1.line && all.line === null && all.featured === null &&
+          f1.step === 0 && f2.step === 0
+        verdict(`models at ${w}: Show comes and goes after Models with Metric and Models unmoved; the Featured line exactly under Featured; no step under Featured (F17, F18)`, ok, seen)
+        await page.close()
+      }
+      const tiles = await open('#summary?metric=tps')
+      const t = await read(tiles)
+      verdict('models no step under Featured on the per-batch body (F17)', t.step === 0 && !t.show && t.line === t.featured && t.line !== null, t)
+      await tiles.close()
     }
 
     // ---- race (Codex #24) ---------------------------------------------------------------------------------------

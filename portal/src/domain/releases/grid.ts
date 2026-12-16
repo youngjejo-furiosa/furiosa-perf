@@ -8,7 +8,7 @@ import type { LoadedRun, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { comparisonMultipleText } from '../multiple'
 import { batchRatio, type RunValue } from '../run-metrics'
-import { applyShow, moreStep } from '../show'
+import { applyShow, stepOf } from '../show'
 import { cmpVer } from '../versions'
 import { changeOf, glyphOf, wordOf, type Change } from './band'
 import type { ReleaseSort, ReleasesScenario } from './state'
@@ -219,7 +219,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
   const rankedRows: ReleaseRow[] = ranked.map(({ steps: _steps, ...r }) => r)
 
   const rows = applyShow(rankedRows, s.show, s.featured)
-  const more = moreStep(rows.length, rankedRows.length, s.show)
+  const more = stepOf(rows.length, rankedRows.length, s.show)
 
   // Heads (releases.js:84-97): the flags a release turned on against the column before it; the first counts every one.
   const heads: ReleaseHead[] = vers.map((v, j) => {

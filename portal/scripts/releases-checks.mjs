@@ -30,10 +30,16 @@
 //             a run file answering 2.5 s late: the spinner alone until it lands, then the page as opened fresh
 //   race      the late-file race (slice 5's, pointed here): a run file of selection A held, B chosen and drawn, then A
 //             answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time
-//   keyboard  Tab reaches Devices, the Task chips, Shape, SLO, RNGD's server power, Metric, Sort by, Show, the view switch, "How this
-//             is calculated" and "more", in order, each with a visible ring
+//   keyboard  Tab reaches Devices, the Task chips, Shape, SLO, RNGD's server power, Metric, Sort by, Models (and Show and the
+//             step at Top 10; F17), the view switch, "How this is calculated", in order, each with a visible ring
 //   note      the method note as a hover-and-press panel (feedback round 1 task 5, F13; Codex #11), by pointer, keyboard
 //             and touch: harness.mjs noteChecks, shared with RNGD vs GPU
+//   models    feedback round 1 task 8 (F17, F18): the Models chips pressed by pointer, Show comes and goes after them
+//             with Metric, Sort by and Models unmoved, at 1440 and 375; the Featured line in rows exactly under
+//             Featured (Codex #16: a model at two counts is two rows; the main set has none, so page.test.ts and the six
+//             set's parity hold that case); "Show all models" on the line where Featured
+//             hides every row writes show=all (Codex #14); focus after the last step is printed, not gated, until the
+//             table draws rows (Codex #15)
 //   narrow    at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or
 //             the body runs past it: the default, a changed server power figure, the method note open, the arrows view, a per-batch
 //             metric, the empty lines, loading and a failed file
@@ -47,7 +53,7 @@ import { drawnReleases, NEW_READY } from './releases-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow']
+const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
 const TEXT_FILE = /RNGD_[^/]*--text--[^/]*\.json$/
 
@@ -94,6 +100,14 @@ await run(async () => {
     await page.getByRole('combobox', { name, exact: true }).click()
     await page.getByRole('option', { name: option, exact: true }).click()
   }
+  /** A Models chip (F17), scrolled to where out of sight and pressed by the pointer at its centre, as a reader presses.
+   *  @param {Page} page @param {string} name */
+  const chip = async (page, name) => {
+    const target = page.locator('[data-models-switch]').getByRole('radio', { name, exact: true })
+    await target.scrollIntoViewIfNeeded()
+    const box = await target.boundingBox()
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
   /** A number field typed into and left with Enter. @param {Page} page @param {string} name @param {string} value */
   const type = async (page, name, value) => {
     const field = page.getByRole('spinbutton', { name, exact: true })
@@ -110,11 +124,17 @@ await run(async () => {
       const bad = []
       let opened = 0
       let fixedSeen = null
-      for (const hash of ['#releases', '#releases?metric=tps', '#releases?task=image-text', '#releases?view=arrows&sort=abs']) {
+      for (const hash of ['#releases', '#releases?show=10', '#releases?metric=tps', '#releases?task=image-text', '#releases?view=arrows&sort=abs']) {
         const page = await open(hash)
         const b = await blob(page)
         const c = b.controls
-        for (const control of [c.dev, c.shape, c.metric, c.sort, c.show]) {
+        // F17: Show is drawn unless Models is Featured; the Models chips with a featured list, as the blob's.
+        const showDrawn = c.models?.value !== 'featured'
+        const chips = await page.locator('[data-models-switch] [role="radio"]').evaluateAll((xs) => xs.map((x) => [x.textContent, x.getAttribute('aria-checked')]))
+        const wantChips = (c.models?.options ?? []).map((/** @type {any} */ o) => [o.label, String(o.value === c.models.value)])
+        const showCount = await page.getByRole('combobox', { name: 'Show', exact: true }).count()
+        if (JSON.stringify(chips) !== JSON.stringify(wantChips) || showCount !== (showDrawn ? 1 : 0)) bad.push({ hash, chips, wantChips, showCount, showDrawn })
+        for (const control of [c.dev, c.shape, c.metric, c.sort, ...(showDrawn ? [c.show] : [])]) {
           const trigger = page.getByRole('combobox', { name: control.label, exact: true })
           if (control.key === 'sort' && c.sort.fixed) {
             // Fixed in the arrows view: disabled on "Total", described by its reason (plan review Codex #8).
@@ -137,7 +157,7 @@ await run(async () => {
         }
         await page.close()
       }
-      verdict('selects every select, opened, lists the blob\'s options in order with its value selected (4 links); in the arrows view Sort by is disabled on "Total", described by its reason', bad.length === 0 && opened === 19 && fixedSeen !== null, { opened, fixed: fixedSeen, bad })
+      verdict('selects every select, opened, lists the blob\'s options in order with its value selected (5 links); in the arrows view Sort by is disabled on "Total", described by its reason; the Models chips as the blob\'s, and Show only while Models is not Featured (F17)', bad.length === 0 && opened === 20 && fixedSeen !== null, { opened, fixed: fixedSeen, bad })
     }
 
     // ---- address ------------------------------------------------------------------------------------------------
@@ -169,7 +189,14 @@ await run(async () => {
         const wrote = holds(now.hash, pair) && others.every(([k, v]) => valueIn(now.hash, k) === v)
         steps.push({ step: name, hash: now.hash, added: now.length - start.length, wrote, reloaded: again.hash === now.hash && kept(await blob(page)) === was })
       }
+      // F17: each of the five values of `show`, reached by Models, Show or the step, and written exactly.
+      await step('Models: All', 'show=all', () => chip(page, 'All'))
+      await step('Show: Top 50', 'show=50', () => choose(page, 'Show', 'Top 50'))
+      await step('Show: Top 20', 'show=20', () => choose(page, 'Show', 'Top 20'))
+      await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
       await step('"more"', 'show=all', () => page.locator('.releases-more').click())
+      await step('Models: Featured', 'show=featured', () => chip(page, 'Featured'))
+      await step('Models: All, again', 'show=all', () => chip(page, 'All'))
       await step('Show', 'show=10', () => choose(page, 'Show', 'Top 10'))
       await step('Sort by', 'sort=latest', () => choose(page, 'Sort by', 'Latest release'))
       await step('the view switch, to Arrows', 'view=arrows', () => page.getByRole('radio', { name: 'Arrows', exact: true }).click())
@@ -189,7 +216,7 @@ await run(async () => {
       const all = ['show=10', 'sort=latest', 'view=table', 'metric=rack', 'slo=15', 'rack=13.5', 'kw_rngd=4', 'dev=4', 'scen=128/128', 'task=image-text'].every((k) => holds(end.hash, k))
       verdict(
         'address every control replaces the address (no Back step), writes exactly its key and raw value, and survives a reload; one Back then leaves for Explorer',
-        steps.length === 12 && steps.every((x) => x.added === 0 && x.wrote && x.reloaded) && all && back.hash.startsWith('#explorer'),
+        steps.length === 18 && steps.every((x) => x.added === 0 && x.wrote && x.reloaded) && all && back.hash.startsWith('#explorer'),
         { steps: steps.map((x) => `${x.step}: ${x.added === 0 ? 'replace' : `+${x.added}`}, ${x.wrote ? 'its key alone' : 'NOT its key alone'}, ${x.reloaded ? 'kept on reload' : 'NOT kept on reload'}`), end: end.hash, back: back.hash },
       )
       await page.close()
@@ -242,7 +269,8 @@ await run(async () => {
     if (parts.includes('arrival')) {
       const page = await open('#releases?sentinel=1&kw_rngd=4')
       const arrived = await at(page)
-      await choose(page, 'Show', 'All models')
+      // A control change: Models' All (F17; under Featured, Show is not drawn).
+      await chip(page, 'All')
       await waitPair(page, 'show=all')
       const changed = await at(page)
       await page.close()
@@ -459,7 +487,7 @@ await run(async () => {
       const ok =
         JSON.stringify(s.indexLoading.h1) === '["Releases"]' && !s.indexLoading.column && s.indexLoading.spinner && s.indexLoading.state === null &&
         JSON.stringify(s.indexFailed.h1) === '["Releases"]' && !s.indexFailed.column && /^Could not load the data: /.test(s.indexFailed.alert) &&
-        s.runsLoading.column && s.runsLoading.state === 'loading' && s.runsLoading.spinner && s.runsLoading.bar.join() === 'Metric,Sort by,Show,View' && s.runsLoading.title !== '' && s.runsLoading.line === '' &&
+        s.runsLoading.column && s.runsLoading.state === 'loading' && s.runsLoading.spinner && s.runsLoading.bar.join() === 'Metric,Sort by,Models,View' && s.runsLoading.title !== '' && s.runsLoading.line === '' &&
         s.runFailed.column && s.runFailed.state === 'failed' && /^Could not load the data: /.test(s.runFailed.alert) && s.runFailed.line === '' && !s.runFailed.spinner &&
         s.afterFailure.state === 'ready' && s.afterFailure.alert === '' && /ranked\.|measured/.test(s.afterFailure.line)
       verdict('states the index loading (the title and the line, no column) and refused (the failure line, no column); run files loading (the column, the bar and head, the spinner, no result); a run file refused (the failure line in the panel; the column works)', ok, seen)
@@ -620,7 +648,13 @@ await run(async () => {
 
     // ---- keyboard -----------------------------------------------------------------------------------------------
     if (parts.includes('keyboard')) {
-      const page = await open('#releases')
+      // F17: under Featured the bar's stops are Metric, Sort by, the Models chips (one stop) and the view switch, and no
+      // step follows the note; under Top N, Models, Show, and the step after the note.
+      for (const [hash, tail] of /** @type {[string, string[]][]} */ ([
+        ['#releases', ['radio Featured', 'radio Table', 'button How this is calculated']],
+        ['#releases?show=10', ['radio All', 'combobox Show', 'radio Table', 'button How this is calculated', 'step']],
+      ])) {
+      const page = await open(hash)
       // From the bar's current page tab, just before the column (feedback round 1: the title is now in the main area,
       // after the column). A region itself is a stop while it overflows: read, not one of the controls listed.
       await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
@@ -648,11 +682,13 @@ await run(async () => {
       const more = (await blob(page)).more?.text
       const want = [
         'combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user', 'spinbutton RNGD',
-        'combobox Metric', 'combobox Sort by', 'combobox Show', 'radio Table', 'button How this is calculated', `button ${more}`,
+        'combobox Metric', 'combobox Sort by', ...tail.map((x) => (x === 'step' ? `button ${more}` : x)),
       ]
       const got = stops.slice(0, want.length)
-      verdict('keyboard Tab reaches the column\'s controls, then Metric, Sort by, Show, the view switch, "How this is calculated" and "more", in order, each with a ring', JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want) && got.every((s) => s.ring), stops)
+      const panelAfter = stops[want.length]?.what ?? null
+      verdict(`keyboard ${hash}: Tab reaches the column's controls, then Metric, Sort by, ${tail.join(', ').replace(/(radio|combobox|button) /g, '')}, in order, each with a ring (F17)`, JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want) && got.every((s) => s.ring) && (tail.includes('step') || !/^button Show /.test(panelAfter ?? '')), stops)
       await page.close()
+      }
     }
 
     // ---- the method note (feedback round 1 task 5, F13; Codex #11): the shared checks in harness.mjs ------------------
@@ -661,8 +697,11 @@ await run(async () => {
         browser,
         base: app.base,
         ready: NEW_READY,
-        hash: '#releases',
-        scrollHash: '#releases',
+        // Under Top N, so a control (the step) follows the note: its Esc check Tabs on past a pinned note to it. Under
+        // Featured nothing follows the note in the panel (F17: no step).
+        hash: '#releases?show=10',
+        // Under Top N: with its step the main area still scrolls at 1440×520 (under Featured it no longer does, F17).
+        scrollHash: '#releases?show=10',
         field: 'SLO · tok/s per user',
         lines: async (page) => (await blob(page)).words?.method ?? [],
         verdict,
@@ -709,6 +748,87 @@ await run(async () => {
       }
       const opened = seen.filter((s) => /** @type {any} */ (s).note === 'true').length === 2 && seen.some((s) => /** @type {any} */ (s).power === true)
       verdict('narrow at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or the body runs past it (default, a changed server power figure, method note open, arrows, per-batch, both empty lines, every row, loading, a failed file)', seen.every((s) => /** @type {any} */ (s).width <= 375 && !(/** @type {any} */ (s).past.length)) && opened && seen.length === 10, seen)
+    }
+    // ---- models (feedback round 1 task 8, F17, F18; Codex #14, #15, #16) -----------------------------------------
+    if (parts.includes('models')) {
+      // Models and Show: pressing the chips by pointer, Show comes and goes after Models and nothing before it on the bar
+      // moves (Metric, Sort by and Models equal to 0.5 px), at 1440 and 375. The Featured line exactly while Models is
+      // Featured, counting rows as the page groups them (a model at each device count). No step under Featured.
+      /** @param {Page} page */
+      const read = (page) =>
+        page.evaluate(() => {
+          const box = (/** @type {Element | null | undefined} */ e) => {
+            const b = e?.getBoundingClientRect()
+            return b ? [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100) : null
+          }
+          const items = [...document.querySelectorAll('[role="toolbar"] .view-bar-item')]
+          const named = (/** @type {string} */ n) => items.find((i) => i.querySelector('label')?.textContent === n)
+          const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
+          const line = document.querySelector('[data-featured-line]')
+          return {
+            hash: location.hash,
+            metric: box(named('Metric')),
+            sort: box(named('Sort by')),
+            models: box(document.querySelector('[data-models-switch]')),
+            show: !!named('Show'),
+            line: line && line.getAttribute('aria-hidden') !== 'true' ? line.textContent : null,
+            featured: b.featured ?? null,
+            rows: (b.rows ?? []).length,
+            models_: new Set((b.rows ?? []).map((/** @type {any} */ r) => r.model)).size,
+            total: b.total,
+            step: document.querySelectorAll('.releases-more').length,
+          }
+        })
+      for (const [w, h] of [[1440, 1000], [375, 800]]) {
+        const page = await open('#releases', w, h)
+        await page.locator('[data-models-switch]').scrollIntoViewIfNeeded()
+        const seen = [await read(page)]
+        for (const [name, pair] of [['All', 'show=all'], ['Featured', 'show=featured']]) {
+          await chip(page, name)
+          await waitPair(page, pair).catch(() => {})
+          await settle(page)
+          seen.push(await read(page))
+        }
+        const [f1, all, f2] = /** @type {any[]} */ (seen)
+        const same = (/** @type {any} */ a, /** @type {any} */ b) => !!a && !!b && a.every((/** @type {number} */ v, /** @type {number} */ i) => Math.abs(v - b[i]) <= 0.5)
+        const ok =
+          seen.every((x) => same(x.metric, f1.metric) && same(x.sort, f1.sort) && same(x.models, f1.models)) &&
+          !f1.show && all.show && !f2.show &&
+          f1.line === `${f1.rows} featured ${f1.rows === 1 ? 'row' : 'rows'} of ${f1.total} ranked.` && f1.line === f1.featured && f2.line === f1.line && all.line === null &&
+          f1.step === 0 && f2.step === 0
+        verdict(`models at ${w}: Show comes and goes after Models with Metric, Sort by and Models unmoved; the Featured line, in rows, exactly under Featured; no step under Featured (F17, F18)`, ok, seen)
+        await page.close()
+      }
+      // Codex #16: every device count: the line counts rows. On the main set each featured model is one row; the six set's
+      // s6-two-counts (×4 and ×8, two rows) is held by page.test.ts and by the six set's parity (six: default).
+      const p = await open('#releases?dev=all')
+      const d = await read(p)
+      verdict('models the Featured line counts rows, a model at each device count, as the page groups them (Codex #16)', d.line === `${d.rows} featured ${d.rows === 1 ? 'row' : 'rows'} of ${d.total} ranked.` && d.line === d.featured, { line: d.line, rows: d.rows, distinctModels: d.models_, total: d.total })
+      await p.close()
+      // Codex #14: Featured hiding every ranked row keeps one button, "Show all models", writing exactly show=all.
+      const e = await open('#releases?task=image-text')
+      const base = await at(e)
+      const buttons = await e.locator('.releases-more').count()
+      const words = buttons ? ((await e.locator('.releases-more').textContent()) ?? '').trim() : null
+      const line0 = await read(e)
+      if (buttons) {
+        await e.locator('.releases-more').focus()
+        await e.keyboard.press('Enter')
+        await waitPair(e, 'show=all').catch(() => {})
+        await settle(e)
+      }
+      const end = await at(e)
+      const after = await read(e)
+      // Codex #15: Releases draws a count, not rows, until its table (slice 6 task 7): there is no row to take focus yet.
+      // Where focus goes after the last step is printed, not gated; the row-focus gate waits for the table.
+      const focus = await e.evaluate(() => ({ tag: document.activeElement?.tagName ?? null, row: document.activeElement?.getAttribute('data-shown-row') ?? null, rows: document.querySelectorAll('[data-shown-row]').length }))
+      verdict(
+        'models Featured hiding every ranked row: one button, "Show all models", writes show=all (replacing), the rows follow; the line said "0 featured rows of N ranked." (F17, F18; Codex #14)',
+        buttons === 1 && words === 'Show all models' && holds(end.hash, 'show=all') && end.length === base.length && after.rows === after.total && after.total > 0 && after.step === 0 && line0.line === `0 featured rows of ${line0.total} ranked.`,
+        { buttons, words, hash: end.hash, added: end.length - base.length, rows: after.rows, total: after.total, line: line0.line },
+      )
+      console.log(`NOTE  models focus after the last step on Releases: ${JSON.stringify(focus)}; no row is drawn until the table (slice 6 task 7), so the first-new-row gate waits for it (Codex #15)`)
+      await e.close()
     }
   } finally {
     if (errors.length) verdict('no page error', false, errors.slice(0, 5))

@@ -15,6 +15,7 @@ import { Button, Stack } from '@furiosa-ai/ui-kit/components'
 import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { ControlSelect } from '../../blocks/control-select'
+import { featuredLine, ModelsAndShow } from '../../blocks/models-show'
 import { ScenarioGroup } from '../../blocks/scenario-group'
 import { ServerPowerFields } from '../../blocks/server-power-fields'
 import { typedHere } from '../../blocks/typed-number-field'
@@ -108,8 +109,8 @@ export function ReleasesView({
       ]}
     />
   )
-  // The view controls on the panel's bar (D128): Metric, Sort by, Show; the view switch at the end (D140), so the three
-  // do not move when it comes and goes.
+  // The view controls on the panel's bar (D128): Metric, Sort by, Models and Show (F17: Show only while Models is All);
+  // the view switch at the end (D140), so the others do not move when it comes and goes.
   const view = controls.view
   const bar = (
     <ViewBar
@@ -118,10 +119,11 @@ export function ReleasesView({
     >
       <ViewBarControl control={controls.metric} onChange={onSelect} />
       <ViewBarControl control={controls.sort} fixed={controls.sort.fixed} onChange={onSelect} />
-      <ViewBarControl control={controls.show} onChange={onSelect} />
+      <ModelsAndShow models={controls.models} show={controls.show} onChange={onSelect} />
     </ViewBar>
   )
-  // "Show all 13 · 8 more" while Show hides ranked rows: it writes the next Show, replacing the address.
+  // "Show all 13 · 8 more" while Top N hides ranked rows, or "Show all models" where Featured hides every one (F17): it
+  // writes the next Show, replacing the address.
   const more = grid?.more && (
     <Button
       className="releases-more"
@@ -139,7 +141,8 @@ export function ReleasesView({
   const busy = !empty && runs.state !== 'failed' && !grid
   const result =
     empty ? (
-      // No shape at the count, or nothing ranked, or featured hiding every ranked row with "more" under it (D143).
+      // No shape at the count, or nothing ranked, or featured hiding every ranked row with "Show all models" under it
+      // (D143; F17).
       <Stack align="start" gap="lg">
         <p className="releases-line" data-releases-empty="">
           {words.empty}
@@ -163,6 +166,8 @@ export function ReleasesView({
       <SidePage title={TITLE} controls={column}>
         <Panel
           title={panelTitle(words.title)}
+          // F18: what Featured holds, as a count of rows (a model at each device count), while Models is Featured.
+          description={featuredLine(facts.featured, busy && controls.models?.value === 'featured')}
           bar={bar}
           note={
             // Nothing is compared with no shape at the count: no method and no caption, only the line.

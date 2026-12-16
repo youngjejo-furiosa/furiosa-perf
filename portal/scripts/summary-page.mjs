@@ -5,7 +5,7 @@
 //          and the rows, from the same values the page draws with;
 //   drawn  the page itself: each card's title; each control's label and the value its trigger, chip or field shows;
 //          the Server power card (always open, feedback round 1 F11): its title, whether every field is drawn, each
-//          field's name and figure, and the unit after it; the panel's title, the method note's lines, the caption, the body line, and the empty line in the
+//          field's name and figure, and the unit after it; the panel's title, the Featured line (F18), the method note's lines, the caption, the body line, and the empty line in the
 //          main column; the ranked bars (task 7): the table's name, its heads and key, and per row the name, the notes,
 //          the multiple as seen and as said with its colour role, both values as seen and as said, both bars' lengths
 //          as laid out (in % of their track), and whether the bars are hidden from assistive technology; the "more"
@@ -23,7 +23,7 @@ import { openSummary } from './summary-old.mjs'
  *   controls: DrawnControl[],
  *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
  *   bar: DrawnControl[],
- *   panel: { title: string, method: string[], caption: string | null, body: string | null, empty: string | null } | null,
+ *   panel: { title: string, description: string | null, method: string[], caption: string | null, body: string | null, empty: string | null } | null,
  *   mainEmpty: string | null,
  *   ranked: DrawnRanked | null,
  *   more: string | null,
@@ -181,6 +181,9 @@ export function drawnSummary() {
   const panel = card
     ? {
         title: t(card.querySelector('h2')),
+        // The Featured line (feedback round 1, F18): the panel's description while Models is Featured; not its held
+        // blank place while the runs load.
+        description: card.querySelector('[data-featured-line]:not([aria-hidden="true"])') ? t(card.querySelector('[data-featured-line]')) : null,
         method: [...card.querySelectorAll('.method-note-body > *')].map((e) => t(e)),
         caption: card.querySelector('[data-summary-caption]') ? t(card.querySelector('[data-summary-caption]')) : null,
         body: card.querySelector('[data-ranked]') ? t(card.querySelector('[data-ranked]')) : null,

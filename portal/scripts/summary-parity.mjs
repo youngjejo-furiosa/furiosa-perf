@@ -24,6 +24,7 @@ import { createServer } from 'vite'
 import { FactRecord, recordingModule, saveAsked, withBands } from './fact-record.mjs'
 import { PORTAL, SITE_NEW } from './harness.mjs'
 import { CASES, facts5, FEATURED_DIR, readSummaryLinks, readSummaryOld, SUMMARY_LINK_COUNT, summaryOldPage } from './summary-old.mjs'
+import { drawnShow, expectedFeaturedLine, expectedShowDrawn, expectedStep, showValues } from './show-facts.mjs'
 import { readSummaryNew } from './summary-page.mjs'
 
 /** @typedef {import('./summary-old.mjs').SummaryLink} SummaryLink */
@@ -59,7 +60,7 @@ import { readSummaryNew } from './summary-page.mjs'
  * value after it (accepted); `differ` records one whose difference the caller worked out (none: the same); `add` takes
  * in another comparison's tally; `done` gives the three. The same rule as rank-facts.testing.ts's rankTally.
  */
-function pageTally() {
+export function pageTally() {
   /** @type {Found[]} */
   const found = []
   /** @type {import('./fact-record.mjs').TallyFact[]} */
@@ -72,13 +73,17 @@ function pageTally() {
     if (d) found.push(d)
     facts.push(d ? { fact: name, old: d.old, new: d.new, found: d, counted: true } : { fact: name, old: was, new: is, counted: true })
   }
-  /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} */
-  const fact = (name, was, is, changed) =>
+  // `required` (feedback round 1 task 8): where the listed difference applies, the page must show it, so the old page's
+  // way fails too, as Releases' comparator does (the round plan, section 3). Without it the old way passes as before.
+  /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }, required?: boolean) => void} */
+  const fact = (name, was, is, changed, required = false) =>
     differ(
       name,
       was,
       is,
-      same(was, is) ? undefined : changed && same(changed.to, is) ? { fact: name, old: was, new: is, accepted: changed.reason } : { fact: name, old: changed ? changed.to : was, new: is },
+      required && changed && !same(changed.to, is)
+        ? { fact: name, old: changed.to, new: is }
+        : same(was, is) ? undefined : changed && same(changed.to, is) ? { fact: name, old: was, new: is, accepted: changed.reason } : { fact: name, old: changed ? changed.to : was, new: is },
     )
   /** @param {Tallied} r */
   const add = (r) => {
@@ -153,6 +158,35 @@ export function lessFold(d) {
         }
       : d.blob,
   }
+}
+
+/**
+ * A page as read, less what feedback round 1 task 8 changes (F17, F18): Models and Show on the bar (read and in the
+ * blob), the step button (read and in the blob), and the Featured line (the panel's description, and the blob's
+ * `featured`). Every other key keeps its place, so this line holds the rest of the page to its digest while those
+ * change. Applied over lessFold.
+ * @param {any} d
+ */
+export function lessShow(d) {
+  /** @param {any} o @param {readonly string[]} keys */
+  const without = (o, keys) => (o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) : o)
+  const blob = d.blob && without(d.blob, ['more', 'featured'])
+  if (blob?.controls) blob.controls = without(blob.controls, ['show', 'models'])
+  return {
+    ...without(d, ['more']),
+    blob,
+    bar: (d.bar ?? []).filter((/** @type {any} */ c) => c.label !== 'Show' && c.label !== 'Models'),
+    panel: without(d.panel, ['description']),
+  }
+}
+
+/**
+ * What rank.ts worked out (newRankFacts), less the step button (feedback round 1 task 8, F17): the line that holds the
+ * rest while the step under Featured changes.
+ * @param {any} r
+ */
+export function lessStep(r) {
+  return Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'more'))
 }
 
 /** @type {Comparison[]} */
@@ -247,6 +281,16 @@ export const COMPARISONS = [
 export const PAGE_REASONS = {
   labels: 'D100 (1): the shared field labels (D87): "Shape · ISL / OSL", "SLO · tok/s per user"; the server power card titled "Server power" (portal-orch, task 8; each figure says kW)',
   open: 'F11 (feedback round 1 task 3; designer, 15 Dec, question 3): nothing folds; the Server power card is always open, each figure in its field followed by "kW", where the old page closed its fold to one line unless a figure differed',
+  models: 'F17 (feedback round 1 task 8; the designer, 15 Dec): two questions, two controls: "Models" as chips (Featured, All) with a featured list, and "Show" (Top 10, Top 20, Top 50, All models) only while Models is All; the old page had one Show select whose "Featured models" sat among the counts. The values written are the old ones',
+  featured: 'F18 (feedback round 1 task 8; question 4): while Models is Featured the panel\'s description counts what Featured holds, "5 featured models of 32 ranked."; the old page said nothing of it. The fuller line waits for Jongwook',
+}
+// Feedback round 1 task 8: the facts F17 and F18 add, and the two step facts they rename (the record's map lists each).
+export const SHOW_FACTS = {
+  drawn: 'show: drawn as Models (Featured, All) and Show (Top 10, 20, 50, All models; only while Models is All): labels, the choice shown, the options (F17)',
+  values: 'show: the values Models and Show write together, in the old select\'s order (F17)',
+  words: 'the step button\'s words: "more" under Top N as before; none under Featured, or "Show all models" where it hides every ranked model (F17)',
+  writes: 'the Show the step button writes (F17)',
+  line: 'the Featured line: the panel\'s description while Models is Featured, the featured shown of every one ranked (F18)',
 }
 // The old closed line's figures each with "kW", as the fields now show them: "RNGD 3 · RTX PRO 6000 6.5" → "RNGD 3 kW ·
 // RTX PRO 6000 6.5 kW".
@@ -291,12 +335,21 @@ export function comparePage(old, oldAt, drawn, h) {
   const shownKeys = [
     ...drawn.controls.map((c) => (c.kind === 'chips' ? 'task' : c.key ?? (c.label.startsWith('Shape') ? 'scen' : c.label.startsWith('SLO') ? 'slo' : c.label.startsWith('Rack') ? 'rack' : c.label))),
     ...(drawn.power ? ['server power'] : []),
-    ...drawn.bar.map((c) => (c.label === 'Metric' ? 'metric' : c.label === 'Show' ? 'show' : c.label)),
+    // Models and Show stand together for the old Show (F17): one key however many of the two are drawn.
+    ...drawn.bar.map((c) => (c.label === 'Metric' ? 'metric' : c.label === 'Show' || c.label === 'Models' ? 'show' : c.label)).filter((k, i, all) => k !== 'show' || all.indexOf('show') === i),
   ]
   const order = ['rngd', 'gpu', 'dev', 'task', 'scen', 'slo', 'rack', 'server power', 'metric', 'show']
   fact('the controls shown, SLO, Rack power and server power only for their metrics (summary.js:43-51)', keysOf(oldControls).sort((a, b) => order.indexOf(a) - order.indexOf(b)), shownKeys)
   for (const c of oldControls) {
-    if (c.kind === 'select') {
+    if (c.kind === 'select' && c.key === 'show') {
+      // F17: the old Show select is drawn as Models and Show. Its value, as the controls hold it, is as before; the values
+      // the two write together are the old select's; how they are drawn is the listed difference.
+      const options = c.options.map((/** @type {any} */ o) => ({ value: o.value, label: h.rn(o.label) }))
+      const shown = options.find((/** @type {any} */ o) => o.value === c.value)?.label ?? ''
+      fact(SHOW_FACTS.drawn, { label: c.label, shown, options: options.map((/** @type {any} */ o) => [o.value, o.label]) }, drawnShow(drawn.bar, blob), { to: expectedShowDrawn({ label: c.label, value: c.value, shown, options }), reason: PAGE_REASONS.models }, true)
+      fact(`${c.key}: the value`, c.value, blobOf(c.key)?.value)
+      fact(SHOW_FACTS.values, options.map((/** @type {any} */ o) => o.value), showValues(blob))
+    } else if (c.kind === 'select') {
       const d = drawnOf(c.key)
       const b = blobOf(c.key)
       const shownLabel = c.options.find((/** @type {any} */ o) => o.value === c.value)?.label ?? ''
@@ -336,9 +389,15 @@ export function comparePage(old, oldAt, drawn, h) {
   const w = h.comparePanelWords(o, words, h.hardware, false)
   add(w)
   // Task 7: the "more" button, under the ranked bars, the body line or the nothing-ranked line (D94, D101; Codex #17).
+  // Feedback round 1 task 8 (F17): under Featured no step, but "Show all models" where Featured hid every ranked model.
   const oldMore = oldAt.shown?.panel?.more ?? null
-  fact('the "more" button\'s words (summary.js:98-99, common.js:413-417)', oldMore?.text ?? null, drawn.more)
-  fact('the Show the "more" button writes', oldMore?.value ?? null, drawn.blob.more?.value ?? null)
+  const featured = oldControls.some((/** @type {any} */ c) => c.key === 'show' && c.value === 'featured')
+  const step = featured && oldMore ? { to: expectedStep(oldMore, true, o.rows.length), reason: h.reasons.step } : undefined
+  fact(SHOW_FACTS.words, oldMore?.text ?? null, drawn.more, step && { to: step.to?.text ?? null, reason: step.reason }, true)
+  fact(SHOW_FACTS.writes, oldMore?.value ?? null, drawn.blob.more?.value ?? null, step && { to: step.to?.value ?? null, reason: step.reason }, true)
+  // F18: the Featured line, while Models is Featured and something is ranked.
+  const line = expectedFeaturedLine(featured, o.rows.length, oldAt.total ?? null, 'model')
+  fact(SHOW_FACTS.line, null, drawn.panel?.description ?? null, line === null ? undefined : { to: line, reason: PAGE_REASONS.featured }, true)
   if (oldAt.empty) {
     // Task 10, Codex code review 8: beside the empty line nothing else is drawn or held, so an earlier result left on
     // screen is caught (both empty states; "more" is compared above).
@@ -529,6 +588,9 @@ export function acceptedList(REASONS) {
     { id: 'always open', reason: PAGE_REASONS.open, decided: 'F11; the designer\'s answer to question 3, 15 Dec; feedback round 1 task 3 (it replaces "server power line", D99, D100 (8))', shown: 'link' },
     { id: 'layout B2', reason: REASON_B2, decided: 'decisions 14 Dec (option A, layout B2); B2 plan question 9; task 6', shown: 'link' },
     { id: 'one batch', reason: REASON_ONE, decided: 'task 8 (kit candidate K54); task 9 adds the links', shown: 'link' },
+    { id: 'F17 Models and Show', reason: PAGE_REASONS.models, decided: 'F17; question 5 (Show not drawn under Featured), taken by portal-orch; feedback round 1 task 8', shown: 'link' },
+    { id: 'F17 no step under Featured', reason: REASONS.step, decided: 'F17; plan review Codex #14 (the empty line keeps "Show all models"); feedback round 1 task 8', shown: 'link' },
+    { id: 'F18 the Featured line', reason: PAGE_REASONS.featured, decided: 'F18; question 4 (only the count line ships), taken by portal-orch; feedback round 1 task 8', shown: 'link' },
   ]
 }
 // What is by design not a fact, so no comparison can see it; printed at the end of every run.
@@ -654,7 +716,12 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
     // The record (slice 7 task 1): what the link and the comparison running now were given.
     const record = new FactRecord({ base: SUMMARY_RECORD_BASE, latest: SUMMARY_RECORD_LATEST, masks: [[index.generated, '<generated>']] })
     const at = { link: '', comparison: '' }
-    const load = async (/** @type {string} */ path) => recordingModule(await loadModule(path), (name, v) => record.value(at.link, `${at.comparison}: ${name}`, v))
+    const load = async (/** @type {string} */ path) =>
+      recordingModule(await loadModule(path), (name, v) => {
+        record.value(at.link, `${at.comparison}: ${name}`, v)
+        // Feedback round 1 task 8 (F17): the ranking less the step button, which holds the rest while the step changes.
+        if (name === 'newRankFacts') record.value(at.link, `${at.comparison}: ${name}, less the step button`, lessStep(v))
+      })
     const siteFeatured = JSON.parse(readFileSync(join(SITE_NEW, 'featured.json'), 'utf8'))
     const runById = new Map(index.runs.map((/** @type {any} */ r) => [r.id, r]))
     /** @type {Map<string, any>} */
@@ -683,6 +750,8 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
         // power fold's open state and closed line, as read and as the blob gives them. This line holds everything else
         // on the page to its digest while the whole page's line above changes with the fold.
         record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}, less the fold's state and line`, lessFold(kept))
+        // Feedback round 1 task 8 (F17, F18): less Models and Show, the step button and the Featured line too.
+        record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}, less the fold, Models and Show, the step and the Featured line`, lessShow(lessFold(kept)))
         return drawn
       },
       async oldFacts(address, featured) {

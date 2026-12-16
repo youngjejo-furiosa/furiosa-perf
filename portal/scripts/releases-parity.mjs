@@ -39,6 +39,7 @@ import { FactRecord, saveAsked, tally } from './fact-record.mjs'
 import { launch, PORTAL, run, serve } from './harness.mjs'
 import { oldSite, readReleasesLinks, readReleasesOld, RELEASES_LINK_COUNT, releasesOldPage } from './releases-old.mjs'
 import { readReleasesNew } from './releases-page.mjs'
+import { drawnShow, expectedFeaturedLine, expectedShowDrawn, expectedStep, showValues } from './show-facts.mjs'
 import { SETS, sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('./releases-old.mjs').ReleasesLink} ReleasesLink */
@@ -59,6 +60,17 @@ export const REASONS = {
   sentences: 'D144, D149 (13): the portal\'s added sentences: the caption\'s second line; in the method note, after the old "≥" sentence on an SLO metric, "A figure between two ≥ values compares the two lower bounds.", and each body\'s own lines after the old ones; in the arrows view the old table sentences give way to "Total = first measured → latest." and the arrows\' own',
   inherited: 'D129, D149 (14): an inherited name falls back: at metric=constructor the old page failed ("M.f is not a function"); the new page shows TPS per kW, as the old page at the fallback address does',
   body: 'Plan task 6: until tasks 7 to 9 draw the table, the arrows and the tiles, the body is one line, the rows ranked before Show ("13 rows ranked.")',
+  models: 'F17 (feedback round 1 task 8; the designer, 15 Dec): two questions, two controls: "Models" as chips (Featured, All) with a featured list, and "Show" (Top 10, Top 20, Top 50, All models) only while Models is All; the old page had one Show select whose "Featured models" sat among the counts. The values written are the old ones',
+  step: 'F17 (feedback round 1 task 8): no step button under Featured, since "Show all 13 · 8 more" led from the hand-picked list to another list; where Featured hides every ranked row, the line keeps one button, "Show all models", writing show=all (Codex #14). Under Top N the step is as before',
+  line: 'F18 (feedback round 1 task 8; question 4): while Models is Featured the panel\'s description counts what Featured holds in rows, a model at each device count, "5 featured rows of 13 ranked." (Codex #16); the old page said nothing of it',
+}
+// Feedback round 1 task 8: the facts F17 and F18 add, and the two step facts they rename (the record's map lists each).
+export const SHOW_FACTS = {
+  drawn: 'show: drawn as Models (Featured, All) and Show (Top 10, 20, 50, All models; only while Models is All): labels, the choice shown, the options (F17)',
+  values: 'show: the values Models and Show write together, in the old select\'s order (F17)',
+  words: 'the step button\'s words: "more" under Top N as before; none under Featured, or "Show all models" where it hides every ranked row (F17)',
+  writes: 'the Show the step button writes (F17)',
+  line: 'the Featured line: the panel\'s description while Models is Featured, the featured rows shown of every row ranked (F18)',
 }
 /** @type {{ id: string, reason: string, decided: string }[]} */
 export const DIFFERENCES = [
@@ -71,6 +83,9 @@ export const DIFFERENCES = [
   { id: 'D149 (14) inherited names', reason: REASONS.inherited, decided: 'D129; plan review Codex #12' },
   { id: 'T6 body line', reason: REASONS.body, decided: 'plan task 6 ("the body, for now, a count of rows")' },
   { id: 'F11 always open', reason: REASONS.open, decided: 'F11; the designer\'s answer to question 3, 15 Dec; feedback round 1 task 3 (the closed line\'s "kW" was D149 (11)\'s)' },
+  { id: 'F17 Models and Show', reason: REASONS.models, decided: 'F17; question 5 (Show not drawn under Featured), taken by portal-orch; feedback round 1 task 8' },
+  { id: 'F17 no step under Featured', reason: REASONS.step, decided: 'F17; plan review Codex #14 (the empty line keeps "Show all models"); feedback round 1 task 8' },
+  { id: 'F18 the Featured line', reason: REASONS.line, decided: 'F18; question 4, taken by portal-orch; plan review Codex #16 (rows); feedback round 1 task 8' },
 ]
 
 // D149 (11): the old labels and the shared ones.
@@ -132,12 +147,14 @@ export function compareReleasesPage(old, now, link, h) {
   // ---- the column and the bar --------------------------------------------------------------------------------------
   const titles = groups.map((g) => g.title)
   fact("the column's cards", titles, now.cards, { to: titles.filter((t) => t !== 'View'), reason: REASONS.b2 })
+  // Models and Show stand together for the old Show (F17): one key however many of the two are drawn.
   const keyOf = (/** @type {import('./releases-page.mjs').DrawnControl} */ c) =>
-    c.kind === 'chips' ? 'task' : c.label === 'Devices' ? 'dev' : c.label.startsWith('Shape') ? 'scen' : c.label.startsWith('SLO') ? 'slo' : c.label.startsWith('Rack power') ? 'rack' : c.label === 'Metric' ? 'metric' : c.label === 'Sort by' ? 'sort' : c.label === 'Show' ? 'show' : c.label
+    c.label === 'Models' ? 'show' : c.kind === 'chips' ? 'task' : c.label === 'Devices' ? 'dev' : c.label.startsWith('Shape') ? 'scen' : c.label.startsWith('SLO') ? 'slo' : c.label.startsWith('Rack power') ? 'rack' : c.label === 'Metric' ? 'metric' : c.label === 'Sort by' ? 'sort' : c.label === 'Show' ? 'show' : c.label
   const oldKeys = oldControls.map((c) => (c.kind === 'server power' ? 'server power' : c.key))
-  const newKeys = [...now.controls.map(keyOf), ...(now.power ? ['server power'] : []), ...now.bar.map(keyOf), ...(now.view ? ['view'] : [])]
+  const newKeys = [...now.controls.map(keyOf), ...(now.power ? ['server power'] : []), ...now.bar.map(keyOf).filter((k, i, all) => k !== 'show' || all.indexOf('show') === i), ...(now.view ? ['view'] : [])]
   fact('the controls shown, in order: SLO, Rack power and server power only for their metrics (releases.js:34-37); the view switch only for the at-SLO metrics', oldKeys, newKeys, offered ? { to: [...oldKeys, 'view'], reason: REASONS.view } : undefined)
-  const drawnOf = (/** @type {string} */ key) => [...now.controls, ...now.bar].find((c) => keyOf(c) === key)
+  // Show's select, not the Models chips, answers for `show` where a drawn control is read (F17; drawnShow reads both).
+  const drawnOf = (/** @type {string} */ key) => [...now.controls, ...now.bar].find((c) => keyOf(c) === key && c.label !== 'Models')
   const blobOf = (/** @type {string} */ key) => (key === 'scen' ? blob.controls?.shape : blob.controls?.[key])
   // dev=04 (D131): the old page at an address asking a count by another spelling showed "All device counts".
   const devOld = oldControls.find((c) => c.key === 'dev')
@@ -145,7 +162,17 @@ export function compareReleasesPage(old, now, link, h) {
   const devValues = (devOld?.options ?? []).map((/** @type {any} */ o) => o.value)
   const dev04 = askedDev !== undefined && !devValues.includes(askedDev) && devValues.includes(String(Number(askedDev))) ? String(Number(askedDev)) : undefined
   for (const c of oldControls) {
-    if (c.kind === 'select') {
+    if (c.kind === 'select' && c.key === 'show') {
+      // F17: the old Show select is drawn as Models and Show. Its value, as the controls hold it, is as before; the values
+      // the two write together are the old select's; how they are drawn is the listed difference.
+      const d = drawnOf(c.key)
+      const options = c.options.map((/** @type {any} */ o) => ({ value: o.value, label: o.label }))
+      fact(SHOW_FACTS.drawn, { label: c.label, shown: c.selected, options: options.map((/** @type {any} */ o) => [o.value, o.label]) }, drawnShow(now.bar, blob.controls), { to: expectedShowDrawn({ label: c.label, value: c.value, shown: c.selected, options }), reason: REASONS.models })
+      fact(`${c.key}: the value`, c.value, blobOf(c.key)?.value ?? null)
+      fact(SHOW_FACTS.values, options.map((/** @type {any} */ o) => o.value), showValues(blob.controls))
+      // Show's select, where drawn, can be chosen; under Featured it is not drawn, and the Models chips are (F17).
+      fact(`${c.key}: can be chosen, and what describes it`, { enabled: true, described: null }, { enabled: !d?.disabled, described: d?.described ?? null })
+    } else if (c.kind === 'select') {
       const d = drawnOf(c.key)
       const b = blobOf(c.key)
       fact(`${c.key}: the label`, c.label, d?.label, label(c.label))
@@ -211,8 +238,15 @@ export function compareReleasesPage(old, now, link, h) {
   const oldEmpty = old.empty ?? null
   const hidesAll = oldEmpty === NONE_RANKED && old.total > 0 && old.shownCount === 0
   fact('the empty line ("No RNGD results.", "No RNGD model was measured…"; D143)', oldEmpty, panel?.empty ?? null, hidesAll ? { to: NONE_FEATURED, reason: REASONS.featured } : undefined)
-  fact('the "more" button\'s words (releases.js, common.js:413-417)', old.more?.text ?? null, now.more)
-  fact('the Show the "more" button writes', old.more?.value ?? null, blob.more?.value ?? null)
+  // F17: under Featured no step, but "Show all models" where Featured hid every ranked row. F18: the Featured line,
+  // counting rows (a model at each device count) as the old page grouped them (Codex #16).
+  const featured = oldControls.some((/** @type {any} */ c) => c.key === 'show' && c.value === 'featured')
+  const step = featured && old.more ? expectedStep(old.more, true, old.shownCount) : undefined
+  const stepChange = (/** @type {'text' | 'value'} */ k) => (featured && old.more ? { to: step?.[k] ?? null, reason: REASONS.step } : undefined)
+  fact(SHOW_FACTS.words, old.more?.text ?? null, now.more, stepChange('text'))
+  fact(SHOW_FACTS.writes, old.more?.value ?? null, blob.more?.value ?? null, stepChange('value'))
+  const line = expectedFeaturedLine(featured, old.shownCount ?? 0, old.total ?? null, 'row')
+  fact(SHOW_FACTS.line, null, panel?.description ?? null, line === null ? undefined : { to: line, reason: REASONS.line })
   const ranked = oldEmpty === null ? `${old.total} ${old.total === 1 ? 'row' : 'rows'} ranked.` : null
   fact('the body line until tasks 7 to 9: the rows ranked, before Show', null, panel?.body ?? null, ranked ? { to: ranked, reason: REASONS.body } : undefined)
   return t.done()

@@ -90,7 +90,9 @@
 //   summary-checks    scripts/summary-checks.mjs: every select's list against the page's blob; each control through a
 //               reload with no Back step; arriving writes nothing (sentinel=1, kw_rngd=4); SLO, Rack power and server
 //               power only for their metrics; Server power always open with "kW" (F11), a typed figure kept; dev=best kept across
-//               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units
+//               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units;
+//               Models and Show (F17): Show only under All, the bar unmoved as it comes and goes, the Featured line (F18),
+//               no step under Featured, "Show all models" on the empty line
 //
 // Data (slice 7 task 5), on the same assembled site:
 //   data-checks       scripts/data-checks.mjs: the filters through a reload with no Back step, "All" and an emptied
@@ -106,7 +108,8 @@
 //               arrows view; each control through a reload with no Back step, writing exactly its key; every main-set
 //               old link arriving unchanged; arrival writing nothing; SLO, Rack power, Server power and the view switch only
 //               for their metrics; Server power always open with "kW" (F11); carried power on Back and pending edits (Codex #13); the index and run files
-//               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px
+//               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px; Models and Show
+//               (F17) and the Featured line in rows (F18)
 //
 // Scrolling (feedback round 1, F26; task 1), on the same assembled site:
 //   scroll-checks     scripts/scroll-checks.mjs --gated: the parts the round's gates hold by now (task 1: the page keys;
