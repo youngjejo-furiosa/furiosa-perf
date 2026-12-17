@@ -7,8 +7,14 @@
 //   plantText …       the planted-fault script's steps (change 1, scripts/plant.mjs)
 //   conditionsLine    the test conditions every full run prints first (change 1)
 //   recordsFresh      the six parity records, written by this run and equal to the saved ones (change 2)
+//
+// Tooling task 1b (the Codex review of tooling task 1, its 12 findings): the verdict list is made of each verdict's
+// whole name, printed apart from what the check saw (#3); a planted run is red only on a failed verdict (#4); the stale
+// guard compares the build's list of inputs with the tree (#9); and the gates' own rules: no save mode (#1, #2), a rerun
+// judged as the first run was (#7), and the exports' whole baseline compared file by file (#12).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { BUILD_INPUTS_FILE, buildInputs, inputsChanged, isTest } from './build-inputs.mjs'
 import { diffLines } from './fact-record.mjs'
 import { SETS } from './site-sets.mjs'
 
@@ -16,9 +22,8 @@ import { SETS } from './site-sets.mjs'
 // A failed build leaves the last site in place without a word, and every check served from it then tests the old
 // code: a planted fault that never compiled read green that way (fr1-edge-blind.md). So `serve()` asks this first.
 
-/** What the bundle is built from, besides src/ (test files apart). */
+/** What the bundle is built from, besides src/ (test files apart), as far as times and plants go. */
 const SOURCE_FILES = ['index.html', 'vite.config.ts']
-const isTest = (/** @type {string} */ name) => /\.test\.[cm]?[jt]sx?$/.test(name)
 
 /**
  * Whether a folder is a site `npm run site` assembles from dist/: any `site-*` folder directly under .local/ but the
@@ -57,8 +62,9 @@ function newestSource(portal) {
 
 /**
  * Why an assembled site must not be served, or null when it may be (and for any folder that is not an assembled
- * site). Refused: no build; a dist/ older than the newest source file; a site whose built files are not dist's bytes;
- * a site older than dist/.
+ * site). Refused: no build; a dist/ older than the newest source file; a build with no list of its inputs, or whose
+ * list is not the tree's (a source file deleted, added, or replaced with its old time kept: build-inputs.mjs, #9); a
+ * site whose built files are not dist's bytes; a site older than dist/.
  * @param {string} portal @param {string} folder
  * @returns {string | null}
  */
@@ -75,6 +81,12 @@ export function siteStaleness(portal, folder) {
   if (source && source.mtimeMs > built) {
     return `stale site ${name}: dist/ was built before ${relative(portal, source.file)} last changed (${new Date(source.mtimeMs).toISOString()} after ${new Date(built).toISOString()}), so it may not hold that change; run \`${again}\` and check the build's exit code`
   }
+  const listFile = join(dist, BUILD_INPUTS_FILE)
+  if (!existsSync(listFile)) return `stale site ${name}: dist/ has no ${BUILD_INPUTS_FILE}, so nothing says what it was built from; run \`${again}\``
+  const changed = inputsChanged(readFileSync(listFile, 'utf8'), buildInputs(portal))
+  if (changed.length) {
+    return `stale site ${name}: the source is not what dist/ was built from (${changed.slice(0, 6).join(', ')}${changed.length > 6 ? `, and ${changed.length - 6} more` : ''}); run \`${again}\` and check the build's exit code`
+  }
   for (const e of readdirSync(dist, { withFileTypes: true })) {
     if (!e.isFile()) continue
     const copy = join(site, e.name)
@@ -87,30 +99,65 @@ export function siteStaleness(portal, folder) {
   return null
 }
 
-// ---- the verdict list (change 3's guard) ------------------------------------------------------------------------
-// Every check prints "PASS  ", "FAIL  " or "SKIP  ", the check's name, then ": " and what it saw. The list keeps the
-// script, the status and the name (what comes before the first ": "); a lanes run must equal the list a serial run
-// saved, name for name, so a script left out, a lane that died, a verdict no longer printed or a FAIL all differ.
+// ---- the verdict list (change 3's guard; tooling task 1b, #3) --------------------------------------------------
+// Every check prints "PASS  ", "FAIL  " or "SKIP  ", the check's name, then ": " and what it saw, for a reader. A name
+// may hold ": " itself, so the line cannot say where the name ends: tooling task 1 cut it at the first ": " and the
+// saved list of 814 verdicts held 540 distinct lines. So under CHECKS_VERDICT_IDS=1 (browser-checks.mjs sets it for
+// the scripts it runs) each verdict is printed again as its identity, `@@verdict {"status":…,"name":…}` (harness.mjs
+// printVerdict), and the list is made of those: the script, the status and the whole name. A verdict line printed
+// without its identity makes the list differ in names, so a check that bypasses printVerdict cannot pass unseen.
 
-const VERDICT = /^(PASS|FAIL|SKIP) {2}(.*)$/
+const VERDICT = /^(PASS|FAIL|SKIP) {2}/
+const VERDICT_ID = /^@@verdict (\{.*\})$/
+
+/**
+ * The identity line of one verdict (harness.mjs printVerdict prints it under CHECKS_VERDICT_IDS=1).
+ * @param {'PASS' | 'FAIL' | 'SKIP'} status @param {string} name
+ */
+export const verdictIdLine = (status, name) => `@@verdict ${JSON.stringify({ status, name })}`
+
+/** Whether a line is a verdict's identity line, kept out of what a reader is shown. @param {string} line */
+export const isVerdictId = (line) => VERDICT_ID.test(line)
 
 /**
  * @param {readonly { script: string, lines: readonly string[] }[]} groups each script's own output lines, in its order
- * @returns {string[]} one `script\tSTATUS\tname` line per verdict
+ * @returns {string[]} one `script\tSTATUS\tname` line per verdict, and a `script\tUNNAMED\t…` line for a script that
+ *   printed verdict lines without their identity
  */
 export function verdictList(groups) {
   /** @type {string[]} */
   const out = []
   for (const g of groups) {
+    let printed = 0
+    let named = 0
     for (const line of g.lines) {
-      const m = VERDICT.exec(line)
+      if (VERDICT.test(line)) printed++
+      const m = VERDICT_ID.exec(line)
       if (!m) continue
-      const rest = /** @type {string} */ (m[2])
-      const at = rest.indexOf(': ')
-      out.push(`${g.script}\t${m[1]}\t${(at >= 0 ? rest.slice(0, at) : rest).replace(/\t/g, ' ')}`)
+      const v = JSON.parse(/** @type {string} */ (m[1]))
+      named++
+      out.push(`${g.script}\t${v.status}\t${String(v.name).replace(/[\t\n]+/g, ' ')}`)
     }
+    if (printed !== named) out.push(`${g.script}\tUNNAMED\t${printed} verdict lines printed, ${named} with their identity: print verdicts through printVerdict (harness.mjs)`)
   }
   return out
+}
+
+/**
+ * The verdicts a list holds more than once in one script, by name: a list with any cannot tell them apart, so it is
+ * not saved (browser-checks.mjs) and a check's name must be made distinct first.
+ * @param {readonly string[]} list
+ * @returns {string[]} `script\tname (n times)`
+ */
+export function repeatedVerdicts(list) {
+  /** @type {Map<string, number>} */
+  const seen = new Map()
+  for (const line of list) {
+    const [script, , ...name] = line.split('\t')
+    const key = `${script}\t${name.join('\t')}`
+    seen.set(key, (seen.get(key) ?? 0) + 1)
+  }
+  return [...seen].filter(([, n]) => n > 1).map(([k, n]) => `${k} (${n} times)`)
 }
 
 /**
@@ -132,6 +179,38 @@ export function compareVerdicts(saved, latest) {
   const b = names(latest)
   const namesDiffer = a.length !== b.length || a.some((x, i) => x !== b[i])
   return { diff: saved === latest ? [] : diffLines(saved, latest), counts, namesDiffer }
+}
+
+/**
+ * Whether a rerun alone retested what failed side by side, and passed it (tooling task 1b, #7): every verdict the
+ * side-by-side list failed under this selector (a script's name, or the start of browser-checks' own checks' names)
+ * is in the rerun's list as PASS; nothing in the rerun's list failed, was skipped or printed unnamed; and a script
+ * rerun whole gives the saved list's lines for it, name for name. Returns what is wrong; none is a rerun that counts.
+ * @param {{ selector: string, saved: string, sideBySide: string, rerun: string | null, scripts: readonly string[] }} o
+ * @returns {string[]}
+ */
+export function rerunProblems(o) {
+  if (o.rerun === null) return ['the rerun wrote no verdict list']
+  const lines = (/** @type {string} */ t) => t.split('\n').filter(Boolean)
+  const parse = (/** @type {string} */ l) => {
+    const [script = '', status = '', ...name] = l.split('\t')
+    return { script, status, name: name.join('\t') }
+  }
+  const picked = (/** @type {{ script: string, name: string }} */ v) => v.script === o.selector || (v.script === 'browser-checks' && v.name.startsWith(o.selector))
+  const rerun = lines(o.rerun).map(parse)
+  /** @type {string[]} */
+  const out = []
+  for (const v of rerun) if (v.status !== 'PASS') out.push(`${v.script} ${v.status} ${v.name.slice(0, 160)}`)
+  const passed = new Set(rerun.filter((v) => v.status === 'PASS').map((v) => `${v.script}\t${v.name}`))
+  for (const v of lines(o.sideBySide).map(parse).filter((x) => x.status === 'FAIL' && picked(x))) {
+    if (!passed.has(`${v.script}\t${v.name}`)) out.push(`not retested and passed: ${v.script} ${v.name.slice(0, 160)}`)
+  }
+  if (o.scripts.includes(o.selector)) {
+    const want = lines(o.saved).filter((l) => l.startsWith(`${o.selector}\t`))
+    const got = lines(o.rerun).filter((l) => l.startsWith(`${o.selector}\t`))
+    if (want.join('\n') !== got.join('\n')) out.push(`${o.selector}: ${diffLines(want.join('\n') + '\n', got.join('\n') + '\n').length} lines differ from the saved list`)
+  }
+  return out
 }
 
 // ---- the lanes (change 3) ---------------------------------------------------------------------------------------
@@ -198,7 +277,7 @@ export function bundleHits(dir, needle) {
   /** @type {string[]} */
   const files = []
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    if (!e.isFile()) continue
+    if (!e.isFile() || e.name === BUILD_INPUTS_FILE) continue
     const n = readFileSync(join(dir, e.name), 'utf8').split(needle).length - 1
     if (n) {
       hits += n
@@ -208,14 +287,23 @@ export function bundleHits(dir, needle) {
   return { hits, files: files.sort() }
 }
 
+/** A line by which a check says it went red: a failed verdict, a parity difference, or parity's own last line. */
+const RED_LINE = /^(\s*\| )?(FAIL {2}|DIFFERENT {2})|^FAIL: /
+
 /**
- * A planted run's verdict from the check's exit code. A check that passes with the fault in place cannot see it.
- * @param {number | null} exit
+ * A planted run's verdict (tooling task 1b, #4). Red only when the check ran to its end, exited non-zero and printed
+ * at least one failed verdict: a check that could not start, was killed, or ended red without one (a port taken, a
+ * crash, a bad argument) never ran the assertion the plant is meant to reach, so it proves nothing (exit 5). A check
+ * that passes with the fault in place cannot see it.
+ * @param {{ started: boolean, exit: number | null, signal?: string | null, lines: readonly string[] }} r
  */
-export function verdictOf(exit) {
-  return exit === 0
-    ? { code: 1, word: 'STAYED GREEN', text: 'STAYED GREEN: the check passed with the fault in place, so it cannot see this fault' }
-    : { code: 0, word: 'RED', text: `RED as planted: the check failed (exit ${exit ?? 'by a signal'})` }
+export function verdictOf(r) {
+  if (!r.started) return { code: 5, word: 'NOT RUN', text: 'NOT RUN: the check could not start, so it proves nothing about the plant' }
+  if (r.exit === null || r.signal) return { code: 5, word: 'NOT RUN', text: `NOT RUN: the check was ended by ${r.signal ?? 'a signal'} before it finished, so it proves nothing about the plant` }
+  if (r.exit === 0) return { code: 1, word: 'STAYED GREEN', text: 'STAYED GREEN: the check passed with the fault in place, so it cannot see this fault' }
+  const red = r.lines.filter((l) => RED_LINE.test(l))
+  if (!red.length) return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the check exited ${r.exit} without one failed verdict (no "FAIL  ", "DIFFERENT  " or "FAIL:" line): a crash, a port taken or a bad argument, not the plant seen; read its log` }
+  return { code: 0, word: 'RED', text: `RED as planted: the check failed (exit ${r.exit}; ${red.length} red line${red.length === 1 ? '' : 's'}, the first: ${(red[0] ?? '').trim().slice(0, 140)})` }
 }
 
 // ---- the test conditions line (change 1) ------------------------------------------------------------------------
@@ -242,19 +330,21 @@ export function conditionsLine(c) {
 // ---- the six parity records (change 2's guard) ------------------------------------------------------------------
 
 /**
- * The six saved records a full `npm run parity` must equal line for line, with the latest each run writes.
- * @param {string} portal
+ * The six saved records a full `npm run parity` must equal line for line, with the latest each run writes: in
+ * .local/parity/, or under `out` (a run's PORTAL_RUN_OUT, run-out.mjs), where a run writes its own.
+ * @param {string} portal @param {string} [out]
  * @returns {{ name: string, base: string, latest: string }[]}
  */
-export function parityRecords(portal) {
+export function parityRecords(portal, out) {
   const p = (/** @type {string} */ f) => join(portal, '.local', 'parity', f)
+  const l = (/** @type {string} */ f) => join(out ?? join(portal, '.local'), 'parity', f)
   return [
-    { name: 'Run details', base: p('run-details-facts.txt'), latest: p('run-details-facts.latest.txt') },
-    { name: 'Explorer', base: p('explorer-facts.txt'), latest: p('explorer-facts.latest.txt') },
-    { name: 'RNGD vs GPU', base: p('summary-facts.txt'), latest: p('summary-facts.latest.txt') },
-    { name: 'Data', base: p('data-facts.txt'), latest: p('data-facts.latest.txt') },
-    { name: 'Releases main', base: p('releases-facts.main.txt'), latest: p('releases-facts.main.latest.txt') },
-    { name: 'Releases six', base: p('releases-facts.six.txt'), latest: p('releases-facts.six.latest.txt') },
+    { name: 'Run details', base: p('run-details-facts.txt'), latest: l('run-details-facts.latest.txt') },
+    { name: 'Explorer', base: p('explorer-facts.txt'), latest: l('explorer-facts.latest.txt') },
+    { name: 'RNGD vs GPU', base: p('summary-facts.txt'), latest: l('summary-facts.latest.txt') },
+    { name: 'Data', base: p('data-facts.txt'), latest: l('data-facts.latest.txt') },
+    { name: 'Releases main', base: p('releases-facts.main.txt'), latest: l('releases-facts.main.latest.txt') },
+    { name: 'Releases six', base: p('releases-facts.six.txt'), latest: l('releases-facts.six.latest.txt') },
   ]
 }
 
@@ -274,4 +364,54 @@ export function recordsFresh(pairs, sinceMs) {
     if (a !== b) return { name, ok: false, why: `${diffLines(a, b).length} lines differ from the saved record` }
     return { name, ok: true, why: `equal, ${lineCount(a)} lines` }
   })
+}
+
+// ---- the gates' own rules (tooling task 1b) ---------------------------------------------------------------------
+
+/** What makes a run save its output as the saved one: never inside the gates (#1, #2). */
+export const SAVE_VARIABLES = ['PARITY_RECORD_SAVE', 'CHECKS_VERDICTS_SAVE']
+
+/**
+ * Why `npm run gates` refuses to start in this environment: a save mode asked for (#1, #2). A run that compares must
+ * never also write what it compares with.
+ * @param {Record<string, string | undefined>} env
+ * @returns {string[]}
+ */
+export function gateRefusals(env) {
+  return SAVE_VARIABLES.filter((k) => (env[k] ?? '') !== '').map((k) => `${k}=${JSON.stringify(env[k])} is set: the gates compare with the saved records and verdict list and never save them; unset it (save from a serial run: ${k === 'PARITY_RECORD_SAVE' ? 'PARITY_RECORD_SAVE=1 npm run parity' : 'CHECKS_VERDICTS_SAVE=1 npm run checks'})`)
+}
+
+/**
+ * The environment a gates job runs in: the wrapper's, with no save mode whatever happened above (#1, #2), and the
+ * job's own PORTAL_RUN_OUT and PORTAL_PORT_OFFSET.
+ * @param {Record<string, string | undefined>} env @param {Record<string, string>} own
+ * @returns {Record<string, string>}
+ */
+export function jobEnv(env, own) {
+  /** @type {Record<string, string>} */
+  const out = {}
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && !SAVE_VARIABLES.includes(k)) out[k] = v
+  return { ...out, ...own }
+}
+
+/**
+ * The export comparison checked by the gates themselves, not by the exporter's summary (#12): every file the baseline's
+ * manifest lists is in the run's latest folder with the baseline's bytes (as snapshotted when the run began).
+ * @param {readonly { file: string, sha256: string }[]} expected the baseline's files and their hashes
+ * @param {string} latestDir the folder the run's exporter wrote
+ * @param {(file: string) => string} hash a file's SHA-256
+ * @returns {{ ok: boolean, expected: number, equal: number, problems: string[] }}
+ */
+export function exportsComplete(expected, latestDir, hash) {
+  /** @type {string[]} */
+  const problems = []
+  let equal = 0
+  if (!expected.length) problems.push('the baseline lists no file')
+  for (const f of expected) {
+    const p = join(latestDir, f.file)
+    if (!existsSync(p)) problems.push(`${f.file}: not saved by this run`)
+    else if (hash(p) !== f.sha256) problems.push(`${f.file}: not byte-equal to the baseline`)
+    else equal++
+  }
+  return { ok: problems.length === 0, expected: expected.length, equal, problems }
 }

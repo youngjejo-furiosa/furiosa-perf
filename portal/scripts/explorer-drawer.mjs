@@ -48,7 +48,7 @@
 //   node scripts/explorer-drawer.mjs --shots dir        also task 9's pictures
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, launch, run } from './harness.mjs'
+import { explorerApp, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -77,7 +77,7 @@ await run(async () => {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   const app = await explorerApp(args)
   const browser = await launch()

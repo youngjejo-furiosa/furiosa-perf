@@ -29,6 +29,7 @@ import { createServer } from 'vite'
 import { DATA_LINK_COUNT, dataOldPage, oldFile, oldFileBytes, readDataLinks, readDataOld, readDataOldManifest, sameIdentities } from './data-old.mjs'
 import { FactRecord, saveAsked, tally } from './fact-record.mjs'
 import { download, PORTAL, recordSaves, SITE_OLD } from './harness.mjs'
+import { runOut } from './run-out.mjs'
 
 /** @typedef {import('./data-old.mjs').DataLink} DataLink */
 /** @typedef {{ fact: string, old: unknown, new: unknown, accepted?: string }} Found */
@@ -80,7 +81,7 @@ export const DIFFERENCES = [
 // diffs the latest with it line for line and fails on any difference. A task that changes a fact proves it through
 // scripts/record-rename.mjs --prove.
 export const DATA_RECORD_BASE = join(PORTAL, '.local', 'parity', 'data-facts.txt')
-export const DATA_RECORD_LATEST = join(PORTAL, '.local', 'parity', 'data-facts.latest.txt')
+export const DATA_RECORD_LATEST = runOut(PORTAL, join(PORTAL, '.local', 'parity', 'data-facts.latest.txt'))
 
 /**
  * One comparison: for a link, the facts it compared and the differences it found.

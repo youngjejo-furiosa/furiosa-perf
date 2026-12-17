@@ -92,8 +92,9 @@
 // that are by design and not compared are listed in NOT_COMPARED. Anything else fails the run.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { PORTAL, readBasis, SITE_OLD, sourceModules } from './harness.mjs'
+import { runOut } from './run-out.mjs'
 import { saveAsked } from './fact-record.mjs'
 import { expectedPair, expectedReleases, formatOld, oldPage, parseAddress, readAtSloTpsUser, readDrawerLinks, readLinks, readOld, readOld4, readReleases, readRunOld, readSummaryBest, releasesComparable } from './explorer-old.mjs'
 
@@ -117,7 +118,7 @@ export const TOLERANCE = 1e-9
 // every full run diffs the two line for line and fails on any difference: Explorer's facts stay those of task 1.
 export const RECORD_DIR = join(PORTAL, '.local', 'parity')
 export const RECORD_BASE = join(RECORD_DIR, 'explorer-facts.txt')
-export const RECORD_LATEST = join(RECORD_DIR, 'explorer-facts.latest.txt')
+export const RECORD_LATEST = runOut(PORTAL, join(RECORD_DIR, 'explorer-facts.latest.txt'))
 /** @type {{ lines: string[], pending: string[] }} */
 const RECORD = { lines: [], pending: [] }
 // The day the reference site was built ("data as of", and the file's lines that repeat it) changes with every
@@ -149,6 +150,7 @@ function flushFacts(name, counted, found) {
  */
 function writeRecord() {
   mkdirSync(RECORD_DIR, { recursive: true })
+  mkdirSync(dirname(RECORD_LATEST), { recursive: true })
   if (RECORD.pending.length) flushFacts('(facts with no comparison named)', RECORD.pending.length, [])
   const text = RECORD.lines.join('\n') + '\n'
   writeFileSync(RECORD_LATEST, text)

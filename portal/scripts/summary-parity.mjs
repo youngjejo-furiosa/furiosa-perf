@@ -23,6 +23,7 @@ import { join } from 'node:path'
 import { createServer } from 'vite'
 import { FactRecord, recordingModule, saveAsked, withBands } from './fact-record.mjs'
 import { PORTAL, SITE_NEW } from './harness.mjs'
+import { runOut } from './run-out.mjs'
 import { CASES, facts5, FEATURED_DIR, readSummaryLinks, readSummaryOld, SUMMARY_LINK_COUNT, summaryOldPage } from './summary-old.mjs'
 import { drawnShow, expectedFeaturedLine, expectedShowDrawn, expectedStep, showValues } from './show-facts.mjs'
 import { readSummaryNew } from './summary-page.mjs'
@@ -669,7 +670,7 @@ export function renamesIn(old, hardware, rename) {
 // PARITY_RECORD_SAVE=1 saves it as SUMMARY_RECORD_BASE (slice 7 task 1 saved it at a82638e); every later full run
 // diffs the latest with it line for line and fails on any difference, as Explorer's record does.
 export const SUMMARY_RECORD_BASE = join(PORTAL, '.local', 'parity', 'summary-facts.txt')
-export const SUMMARY_RECORD_LATEST = join(PORTAL, '.local', 'parity', 'summary-facts.latest.txt')
+export const SUMMARY_RECORD_LATEST = runOut(PORTAL, join(PORTAL, '.local', 'parity', 'summary-facts.latest.txt'))
 
 /**
  * Runs the RNGD vs GPU comparison. Prints as it goes; returns the number of unexpected differences, plus one when no

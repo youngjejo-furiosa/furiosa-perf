@@ -62,7 +62,7 @@
 //   node scripts/summary-checks.mjs                       every check, on the dev server
 //   node scripts/summary-checks.mjs --base <url>          against an app already served there
 //   node scripts/summary-checks.mjs --only power,stale    only the checks named
-import { explorerApp, launch, noteChecks, openNote, run, unitGaps } from './harness.mjs'
+import { explorerApp, launch, noteChecks, openNote, printVerdict, run, unitGaps } from './harness.mjs'
 import { openSummary, readSummaryLinks, SUMMARY_LINK_COUNT } from './summary-old.mjs'
 import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
@@ -82,7 +82,7 @@ await run(async () => {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   /** @type {string[]} */
   const errors = []
@@ -1137,7 +1137,7 @@ await run(async () => {
     }
   } finally {
     if (errors.length) {
-      console.log(`FAIL  no page error: ${JSON.stringify(errors.slice(0, 5))}`)
+      printVerdict('FAIL', 'no page error', errors.slice(0, 5))
       failed++
     }
   }

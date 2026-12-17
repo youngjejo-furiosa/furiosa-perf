@@ -26,16 +26,38 @@
 //   node scripts/gates.mjs --exports <dir>     another export baseline (default: export-baseline-lib.mjs EXPORTS_BASELINE)
 //
 // Exit: 0 every gate passed; 1 a gate failed (or the build did); 2 every red passed when run alone (false alarms).
+//
+// Tooling task 1b (the Codex review of tooling task 1, its 12 findings, each a test in scripts/gates.test.mjs):
+//   - no save mode: PARITY_RECORD_SAVE or CHECKS_VERDICTS_SAVE in the environment refuses the run before anything is
+//     built, and neither ever reaches a job (#1, #2);
+//   - the saved records, the saved verdict list and the export baseline are copied and hashed when the run begins; the
+//     run compares with those copies, and fails if the saved files change during it (#1, #2, #6);
+//   - each job, and each rerun, writes into a folder of its own (PORTAL_RUN_OUT, run-out.mjs), so nothing another run
+//     left or writes meanwhile can pass for this run's (#6);
+//   - the tree is the one built: the build's list of inputs (build-inputs.mjs), scripts/, tests/ and the four sites are
+//     hashed once built and again when every job is done; any change fails the run, which names the file (#5);
+//   - a rerun alone is judged as the first run was: ALL PASS, and for the checks every verdict that failed side by
+//     side is in the rerun's own list as PASS (#7);
+//   - the ports: parity and the checks on PORTAL_PORT_OFFSET's set, the exports on the set 100 above it, the offset a
+//     multiple of 200 (ports.mjs gatesPorts, #10);
+//   - the exports: every file of the baseline's manifest compared by the gates themselves, byte for byte (#12).
 import { spawn, spawnSync } from 'node:child_process'
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { closeSync, copyFileSync, createWriteStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BUILD_INPUTS_FILE, buildInputs, inputsChanged } from './build-inputs.mjs'
+import { CHECK_SCRIPTS } from './checks-list.mjs'
 import { EXPORTS_BASELINE } from './export-baseline-lib.mjs'
-import { compareVerdicts, parityRecords, recordsFresh } from './gate-lib.mjs'
+import { compareVerdicts, exportsComplete, gateRefusals, jobEnv, parityRecords, recordsFresh, rerunProblems, siteStaleness } from './gate-lib.mjs'
+import { gatesPorts } from './ports.mjs'
+import { exportsLatest, runOut } from './run-out.mjs'
+import { SETS } from './site-sets.mjs'
 
 const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const VERDICTS = { base: join(PORTAL, '.local', 'checks', 'verdicts.txt'), latest: join(PORTAL, '.local', 'checks', 'verdicts.latest.txt') }
-const EXPORTS_OFFSET = '100'
+const SAVED_VERDICTS = join(PORTAL, '.local', 'checks', 'verdicts.txt')
+/** What the jobs read besides the build: the scripts, the tests' links and fixtures, and the four sites. */
+const TREES = ['scripts', 'tests', SETS.main.new, SETS.six.new, SETS.main.old, SETS.six.old]
 
 /** @param {string[]} argv */
 function readArgs(argv) {
@@ -53,12 +75,31 @@ function readArgs(argv) {
 }
 
 const args = readArgs(process.argv.slice(2))
+
+// ---- 0. what the run refuses before it starts (#1, #2, #10) ------------------------------------------------------
+{
+  /** @type {string[]} */
+  const no = gateRefusals(process.env)
+  try {
+    gatesPorts(process.env)
+  } catch (e) {
+    no.push(e instanceof Error ? e.message : String(e))
+  }
+  if (no.length) {
+    for (const why of no) console.log(`FAIL  refused: ${why}`)
+    console.log('\nGATES FAIL: refused before anything was built or run')
+    process.exit(1)
+  }
+}
+const ports = gatesPorts(process.env)
+
 const started = Date.now()
 const stamp = new Date(started).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
-const dir = join(PORTAL, '.local', 'gates', stamp)
+const dir = join(PORTAL, '.local', 'gates', `${stamp}-${process.pid}`)
 mkdirSync(dir, { recursive: true })
 const rel = (/** @type {string} */ p) => relative(PORTAL, p)
 const minutes = (/** @type {number} */ ms) => `${(ms / 60000).toFixed(1)} min`
+const sha = (/** @type {Buffer | string} */ b) => createHash('sha256').update(b).digest('hex')
 /** @type {string[]} */
 const summary = []
 const say = (/** @type {string} */ line) => {
@@ -67,6 +108,8 @@ const say = (/** @type {string} */ line) => {
 }
 /** @type {Record<string, number>} */
 const timings = {}
+const writeSummary = () => writeFileSync(join(dir, 'summary.txt'), summary.join('\n') + '\n')
+const writeTimings = () => writeFileSync(join(dir, 'timings.json'), JSON.stringify({ checks: args.checks, ports, minutes: Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, +(v / 60000).toFixed(2)])), reruns }, null, 1) + '\n')
 
 // Kept awake while this process lives (the plan's change 1): task 7 lost 3 h 50 min to a machine that slept.
 if (process.platform === 'darwin') {
@@ -75,7 +118,7 @@ if (process.platform === 'darwin') {
   awake.unref()
 }
 
-say(`gates: ${new Date(started).toISOString()}, checks ${args.checks === 'lanes' ? 'in lanes' : 'serial'}, logs in ${rel(dir)}`)
+say(`gates: ${new Date(started).toISOString()}, checks ${args.checks === 'lanes' ? 'in lanes' : 'serial'}, port offsets ${ports.main} (parity, checks) and ${ports.exports} (exports), logs in ${rel(dir)}`)
 
 // ---- 1. build once ----------------------------------------------------------------------------------------------
 {
@@ -84,10 +127,10 @@ say(`gates: ${new Date(started).toISOString()}, checks ${args.checks === 'lanes'
   try {
     for (const script of ['build', 'site', 'site:six']) {
       writeFileSync(fd, `\n$ npm run ${script}\n`)
-      const r = spawnSync('npm', ['run', script], { cwd: PORTAL, stdio: ['ignore', fd, fd] })
+      const r = spawnSync('npm', ['run', script], { cwd: PORTAL, stdio: ['ignore', fd, fd], env: jobEnv(process.env, {}) })
       if (r.status !== 0) {
         say(`FAIL  build: \`npm run ${script}\` exit ${r.status}; nothing was run (${rel(join(dir, 'build.log'))})`)
-        writeFileSync(join(dir, 'summary.txt'), summary.join('\n') + '\n')
+        writeSummary()
         process.exit(1)
       }
     }
@@ -96,12 +139,66 @@ say(`gates: ${new Date(started).toISOString()}, checks ${args.checks === 'lanes'
   }
   timings.build = Date.now() - t
   say(`build, site, site:six: exit 0 (${minutes(timings.build)})`)
+  // The sites just assembled must be this build of this source, as serve() will ask of them.
+  const stale = [SETS.main.new, SETS.six.new].map((s) => siteStaleness(PORTAL, join(PORTAL, s))).filter((x) => x !== null)
+  if (stale.length) {
+    for (const why of stale) say(`FAIL  build: ${why}`)
+    writeSummary()
+    process.exit(1)
+  }
 }
+
+// ---- what the run compares with, and the tree it checks, fixed now (#1, #2, #5, #6, #12) ------------------------
+
+/** One `<sha256>  <path>` line per file under the trees (paths from the portal, with "/"), sorted. @param {readonly string[]} trees */
+function treeLines(trees) {
+  /** @type {string[]} */
+  const lines = []
+  const walk = (/** @type {string} */ d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.isFile()) lines.push(`${sha(readFileSync(p))}  ${relative(PORTAL, p).split(sep).join('/')}`)
+    }
+  }
+  for (const t of trees) if (existsSync(join(PORTAL, t))) walk(join(PORTAL, t))
+  return lines.sort((a, b) => (a.slice(66) < b.slice(66) ? -1 : 1)).join('\n') + '\n'
+}
+const tree = () => ({ inputs: buildInputs(PORTAL), trees: treeLines(TREES) })
+const treeAtStart = tree()
+const builtFrom = readFileSync(join(PORTAL, 'dist', BUILD_INPUTS_FILE), 'utf8')
+
+// The saved files, copied into the run's folder: the run compares with the copies, and checks the originals at the end.
+const savedDir = join(dir, 'saved')
+/** @type {{ what: string, file: string, copy: string, sha: string | null }[]} */
+const saved = []
+const keep = (/** @type {string} */ what, /** @type {string} */ file) => {
+  const copy = join(savedDir, relative(PORTAL, file))
+  mkdirSync(dirname(copy), { recursive: true })
+  const has = existsSync(file)
+  if (has) copyFileSync(file, copy)
+  saved.push({ what, file, copy, sha: has ? sha(readFileSync(file)) : null })
+  return copy
+}
+const records = parityRecords(PORTAL).map((r) => ({ ...r, copy: keep(`the saved ${r.name} record`, r.base) }))
+const verdictsCopy = keep('the saved verdict list', SAVED_VERDICTS)
+/** @type {{ file: string, sha256: string }[]} */
+let exportsExpected = []
+try {
+  const manifest = JSON.parse(readFileSync(join(args.exportsDir, 'manifest.json'), 'utf8'))
+  keep('the export baseline manifest', join(args.exportsDir, 'manifest.json'))
+  const files = /** @type {string[]} */ (manifest.cases.flatMap((/** @type {any} */ c) => c.files.map((/** @type {any} */ f) => f.file)))
+  exportsExpected = files.map((file) => ({ file, sha256: sha(readFileSync(join(args.exportsDir, file))) }))
+  for (const f of files) saved.push({ what: `the export baseline's ${f}`, file: join(args.exportsDir, f), copy: '', sha: exportsExpected.find((x) => x.file === f)?.sha256 ?? null })
+} catch (e) {
+  say(`NOTE  the export baseline could not be read (${rel(args.exportsDir)}): ${e instanceof Error ? e.message : e}`)
+}
+say(`fixed for the run: ${records.length} saved records, the verdict list, ${exportsExpected.length} baseline exports; the tree built from inputs ${sha(builtFrom).slice(0, 12)} (${builtFrom.split('\n').filter(Boolean).length} files)`)
 
 // ---- 2. the test conditions --------------------------------------------------------------------------------------
 {
   const t = Date.now()
-  const r = spawnSync(process.execPath, [join(PORTAL, 'scripts', 'conditions.mjs'), '--to', join(dir, 'conditions.txt')], { cwd: PORTAL, encoding: 'utf8' })
+  const r = spawnSync(process.execPath, [join(PORTAL, 'scripts', 'conditions.mjs'), '--to', join(dir, 'conditions.txt')], { cwd: PORTAL, encoding: 'utf8', env: jobEnv(process.env, { PORTAL_PORT_OFFSET: String(ports.main) }) })
   const line = (r.stdout ?? '').trim().split('\n').at(-1) ?? ''
   say(r.status === 0 ? line : `NOTE  the test conditions could not be read (exit ${r.status}): ${(r.stderr ?? '').trim().split('\n').at(-1)}`)
   timings.conditions = Date.now() - t
@@ -109,22 +206,28 @@ say(`gates: ${new Date(started).toISOString()}, checks ${args.checks === 'lanes'
 
 // ---- 3. the three jobs side by side -------------------------------------------------------------------------------
 
+/** @typedef {{ name: string, code: number | null, ms: number, lines: string[], log: string, out: string, began: number }} Job */
+
 /**
- * Runs a command into a log, echoing its red lines as they come. Resolves with its exit code, time and output.
- * @param {string} name @param {string[]} command @param {Record<string, string>} [env]
- * @returns {Promise<{ name: string, code: number | null, ms: number, lines: string[], log: string }>}
+ * Runs a command into a log, echoing its red lines as they come, with a PORTAL_RUN_OUT of its own. Resolves with its
+ * exit code, time and output.
+ * @param {string} name @param {string[]} command @param {number} offset its PORTAL_PORT_OFFSET
+ * @returns {Promise<Job>}
  */
-function job(name, command, env = {}) {
+function job(name, command, offset) {
   const log = join(dir, `${name}.log`)
-  const out = createWriteStream(log)
+  const out = join(dir, 'out', name)
+  mkdirSync(out, { recursive: true })
+  const stream = createWriteStream(log)
   const t = Date.now()
   /** @type {string[]} */
   const lines = []
   return new Promise((done) => {
-    const child = spawn(/** @type {string} */ (command[0]), command.slice(1), { cwd: PORTAL, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const env = jobEnv(process.env, { PORTAL_RUN_OUT: out, PORTAL_PORT_OFFSET: String(offset) })
+    const child = spawn(/** @type {string} */ (command[0]), command.slice(1), { cwd: PORTAL, env, stdio: ['ignore', 'pipe', 'pipe'] })
     let rest = ''
     const take = (/** @type {Buffer} */ chunk) => {
-      out.write(chunk)
+      stream.write(chunk)
       const all = (rest + chunk.toString()).split('\n')
       rest = all.pop() ?? ''
       for (const line of all) {
@@ -134,19 +237,26 @@ function job(name, command, env = {}) {
     }
     child.stdout.on('data', take)
     child.stderr.on('data', take)
+    child.on('error', (e) => lines.push(`gates: could not start ${name}: ${e.message}`))
     child.on('close', (code) => {
       if (rest) lines.push(rest)
-      out.end(() => done({ name, code, ms: Date.now() - t, lines, log }))
+      stream.end(() => done({ name, code, ms: Date.now() - t, lines, log, out, began: t }))
     })
   })
 }
 
+const node = process.execPath
+const commands = {
+  parity: [node, 'scripts/parity.mjs'],
+  checks: [node, 'scripts/browser-checks.mjs', ...(args.checks === 'lanes' ? ['--lanes'] : [])],
+  exports: [node, 'scripts/export-baseline.mjs', '--compare', args.exportsDir, '--raw'],
+}
 const jobsStarted = Date.now()
 const running = new Map()
 const heartbeat = setInterval(() => {
   if (running.size) console.log(`  … ${[...running.keys()].join(', ')} still running (${minutes(Date.now() - jobsStarted)})`)
 }, 120_000)
-/** @param {Promise<{ name: string, code: number | null, ms: number, lines: string[], log: string }>} p @param {string} name */
+/** @param {Promise<Job>} p @param {string} name */
 const track = (p, name) => {
   running.set(name, true)
   return p.then((r) => {
@@ -155,117 +265,175 @@ const track = (p, name) => {
     return r
   })
 }
-const node = process.execPath
 const [parity, checks, exportsRun] = await Promise.all([
-  track(job('parity', [node, 'scripts/parity.mjs']), 'parity'),
-  track(job('checks', [node, 'scripts/browser-checks.mjs', ...(args.checks === 'lanes' ? ['--lanes'] : [])]), 'checks'),
-  track(job('exports', [node, 'scripts/export-baseline.mjs', '--compare', args.exportsDir, '--raw'], { PORTAL_PORT_OFFSET: EXPORTS_OFFSET }), 'exports'),
+  track(job('parity', commands.parity, ports.main), 'parity'),
+  track(job('checks', commands.checks, ports.main), 'checks'),
+  track(job('exports', commands.exports, ports.exports), 'exports'),
 ])
 clearInterval(heartbeat)
 timings.sideBySide = Date.now() - jobsStarted
 for (const r of [parity, checks, exportsRun]) timings[r.name] = r.ms
 say(`side by side: ${minutes(timings.sideBySide)} (parity ${minutes(parity.ms)}, checks ${minutes(checks.ms)}, exports ${minutes(exportsRun.ms)})`)
 
-// ---- 4. the guards ----------------------------------------------------------------------------------------------
+// ---- 4. the guards, the same for a job side by side and for its rerun alone ----------------------------------------
 const lastLine = (/** @type {string[]} */ lines) => [...lines].reverse().find((l) => l.trim()) ?? ''
-/** @type {{ job: string, why: string, rerun: boolean }[]} */
-const reds = []
+const readOr = (/** @type {string} */ f) => (existsSync(f) ? readFileSync(f, 'utf8') : null)
 
-// Parity: its own verdict, then the six records, each from this run and equal to its saved one.
-{
-  const last = lastLine(parity.lines)
-  const ok = parity.code === 0 && last.startsWith('PASS:')
-  say(`${ok ? 'PASS' : 'FAIL'}  parity: exit ${parity.code}: ${last.slice(0, 200)}`)
-  if (!ok) reds.push({ job: 'parity', why: `exit ${parity.code}`, rerun: true })
-  const records = recordsFresh(parityRecords(PORTAL), started)
-  for (const r of records) say(`${r.ok ? 'PASS' : 'FAIL'}  record ${r.name}: ${r.why}`)
-  // A record that differs fails parity itself, so it is rerun with it; one not written by this run is the wrapper's.
-  for (const r of records.filter((x) => !x.ok)) reds.push({ job: 'parity', why: `record ${r.name}: ${r.why}`, rerun: ok === false })
+/** Parity: its own verdict, then the six records it wrote into its own folder, each equal to the saved copy. @param {Job} r */
+function judgeParity(r) {
+  const last = lastLine(r.lines)
+  const passed = r.code === 0 && last.startsWith('PASS:')
+  const recs = recordsFresh(
+    parityRecords(PORTAL, r.out).map((x, i) => ({ name: x.name, base: /** @type {{ copy: string }} */ (records[i]).copy, latest: x.latest })),
+    r.began,
+  )
+  return { passed, last, recs, ok: passed && recs.every((x) => x.ok) }
 }
 
-// Checks: their own verdict, then the verdict list against the serial run's.
-/** @type {string[]} */
-const failedScripts = []
-{
-  const last = lastLine(checks.lines)
-  const ok = checks.code === 0 && last === 'ALL PASS'
-  say(`${ok ? 'PASS' : 'FAIL'}  checks: exit ${checks.code}: ${last.slice(0, 200)}`)
-  // The script-level verdicts that failed (browser-checks prints "FAIL  <script> (scripts/…)"), and its own checks.
-  for (const line of checks.lines) {
-    const m = /^FAIL {2}(\S+)/.exec(line)
-    // "FAIL  lanes: …" is a guard of the lanes run, not a check: it is red outright, with no rerun alone.
-    if (!m || m[1] === 'lanes:') continue
-    // A script's name selects that script alone; one of browser-checks.mjs's own checks is selected by its first word.
-    const name = /** @type {string} */ (m[1])
-    if (!failedScripts.includes(name)) failedScripts.push(name)
-  }
-  if (!ok) reds.push({ job: 'checks', why: `exit ${checks.code}; failed: ${failedScripts.join(', ') || 'none named'}`, rerun: failedScripts.length > 0 })
-  const fresh = existsSync(VERDICTS.latest) && statSync(VERDICTS.latest).mtimeMs >= started
-  if (!existsSync(VERDICTS.base)) {
-    say(`FAIL  verdict list: none saved at ${rel(VERDICTS.base)}; save one from a serial run: CHECKS_VERDICTS_SAVE=1 npm run checks`)
-    reds.push({ job: 'checks', why: 'no saved verdict list', rerun: false })
-  } else if (!fresh) {
-    say(`FAIL  verdict list: ${rel(VERDICTS.latest)} was not written by this run`)
-    reds.push({ job: 'checks', why: 'verdict list not written by this run', rerun: false })
-  } else {
-    const c = compareVerdicts(readFileSync(VERDICTS.base, 'utf8'), readFileSync(VERDICTS.latest, 'utf8'))
-    const counts = Object.entries(c.counts).map(([s, n]) => `${s} ${n.PASS}/${n.FAIL}/${n.SKIP}`).join(', ')
-    say(`${c.diff.length ? 'FAIL' : 'PASS'}  verdict list equals the serial run's, name for name (PASS/FAIL/SKIP: ${counts})`)
-    for (const d of c.diff.slice(0, 10)) say(`   ${d.replace(/\n/g, '\n   ')}`)
-    // Only statuses differ: the checks that failed, rerun alone with them. A name lost, added or renamed: red outright.
-    if (c.diff.length) reds.push({ job: 'checks', why: `verdict list: ${c.diff.length} lines differ${c.namesDiffer ? ', names among them' : ', statuses only'}`, rerun: !c.namesDiffer && failedScripts.length > 0 })
-  }
+/** The checks: their own verdict, and the verdict list they wrote into their own folder. @param {Job} r */
+function checksList(r) {
+  return readOr(runOut(PORTAL, SAVED_VERDICTS.replace(/verdicts\.txt$/, 'verdicts.latest.txt'), { PORTAL_RUN_OUT: r.out }))
 }
 
-// Exports: its own verdict, and every file byte-equal.
-{
-  const last = lastLine(exportsRun.lines)
+/** The exports: the exporter's verdict, and every baseline file compared by the gates themselves (#12). @param {Job} r */
+function judgeExports(r) {
+  const last = lastLine(r.lines)
   let files = 0
   let raw = 0
-  for (const line of exportsRun.lines) {
+  for (const line of r.lines) {
     const m = /^(svg|png|csv): (\d+) of (\d+) pass, (\d+) byte-equal/i.exec(line)
     if (m) {
       files += Number(m[3])
       raw += Number(m[4])
     }
   }
-  const ok = exportsRun.code === 0 && last === 'ALL PASS' && files > 0 && raw === files
-  say(`${ok ? 'PASS' : 'FAIL'}  exports: exit ${exportsRun.code}, ${raw} of ${files} byte-equal (${rel(args.exportsDir)}, --raw)`)
-  if (!ok) reds.push({ job: 'exports', why: `exit ${exportsRun.code}, ${raw} of ${files} byte-equal`, rerun: true })
+  const own = exportsComplete(exportsExpected, exportsLatest(args.exportsDir, { PORTAL_RUN_OUT: r.out }), (f) => sha(readFileSync(f)))
+  const ok = r.code === 0 && last === 'ALL PASS' && files === own.expected && raw === files && own.ok
+  return { ok, text: `exit ${r.code}, the exporter: ${raw} of ${files} byte-equal; the gates: ${own.equal} of ${own.expected} baseline files byte-equal${own.problems.length ? ` (${own.problems.slice(0, 4).join('; ')}${own.problems.length > 4 ? '; …' : ''})` : ''}` }
 }
 
-// ---- 5. a red side by side is run again alone -----------------------------------------------------------------------
-/** @type {{ what: string, code: number | null, ms: number }[]} */
-const reruns = []
-if (reds.length) {
-  say(`\n${reds.length} red side by side; each job that went red is run again alone, one at a time:`)
-  const again = async (/** @type {string} */ what, /** @type {string[]} */ command, /** @type {Record<string, string>} */ env = {}) => {
-    const r = await job(`rerun-${what.replace(/[^\w-]+/g, '_')}`, command, env)
-    reruns.push({ what, code: r.code, ms: r.ms })
-    say(`${r.code === 0 ? 'PASS' : 'FAIL'}  alone: ${what}: exit ${r.code} (${minutes(r.ms)}; ${rel(r.log)})`)
-    return r.code === 0
+/** @type {{ job: string, why: string, rerun: boolean }[]} */
+const reds = []
+
+{
+  const p = judgeParity(parity)
+  say(`${p.passed ? 'PASS' : 'FAIL'}  parity: exit ${parity.code}: ${p.last.slice(0, 200)}`)
+  if (!p.passed) reds.push({ job: 'parity', why: `exit ${parity.code}`, rerun: true })
+  for (const r of p.recs) say(`${r.ok ? 'PASS' : 'FAIL'}  record ${r.name}: ${r.why}`)
+  // A record that differs fails parity itself, so it is rerun with it; one missing while parity passed is red outright.
+  for (const r of p.recs.filter((x) => !x.ok)) reds.push({ job: 'parity', why: `record ${r.name}: ${r.why}`, rerun: p.passed === false })
+}
+
+/** The selectors a rerun of the checks takes: each failed script, or the first word of each of browser-checks' own. @type {string[]} */
+const failedSelectors = []
+const sideBySideList = checksList(checks)
+{
+  const last = lastLine(checks.lines)
+  const ok = checks.code === 0 && last === 'ALL PASS'
+  say(`${ok ? 'PASS' : 'FAIL'}  checks: exit ${checks.code}: ${last.slice(0, 200)}`)
+  for (const line of checks.lines) {
+    const m = /^FAIL {2}(\S+)/.exec(line)
+    // "FAIL  lanes: …" is a guard of the lanes run, not a check: it is red outright, with no rerun alone.
+    if (!m || m[1] === 'lanes:') continue
+    const name = /** @type {string} */ (m[1])
+    if (!failedSelectors.includes(name)) failedSelectors.push(name)
   }
-  /** @type {boolean[]} */
-  const alone = []
-  if (reds.some((r) => r.job === 'parity' && r.rerun)) alone.push(await again('parity', [node, 'scripts/parity.mjs']))
-  if (reds.some((r) => r.job === 'checks' && r.rerun)) for (const s of failedScripts) alone.push(await again(`checks ${s}`, [node, 'scripts/browser-checks.mjs', s]))
-  if (reds.some((r) => r.job === 'exports' && r.rerun)) alone.push(await again('exports', [node, 'scripts/export-baseline.mjs', '--compare', args.exportsDir, '--raw'], { PORTAL_PORT_OFFSET: EXPORTS_OFFSET }))
+  if (!ok) reds.push({ job: 'checks', why: `exit ${checks.code}; failed: ${failedSelectors.join(', ') || 'none named'}`, rerun: failedSelectors.length > 0 })
+  const base = readOr(verdictsCopy)
+  if (base === null) {
+    say(`FAIL  verdict list: none saved at ${rel(SAVED_VERDICTS)}; save one from a serial run: CHECKS_VERDICTS_SAVE=1 npm run checks`)
+    reds.push({ job: 'checks', why: 'no saved verdict list', rerun: false })
+  } else if (sideBySideList === null) {
+    say(`FAIL  verdict list: the checks wrote none into this run's folder (${rel(checks.out)})`)
+    reds.push({ job: 'checks', why: 'verdict list not written by this run', rerun: false })
+  } else {
+    const c = compareVerdicts(base, sideBySideList)
+    const counts = Object.entries(c.counts).map(([s, n]) => `${s} ${n.PASS}/${n.FAIL}/${n.SKIP}`).join(', ')
+    say(`${c.diff.length ? 'FAIL' : 'PASS'}  verdict list equals the serial run's, name for name (PASS/FAIL/SKIP: ${counts})`)
+    for (const d of c.diff.slice(0, 10)) say(`   ${d.replace(/\n/g, '\n   ')}`)
+    // Only statuses differ: the checks that failed, rerun alone with them. A name lost, added or renamed: red outright.
+    if (c.diff.length) reds.push({ job: 'checks', why: `verdict list: ${c.diff.length} lines differ${c.namesDiffer ? ', names among them' : ', statuses only'}`, rerun: !c.namesDiffer && failedSelectors.length > 0 })
+  }
+}
+
+{
+  const e = judgeExports(exportsRun)
+  say(`${e.ok ? 'PASS' : 'FAIL'}  exports: ${e.text} (${rel(args.exportsDir)}, --raw)`)
+  if (!e.ok) reds.push({ job: 'exports', why: e.text, rerun: true })
+}
+
+// ---- 5. a red side by side is run again alone, and judged as it was ------------------------------------------------
+/** @type {{ what: string, code: number | null, ms: number, ok: boolean }[]} */
+const reruns = []
+/** @type {boolean[]} */
+const alone = []
+if (reds.length) {
+  const settle = reds.filter((r) => r.rerun)
+  say(settle.length ? `\n${reds.length} red side by side; each job that went red is run again alone, one at a time:` : `\n${reds.length} red side by side, none that a rerun alone could settle (a name lost, added or renamed, or a record or list not written by this run is red outright)`)
+  const again = async (/** @type {string} */ what, /** @type {string[]} */ command, /** @type {number} */ offset, /** @type {(r: Job) => { ok: boolean, why: string }} */ judge) => {
+    const r = await job(`rerun-${what.replace(/[^\w-]+/g, '_')}`, command, offset)
+    const j = judge(r)
+    reruns.push({ what, code: r.code, ms: r.ms, ok: j.ok })
+    say(`${j.ok ? 'PASS' : 'FAIL'}  alone: ${what}: exit ${r.code}${j.why ? `; ${j.why}` : ''} (${minutes(r.ms)}; ${rel(r.log)})`)
+    alone.push(j.ok)
+  }
+  if (reds.some((r) => r.job === 'parity' && r.rerun)) {
+    await again('parity', commands.parity, ports.main, (r) => {
+      const p = judgeParity(r)
+      const bad = p.recs.filter((x) => !x.ok)
+      return { ok: p.ok, why: `${p.last.slice(0, 120)}${bad.length ? `; records: ${bad.map((x) => `${x.name} ${x.why}`).join('; ')}` : ''}` }
+    })
+  }
+  if (reds.some((r) => r.job === 'checks' && r.rerun)) {
+    for (const s of failedSelectors) {
+      await again(`checks ${s}`, [node, 'scripts/browser-checks.mjs', s], ports.main, (r) => {
+        const last = lastLine(r.lines)
+        const problems = rerunProblems({ selector: s, saved: readOr(verdictsCopy) ?? '', sideBySide: sideBySideList ?? '', rerun: checksList(r), scripts: CHECK_SCRIPTS.map(([n]) => n) })
+        const ok = r.code === 0 && last === 'ALL PASS' && problems.length === 0
+        return { ok, why: `${last.slice(0, 120)}${problems.length ? `; ${problems.slice(0, 4).join('; ')}` : ''}` }
+      })
+    }
+  }
+  if (reds.some((r) => r.job === 'exports' && r.rerun)) {
+    await again('exports', commands.exports, ports.exports, (r) => {
+      const e = judgeExports(r)
+      return { ok: e.ok, why: e.text }
+    })
+  }
+}
+
+// ---- 6. the tree and the saved files are what they were when the run began (#5, #6) -------------------------------
+{
+  const now = tree()
+  const changed = [...inputsChanged(treeAtStart.inputs, now.inputs), ...inputsChanged(treeAtStart.trees, now.trees)]
+  const built = inputsChanged(builtFrom, now.inputs)
+  const stale = [SETS.main.new, SETS.six.new].map((s) => siteStaleness(PORTAL, join(PORTAL, s))).filter((x) => x !== null)
+  const moved = saved.filter((x) => (existsSync(x.file) ? sha(readFileSync(x.file)) : null) !== x.sha).map((x) => `${x.what} (${rel(x.file)})`)
+  const ok = !changed.length && !built.length && !stale.length && !moved.length
+  if (ok) say(`PASS  the tree checked is the tree built, unchanged to the end: inputs ${sha(builtFrom).slice(0, 12)}, ${now.trees.split('\n').filter(Boolean).length} files of scripts/, tests/ and the sites; the saved files unchanged`)
+  else {
+    const what = [...new Set([...changed, ...built])]
+    if (what.length) say(`FAIL  the tree changed during the run, so the run checked another tree than the one on disk: ${what.slice(0, 8).join(', ')}${what.length > 8 ? `, and ${what.length - 8} more` : ''}`)
+    for (const why of stale) say(`FAIL  ${why}`)
+    if (moved.length) say(`FAIL  saved files changed during the run (the run compared with their copies in ${rel(savedDir)}): ${moved.slice(0, 8).join(', ')}`)
+    reds.push({ job: 'tree', why: 'changed during the run', rerun: false })
+  }
+}
+
+timings.reruns = reruns.reduce((n, r) => n + r.ms, 0)
+timings.total = Date.now() - started
+writeTimings()
+if (reds.length) {
   const structural = reds.filter((r) => !r.rerun)
-  timings.reruns = reruns.reduce((n, r) => n + r.ms, 0)
-  timings.total = Date.now() - started
-  writeFileSync(join(dir, 'timings.json'), JSON.stringify({ checks: args.checks, minutes: Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, +(v / 60000).toFixed(2)])), reruns }, null, 1) + '\n')
-  if (structural.length || alone.some((ok) => !ok)) {
+  if (structural.length || alone.some((ok) => !ok) || alone.length === 0) {
     say(`\nGATES FAIL (${minutes(timings.total)}): ${reds.map((r) => `${r.job}: ${r.why}`).join('; ')}`)
-    writeFileSync(join(dir, 'summary.txt'), summary.join('\n') + '\n')
+    writeSummary()
     process.exit(1)
   }
-  say(`\nFALSE ALARM (${minutes(timings.total)}): every red side by side passed alone: ${reds.map((r) => `${r.job}: ${r.why}`).join('; ')}. Report it for the scorecard; the side-by-side run is not passed.`)
-  writeFileSync(join(dir, 'summary.txt'), summary.join('\n') + '\n')
+  say(`\nFALSE ALARM (${minutes(timings.total)}): every red side by side passed alone, judged as the first run was: ${reds.map((r) => `${r.job}: ${r.why}`).join('; ')}. Report it for the scorecard; the side-by-side run is not passed.`)
+  writeSummary()
   process.exit(2)
 }
-
-timings.total = Date.now() - started
-writeFileSync(join(dir, 'timings.json'), JSON.stringify({ checks: args.checks, minutes: Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, +(v / 60000).toFixed(2)])), reruns }, null, 1) + '\n')
-say(`\nGATES PASS (${minutes(timings.total)}): parity, the six records, the checks and their verdict list, the exports`)
-writeFileSync(join(dir, 'summary.txt'), summary.join('\n') + '\n')
+say(`\nGATES PASS (${minutes(timings.total)}): parity, the six records, the checks and their verdict list, the exports, the tree unchanged`)
+writeSummary()
 process.exit(0)

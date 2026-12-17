@@ -1,8 +1,9 @@
 // The gate machinery's pure parts (tooling task 1; process speed plan, changes 1 to 3 and the stale-site guard).
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BUILD_INPUTS_FILE, buildInputs } from './build-inputs.mjs'
 import {
   bundleHits,
   compareVerdicts,
@@ -13,6 +14,7 @@ import {
   plantText,
   recordsFresh,
   siteStaleness,
+  verdictIdLine,
   verdictList,
   verdictOf,
 } from './gate-lib.mjs'
@@ -40,8 +42,10 @@ describe('siteStaleness: a built site served only when it is this build of this 
     put('vite.config.ts', 'config', 0)
     put('dist/index.html', '<script src="./index-A.js">', 1)
     put('dist/index-A.js', 'bundle A', 1)
+    put(`dist/${BUILD_INPUTS_FILE}`, buildInputs(portal), 1)
     put('.local/site-new/index.html', '<script src="./index-A.js">', 2)
     put('.local/site-new/index-A.js', 'bundle A', 2)
+    put(`.local/site-new/${BUILD_INPUTS_FILE}`, buildInputs(portal), 2)
     put('.local/site-old/index.html', 'old viewer', 0)
   })
   afterEach(() => rmSync(portal, { recursive: true, force: true }))
@@ -98,11 +102,13 @@ describe('siteStaleness: a built site served only when it is this build of this 
 // ---- the verdict list (change 3's guard) -------------------------------------------------------------------------
 
 describe('verdictList and compareVerdicts', () => {
+  // As a script prints a verdict under CHECKS_VERDICT_IDS=1: the reader's line, then its identity (tooling task 1b, #3).
+  const v = (/** @type {'PASS' | 'FAIL' | 'SKIP'} */ status, /** @type {string} */ name, /** @type {string} */ saw) => [`${status}  ${name}: ${saw}`, verdictIdLine(status, name)]
   const groups = [
-    { script: 'browser-checks', lines: ['PASS  1b a failed index: RUN DETAILS', 'noise', 'PASS  tabs-fit nothing wider on #x: {"w":375}'] },
-    { script: 'scroll-checks', lines: ['  NOTE  not a verdict', 'PASS  keys a: 1', 'SKIP  classic: not forced', 'FAIL  edge b: {"moved":14}', 'ALL PASS'] },
+    { script: 'browser-checks', lines: [...v('PASS', '1b a failed index', 'RUN DETAILS'), 'noise', ...v('PASS', 'tabs-fit nothing wider on #x', '{"w":375}')] },
+    { script: 'scroll-checks', lines: ['  NOTE  not a verdict', ...v('PASS', 'keys a', '1'), ...v('SKIP', 'classic', 'not forced'), ...v('FAIL', 'edge b', '{"moved":14}'), 'ALL PASS'] },
   ]
-  it('one line per verdict, script, status and name; the name is what comes before the first ": "', () => {
+  it('one line per verdict: script, status and the name it was printed under', () => {
     expect(verdictList(groups)).toEqual([
       'browser-checks\tPASS\t1b a failed index',
       'browser-checks\tPASS\ttabs-fit nothing wider on #x',
@@ -111,8 +117,8 @@ describe('verdictList and compareVerdicts', () => {
       'scroll-checks\tFAIL\tedge b',
     ])
   })
-  it('a verdict with no ": " is named by its whole text', () => {
-    expect(verdictList([{ script: 's', lines: ['PASS  just a name'] }])).toEqual(['s\tPASS\tjust a name'])
+  it('a name with a tab or a line break is kept on one line', () => {
+    expect(verdictList([{ script: 's', lines: v('PASS', 'just\ta\nname', 'x') }])).toEqual(['s\tPASS\tjust a name'])
   })
   it('equal lists: no difference, and the counts per script', () => {
     const v = verdictList(groups)
@@ -212,11 +218,19 @@ describe('bundleHits: the planted form in the built files a site serves', () => 
   })
 })
 
-describe('verdictOf: what a planted run says', () => {
-  it('red as planted when the check failed; green is a check that cannot fail', () => {
-    expect(verdictOf(1)).toMatchObject({ code: 0, word: 'RED' })
-    expect(verdictOf(0)).toMatchObject({ code: 1, word: 'STAYED GREEN' })
-    expect(verdictOf(null)).toMatchObject({ code: 0, word: 'RED' })
+describe('verdictOf: what a planted run says (tooling task 1b, #4)', () => {
+  const ran = (/** @type {number | null} */ exit, /** @type {string[]} */ lines = [], signal = /** @type {string | null} */ (null)) => verdictOf({ started: true, exit, signal, lines })
+  it('red as planted only when the check failed a verdict; green is a check that cannot see the fault', () => {
+    expect(ran(1, ['PASS  a: 1', 'FAIL  b: 2'])).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(1, ['  | FAIL  edge: moved 14'])).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(1, ['DIFFERENT  a fact', 'FAIL: 1 unexpected differences'])).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(0, ['PASS  a: 1'])).toMatchObject({ code: 1, word: 'STAYED GREEN' })
+  })
+  it('a check that never ran its assertion proves nothing: not started, killed, or red with no failed verdict', () => {
+    expect(verdictOf({ started: false, exit: null, lines: [] })).toMatchObject({ code: 5, word: 'NOT RUN' })
+    expect(ran(null, [], 'SIGKILL')).toMatchObject({ code: 5, word: 'NOT RUN' })
+    expect(ran(null)).toMatchObject({ code: 5, word: 'NOT RUN' })
+    expect(ran(1, ['Error: port 5187 is taken; is a server from an earlier run still up?'])).toMatchObject({ code: 5, word: 'NO VERDICT' })
   })
 })
 
@@ -259,5 +273,143 @@ describe('recordsFresh: each record written by this run and equal to its saved o
   it('a missing latest, and a different one', () => {
     expect(recordsFresh([pair('a', 'x', null, 0)], since)[0]).toMatchObject({ ok: false, why: expect.stringMatching(/no latest/) })
     expect(recordsFresh([pair('a', 'x\ny', 'x\nz', 6)], since)[0]).toMatchObject({ ok: false, why: expect.stringMatching(/1 lines differ/) })
+  })
+})
+
+// ---- tooling task 1b: the Codex review's #3 (verdict identity) and #9 (deleted or replaced source) ------------------
+
+describe('#3 the verdict list keeps each verdict whole: its name is what the check named it, ": " and all', () => {
+  // What a check script prints for one verdict under CHECKS_VERDICT_IDS=1 (harness.mjs printVerdict): the line a reader
+  // reads, then the verdict's identity, which the list is made of.
+  const printed = (/** @type {string} */ status, /** @type {string} */ name, /** @type {string} */ saw) => [`${status}  ${name}: ${saw}`, `@@verdict ${JSON.stringify({ status, name })}`]
+  const edge = (/** @type {number[]} */ offsets) =>
+    offsets.flatMap((o) => printed('PASS', `edge classic: #summary 1280x560, Metric (the main area) ${o >= 0 ? `${o} px inside` : `${-o} px under`} the region's top edge: the fixture holds (placed within 0.5 px, the trigger hit)`, `{"hit":true,"offsetTop":${o}}`))
+  it('two checks that differ only after the first ": " are two lines (Codex #3: the -8 case turned into a second 2 px case)', () => {
+    const before = verdictList([{ script: 'scroll-checks', lines: edge([2, -8]) }])
+    const after = verdictList([{ script: 'scroll-checks', lines: edge([2, 2]) }])
+    expect(before).toHaveLength(2)
+    expect(new Set(before).size).toBe(2)
+    expect(after).not.toEqual(before)
+    expect(before[1]).toBe("scroll-checks\tPASS\tedge classic: #summary 1280x560, Metric (the main area) 8 px under the region's top edge: the fixture holds (placed within 0.5 px, the trigger hit)")
+  })
+  it('what the check saw is not part of its name: the same check seeing other figures is the same line', () => {
+    const a = verdictList([{ script: 's', lines: printed('PASS', 'keys a: b', '{"main":10}') }])
+    const b = verdictList([{ script: 's', lines: printed('PASS', 'keys a: b', '{"main":11}') }])
+    expect(a).toEqual(b)
+  })
+  it('a verdict printed without its identity (not through printVerdict) makes the list differ in names', () => {
+    const named = verdictList([{ script: 's', lines: [...printed('PASS', 'a', 'x'), ...printed('PASS', 'b', 'y')] }])
+    const bare = verdictList([{ script: 's', lines: [...printed('PASS', 'a', 'x'), 'PASS  b: y'] }])
+    expect(bare).not.toEqual(named)
+    expect(compareVerdicts(named.join('\n'), bare.join('\n')).namesDiffer).toBe(true)
+    expect(bare).toContain('s\tUNNAMED\t2 verdict lines printed, 1 with their identity: print verdicts through printVerdict (harness.mjs)')
+  })
+  it('names the verdicts a list holds twice, script by script, so a list with a repeat cannot be saved', async () => {
+    const lib = await import('./gate-lib.mjs')
+    const dup = /** @type {any} */ (lib).repeatedVerdicts
+    expect(typeof dup).toBe('function')
+    expect(dup(['s\tPASS\ta', 's\tPASS\tb', 't\tPASS\ta'])).toEqual([])
+    expect(dup(['s\tPASS\ta', 's\tFAIL\ta', 't\tPASS\ta'])).toEqual(['s\ta (2 times)'])
+  })
+})
+
+describe('#9 the stale-site guard compares what the build read, so a deleted or replaced source file is stale', () => {
+  /** @type {string} */
+  let portal
+  const put = (/** @type {string} */ file, /** @type {string} */ text, /** @type {Date} */ t) => {
+    mkdirSync(join(portal, file, '..'), { recursive: true })
+    writeFileSync(join(portal, file), text)
+    utimesSync(join(portal, file), t, t)
+  }
+  const T0 = new Date('2026-12-17T10:00:00Z')
+  const T1 = new Date('2026-12-17T10:01:00Z')
+  const T2 = new Date('2026-12-17T10:02:00Z')
+  beforeEach(async () => {
+    portal = mkdtempSync(join(tmpdir(), 'gate-lib-inputs-'))
+    put('src/app.tsx', 'import "./shell/focus"', T0)
+    put('src/shell/focus.ts', 'export const focus = 1', T0)
+    put('index.html', '<html>', T0)
+    put('vite.config.ts', 'config', T0)
+    // The build's list of what it read (build-inputs.mjs, written by the build into dist/), when the module exists.
+    const inputs = await import('./build-inputs.mjs').catch(() => null)
+    if (inputs) put(`dist/${inputs.BUILD_INPUTS_FILE}`, inputs.buildInputs(portal), T1)
+    put('dist/index.html', '<script src="./index-A.js">', T1)
+    put('dist/index-A.js', 'bundle A', T1)
+    for (const f of ['index.html', 'index-A.js', ...(inputs ? [inputs.BUILD_INPUTS_FILE] : [])]) put(`.local/site-new/${f}`, `${readFileSync(join(portal, 'dist', f), 'utf8')}`, T2)
+  })
+  afterEach(() => rmSync(portal, { recursive: true, force: true }))
+  const site = () => join(portal, '.local/site-new')
+
+  it('control: the site of this build of this source is fresh', () => {
+    expect(siteStaleness(portal, site())).toBeNull()
+  })
+  it('a source file deleted since the build is stale (the next build would fail on its import), naming the file', () => {
+    rmSync(join(portal, 'src/shell/focus.ts'))
+    expect(siteStaleness(portal, site())).toMatch(/src\/shell\/focus\.ts/)
+  })
+  it('a source file replaced with its old time kept is stale', () => {
+    put('src/shell/focus.ts', 'export const focus = 2', T0)
+    expect(siteStaleness(portal, site())).toMatch(/src\/shell\/focus\.ts/)
+  })
+  it('a source file added since the build is stale', () => {
+    put('src/shell/extra.ts', 'export const extra = 1', T0)
+    expect(siteStaleness(portal, site())).toMatch(/src\/shell\/extra\.ts/)
+  })
+  it('a test file added, changed or deleted is not in the bundle and asks for no rebuild', () => {
+    put('src/shell/focus.test.ts', 'test', T2)
+    expect(siteStaleness(portal, site())).toBeNull()
+  })
+  it('a build with no list of what it read is stale', () => {
+    rmSync(join(portal, 'dist/build-inputs.txt'), { force: true })
+    expect(siteStaleness(portal, site())).toMatch(/build-inputs\.txt|what it was built from/)
+  })
+})
+
+describe("the gates' own rules (tooling task 1b)", () => {
+  it('#1 #2 a save mode refuses the run, naming the variable; "0" or empty is not one', async () => {
+    const { gateRefusals } = await import('./gate-lib.mjs')
+    expect(gateRefusals({})).toEqual([])
+    expect(gateRefusals({ PARITY_RECORD_SAVE: '' })).toEqual([])
+    expect(gateRefusals({ PARITY_RECORD_SAVE: '1' })).toEqual([expect.stringMatching(/^PARITY_RECORD_SAVE="1" is set/)])
+    expect(gateRefusals({ CHECKS_VERDICTS_SAVE: '1', PARITY_RECORD_SAVE: 'yes' })).toHaveLength(2)
+  })
+  it('#1 #2 no job is ever given a save mode, whatever the wrapper was given', async () => {
+    const { jobEnv } = await import('./gate-lib.mjs')
+    const env = jobEnv({ PATH: '/bin', PARITY_RECORD_SAVE: '1', CHECKS_VERDICTS_SAVE: '1', PORTAL_RUN_OUT: '/elsewhere' }, { PORTAL_RUN_OUT: '/mine', PORTAL_PORT_OFFSET: '0' })
+    expect(env).toEqual({ PATH: '/bin', PORTAL_RUN_OUT: '/mine', PORTAL_PORT_OFFSET: '0' })
+  })
+  it('#7 a rerun counts only when it retested and passed every verdict that failed side by side', async () => {
+    const { rerunProblems } = await import('./gate-lib.mjs')
+    const saved = ['browser-checks\tPASS\tx (scripts/x.mjs)', 'x\tPASS\ta', 'x\tPASS\tb', 'browser-checks\tPASS\t3b one'].join('\n')
+    const sideBySide = saved.replace('x\tPASS\tb', 'x\tFAIL\tb').replace('browser-checks\tPASS\tx', 'browser-checks\tFAIL\tx')
+    const scripts = ['x']
+    const allPass = ['browser-checks\tPASS\tx (scripts/x.mjs)', 'x\tPASS\ta', 'x\tPASS\tb'].join('\n')
+    expect(rerunProblems({ selector: 'x', saved, sideBySide, rerun: allPass, scripts })).toEqual([])
+    // The failed check skipped alone.
+    expect(rerunProblems({ selector: 'x', saved, sideBySide, rerun: allPass.replace('x\tPASS\tb', 'x\tSKIP\tb'), scripts })).toEqual(expect.arrayContaining([expect.stringMatching(/SKIP b/), expect.stringMatching(/not retested and passed: x b/)]))
+    // The failed check not run at all alone (dropped from the rerun).
+    expect(rerunProblems({ selector: 'x', saved, sideBySide, rerun: allPass.replace('\nx\tPASS\tb', ''), scripts }).join(' ')).toMatch(/not retested and passed: x b/)
+    // No list written by the rerun.
+    expect(rerunProblems({ selector: 'x', saved, sideBySide, rerun: null, scripts })).toEqual(['the rerun wrote no verdict list'])
+    // One of browser-checks' own checks, selected by the start of its name.
+    const own = saved.replace('browser-checks\tPASS\t3b one', 'browser-checks\tFAIL\t3b one')
+    expect(rerunProblems({ selector: '3b', saved, sideBySide: own, rerun: 'browser-checks\tPASS\t3b one', scripts })).toEqual([])
+    expect(rerunProblems({ selector: '3b', saved, sideBySide: own, rerun: '', scripts })).toEqual(['not retested and passed: browser-checks 3b one'])
+  })
+  it('#12 the exports are whole only when every baseline file was saved by the run, byte for byte', async () => {
+    const { exportsComplete } = await import('./gate-lib.mjs')
+    const dir = mkdtempSync(join(tmpdir(), 'gate-lib-exports-'))
+    try {
+      writeFileSync(join(dir, 'a.svg'), 'A')
+      writeFileSync(join(dir, 'b.png'), 'B')
+      const hash = (/** @type {string} */ f) => readFileSync(f, 'utf8')
+      const expected = [{ file: 'a.svg', sha256: 'A' }, { file: 'b.png', sha256: 'B' }, { file: 'c.csv', sha256: 'C' }]
+      expect(exportsComplete(expected.slice(0, 2), dir, hash)).toEqual({ ok: true, expected: 2, equal: 2, problems: [] })
+      expect(exportsComplete(expected, dir, hash)).toMatchObject({ ok: false, expected: 3, equal: 2, problems: ['c.csv: not saved by this run'] })
+      expect(exportsComplete([{ file: 'a.svg', sha256: 'Z' }], dir, hash)).toMatchObject({ ok: false, problems: ['a.svg: not byte-equal to the baseline'] })
+      expect(exportsComplete([], dir, hash)).toMatchObject({ ok: false })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

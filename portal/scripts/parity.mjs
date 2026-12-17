@@ -41,6 +41,7 @@ import { summaryParity } from './summary-parity.mjs'
 import { DATA_LINK_COUNT } from './data-old.mjs'
 import { FactRecord, saveAsked } from './fact-record.mjs'
 import { launch, needSites, noteConditions, PORTAL, run, serve, SITE_NEW, SITE_OLD, stop } from './harness.mjs'
+import { runOut } from './run-out.mjs'
 import { releasesParity } from './releases-parity.mjs'
 
 const PORT_OLD = 5183
@@ -49,7 +50,7 @@ const LINKS = join(PORTAL, 'tests', 'links', 'run-details.txt')
 // Run details' fact record (feedback round 1 task 1): on a full run of its links, every fact read on both sides, link by
 // link, with its outcome and both digests (fact-record.mjs). PARITY_RECORD_SAVE=1 saves it; later full runs must equal
 // it line for line.
-const RUN_RECORD = { base: join(PORTAL, '.local', 'parity', 'run-details-facts.txt'), latest: join(PORTAL, '.local', 'parity', 'run-details-facts.latest.txt') }
+const RUN_RECORD = { base: join(PORTAL, '.local', 'parity', 'run-details-facts.txt'), latest: runOut(PORTAL, join(PORTAL, '.local', 'parity', 'run-details-facts.latest.txt')) }
 
 /**
  * @typedef {Record<string, unknown>} Facts

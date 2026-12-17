@@ -22,7 +22,7 @@
 //   node scripts/explorer-resolved.mjs --only embed   only the parts named (links, visit, runs, embed), comma-separated
 import { join, resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { explorerApp, fullShot, launch, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, fullShot, launch, printVerdict, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, parseAddress, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
 // The chart drawn (plan task 7): the chart panel's blob holding the kit's chart, not its loading placeholder.
@@ -92,7 +92,7 @@ async function main() {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
 
   // The dev server on 5181, or with --base the assembled site `npm run checks` serves (harness.mjs explorerApp).

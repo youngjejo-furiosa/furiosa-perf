@@ -62,7 +62,7 @@
 //                                                         ROUND_TASK): what `npm run checks` runs
 //   node scripts/scroll-checks.mjs --classic              every part under classic scroll bars (launchClassic) instead
 //                                                         of overlay ones (a probe: the records and gates are overlay's)
-import { launch, launchClassic, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
+import { launch, launchClassic, printVerdict, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
 
 const PORT = 5187
 const PARTS = ['fit', 'wheel', 'fold', 'jump', 'load', 'tab', 'keys', 'back', 'narrow', 'edge']
@@ -158,7 +158,7 @@ await run(async () => {
   const verdict = (name, ok, saw) => {
     ran++
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   /** A measured figure beside the scroll investigation's. @param {string} what @param {number} measured @param {number} report */
   const figure = (what, measured, report) => {
@@ -1219,7 +1219,7 @@ await run(async () => {
     try {
       classic = await launchClassic()
     } catch (e) {
-      console.log(`SKIP  narrow under classic scroll bars: ${e instanceof Error ? e.message : e}`)
+      printVerdict('SKIP', 'narrow under classic scroll bars', `${e instanceof Error ? e.message : e}`)
     }
     if (classic) {
       for (const w of [375, 959])
@@ -1262,7 +1262,7 @@ await run(async () => {
     try {
       classic = classicAll ? browser : await launchClassic()
     } catch (e) {
-      console.log(`SKIP  edge under classic scroll bars: ${e instanceof Error ? e.message : e}`)
+      printVerdict('SKIP', 'edge under classic scroll bars', `${e instanceof Error ? e.message : e}`)
     }
     /** Each region's scroll sampled every frame for 700 ms from now; `__edgeMoved` the most either moved. @param {Page} page */
     const sampleRegions = (page) =>

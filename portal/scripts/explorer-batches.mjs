@@ -61,7 +61,7 @@
 //                                                    panel at 2x, and the page), and part 2's states at 1440 and 375
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, fullShot, launch, readBasis, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, printVerdict, readBasis, run } from './harness.mjs'
 
 
 // The cases of the pictures: [file, address, what the line under the table must say where written out by hand].
@@ -134,7 +134,7 @@ async function main() {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   // The dev server on 5181, or with --base the assembled site `npm run checks` serves (harness.mjs explorerApp).
   const app = await explorerApp(args)

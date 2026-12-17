@@ -38,7 +38,7 @@
 //   node scripts/explorer-chart.mjs --only hover     only the checks named, comma-separated
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, fullShot, launch, noteChecks, openNote, readBasis, run, serve, SITE_OLD } from './harness.mjs'
+import { explorerApp, fullShot, launch, noteChecks, openNote, printVerdict, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -119,7 +119,7 @@ async function main() {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
 
   // The dev server on 5181, or with --base the assembled site `npm run checks` serves (harness.mjs explorerApp).

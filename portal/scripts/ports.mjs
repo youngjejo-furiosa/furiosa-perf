@@ -40,3 +40,26 @@ export function portOffset(env = process.env) {
 export function shifted(port, env = process.env) {
   return port + portOffset(env)
 }
+
+/** The port sets one `npm run gates` takes: a block of GATES_BLOCK from its offset (tooling task 1b, Codex #10). */
+export const GATES_BLOCK = 200
+
+/**
+ * The two offsets `npm run gates` runs on: parity and the checks on PORTAL_PORT_OFFSET's set, the export comparison on
+ * the set 100 above it, both allocated together and checked together (Codex #10: the exports' offset was an absolute
+ * 100, so `PORTAL_PORT_OFFSET=100 npm run gates` put parity's new site and the exports both on 5284). The offset must be
+ * a multiple of GATES_BLOCK, so two gates runs on different offsets (two worktrees) never share a port: each holds its
+ * own block, offset to offset + 199. Throws on an offset that portOffset refuses, or on sets that meet.
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {{ main: number, exports: number }}
+ */
+export function gatesPorts(env = process.env) {
+  const main = portOffset(env)
+  if (main % GATES_BLOCK !== 0) throw new Error(`npm run gates takes ports in blocks of ${GATES_BLOCK} (its jobs on PORTAL_PORT_OFFSET's set and the set 100 above it); PORTAL_PORT_OFFSET=${main} is not a multiple of ${GATES_BLOCK}: use 0, ${GATES_BLOCK}, ${2 * GATES_BLOCK}…`)
+  const exports = portOffset({ PORTAL_PORT_OFFSET: String(main + 100) })
+  const a = Object.values(PORTS).map((p) => p + main)
+  const b = Object.values(PORTS).map((p) => p + exports)
+  const met = a.filter((p) => b.includes(p))
+  if (met.length) throw new Error(`the gates' two port sets meet on ${met.join(', ')}`)
+  return { main, exports }
+}

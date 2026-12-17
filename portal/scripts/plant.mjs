@@ -22,8 +22,16 @@
 // text proven gone. The original is put back on any exit, Ctrl-C included; if the site could not be rebuilt then, the
 // stale-site guard in serve() refuses it until it is.
 //
+// Tooling task 1b (the Codex review of tooling task 1): red means the check ran to its end and printed a failed verdict
+// ("FAIL  …", parity's "DIFFERENT  …" or "FAIL: …"); a check that could not start, was killed, or exited red with no
+// failed verdict (a port taken, a crash) never reached its assertion, so it proves nothing (#4). The original is put
+// back only over the planted bytes: a file edited by anyone during the run is left as it is, and the run says where the
+// original is (#11). A refused plant whose clean rebuild fails exits 4, as any restore that fails does (#11).
+//
 // Exit: 0 the check went red as planted; 1 it stayed green (it cannot see this fault); 3 refused (the plant did not
-// compile or did not reach the bundle, or a bad argument); 4 the original or the clean site could not be restored.
+// compile or did not reach the bundle, or a bad argument); 4 the original or the clean site could not be restored (or
+// the file was changed during the run and was left as it is); 5 no verdict: the check did not start, was killed, or
+// ended red without a failed verdict.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
@@ -115,23 +123,39 @@ const rel = relative(PORTAL, file)
 writeFileSync(join(dir, 'original'), original)
 writeFileSync(join(dir, 'original.path'), `${rel}\n${before}\n`)
 let restored = false
+/** Set once the plant is written: the planted bytes' hash, the only content restore() writes over. */
+let plantedSha = ''
+/**
+ * The original put back, over the planted bytes only. A file that holds neither (edited by someone during the run) is
+ * left as it is, and the run says so: overwriting it would discard their edit and still prove "hash equal" (#11).
+ */
 const restore = () => {
   if (restored) return true
+  const now = existsSync(file) ? sha(readFileSync(file)) : null
+  if (now === before) return (restored = true)
+  if (plantedSha && now !== plantedSha) {
+    console.error(`plant: RESTORE REFUSED: ${rel} was changed during the run (it holds neither the planted nor the original bytes); left as it is. The original is in ${relative(PORTAL, join(dir, 'original'))}, the plant in ${relative(PORTAL, join(dir, 'planted'))}`)
+    return false
+  }
   writeFileSync(file, original)
   restored = sha(readFileSync(file)) === before
   return restored
 }
+let refusedRestore = false
 process.on('exit', () => {
-  if (!restored && !restore()) console.error(`plant: RESTORE FAILED: ${rel}; the original is in ${relative(PORTAL, join(dir, 'original'))}`)
+  if (!restored && !refusedRestore && !restore()) console.error(`plant: RESTORE FAILED: ${rel}; the original is in ${relative(PORTAL, join(dir, 'original'))}`)
 })
 for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
   process.on(signal, () => {
-    restore()
-    console.error(`\nplant: ${signal}: ${rel} put back (hash ${restored ? 'equal' : 'NOT EQUAL'}); rebuild before serving the site (serve() refuses it until then)`)
-    process.exit(130)
+    const back = restore()
+    if (!back) refusedRestore = true
+    console.error(`\nplant: ${signal}: ${back ? `${rel} put back (hash equal)` : `${rel} NOT put back`}; rebuild before serving the site (serve() refuses it until then)`)
+    process.exit(back ? 130 : 4)
   })
 }
 
+writeFileSync(join(dir, 'planted'), planted)
+plantedSha = sha(Buffer.from(planted, 'utf8'))
 writeFileSync(file, planted)
 say(`${name}: planted in ${rel}: ${JSON.stringify(find)} -> ${JSON.stringify(put)}`)
 
@@ -139,9 +163,11 @@ say(`${name}: planted in ${rel}: ${JSON.stringify(find)} -> ${JSON.stringify(put
 function refuse(why) {
   say(`REFUSED: ${why}; the check was not run (logs: ${relative(PORTAL, buildLog)})`)
   const back = restore()
-  say(`${rel} put back, hash ${back ? 'equal' : 'NOT EQUAL'}`)
-  if (kind === 'page') rebuildClean()
-  process.exit(back ? 3 : 4)
+  if (!back) refusedRestore = true
+  say(back ? `${rel} put back, hash equal` : `${rel} NOT put back`)
+  // A clean rebuild that fails is a restore that failed (#11): the site still holds the plant, or no site at all.
+  const clean = back && kind === 'page' ? rebuildClean() : true
+  process.exit(back && clean ? 3 : 4)
 }
 
 /** After a page plant: the site rebuilt from the original, and the planted text gone from it. */
@@ -183,25 +209,40 @@ if (kind === 'page') {
 say(`running: ${check.join(' ')}`)
 const started = Date.now()
 const log = createWriteStream(checkLog)
-const exit = await new Promise((done) => {
+/** @type {{ started: boolean, exit: number | null, signal: string | null, lines: string[] }} */
+const result = await new Promise((done) => {
+  /** @type {string[]} */
+  const lines = []
+  let started = false
   const child = spawn(/** @type {string} */ (check[0]), check.slice(1), { cwd: PORTAL, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.on('spawn', () => {
+    started = true
+  })
   for (const stream of [child.stdout, child.stderr]) {
+    let rest = ''
     stream.on('data', (/** @type {Buffer} */ chunk) => {
       process.stdout.write(chunk)
       log.write(chunk)
+      const all = (rest + chunk.toString()).split('\n')
+      rest = all.pop() ?? ''
+      lines.push(...all)
+    })
+    stream.on('end', () => {
+      if (rest) lines.push(rest)
     })
   }
   child.on('error', (e) => {
     log.write(`plant: could not start the check: ${e.message}\n`)
-    done(127)
+    done({ started: false, exit: null, signal: null, lines })
   })
-  child.on('close', (code) => done(code))
+  child.on('close', (code, signal) => done({ started, exit: code, signal, lines }))
 })
 await new Promise((done) => log.end(done))
-const v = verdictOf(/** @type {number | null} */ (exit))
+const v = verdictOf(result)
 const back = restore()
+if (!back) refusedRestore = true
 say(`${name}: ${v.text} (${((Date.now() - started) / 1000).toFixed(0)} s; log ${relative(PORTAL, checkLog)})`)
-say(`${rel} put back, hash ${back ? 'equal' : 'NOT EQUAL'}`)
-const clean = kind === 'page' ? rebuildClean() : true
-writeFileSync(join(dir, 'verdict.txt'), `${v.word}\nexit ${exit}\n`)
+say(back ? `${rel} put back, hash equal` : `${rel} NOT put back`)
+const clean = back && kind === 'page' ? rebuildClean() : true
+writeFileSync(join(dir, 'verdict.txt'), `${v.word}\nexit ${result.exit}${result.signal ? ` (${result.signal})` : ''}\n`)
 process.exit(!back || !clean ? 4 : v.code)

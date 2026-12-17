@@ -15,8 +15,9 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
-import { conditionsLine, siteStaleness } from './gate-lib.mjs'
+import { conditionsLine, siteStaleness, verdictIdLine } from './gate-lib.mjs'
 import { PORTS, shifted } from './ports.mjs'
+import { runOut } from './run-out.mjs'
 
 export const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // The old viewer's reference site (`npm run site:old`) and the new app assembled beside the same data (`npm run site`).
@@ -296,6 +297,18 @@ function chromeWrapper(chrome, show) {
 }
 
 /**
+ * One verdict as every check prints it: "PASS  ", "FAIL  " or "SKIP  ", its name, ": " and what it saw. Under
+ * CHECKS_VERDICT_IDS=1 (browser-checks.mjs sets it for the scripts it runs) the verdict's identity follows on a line of
+ * its own (gate-lib.mjs verdictIdLine), which the verdict list is made of, since a name may hold ": " itself
+ * (tooling task 1b, Codex #3).
+ * @param {'PASS' | 'FAIL' | 'SKIP'} status @param {string} name @param {unknown} saw
+ */
+export function printVerdict(status, name, saw) {
+  console.log(`${status}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+  if (process.env['CHECKS_VERDICT_IDS'] === '1') console.log(verdictIdLine(status, name))
+}
+
+/**
  * A check script's verdict lines counted: lines starting PASS, FAIL or SKIP followed by two spaces, as every check
  * prints them. A SKIP is a check that could not run here; it is never a pass, so its lines are kept to be listed.
  * @param {readonly string[]} lines
@@ -510,7 +523,9 @@ export async function noteConditions(browser, folder, save) {
   const line = await testConditions(browser)
   console.log(line)
   mkdirSync(folder, { recursive: true })
-  writeFileSync(join(folder, 'conditions.latest.txt'), `${line}\n`)
+  const latest = runOut(PORTAL, join(folder, 'conditions.latest.txt'))
+  mkdirSync(dirname(latest), { recursive: true })
+  writeFileSync(latest, `${line}\n`)
   const savedFile = join(folder, 'conditions.txt')
   const saved = existsSync(savedFile) ? readFileSync(savedFile, 'utf8').trim() : null
   if (saved === null || save) writeFileSync(savedFile, `${line}\n`)
@@ -1032,23 +1047,31 @@ export async function noteChecks(o) {
     const page = await open(o.hash)
     const first = await note(page)
     await page.mouse.move(5, 5)
-    // The time from the pointer's arrival on the trigger to the trigger saying it is open, read in the page.
-    await page.evaluate(() => {
-      const w = /** @type {any} */ (window)
-      const t = /** @type {HTMLElement} */ (document.querySelector('[data-method-note]'))
-      w.__note = { entered: 0, opened: 0 }
-      t.addEventListener('pointerenter', () => { if (!w.__note.entered) w.__note.entered = performance.now() })
-      new MutationObserver(() => { if (t.getAttribute('aria-expanded') === 'true' && !w.__note.opened) w.__note.opened = performance.now() }).observe(t, { attributes: true })
-    })
+    // The rest is timed on the page's own clock, held still (tooling task 1b, Codex #8). Timed in real time, a busy
+    // machine read a note planted to open after 120 ms as 168 ms and passed it: the page's timers ran late, so "not
+    // sooner than 140 ms" could not see an early timer under the lanes' load. Playwright's clock is installed and paused
+    // once the page is drawn; the pointer arrives, the clock is moved on by 60 ms, then to 139 ms, and the page is given
+    // real time to draw whatever those timers did (the clock stays still meanwhile, so nothing more can fire): the note
+    // must still be closed. Then on to 400 ms: it must be open. Load can only delay what the page draws, never move a
+    // timer that is not due across the 139 ms line. The clock then runs on with real time for the rest of the checks.
+    await page.clock.install()
+    await page.clock.pauseAt(Date.now() + 1000)
     const t = await centre(page)
     await page.mouse.move(t.x, t.y)
-    await page.waitForTimeout(60)
-    const early = await note(page)
-    await page.waitForTimeout(540)
+    const expanded = () => page.getAttribute('[data-method-note]', 'aria-expanded')
+    await page.clock.runFor(60)
+    await page.waitForTimeout(300)
+    const at60 = await expanded()
+    await page.clock.runFor(79)
+    await page.waitForTimeout(600)
+    const at139 = await expanded()
+    await page.clock.runFor(261)
+    await page.waitForFunction(() => document.querySelector('[data-method-note]')?.getAttribute('aria-expanded') === 'true', null, { timeout: 3000 }).catch(() => {})
+    const at400 = await expanded()
+    await page.clock.resume()
+    await page.waitForTimeout(300)
     const rested = await note(page)
-    const timing = await page.evaluate(() => /** @type {any} */ (window).__note)
-    const after = Math.round(timing.opened - timing.entered)
-    verdict('note closed at first; a 150 ms rest of the pointer opens it, not sooner, and focus does not move', first.expanded === 'false' && !first.shown && early.expanded === 'false' && rested.expanded === 'true' && rested.shown && rested.focus === 'body' && after >= 140 && after < 400, { first: first.expanded, at60: early.expanded, rested: rested.expanded, openedAfterMs: after, focus: rested.focus })
+    verdict('note closed at first; a 150 ms rest of the pointer opens it, not sooner, and focus does not move', first.expanded === 'false' && !first.shown && at60 === 'false' && at139 === 'false' && at400 === 'true' && rested.expanded === 'true' && rested.shown && rested.focus === 'body', { first: first.expanded, at60, at139, at400, rested: rested.expanded, focus: rested.focus, clock: 'paused, moved on by hand' })
     // Placed under the icon and the words, its edge on the icon's, which is the card's content edge (the trigger's box
     // reaches 8 px further out, room for its ring).
     const edge = await page.evaluate(() => ({ icon: document.querySelector('[data-method-note] svg')?.getBoundingClientRect().left ?? -1, title: document.querySelector('[data-method-note]')?.closest('[data-slot="card-header"]')?.querySelector('h2')?.getBoundingClientRect().left ?? -1 }))

@@ -3,6 +3,7 @@ import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { BUILD_INPUTS_FILE, buildInputs } from './scripts/build-inputs.mjs'
 import { PORTS, shifted } from './scripts/ports.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -60,10 +61,27 @@ const themeLast: Plugin = {
   },
 }
 
+// The build writes the list of what it was built from (every file of src/ but tests, and the files beside it, each
+// with its SHA-256) into dist/, so the stale-site guard can tell a site built from this tree from one whose source
+// has since been deleted, added to or replaced, whatever the files' times say (scripts/build-inputs.mjs; tooling task
+// 1b, the Codex review of tooling task 1, #9). It is taken when the build starts, so an edit made during the build
+// shows as a difference too.
+let inputs = ''
+const buildInputsList: Plugin = {
+  name: 'portal-build-inputs',
+  apply: 'build',
+  buildStart() {
+    inputs = buildInputs(here)
+  },
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: BUILD_INPUTS_FILE, source: inputs })
+  },
+}
+
 export default defineConfig({
   // Relative paths, so a site works from any folder of any static server.
   base: './',
-  plugins: [react(), siteFiles, themeLast],
+  plugins: [react(), siteFiles, themeLast, buildInputsList],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

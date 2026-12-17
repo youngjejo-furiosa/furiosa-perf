@@ -33,10 +33,11 @@
 //   node scripts/releases-parity.mjs abs          only links whose name or addresses contain "abs" (both sets)
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FactRecord, saveAsked, tally } from './fact-record.mjs'
 import { launch, PORTAL, run, serve } from './harness.mjs'
+import { runOut } from './run-out.mjs'
 import { oldSite, readReleasesLinks, readReleasesOld, RELEASES_LINK_COUNT, releasesOldPage } from './releases-old.mjs'
 import { readReleasesNew } from './releases-page.mjs'
 import { drawnShow, expectedFeaturedLine, expectedShowDrawn, expectedStep, showValues } from './show-facts.mjs'
@@ -261,11 +262,11 @@ export function compareReleasesPage(old, now, link, h) {
 /** @param {SetName} set */
 export const releasesRecord = (set) => ({
   base: join(PORTAL, '.local', 'parity', `releases-facts.${set}.txt`),
-  latest: join(PORTAL, '.local', 'parity', `releases-facts.${set}.latest.txt`),
+  latest: runOut(PORTAL, join(PORTAL, '.local', 'parity', `releases-facts.${set}.latest.txt`)),
 })
 
 /** Where a set's pass leaves what its parent prints and checks. @param {SetName} set */
-const tallyFile = (set) => join(PORTAL, '.local', 'parity', `releases-parity.${set}.json`)
+const tallyFile = (set) => runOut(PORTAL, join(PORTAL, '.local', 'parity', `releases-parity.${set}.json`))
 
 /** The folder of a set's new site, checked to hold that set's data (and the six set's sentinel). @param {SetName} set */
 export function newSite(set) {
@@ -296,7 +297,7 @@ async function compareSet(set, o) {
   if (!links.length) {
     // A filter that keeps none of this set's links: nothing served, nothing compared here (the parent fails when no
     // set compared a link).
-    mkdirSync(join(PORTAL, '.local', 'parity'), { recursive: true })
+    mkdirSync(dirname(tallyFile(set)), { recursive: true })
     writeFileSync(tallyFile(set), JSON.stringify({ set, filter: o.filter ?? null, links: 0, facts: 0, bad, seen: {} }, null, 1))
     console.log(`(the ${set} set: no link to compare)`)
     return bad
@@ -385,7 +386,7 @@ async function compareSet(set, o) {
     console.log(`DIFFERENT  the ${set} set compares at least one fact`)
     bad++
   }
-  mkdirSync(join(PORTAL, '.local', 'parity'), { recursive: true })
+  mkdirSync(dirname(tallyFile(set)), { recursive: true })
   writeFileSync(tallyFile(set), JSON.stringify({ set, filter: o.filter ?? null, links: linksCompared, facts: compared, bad, seen }, null, 1))
   console.log(`\nReleases, the ${set} set: ${compared} facts compared on ${linksCompared} links${bad ? `; ${bad} unexpected differences, failed checks or wrong counts` : ''}`)
   return bad

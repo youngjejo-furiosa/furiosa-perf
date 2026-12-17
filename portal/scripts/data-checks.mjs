@@ -70,7 +70,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readDataLinks, readDataOldManifest, oldFile, oldFileBytes } from './data-old.mjs'
 import { openDataNew, readDataNew } from './data-parity.mjs'
-import { download, downloads, explorerApp, launch, recordSaves, run } from './harness.mjs'
+import { download, downloads, explorerApp, launch, printVerdict, recordSaves, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').BrowserContext} BrowserContext */
@@ -91,7 +91,7 @@ await run(async () => {
   const verdict = (name, ok, saw) => {
     ran++
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   /** @type {string[]} */
   const errors = []
@@ -923,7 +923,9 @@ await run(async () => {
       const fb = await download(big, () => tile(big, 'platform', bigKey).click())
       busySeen = await big.evaluate(() => /** @type {any} */ (window).__busySeen)
       const ms = Date.now() - t0
-      verdict(`fetch the largest platform tile, cold (${app.served}): ${runsOf('platform', bigKey).length} run files in ${ms} ms, busy seen with the line ${JSON.stringify(busySeen)}`, busySeen === 'Preparing…' && fb.bytes.equals(refBytes('default', 'platform', bigKey)) && sorted(bigAsked) === sorted(runsOf('platform', bigKey)), { asked: bigAsked.length, ms, busySeen, size: fb.bytes.length })
+      // The time it took is what the check saw, not its name: a name holds no measured value (tooling task 1b, where the
+      // whole-name verdict list found this one differing between two runs, 419 ms and 451 ms).
+      verdict(`fetch the largest platform tile, cold (${app.served}): ${runsOf('platform', bigKey).length} run files, busy seen with the line "Preparing…"`, busySeen === 'Preparing…' && fb.bytes.equals(refBytes('default', 'platform', bigKey)) && sorted(bigAsked) === sorted(runsOf('platform', bigKey)), { asked: bigAsked.length, ms, busySeen, size: fb.bytes.length })
       await close(big)
     }
 

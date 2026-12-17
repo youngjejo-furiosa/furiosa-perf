@@ -51,7 +51,7 @@
 //   --shots also saves task 11's pictures and the exported files into dir.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, fullShot, launch, readBasis, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, printVerdict, readBasis, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').BrowserContext} Context */
@@ -107,7 +107,7 @@ await run(async () => {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   const app = await explorerApp(args)
   const { DRAWING } = await app.load('/src/export/copy-drawing.ts')

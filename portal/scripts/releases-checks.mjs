@@ -47,7 +47,7 @@
 //   node scripts/releases-checks.mjs                       every check, on the dev server
 //   node scripts/releases-checks.mjs --base <url>          against an app already served there
 //   node scripts/releases-checks.mjs --only power,stale    only the checks named
-import { explorerApp, launch, noteChecks, openNote, run } from './harness.mjs'
+import { explorerApp, launch, noteChecks, openNote, printVerdict, run } from './harness.mjs'
 import { readReleasesLinks, RELEASES_LINK_COUNT } from './releases-old.mjs'
 import { drawnReleases, NEW_READY } from './releases-page.mjs'
 
@@ -69,7 +69,7 @@ await run(async () => {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   /** @type {string[]} */
   const errors = []

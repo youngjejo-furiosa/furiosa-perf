@@ -131,13 +131,19 @@
 //
 // A full run (no name given) begins with the test conditions line and keeps it beside the verdict list, and writes the
 // verdict list, every verdict's script, status and name (gate-lib.mjs verdictList), to .local/checks/verdicts.latest.txt.
+//
+// Tooling task 1b (the Codex review of tooling task 1): the scripts run with CHECKS_VERDICT_IDS=1 and print each
+// verdict's identity beside it (harness.mjs printVerdict), so the list holds every name whole, ": " and all (#3); a
+// list that holds a name twice is not saved. Under PORTAL_RUN_OUT (run-out.mjs; `npm run gates` sets it) the list and
+// the conditions go to that folder, and a run of one name writes its list too, for the gates to judge a rerun (#6, #7).
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { CHECK_SCRIPTS, LANES, OWN } from './checks-list.mjs'
 import { linkLines } from './explorer-old.mjs'
-import { compareVerdicts, lanesProblems, verdictList } from './gate-lib.mjs'
+import { compareVerdicts, isVerdictId, lanesProblems, repeatedVerdicts, verdictIdLine, verdictList } from './gate-lib.mjs'
 import { checksSummary, launch, noteConditions, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
+import { runOut } from './run-out.mjs'
 
 const PORT = 5187
 const TEXT = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
@@ -148,7 +154,7 @@ const lanes = argv[0] === '--lanes'
 if (lanes) argv.shift()
 const [only, ...passed] = argv
 const CHECKS_DIR = join(PORTAL, '.local', 'checks')
-const VERDICTS = { base: join(CHECKS_DIR, 'verdicts.txt'), latest: join(CHECKS_DIR, 'verdicts.latest.txt') }
+const VERDICTS = { base: join(CHECKS_DIR, 'verdicts.txt'), latest: runOut(PORTAL, join(CHECKS_DIR, 'verdicts.latest.txt')) }
 const saveVerdicts = process.env['CHECKS_VERDICTS_SAVE'] === '1'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -171,7 +177,7 @@ await run(async () => {
     ran++
     if (!ok) failed++
     const line = `${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`
-    ownLines.push(line)
+    ownLines.push(line, verdictIdLine(ok ? 'PASS' : 'FAIL', name))
     console.log(line)
   }
 
@@ -196,14 +202,16 @@ await run(async () => {
       const seen = []
       const out = [header]
       const t = Date.now()
-      const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', base], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'] })
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', base], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, CHECKS_VERDICT_IDS: '1' } })
       children.add(child)
       // Whole lines only, each indented, so the script's own PASS, FAIL and SKIP lines can be counted.
       let rest = ''
       const take = (/** @type {string} */ line) => {
+        seen.push(line)
+        // A verdict's identity line is for the verdict list, not for the reader.
+        if (isVerdictId(line)) return
         if (live) console.log(`  | ${line}`)
         else out.push(`  | ${line}`)
-        seen.push(line)
       }
       child.stdout?.on('data', (/** @type {Buffer} */ chunk) => {
         const all = (rest + chunk.toString()).split('\n')
@@ -1063,11 +1071,19 @@ await run(async () => {
     }
   }
 
-  // The verdict list of a full run: this script's verdicts, then each script's, in the list's order.
+  // The verdict list of a full run: this script's verdicts, then each script's, in the list's order. Under
+  // PORTAL_RUN_OUT a run of one name writes its own list too, into its own folder (a rerun the gates judge, #7).
+  if (only !== undefined && process.env['PORTAL_RUN_OUT']) {
+    const list = verdictList([{ script: OWN, lines: ownLines }, ...CHECK_SCRIPTS.filter(([n]) => results.has(n)).map(([n]) => ({ script: n, lines: results.get(n)?.seen ?? [] }))])
+    mkdirSync(dirname(VERDICTS.latest), { recursive: true })
+    writeFileSync(VERDICTS.latest, list.join('\n') + '\n')
+    console.log(`\nverdict list of this run (${only}): ${list.length} verdicts -> ${VERDICTS.latest}`)
+  }
   if (only === undefined) {
     const list = verdictList([{ script: OWN, lines: ownLines }, ...CHECK_SCRIPTS.map(([n]) => ({ script: n, lines: results.get(n)?.seen ?? [] }))])
     const text = list.join('\n') + '\n'
     mkdirSync(CHECKS_DIR, { recursive: true })
+    mkdirSync(dirname(VERDICTS.latest), { recursive: true })
     writeFileSync(VERDICTS.latest, text)
     const saved = existsSync(VERDICTS.base) ? readFileSync(VERDICTS.base, 'utf8') : null
     const c = saved === null ? null : compareVerdicts(saved, text)
@@ -1079,6 +1095,9 @@ await run(async () => {
       else guard('the verdict list equals the one a serial run saved, name for name', c.diff.length === 0, c.diff.length ? `${c.diff.length} lines differ:\n   ${c.diff.slice(0, 12).join('\n   ')}` : `${list.length} verdicts`)
     } else if (saveVerdicts) {
       if (failed || skipped.length) throw new Error('CHECKS_VERDICTS_SAVE=1 saves only a run with every check passed and none skipped')
+      const twice = repeatedVerdicts(list)
+      const unnamed = list.filter((l) => l.split('\t')[1] === 'UNNAMED')
+      if (twice.length || unnamed.length) throw new Error(`CHECKS_VERDICTS_SAVE=1 saves only a list whose every verdict is named once; give these distinct names, or print them through printVerdict:\n   ${[...twice, ...unnamed].join('\n   ')}`)
       writeFileSync(VERDICTS.base, text)
       console.log(`  saved as the list a lanes run must equal: ${VERDICTS.base}`)
     } else if (!c) console.log(`  (none saved; CHECKS_VERDICTS_SAVE=1 npm run checks saves one)`)

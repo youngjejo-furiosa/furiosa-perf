@@ -9,7 +9,8 @@
 // hashes.txt (`shasum -a 256 -c hashes.txt` reads it). In either mode each 375 px PNG must have the 1440 px one's pixels.
 //
 //   --save <dir>      write the baseline into <dir> (emptied of this script's files first)
-//   --compare <dir>   save the same files into <dir>.latest/ and compare each with the baseline in <dir>; exit 1 on any
+//   --compare <dir>   save the same files into <dir>.latest/ (under PORTAL_RUN_OUT: its exports/<name>.latest/) and
+//                     compare each with the baseline in <dir>; exit 1 on any
 //                     difference. Each kind on its own (scripts/export-baseline-lib.mjs):
 //                       SVG  byte-equal, or equal once ids are normalised where definitions and references pair up (#11)
 //                       PNG  byte-equal, or the same pixels under PNG_TOLERANCE: at most 16 pixels with a channel more than 2 off (#12)
@@ -29,6 +30,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path'
 import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
 import { compareFiles, comparePixels, decodePng, EXPORTS_BASELINE, normaliseSvgIds, PNG_TOLERANCE, filesToClear, rawOnly } from './export-baseline-lib.mjs'
+import { exportsLatest } from './run-out.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -106,7 +108,8 @@ await run(async () => {
   const cases = CASES.filter((c) => !args.only || args.only.some((o) => c.name.includes(o)))
   if (!cases.length) throw new Error('--only names no case')
   const base = args.base ?? (await serve(SITE_NEW, PORT))
-  const out = args.mode === 'save' ? args.dir : `${args.dir}.latest`
+  // Under PORTAL_RUN_OUT (`npm run gates`), a folder of this run's own (run-out.mjs; tooling task 1b, #6).
+  const out = args.mode === 'save' ? args.dir : exportsLatest(args.dir)
   mkdirSync(out, { recursive: true })
   // Only this tool's own files are cleared, as the folder's manifest lists them; a folder of other files is refused
   // (B2 task 9, Codex code review #5). A save with --only would replace a whole baseline with part of one.

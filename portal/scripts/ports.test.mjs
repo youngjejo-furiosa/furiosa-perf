@@ -35,3 +35,25 @@ describe('shifted', () => {
     expect(Object.values(PORTS).filter((p) => NOT_OURS.includes(p))).toEqual([])
   })
 })
+
+describe('gatesPorts: the two sets one gates run takes (tooling task 1b, Codex #10)', () => {
+  it('parity and the checks on the offset, the exports 100 above it, the two sets apart', async () => {
+    const { gatesPorts } = await import('./ports.mjs')
+    expect(gatesPorts({})).toEqual({ main: 0, exports: 100 })
+    expect(gatesPorts({ PORTAL_PORT_OFFSET: '200' })).toEqual({ main: 200, exports: 300 })
+    for (const o of ['0', '200', '400', '1000']) {
+      const s = gatesPorts({ PORTAL_PORT_OFFSET: o })
+      const a = Object.values(PORTS).map((p) => p + s.main)
+      const b = Object.values(PORTS).map((p) => p + s.exports)
+      expect(a.filter((p) => b.includes(p)), o).toEqual([])
+    }
+  })
+  it('refuses an offset off the 200 block, so two gates runs on different offsets never meet (100 was parity on 5284 and the exports on 5284)', async () => {
+    const { gatesPorts } = await import('./ports.mjs')
+    for (const o of ['100', '20', '300']) expect(() => gatesPorts({ PORTAL_PORT_OFFSET: o }), o).toThrow(/multiple of 200/)
+  })
+  it('refuses a block whose exports set would leave the allowed range', async () => {
+    const { gatesPorts } = await import('./ports.mjs')
+    expect(() => gatesPorts({ PORTAL_PORT_OFFSET: '2000' })).toThrow(/PORTAL_PORT_OFFSET/)
+  })
+})

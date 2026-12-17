@@ -64,7 +64,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { linkLines, readLinks } from './explorer-old.mjs'
-import { checksSummary, explorerApp, fullShot, launch, PORTAL, readBasis, run, SITE_OLD } from './harness.mjs'
+import { checksSummary, explorerApp, fullShot, launch, PORTAL, printVerdict, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -81,14 +81,14 @@ await run(async () => {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   // A check that could not run here: never a pass. `npm run checks` lists every SKIP at its end (B2 task 3).
   /** @type {(name: string, reason: string) => void} */
   const skip = (name, reason) => {
     const line = `SKIP  ${name}: ${reason}`
     skipped.push({ script: 'explorer-layout', line })
-    console.log(line)
+    printVerdict('SKIP', name, reason)
   }
   /** @type {{ script: string, line: string }[]} */
   const skipped = []

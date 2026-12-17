@@ -71,7 +71,7 @@
 //   node scripts/explorer-options.mjs [--base <url>] [--only fold,log] [--shots dir]
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, fullShot, launch, readBasis, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, printVerdict, readBasis, run } from './harness.mjs'
 import { readLinks } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -96,7 +96,7 @@ await run(async () => {
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
   }
   const app = await explorerApp(args)
   const browser = await launch()
