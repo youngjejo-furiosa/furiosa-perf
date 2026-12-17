@@ -854,13 +854,14 @@ export function regionsInPage() {
 }
 
 /**
- * The window height for a tall picture or measure (F25): the bar plus the longer region; with no regions, the document.
- * Rounded up, and never more than `cap` (Chrome's pictures stop near 16,384 px).
- * @param {{ bar: number, regions: readonly number[], document: number }} m
+ * The window height for a tall picture or measure (F25): where the regions start plus the longer region; with no
+ * regions, the document. The regions start at `top`: the bar's bottom, or under the title's strip on a column page (F30
+ * A); with no `top`, at the bar's bottom. Rounded up, and never more than `cap` (Chrome's pictures stop near 16,384 px).
+ * @param {{ bar: number, top?: number, regions: readonly number[], document: number }} m
  * @param {number} [cap]
  */
 export function tallHeight(m, cap = 16000) {
-  const h = m.regions.length ? m.bar + Math.max(...m.regions) : m.document
+  const h = m.regions.length ? (m.top ?? m.bar) + Math.max(...m.regions) : m.document
   return Math.min(cap, Math.ceil(h))
 }
 
@@ -876,8 +877,10 @@ export async function tallWindow(page, o = {}) {
   for (let i = 0; i < 5; i++) {
     const m = await page.evaluate(`(() => {
       const r = (${regionsInPage.toString()})()
-      const regions = r.mainIsDocument ? [] : [r.main, r.column].filter(Boolean).map((e) => e.scrollHeight)
-      return { bar: r.bar ? r.bar.getBoundingClientRect().height : 0, regions, document: document.documentElement.scrollHeight }
+      const boxes = r.mainIsDocument ? [] : [r.main, r.column].filter(Boolean)
+      const regions = boxes.map((e) => e.scrollHeight)
+      const bar = r.bar ? r.bar.getBoundingClientRect().height : 0
+      return { bar, top: Math.max(bar, ...boxes.map((e) => e.getBoundingClientRect().top)), regions, document: document.documentElement.scrollHeight }
     })()`)
     const want = tallHeight(/** @type {any} */ (m), o.cap)
     if (want === height) return { height, held: true }
@@ -907,15 +910,18 @@ export async function fullShot(page, options) {
 }
 
 /**
- * The height a whole-page picture of the page needs (F25): the bar plus the longer region, or the document's height
+ * The height a whole-page picture of the page needs (F25): where the regions start (under the bar, or under the title's
+ * strip, F30 A) plus the longer region, or the document's height
  * when the page has no regions (below 60rem, and the old viewer).
  * @param {import('playwright-core').Page} page
  */
 export async function wholeHeight(page) {
   const m = await page.evaluate(`(() => {
     const r = (${regionsInPage.toString()})()
-    const regions = r.mainIsDocument ? [] : [r.main, r.column].filter(Boolean).map((e) => e.scrollHeight)
-    return { bar: r.bar ? r.bar.getBoundingClientRect().height : 0, regions, document: document.documentElement.scrollHeight }
+    const boxes = r.mainIsDocument ? [] : [r.main, r.column].filter(Boolean)
+    const regions = boxes.map((e) => e.scrollHeight)
+    const bar = r.bar ? r.bar.getBoundingClientRect().height : 0
+    return { bar, top: Math.max(bar, ...boxes.map((e) => e.getBoundingClientRect().top)), regions, document: document.documentElement.scrollHeight }
   })()`)
   return tallHeight(/** @type {any} */ (m), Infinity)
 }

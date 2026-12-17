@@ -377,6 +377,11 @@ describe('tallHeight', () => {
     expect(tallHeight({ bar: 56, regions: [965.2, 1421], document: 1000 })).toBe(1477)
     expect(tallHeight({ bar: 56, regions: [1200.4], document: 900 })).toBe(1257)
   })
+  // F30 A: the title's strip lies between the bar and the regions, so the regions start lower than the bar's bottom.
+  it('with regions under a title strip: where the regions start plus the longer region, rounded up', () => {
+    expect(tallHeight({ bar: 56, top: 121.6, regions: [965.2, 1421], document: 1000 })).toBe(1543)
+    expect(tallHeight({ bar: 56, top: 56, regions: [1200.4], document: 900 })).toBe(1257)
+  })
   it('with no regions: the document, rounded up', () => {
     expect(tallHeight({ bar: 56, regions: [], document: 1476.6 })).toBe(1477)
   })

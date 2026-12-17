@@ -6,6 +6,8 @@
  * are set square (F2). */
 .portal-region {
   border-radius: var(--ui-radius-none);
+  /* F30: the height of the top fade (below). */
+  --portal-region-fade: var(--ui-space-8);
 }
 
 /* A page with no column (OnePage): the old page frame, inside the region. The sides take the bar's own side padding
@@ -25,9 +27,21 @@
     min-block-size: 0;
     min-inline-size: 0;
   }
-  /* F7: a control brought into view by Tab shows its whole focus ring (the kit's ring is 3px; 16px of room). */
+  /* F7: a control brought into view by Tab shows its whole focus ring (the kit's ring is 3px; 16px of room). At the
+   * top (F30) the padding is the fade's band plus 4px for the ring, so a control brought into view there is whole and
+   * unfaded; not the band plus 16px, which nudged a search field just clear of the band down 11px as the reader typed
+   * in it (scroll-checks' jump part, data-empties-near). */
   .portal-region > [data-slot="scroll-area-viewport"] {
-    scroll-padding-block: var(--ui-space-4);
+    scroll-padding-block: calc(var(--portal-region-fade) + var(--ui-space-1)) var(--ui-space-4);
+  }
+  /* ui-kit-gap: a scroll area's edge fade (kit ask candidate K75). F30, the designer's pick: under the title's strip a
+   * region's content eases out at its top edge rather than being cut there. A mask on the viewport, not a layer of
+   * colour over it, so it works over raised cards and in both themes; the viewport's top band goes from transparent
+   * at the edge to opaque at the fade's height. Only while the region is scrolled away from its top (data-fade,
+   * use-edge-fade.ts): at the top the band holds the region's own 32 px padding, so the first screen is unchanged.
+   * Pop-ups (Select lists, menus, the method note, the drawer) are in the top layer and are not masked. */
+  .portal-region > [data-slot="scroll-area-viewport"][data-fade] {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--portal-region-fade));
   }
   /* ui-kit-gap: a region's own focus ring inside it (Codex #13; kit ask K64). The kit draws a focused viewport's ring
    * outside the scroll area; a region spans to the window's edges and sits flush under the bar, so that ring would fall

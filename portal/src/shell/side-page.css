@@ -21,8 +21,16 @@
        facts on one), which the shell's grid stretches to that row. */
     block-size: 100%;
     min-block-size: 0;
+    /* F30 A: the title's strip, then the regions in the row left. */
+    grid-template-rows: auto minmax(0, 1fr);
     /* What the column's padding takes on its left, for its cards' scroll-bar rule (control-groups.css). */
     --portal-column-start: var(--portal-side);
+  }
+  /* F30 A: the page title across both sides, fixed under the bar: 32 px under it, at the frame's side, the column's
+     first card's left edge. Each region keeps its own 32 px top padding under it, so the two sides start level. */
+  .side-page-strip {
+    grid-column: 1 / -1;
+    padding: var(--ui-space-8) var(--portal-side) 0;
   }
   /* The column's cell: the column region (ControlGroups) fills it. */
   .side-page-column {
@@ -30,8 +38,8 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-block-size: 0;
   }
-  /* 32 px under the bar in both regions (the column's first card level with the title), 32 px at the column's end,
-     64 px at the main area's. */
+  /* 32 px under the strip in both regions (the column's first card level with the main area's first panel), 32 px at
+     the column's end, 64 px at the main area's. */
   .portal-column-body {
     padding: var(--ui-space-8) 0 var(--ui-space-8) var(--portal-column-start);
   }
@@ -40,9 +48,9 @@
   }
 }
 
-/* Below 60rem the page scrolls as before the round (F5): the title, then the column, then the main column, 32 px apart,
-   in the old frame's padding. The main area's region and its boxes are set aside (display: contents), so the title can
-   come before the column while the reading order inside each stays the DOM's. 60rem is 960px: the narrowest width at
+/* Below 60rem the page scrolls as before the round (F5): the title's strip, then the column, then the main column, 32 px
+   apart, in the old frame's padding. The main area's region and its boxes are set aside (display: contents), so its
+   content follows the column in the page's own flow. 60rem is 960px: the narrowest width at
    which the main column still has about 530px beside the column (kept at 60rem by layout B2's question 8). */
 @media (width < 60rem) {
   .side-page {
@@ -57,8 +65,5 @@
   .side-page-region .portal-main-body,
   .side-page-stack {
     display: contents;
-  }
-  .side-page-head {
-    order: -1;
   }
 }

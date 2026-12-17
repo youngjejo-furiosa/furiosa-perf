@@ -6,7 +6,8 @@
 //   address   Task, Model, Shape and SLO each survive a reload; Model and Shape add a history entry and Back undoes
 //             each; Task and SLO replace the address
 //   sticky    with a tall test block put in the main column (a fixture makes it scroll far: Codex 23), the wheel over
-//             the main area scrolls the main area's region, the control column stays where it is under the bar, and the
+//             the main area scrolls the main area's region, the control column stays where it is under the bar (from task
+//             11a, at the bottom of the title's strip, F30 A), and the
 //             document does not scroll (the app layout, feedback round 1 F1-F2; was: the column sticks)
 //   scrolls   in a short window the column scrolls by itself, inside the window, and its region is then a named tab stop
 //   keyboard  Tab reaches every control of the column, in order, each with a visible ring, then the chart bar's
@@ -274,7 +275,7 @@ await run(async () => {
         const box = (/** @type {string} */ s) => document.querySelector(s)?.getBoundingClientRect()
         const bar = document.querySelector('.ui-navbar')?.getBoundingClientRect()
         const main = /** @type {HTMLElement | null} */ (document.querySelector('[data-region="main"]'))
-        return { scrollY: scrollY, documentScrolls: document.documentElement.scrollHeight - innerHeight, mainScroll: main?.scrollTop, bar: bar?.bottom, column: box('.side-page-column')?.top, columnBottom: box('.side-page-column')?.bottom, main: box('.side-page-main')?.top, height: innerHeight }
+        return { scrollY: scrollY, documentScrolls: document.documentElement.scrollHeight - innerHeight, mainScroll: main?.scrollTop, bar: bar?.bottom, strip: box('.side-page-strip')?.bottom, column: box('.side-page-column')?.top, columnBottom: box('.side-page-column')?.bottom, main: box('.side-page-main')?.top, height: innerHeight }
       })
       const top = await boxes()
       await page.mouse.move(1000, 600)
@@ -284,7 +285,9 @@ await run(async () => {
       await shot(page, 'sticky-scrolled-1440')
       verdict('the column stays under the bar while the main area scrolls by itself; the document does not scroll (with a tall test block)',
         down.scrollY === 0 && down.documentScrolls <= 0 && (down.mainScroll ?? 0) > 1000 && down.main !== undefined && top.main !== undefined && down.main < top.main - 1000 &&
-          down.column === down.bar && down.column === top.column && (down.columnBottom ?? 1e9) <= down.height,
+          // From task 11a (F30 A) the title's strip lies between the bar and the column: the column starts at the strip's
+          // bottom, under the bar.
+          down.column === down.strip && (down.column ?? 0) >= (down.bar ?? 1e9) && down.column === top.column && (down.columnBottom ?? 1e9) <= down.height,
         { top, down })
       await page.close()
     } catch (e) {

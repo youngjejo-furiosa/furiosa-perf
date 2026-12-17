@@ -1008,10 +1008,11 @@ export function ExplorerPage(): React.JSX.Element {
 }
 
 // Where focus goes when a drawer with no opener closes (a pasted or reloaded link; Codex 17): the run's name in its
-// Batches column head, where the drawer opens from; else the page's title.
-function drawerFocusTarget(runId: string): HTMLElement | null {
-  const head = [...document.querySelectorAll<HTMLElement>('th[data-run]')].find((th) => th.dataset.run === runId)
-  return head?.querySelector<HTMLElement>('a') ?? document.querySelector<HTMLElement>('main h1')
+// Batches column head, where the drawer opens from; else the page's title, in the title's strip inside the shell's main
+// (F30 A; Codex #5 of the addendum's review). The order is named in a test (explorer-page.test.tsx).
+export function drawerFocusTarget(runId: string, root: ParentNode = document): HTMLElement | null {
+  const head = [...root.querySelectorAll<HTMLElement>('th[data-run]')].find((th) => th.dataset.run === runId)
+  return head?.querySelector<HTMLElement>('a') ?? root.querySelector<HTMLElement>('main h1')
 }
 
 // A hand-picked count the model lacks is drawn as the nearest one it has (compare.ts). The address is then rewritten

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { PageHead } from './page-head'
 import type { RegionName } from './region-memory'
 import { useRegionMemory } from './use-region-memory'
+import { useEdgeFade } from './use-edge-fade'
 import { useScrollHold } from './use-scroll-hold'
 import './regions.css'
 
@@ -18,6 +19,8 @@ import './regions.css'
 // Inside the viewport the content sits in a box of its own, the hold (`portal-region-hold`): the floor that keeps the
 // region's length when its content gets shorter (F9, use-scroll-hold.ts). The padded body is inside it, and is what the
 // hold measures.
+//
+// While a region is scrolled away from its top, its content fades out at its top edge (F30, use-edge-fade.ts).
 export interface RegionProps {
   name: RegionName
   // The region's name, announced when it takes focus.
@@ -41,6 +44,7 @@ export function Region({ name, label, className, bodyClassName, children }: Regi
   }, [name])
   useRegionMemory(name, viewport)
   useScrollHold(viewport, holder, body)
+  useEdgeFade(viewport)
   return (
     <ScrollArea ref={root} label={label} className={['portal-region', `portal-region-${name}`, className].filter(Boolean).join(' ')}>
       <div ref={holder} className="portal-region-hold">
@@ -52,7 +56,7 @@ export function Region({ name, label, className, bodyClassName, children }: Regi
   )
 }
 
-// The main area: the page's title first, then its content (F4), with the frame's padding and the width cap inside it
+// The main area: the page's content (on a SidePage the title is in the strip above it, F30 A), with the frame's padding and the width cap inside it
 // (F2: the region reaches the window's edges, so the wheel works over the whole of it and its scroll bar sits at the
 // window's edge).
 export function MainRegion({ label, className, children }: { label: string; className?: string; children: ReactNode }): React.JSX.Element {

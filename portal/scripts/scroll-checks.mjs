@@ -13,7 +13,16 @@
 //   fit     at 60rem and wider: the document does not scroll; the column's end is inside the window with the main
 //           area at its start (report: 65.6 px hidden on Explorer at three sizes and on RNGD vs GPU at two; 40.6 px with
 //           Server power open; none on RNGD vs GPU at 1440x1000, the control); at the main area's end the column's top is
-//           not under the bar (report: 32 px under it)
+//           not under the bar (report: 32 px under it). From task 11a (F30 A): one h1, the one the drawer's focus
+//           fallback finds (main h1); on a column page the title in a strip across both sides, in neither region, 32 px
+//           under the bar at the column's edge, both regions level under it; on Data and Run details first in the main
+//           area; and each region's visible box inside the window, its end inside the box (Codex #6)
+//   title   (F30 A) on a column page the title does not move while the scenario or the run files load (Codex #8), at
+//           1440x1000, 1280x720 and 1920x1080; it is at the same x on every page; legacy #embed keeps a visible heading
+//           (Codex #3)
+//   fade    (F30, the designer's pick) each region's top edge fades its content out while the region is scrolled away
+//           from its top, and only then: a mask on the viewport as tall as the kit token, read in pixels (the top row
+//           shows only the backdrop, nothing changes under the band)
 //   wheel   the wheel over the column alone reaches the column's end; over the column it moves nothing else (green
 //           before the round too: the kit's `contain`); over the main area it reaches the main area's end and leaves the
 //           column where it is
@@ -36,7 +45,8 @@
 //           keeps its scroll (report: 400 -> 203, 197 px), the chart and Batches cards keep their heights (report: 672
 //           -> 633 and 563 -> 328) and the Batches heading stays where it was (Codex #7)
 //   tab     Tab through the column's controls from the page top: the document never moves (report: 0 -> 477, and back
-//           on the next Tab), and each focused control is whole inside its region
+//           on the next Tab), and each focused control is whole inside its region. From task 11a: Shift+Tab back up,
+//           and a control placed 24 px under a region's top, each brought into view clear of the top fade's band
 //   keys    focus on the body: Page Down, Space, End, Home, Shift+Space and Page Up scroll the main area; from the bar's
 //           page tab, Page Down scrolls it and the page stays (F7; Codex #12)
 //   back    Back returns each region's scroll, measured nonzero before (F8; Codex #5): Data's main area after "Details";
@@ -65,15 +75,16 @@
 import { launch, launchClassic, printVerdict, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
 
 const PORT = 5187
-const PARTS = ['fit', 'wheel', 'fold', 'jump', 'load', 'tab', 'keys', 'back', 'narrow', 'edge']
+const PARTS = ['fit', 'title', 'fade', 'wheel', 'fold', 'jump', 'load', 'tab', 'keys', 'back', 'narrow', 'edge']
 // The round's task each part is a gate from (plan section 5: the parts task 2 names from task 2 on, every part from
 // task 4 on). `keys` holds before the round (the document is the main area) and must keep holding, so from task 1.
 // Each task that switches a part on raises ROUND_TASK; `npm run checks` runs `--gated`.
 // Task 3 switches on `fold`: the report's fold scenarios (454 and 80 px, the 25 px wobble) can no longer be set up,
 // because nothing folds. `tab` (on from task 2) now runs through Power and cost's and Server power's fields, always
 // open, so it holds the Tab-through-the-column jump (0 -> 477 on the fold's button) on every column page.
-const GATES = /** @type {Record<string, number>} */ ({ keys: 1, fit: 2, tab: 2, wheel: 2, back: 2, narrow: 2, fold: 3, jump: 4, load: 4, edge: 4 })
-const ROUND_TASK = 4
+// Task 11 (F30 A, the designer's pick of 17 Dec) switches on `title` and `fade`, and rewrites `fit`'s title verdict.
+const GATES = /** @type {Record<string, number>} */ ({ keys: 1, fit: 2, tab: 2, wheel: 2, back: 2, narrow: 2, fold: 3, jump: 4, load: 4, edge: 4, title: 11, fade: 11 })
+const ROUND_TASK = 11
 // The gate's windows and pages (plan section 5, task 2): every page at three desktop sizes, a Run details link among them.
 const RUN = '#run?id=' + encodeURIComponent('H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300')
 const SIZES = /** @type {[number, number][]} */ ([[1440, 1000], [1440, 800], [1280, 720]])
@@ -384,15 +395,63 @@ await run(async () => {
       const s = await snap(page)
       verdict(`fit ${label}: the document does not scroll at 60rem and wider`, s.docMax <= 0, `the document scrolls ${s.docMax} px`)
       verdict(`fit ${label}: the main area is a region of its own (marked data-region="main" on the kit viewport)`, s.region, { region: s.region })
-      // F4: the page title is in the main area and scrolls with it; the column starts right under the bar, its first
-      // card's top level with the title's top.
+      // F30 A (the designer's pick of 17 Dec, replacing F4): on a column page the title is in a strip of its own across
+      // both sides, in neither region, fixed under the bar: its top 32 px under the bar, at the frame's side (the
+      // column's first card's left edge); both regions start under the strip, level, and the column's first card is
+      // level with the main area's first panel. A page with one region (Data, Run details) keeps its head first in
+      // the main area. One h1 on every page, and it is the one the drawer's focus fallback finds (`main h1`; Codex #5).
       const title = await page.evaluate(() => {
         const r = /** @type {any} */ (window).__regions()
-        const h1 = document.querySelector('h1')
+        const h1s = document.querySelectorAll('h1')
+        const h1 = h1s[0]
+        const at = (/** @type {Element | null | undefined} */ el, /** @type {'top' | 'left' | 'bottom'} */ k) => (el ? Math.round(el.getBoundingClientRect()[k] * 10) / 10 : null)
         const card = r.columnBox?.querySelector('[data-slot="card"]')
-        return { inMain: !!h1 && !r.mainIsDocument && r.main.contains(h1), h1: h1 ? Math.round(h1.getBoundingClientRect().top * 10) / 10 : null, card: card ? Math.round(card.getBoundingClientRect().top * 10) / 10 : null }
+        const panel = document.querySelector('.side-page-main > *')
+        return {
+          count: h1s.length, fallback: document.querySelector('main h1') === h1 && !!h1 && h1.getBoundingClientRect().height > 0,
+          inMain: !!h1 && !r.mainIsDocument && r.main.contains(h1), inColumn: !!h1 && !!r.column?.contains(h1), inStrip: !!h1?.closest('.side-page-strip'),
+          top: at(h1, 'top'), left: at(h1, 'left'), bottom: at(h1, 'bottom'), bar: at(r.bar, 'bottom'),
+          card: at(card, 'top'), cardLeft: at(card, 'left'), panel: at(panel, 'top'),
+          colTop: at(r.column, 'top'), mainTop: r.mainIsDocument ? null : at(r.main, 'top'),
+        }
       })
-      verdict(`fit ${label}: the page title is in the main area${title.card !== null ? ", level with the column's first card" : ''}`, title.inMain && (title.card === null || (title.h1 !== null && near(title.h1, title.card))), title)
+      verdict(`fit ${label}: one page title (h1), the one the drawer's focus fallback finds as main h1`, title.count === 1 && title.fallback, title)
+      if (title.card !== null)
+        verdict(
+          `fit ${label}: the page title is in a strip across both sides (F30 A): in neither region, 32 px under the bar at the column's left edge, both regions starting under it, level, the first card level with the first panel`,
+          title.inStrip && !title.inMain && !title.inColumn && title.top !== null && title.bar !== null && near(title.top, title.bar + 32) && title.left !== null && title.cardLeft !== null && near(title.left, title.cardLeft) &&
+            title.colTop !== null && title.mainTop !== null && title.bottom !== null && near(title.colTop, title.mainTop) && title.colTop >= title.bottom - 0.5 && title.panel !== null && near(title.card, title.panel),
+          title,
+        )
+      else verdict(`fit ${label}: the page title is first in the main area`, title.inMain, title)
+      // Codex #6 of the addendum's review: each region's visible box (its viewport, what the reader sees of it) is inside
+      // the window and clear of the bar, and at the region's end its last content is inside that box. A strip that took
+      // its height from the regions' row without the row giving it back would push both ends below the window.
+      {
+        const cut = await page.evaluate(async () => {
+          const r = /** @type {any} */ (window).__regions()
+          const bar = r.bar ? r.bar.getBoundingClientRect().bottom : 0
+          const LEAF = 'button, input, select, textarea, label, p, h1, h2, h3, li, td, th, [role="radio"], [role="tab"], [role="combobox"], svg'
+          const out = []
+          for (const [name, v] of /** @type {[string, HTMLElement | null][]} */ ([['column', r.column], ['main', r.mainIsDocument ? null : r.main]])) {
+            if (!v) continue
+            const was = v.scrollTop
+            v.scrollTop = v.scrollHeight
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+            const b = v.getBoundingClientRect()
+            let end = -Infinity
+            for (const el of v.querySelectorAll(LEAF)) {
+              const e = el.getBoundingClientRect()
+              if (e.width === 0 && e.height === 0) continue
+              end = Math.max(end, e.bottom)
+            }
+            out.push({ name, top: Math.round(b.top * 10) / 10, bottom: Math.round(b.bottom * 10) / 10, end: Math.round(end * 10) / 10, window: innerHeight, bar, ok: b.top >= bar - 0.5 && b.bottom <= innerHeight + 0.5 && end <= b.bottom + 0.5 })
+            v.scrollTop = was
+          }
+          return out
+        })
+        verdict(`fit ${label}: each region's visible box is inside the window, under the bar, and at its end its last content is inside the box`, cut.length > 0 && cut.every((c) => c.ok), cut)
+      }
       if (s.colHidden !== null) {
         verdict(`fit ${label}: the column's end is inside the window with the main area at its start`, s.colHidden <= 0.5, `${s.colHidden} px of the column below the window (column ${s.colTop} to ${s.colBottom}, window ${h})`)
         if (report !== null) figure(`fit ${label}: column end hidden below the window`, s.colHidden, report)
@@ -635,16 +694,19 @@ await run(async () => {
         if (sc.col !== 0) await toEnd(page, 'column')
         const target = sc.target(page, col)
         await target.evaluate((el) => el.setAttribute('data-sc-target', ''))
-        // Near the end: wheel back up until the target is whole in the column's view and the window.
+        // Near the end: wheel back up until the target is whole in its region's view and the window. Its region's view,
+        // not only the window under the bar: from task 11a (F30 A) a control at the main area's end can sit under the
+        // title's strip, between the bar and the region's top.
         const inView = () =>
           target.evaluate((el) => {
             const r = /** @type {any} */ (window).__regions()
             const b = el.getBoundingClientRect()
             const bar = r.bar ? r.bar.getBoundingClientRect().bottom : 0
-            const v = r.column && r.column.contains(el) ? r.column.getBoundingClientRect() : { top: bar, bottom: innerHeight }
+            const v = r.column && r.column.contains(el) ? r.column.getBoundingClientRect() : !r.mainIsDocument && r.main.contains(el) ? r.main.getBoundingClientRect() : { top: bar, bottom: innerHeight }
             return b.height > 0 && b.top >= Math.max(v.top, bar) - 0.5 && b.bottom <= Math.min(v.bottom, innerHeight) + 0.5
           })
-        for (let i = 0; i < 80 && !(await inView()); i++) await wheel(page, 'column', -20)
+        const targetIn = await target.evaluate((el) => (/** @type {any} */ (window).__regions().column?.contains(el) ? 'column' : 'main'))
+        for (let i = 0; i < 80 && !(await inView()); i++) await wheel(page, targetIn, -20)
         const visible = await inView()
         const tb = await target.boundingBox()
         if (!tb) throw new Error('the target has no box')
@@ -934,6 +996,85 @@ await run(async () => {
         s = await read()
         steps.push(s)
       }
+      // F30: back up the column with Shift+Tab, each control brought into view at the top. While the column is scrolled
+      // its top band fades, so each focused control, with its ring, must sit under the band (the region's scroll
+      // padding at the top is the band plus F7's room).
+      /** @type {{ at: string, col: number, gap: number | null }[]} */
+      const up = []
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('Shift+Tab')
+        await page.waitForTimeout(200)
+        const u = await page.evaluate(() => {
+          const r = /** @type {any} */ (window).__regions()
+          const a = /** @type {HTMLElement} */ (document.activeElement)
+          if (!r.column || !r.column.contains(a) || a === r.column) return null
+          const probe = document.createElement('div')
+          probe.style.blockSize = 'var(--portal-region-fade)'
+          r.column.append(probe)
+          const band = probe.getBoundingClientRect().height
+          probe.remove()
+          const top = r.column.getBoundingClientRect().top
+          return { at: (a.getAttribute('aria-label') || a.textContent || a.tagName).trim().slice(0, 28), col: Math.round(r.column.scrollTop), gap: r.column.hasAttribute('data-fade') ? Math.round((a.getBoundingClientRect().top - 3 - (top + band)) * 10) / 10 : null }
+        })
+        if (!u) break
+        up.push(u)
+      }
+      const faded = up.filter((x) => x.gap !== null)
+      if (faded.length === 0) console.log(`NOTE  tab ${label}: the column is never scrolled while Shift+Tab goes up it`)
+      else verdict(`tab ${label}: Shift+Tab up the column: each control brought into view sits under the top fade's band, with its ring`, faded.every((x) => /** @type {number} */ (x.gap) >= -0.5), up.map((x) => `${x.at} col ${x.col}${x.gap === null ? '' : ` gap ${x.gap}`}`).join(' | '))
+      // And placed: a control in each region set 24 px under the region's top, inside the band, then reached by
+      // Shift+Tab from the stop after it. Chrome scrolls a focused control only when it is not whole inside the region
+      // less its scroll padding, so this is the case the padding decides: under F7's 16 px alone the control would stay
+      // where it is, in the band; it must leave the band, whole, with its ring.
+      for (const where of /** @type {const} */ (['column', 'main'])) {
+        const BAND_AT = 24
+        const placeAt = () =>
+          page.evaluate(({ where, at }) => {
+            const r = /** @type {any} */ (window).__regions()
+            const v = /** @type {HTMLElement} */ (where === 'column' ? r.column : r.main)
+            const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-band]'))
+            v.scrollTop += t.getBoundingClientRect().top - (v.getBoundingClientRect().top + at)
+            return Math.round((t.getBoundingClientRect().top - v.getBoundingClientRect().top) * 10) / 10
+          }, { where, at: BAND_AT })
+        const picked = await page.evaluate((where) => {
+          const r = /** @type {any} */ (window).__regions()
+          const v = /** @type {HTMLElement | null} */ (where === 'column' ? r.column : r.mainIsDocument ? null : r.main)
+          if (!v || v.scrollHeight - v.clientHeight < 200) return null
+          const stops = [...v.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')].filter((e) => /** @type {HTMLElement} */ (e).tabIndex >= 0 && !(/** @type {any} */ (e).disabled) && e.getClientRects().length > 0 && e !== v)
+          const vt = v.getBoundingClientRect().top
+          // A control, not a box that takes focus as a whole (a figure, a table): one under 60 px tall, that the region
+          // can scroll to 24 px under its top.
+          const t = /** @type {HTMLElement | undefined} */ (stops.find((e) => {
+            const y = e.getBoundingClientRect().top - vt + v.scrollTop
+            return y > 200 && y - 24 <= v.scrollHeight - v.clientHeight - 1 && e.getBoundingClientRect().height < 60
+          }))
+          if (!t) return null
+          t.setAttribute('data-sc-band', '')
+          t.focus({ preventScroll: true })
+          return (t.getAttribute('aria-label') || t.textContent || t.tagName).trim().slice(0, 28)
+        }, where)
+        if (!picked) continue
+        await page.keyboard.press('Tab')
+        await page.waitForTimeout(200)
+        const offset = await placeAt()
+        await page.waitForTimeout(200)
+        await page.keyboard.press('Shift+Tab')
+        await page.waitForTimeout(300)
+        const got = await page.evaluate((where) => {
+          const r = /** @type {any} */ (window).__regions()
+          const v = /** @type {HTMLElement} */ (where === 'column' ? r.column : r.main)
+          const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-band]'))
+          const probe = document.createElement('div')
+          probe.style.blockSize = 'var(--portal-region-fade)'
+          v.append(probe)
+          const band = probe.getBoundingClientRect().height
+          probe.remove()
+          const top = v.getBoundingClientRect().top
+          return { focused: document.activeElement === t, scrolled: Math.round(v.scrollTop), fade: v.hasAttribute('data-fade'), band, gap: Math.round((t.getBoundingClientRect().top - 3 - (top + band)) * 10) / 10 }
+        }, where)
+        await page.evaluate(() => document.querySelector('[data-sc-band]')?.removeAttribute('data-sc-band'))
+        verdict(`tab ${label}: a control in the ${where === 'main' ? 'main area' : 'column'} ${BAND_AT} px under its top, reached by Shift+Tab, is brought out from under the top fade's band, whole with its ring`, Math.abs(offset - BAND_AT) <= 0.5 && got.focused && (!got.fade || got.gap >= -0.5), { picked, offset, ...got })
+      }
       const docPeak = Math.max(...steps.map((x) => Math.abs(x.doc - start.doc)))
       const inColumn = steps.filter((x, i) => i < steps.length - 1)
       verdict(`tab ${label}: Tab through the column never moves the document`, docPeak <= 1, steps.map((x) => `${x.at} doc ${x.doc}`).join(' | '))
@@ -964,6 +1105,167 @@ await run(async () => {
       }
       await page.context().close()
     }
+  }
+
+  // ---- title (F30 A) -------------------------------------------------------------------------------------------------
+  if (parts.includes('title')) {
+    // Where the title is and whether it is seen: its box as cut by every ancestor that clips (Codex #3's lesson from
+    // the F30 pictures: a visually hidden h1 still has a box of its own).
+    const titleAt = (/** @type {Page} */ page) =>
+      page.evaluate(() => {
+        const h1s = document.querySelectorAll('h1')
+        const h = h1s[0]
+        if (!h) return { count: 0, x: null, top: null, seen: 0, text: null, inStrip: false }
+        const b = h.getBoundingClientRect()
+        let t = b.top, bo = b.bottom, l = b.left, ri = b.right
+        for (let a = h.parentElement; a; a = a.parentElement) {
+          const cs = getComputedStyle(a)
+          if (cs.overflow !== 'visible' || cs.clipPath !== 'none') {
+            const c = a.getBoundingClientRect()
+            t = Math.max(t, c.top), bo = Math.min(bo, c.bottom), l = Math.max(l, c.left), ri = Math.min(ri, c.right)
+          }
+        }
+        t = Math.max(t, 0), bo = Math.min(bo, innerHeight)
+        const r1 = (/** @type {number} */ x) => Math.round(x * 10) / 10
+        return { count: h1s.length, x: r1(b.left), top: r1(b.top), seen: r1(Math.max(0, bo - t) * (ri - l > 2 ? 1 : 0)), text: h.textContent, inStrip: !!h.closest('.side-page-strip') }
+      })
+    // The title does not move while a column page loads (Codex #8: both loading states). The scenario: the site's
+    // index held, so the page draws its loading state (one region, the title first in it). The run files: the index
+    // in, the runs held, so the column is drawn and the main area waits.
+    for (const route of COLUMN_ROUTES) {
+      for (const [w, h] of /** @type {[number, number][]} */ ([[1440, 1000], [1280, 720], [1920, 1080]])) {
+        for (const [state, held] of /** @type {const} */ ([['the scenario', /\/data\/index\.json$/], ['the run files', /\/data\/runs\//]])) {
+          const context = await browser.newContext({ viewport: { width: w, height: h } })
+          await context.addInitScript(INIT)
+          const page = await context.newPage()
+          /** @type {() => void} */
+          let release = () => {}
+          const gate = new Promise((done) => (release = () => done(undefined)))
+          let asked = 0
+          await page.route(held, async (r) => {
+            asked++
+            await gate
+            await r.continue().catch(() => undefined)
+          })
+          await page.goto(`${base}#${route}`)
+          await page.waitForTimeout(1200)
+          const loading = { ...(await titleAt(page)), busy: await page.evaluate(() => /Loading/.test(document.body.textContent ?? '') || !!document.querySelector('[aria-busy="true"]')) }
+          release()
+          await settle(page)
+          const ready = await titleAt(page)
+          const label = `title #${route} ${w}x${h}, while ${state} load${state === 'the run files' ? '' : 's'}`
+          verdict(`${label}: the fixture holds (the page was loading, the file asked for)`, asked > 0 && loading.busy, { asked, busy: loading.busy })
+          verdict(`${label}: the title is seen, and does not move when the page is ready (x and top within 0.5 px)`, loading.seen > 2 && ready.seen > 2 && loading.x !== null && ready.x !== null && Math.abs(loading.x - ready.x) <= 0.5 && Math.abs((loading.top ?? 0) - (ready.top ?? 0)) <= 0.5 && loading.text === ready.text, { loading, ready })
+          await context.close()
+        }
+      }
+    }
+    // The title's x is the same on every page (F30: at the frame's side), and a legacy #embed link, which selects no
+    // tab, keeps a visible heading (Codex #3).
+    for (const [w, h] of /** @type {[number, number][]} */ ([[1440, 1000], [1280, 720], [1920, 1080]])) {
+      /** @type {Record<string, any>} */
+      const at = {}
+      for (const route of [...ROUTES, 'embed']) {
+        const page = await open(route, w, h)
+        at[routeName(route)] = await titleAt(page)
+        await page.context().close()
+      }
+      const xs = Object.values(at).map((t) => t.x)
+      verdict(`title ${w}x${h}: one h1 on every page, seen, at the same x on all five pages and #embed`, Object.values(at).every((t) => t.count === 1 && t.seen > 2) && xs.every((x) => x !== null && Math.abs(x - xs[0]) <= 0.5), at)
+      verdict(`title ${w}x${h}: legacy #embed keeps a visible heading, in the strip (Codex #3)`, at.embed.seen > 2 && at.embed.inStrip && at.embed.text === 'Explorer', at.embed)
+    }
+  }
+
+  // ---- fade (F30, the designer's pick: the regions' content eases out at their top edge) ----------------------------
+  if (parts.includes('fade')) {
+    // Two pictures of the region's top band, with the fade and with it switched off (the mask removed by a style), as
+    // one page reads them: the band's first row (the region's top edge) shows only what is behind the region, one
+    // colour; the band differs from the unfaded one where content passes under it; and from the band's height down the
+    // two are the same.
+    const reader = await browser.newPage()
+    // At the edge, content may differ from the backdrop by this many levels at most (in the largest channel): the
+    // mask's first row lets through about 1/64 of it.
+    const EDGE_STEP = 5
+    /** @param {Buffer} a @param {Buffer} b @param {number} band */
+    const compare = (a, b, band) =>
+      reader.evaluate(
+        async ([a, b, band]) => {
+          const load = (/** @type {string} */ src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = src })
+          const [x, y] = /** @type {HTMLImageElement[]} */ (await Promise.all([load(/** @type {string} */ (a)), load(/** @type {string} */ (b))]))
+          const get = (/** @type {HTMLImageElement} */ im) => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data }
+          const p = get(x), q = get(y), W = x.width, H = x.height
+          const px = (/** @type {Uint8ClampedArray} */ d, /** @type {number} */ i) => `${d[i]},${d[i + 1]},${d[i + 2]}`
+          // How far a row's pixels stray from its commonest colour, in the largest channel step (0 to 255). The mask's first
+          // row is not quite transparent (its middle is half a pixel into the ramp), so a step of a few levels remains.
+          const row = (/** @type {Uint8ClampedArray} */ d, /** @type {number} */ yy) => {
+            /** @type {Map<string, number>} */
+            const n = new Map()
+            for (let xx = 0; xx < W; xx++) { const k = px(d, (yy * W + xx) * 4); n.set(k, (n.get(k) ?? 0) + 1) }
+            const mode = /** @type {string} */ ([...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]).split(',').map(Number)
+            let spread = 0
+            for (let xx = 0; xx < W; xx++) { const i = (yy * W + xx) * 4; spread = Math.max(spread, ...[0, 1, 2].map((c) => Math.abs(d[i + c] - (mode[c] ?? 0)))) }
+            return spread
+          }
+          let inBand = 0, below = 0
+          for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
+            const i = (yy * W + xx) * 4
+            if (p[i] !== q[i] || p[i + 1] !== q[i + 1] || p[i + 2] !== q[i + 2]) yy < /** @type {number} */ (band) ? inBand++ : below++
+          }
+          return { edgeSpread: row(p, 0), unfadedEdgeSpread: row(q, 0), inBand, below }
+        },
+        [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`, band],
+      )
+    for (const route of ROUTES) {
+      for (const [w, h] of /** @type {[number, number][]} */ ([[1440, 1000], [1280, 720]])) {
+        for (const where of /** @type {const} */ (['column', 'main'])) {
+          const page = await open(route, w, h)
+          const label = `fade #${routeName(route)} ${w}x${h}, the ${where === 'main' ? 'main area' : 'column'}`
+          const read = () =>
+            page.evaluate((where) => {
+              const r = /** @type {any} */ (window).__regions()
+              const v = /** @type {HTMLElement | null} */ (where === 'main' ? (r.mainIsDocument ? null : r.main) : r.column)
+              if (!v) return null
+              const probe = document.createElement('div')
+              probe.style.blockSize = 'var(--portal-region-fade)'
+              v.append(probe)
+              const band = probe.getBoundingClientRect().height
+              probe.remove()
+              const b = v.getBoundingClientRect()
+              return { top: v.scrollTop, max: v.scrollHeight - v.clientHeight, fade: v.hasAttribute('data-fade'), mask: getComputedStyle(v).maskImage, band, box: { x: b.left, y: b.top, width: b.width, height: b.height } }
+            }, where)
+          const at0 = await read()
+          if (!at0 || at0.max < 80) {
+            console.log(`NOTE  ${label}: ${at0 ? `scrolls ${at0.max} px only` : 'no such region'}; nothing to fade`)
+            await page.context().close()
+            continue
+          }
+          verdict(`${label}: at its top, no fade (the first screen is unchanged)`, at0.top === 0 && !at0.fade && at0.mask === 'none', at0)
+          // Partway, to where content lies under the band: the unfaded band's top row must stray from one colour.
+          let now = at0
+          /** @type {any} */
+          let seen = null
+          for (let step = 0; step < 12; step++) {
+            await wheel(page, where, step === 0 ? 120 : 40)
+            now = /** @type {NonNullable<typeof at0>} */ (await read())
+            const clip = { x: now.box.x, y: now.box.y, width: Math.min(now.box.width, w - now.box.x), height: Math.round(now.band) + 12 }
+            await page.mouse.move(0, 0)
+            const faded = await page.screenshot({ clip })
+            const off = await page.addStyleTag({ content: '.portal-region > [data-slot="scroll-area-viewport"][data-fade] { mask-image: none !important }' })
+            const unfaded = await page.screenshot({ clip })
+            await off.evaluate((el) => /** @type {Element} */ (el).remove())
+            seen = { scrolled: now.top, ...(await compare(faded, unfaded, Math.round(now.band))) }
+            if (seen.unfadedEdgeSpread > EDGE_STEP || now.top >= now.max - 1) break
+          }
+          verdict(`${label}: scrolled partway, the fade shows (data-fade, a mask on the viewport), ${Math.round(now.band)} px tall, a kit space token`, now.fade && /gradient/.test(now.mask) && [16, 24, 32].includes(Math.round(now.band)), { top: now.top, mask: now.mask, band: now.band })
+          verdict(`${label}: the content under the band fades out: at the region's top edge only what is behind the region shows, and from the band's height down nothing changes`, !!seen && seen.unfadedEdgeSpread > EDGE_STEP && seen.edgeSpread <= EDGE_STEP && seen.inBand > 0 && seen.below === 0, seen)
+          await wheel(page, where, -400, 12)
+          const back = await read()
+          verdict(`${label}: back at its top, the fade goes`, !!back && back.top === 0 && !back.fade && back.mask === 'none', back)
+          await page.context().close()
+        }
+      }
+    }
+    await reader.close()
   }
 
   // ---- keys ----------------------------------------------------------------------------------------------------------
@@ -1086,6 +1388,9 @@ await run(async () => {
       verdict('back #explorer: both regions were scrolled before leaving', before.main > 50 && (before.col ?? 0) > 50, `main ${before.main}, column ${before.col}`)
       verdict("back #explorer -> Data -> Back: the main area's scroll is put back", near(back.main, before.main), `main ${before.main} -> ${back.main}`)
       verdict("back #explorer -> Data -> Back: the column's scroll is put back", near(back.col ?? 0, before.col ?? 0), `column ${before.col} -> ${back.col}`)
+      // F30: a region given back a scroll away from its top shows its top fade again.
+      const fades = await page.evaluate(() => [...document.querySelectorAll('[data-region]')].map((v) => ({ region: v.getAttribute('data-region'), top: Math.round(v.scrollTop), fade: v.hasAttribute('data-fade') })))
+      verdict('back #explorer -> Data -> Back: each region put back away from its top shows its top fade', fades.length === 2 && fades.every((f) => f.top > 0 && f.fade), fades)
       await page.context().close()
     }
     // Forward, and the same address twice in the history (Codex #9): each entry keeps its own positions.
@@ -1256,7 +1561,7 @@ await run(async () => {
   // part. Choosing an option then scrolled the region by the same 14 px (24 px partly under the edge): the kit's
   // return of focus to the trigger, until select-focus.ts (K74).
   if (parts.includes('edge')) {
-    const REPORTED_H = 721
+    const REPORTED_H = 787
     /** @type {import('playwright-core').Browser | null} */
     let classic = null
     try {
@@ -1340,7 +1645,10 @@ await run(async () => {
       // feedback round 1 task 8 (F17, F18) the default page under Featured is 36 px shorter (no step button, the count
       // line), so the reported geometry (Metric 2 px inside the padding under classic scroll bars) moved to 684 px. Since
       // task 9 (F19, 16 px names) two featured names wrap in the 175 px Model column at 1280 under classic scroll bars
-      // (rows 71.4 → 81 and 56.2 → 81, the main area 774 → 811 px), so it is at 721 px.
+      // (rows 71.4 → 81 and 56.2 → 81, the main area 774 → 811 px), so it is at 721 px. Since task 11a (F30 A) the
+      // title's strip takes 65.6 px from both regions, so the same geometry (Metric 2.5 px under the main area's top,
+      // under both kinds of scroll bar) is at 787 px (721 + 65.6, rounded up). From then the top scroll padding is the
+      // fade's band plus 16 px (48 px), so the trigger is inside it either way.
       {
         const page = await open('summary', 1280, REPORTED_H, maker)
         const label = `edge ${kind}: #summary 1280x${REPORTED_H}, both regions at their end, a click on Metric`
@@ -1352,7 +1660,7 @@ await run(async () => {
           // Under classic scroll bars the trigger must be where the report found it, inside the scroll padding, or the
           // case is not set up; under overlay ones it sits lower (18 px), and the click must open it all the same.
           const fixture = r.at.hit && (kind === 'overlay' || (r.at.offsetTop >= 0 && r.at.offsetTop < 16))
-          verdict(`${label}: the fixture holds (the trigger hit${kind === 'classic' ? ', its top inside the 16 px scroll padding' : ''})`, fixture, r.at)
+          verdict(`${label}: the fixture holds (the trigger hit${kind === 'classic' ? ', its top 0 to 16 px under the region\'s top edge, inside the scroll padding' : ''})`, fixture, r.at)
           verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1, r)
           const c = await chooseWithMouse(page)
           verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1, c)

@@ -11,7 +11,7 @@ import type { RunFile } from '../../data/types'
 import runsSample from '../../data/samples/explorer-runs.sample.json'
 import { createFakeWindow } from '../../settings/fake-window'
 import { createSettingsStore } from '../../settings/store'
-import { CHANGES, DRAWER, DRAWER_MARK, drawerOf, explorerLoads, ExplorerView, GROUPS, isPlainClick, metricContext, POWER, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
+import { CHANGES, DRAWER, DRAWER_MARK, drawerFocusTarget, drawerOf, explorerLoads, ExplorerView, GROUPS, isPlainClick, metricContext, POWER, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
 import { createDataSource } from '../../data/source'
 import { I_INDEX, IMAGE_LINKS, imageCtx, imageLink, imageLoaded, imageRun, imageRunFile, imageScenario } from '../../domain/explorer-image.testing'
 import { textOnlyRuns, textOnlyToLoad } from '../../domain/explorer/image-text'
@@ -1169,6 +1169,40 @@ describe('DRAWER: what the drawer writes to the address (D35, D45)', () => {
     })
     expect(isPlainClick(click({}))).toBe(true)
     for (const o of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { defaultPrevented: true }]) expect(isPlainClick(click(o))).toBe(false)
+  })
+})
+
+// Codex #5 of the addendum's review (F30): where focus goes when a drawer with no opener closes (a pasted or reloaded
+// link, Codex 17), in this order: the run's name in its Batches column head; else the page's title, found as `main h1`
+// (the title's strip is in the shell's main: side-page.test.tsx). A fake root answers the two queries, so the order is
+// what is tested.
+describe('drawerFocusTarget: the drawer\'s focus fallback, in order (Codex 17; Codex #5 of the addendum)', () => {
+  type Fake = { id: string; dataset?: { run?: string }; querySelector?: (s: string) => Fake | null }
+  const link = { id: 'the run\'s link' }
+  const title = { id: 'the page title' }
+  const root = (heads: Fake[], h1: Fake | null) => {
+    const asked: string[] = []
+    return {
+      asked,
+      querySelectorAll: (s: string) => (asked.push(s), heads),
+      querySelector: (s: string) => (asked.push(s), s === 'main h1' ? h1 : null),
+    }
+  }
+  const head = (run: string, a: Fake | null): Fake => ({ id: `head ${run}`, dataset: { run }, querySelector: (s) => (s === 'a' ? a : null) })
+  const target = (r: ReturnType<typeof root>, run: string) => drawerFocusTarget(run, r as unknown as ParentNode) as unknown as Fake | null
+
+  it('first, the run\'s name in its Batches column head', () => {
+    const r = root([head('other', { id: 'x' }), head('r1', link)], title)
+    expect(target(r, 'r1')).toBe(link)
+    expect(r.asked).toEqual(['th[data-run]'])
+  })
+  it('else the page\'s title in the page\'s main', () => {
+    const r = root([head('other', { id: 'x' })], title)
+    expect(target(r, 'r1')).toBe(title)
+    expect(r.asked).toEqual(['th[data-run]', 'main h1'])
+  })
+  it('a head with no link falls to the title too', () => {
+    expect(target(root([head('r1', null)], title), 'r1')).toBe(title)
   })
 })
 
