@@ -1,6 +1,7 @@
-// The Data page's runs table (slice 7 task 6; D116, D117): a raised panel titled "Runs" (the old panel had none; the
-// kit Panel needs one, and it names the table), the kit Table drawing the rows as given (the old order, no sort control,
-// no paging, as built), then the old caption under it, word for word.
+// The Data page's runs table (slice 7 task 6; D116, D117), since feedback round 1 task 10 the body of the Run tab of
+// "Download by" (F20; DownloadPanel), where it was a raised panel titled "Runs": the kit Table drawing the rows as given
+// (the old order, no sort control, no paging, as built), then the old caption under it, word for word. The table keeps
+// the name "Runs".
 //
 // Named twice (the plan's Codex review, #16): the table itself (aria-label), and its box while it scrolls sideways
 // (scrollLabel: the kit makes the box a named tab stop only then). The Model cell is each row's header, scope="row"
@@ -11,7 +12,7 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@furiosa-ai/ui-kit/components'
 import { RunLink } from '../../blocks/run-link'
 import { DATA_WORDS, runLinkName, type RunRow } from '../../domain/data/page'
-import { Panel, PanelCaption } from '../../shell'
+import { PanelCaption } from '../../shell'
 
 export interface RunsTableProps {
   rows: readonly RunRow[]
@@ -25,7 +26,7 @@ const NUMBER_HEADS: ReadonlySet<number> = new Set([6, 7])
 export function RunsTable({ rows, runHref }: RunsTableProps): React.JSX.Element {
   const heads = DATA_WORDS.heads
   return (
-    <Panel title={DATA_WORDS.runs} raised>
+    <>
       <Table className="runs-table" aria-label={DATA_WORDS.runs} scrollLabel={DATA_WORDS.runs} data-data-runs="">
         <TableHeader>
           <TableRow>
@@ -73,6 +74,6 @@ export function RunsTable({ rows, runHref }: RunsTableProps): React.JSX.Element 
         </TableBody>
       </Table>
       <PanelCaption data-data-caption="">{DATA_WORDS.caption}</PanelCaption>
-    </Panel>
+    </>
   )
 }

@@ -79,10 +79,119 @@ describe('DataView: the page in layout B2', () => {
     expect(all(grid, /class="ui-stat"/)).toHaveLength(4)
     expect(grid).not.toMatch(/style="[^"]*color/)
   })
-  it('the order down the page: head, filter card, totals', () => {
+  it('the order down the page: head, filter card, totals, then "Download by" (F20)', () => {
     const at = (s: string) => html.indexOf(s)
     expect(at('<h1')).toBeLessThan(at('data-data-filters'))
     expect(at('data-data-filters')).toBeLessThan(at('data-data-totals'))
+    expect(at('data-data-totals')).toBeLessThan(at('data-data-tabs'))
+  })
+})
+
+// Feedback round 1, task 10 (F20, F21; the round plan's Codex review, #19, #20, #22): under the totals, one raised panel
+// titled "Download by" holding the kit Tabs (underline): a tablist named "Download by" with Platform, Model and Run, in
+// that order (Q9), and one panel per tab. The tab shown is the address's (`by`; none or an unknown value is Platform).
+// Exactly one tab is selected and is the list's one tab stop; it controls the one panel shown; the other two panels are
+// in the document, hidden (the kit's TabsContent), so a reader must read the shown one only (#19).
+interface DrawnTab { value: string; text: string; selected: boolean; tabIndex: string; controls: string; id: string }
+const tabsOf = (html: string): DrawnTab[] =>
+  all(html, /<button\b([^>]*role="tab"[^>]*data-data-tab="[^"]*"[^>]*)>([\s\S]*?)<\/button>/).map((m) => {
+    const a = m[1] ?? ''
+    const attr = (n: string) => new RegExp(`\\s${n}="([^"]*)"`).exec(a)?.[1] ?? ''
+    return { value: attr('data-data-tab'), text: text(m[2] ?? ''), selected: attr('aria-selected') === 'true', tabIndex: attr('tabindex'), controls: attr('aria-controls'), id: attr('id') }
+  })
+// One tab's panel: from its opening tag to the next tab's panel, or to the page's status line after the last.
+const tabPanel = (html: string, value: string) => {
+  const start = html.search(new RegExp(`<div\\b[^>]*data-data-tab-panel="${value}"`))
+  if (start < 0) return ''
+  const rest = html.slice(start + 1)
+  const next = rest.search(/<div\b[^>]*data-data-tab-panel="|<span\b[^>]*data-data-status=""/)
+  return html.slice(start, next < 0 ? undefined : start + 1 + next)
+}
+const panelTag = (panel: string) => /^<div\b[^>]*>/.exec(panel)?.[0] ?? ''
+const downloadCard = (html: string) => /<div\b[^>]*class="ui-card"[^>]*>(?:(?!<div\b[^>]*class="ui-card")[\s\S])*?data-data-tabs=""[\s\S]*$/.exec(html)?.[0] ?? ''
+
+describe('DataView: "Download by", three tabs (F20, F21)', () => {
+  const html = draw()
+  const card = downloadCard(html)
+
+  it('one raised panel titled "Download by", its only heading', () => {
+    expect(card).toMatch(/^<div\b[^>]*class="ui-card"[^>]*data-variant="default"/)
+    expect(all(card, /<h2\b[^>]*>([\s\S]*?)<\/h2>/).map((m) => text(m[1] ?? ''))).toEqual(['Download by'])
+    expect(card).not.toContain('ui-separator')
+  })
+  it('the kit Tabs, underline: one tablist, named "Download by" (#20), holding Platform, Model and Run in order (Q9)', () => {
+    const lists = all(card, /<div\b[^>]*role="tablist"[^>]*>/).map((m) => m[0])
+    expect(lists).toHaveLength(1)
+    expect(lists[0]).toMatch(/aria-label="Download by"/)
+    expect(lists[0]).toMatch(/data-variant="underline"/)
+    expect(tabsOf(card).map((t) => [t.value, t.text])).toEqual([
+      ['platform', 'Platform'],
+      ['model', 'Model'],
+      ['run', 'Run'],
+    ])
+  })
+  for (const [address, shown] of [
+    ['#data', 'platform'],
+    ['#data?by=model', 'model'],
+    ['#data?by=run', 'run'],
+    ['#data?by=foo', 'platform'],
+    ['#data?by=', 'platform'],
+    ['#data?by=RUN', 'platform'],
+    ['#data?by=platform', 'platform'],
+    ['#data?q=zzz&by=run', 'run'],
+  ] as const) {
+    it(`${address}: ${shown} selected, the list's one tab stop; it controls the one panel shown, the others hidden (#19, #20)`, () => {
+      const h = draw(address)
+      const tabs = tabsOf(h)
+      expect(tabs.filter((t) => t.selected).map((t) => t.value)).toEqual([shown])
+      expect(tabs.map((t) => t.tabIndex)).toEqual(tabs.map((t) => (t.value === shown ? '0' : '-1')))
+      for (const t of tabs) {
+        const tag = panelTag(tabPanel(h, t.value))
+        expect(tag).toMatch(/role="tabpanel"/)
+        expect(tag).toContain(`id="${t.controls}"`)
+        expect(tag).toContain(`aria-labelledby="${t.id}"`)
+        expect(/\shidden=""/.test(tag)).toBe(t.value !== shown)
+      }
+    })
+  }
+  it('the panel\'s own layout never undoes `hidden`: no display rule on the tab panel, only on a box inside it', () => {
+    const css = readFileSync(new URL('./data-page.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const tag = panelTag(tabPanel(html, 'platform'))
+    // The panel carries the kit's class and our marker only; no rule of the page names either, or the tab panel role.
+    expect((/\sclass="([^"]*)"/.exec(tag)?.[1] ?? '').split(' ')).toEqual(['ui-tabs-content'])
+    const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }))
+    const onPanel = rules.filter((r) => /data-data-tab-panel|tabpanel|tabs-content/.test(r.selector))
+    expect(onPanel.filter((r) => /\bdisplay\s*:/.test(r.body))).toEqual([])
+    expect(rules.find((r) => r.selector === '.data-tab-body')?.body).toMatch(/display: flex/)
+  })
+  it('each tile tab: the old line, word for word, above its tiles (the old panel\'s description)', () => {
+    for (const kind of ['platform', 'model'] as const) {
+      const panel = tabPanel(html, kind)
+      expect(text(/<p\b[^>]*class="data-tab-line"[^>]*>([\s\S]*?)<\/p>/.exec(panel)?.[1] ?? '')).toBe(OLD_WORDS.panels[kind].line)
+      expect(panel.indexOf('data-tab-line')).toBeLessThan(panel.indexOf('data-data-tiles'))
+    }
+  })
+  it('the Run tab: the runs table and its caption; no tiles', () => {
+    const run = tabPanel(html, 'run')
+    expect(run).toContain('data-data-runs')
+    expect(run).toContain('data-data-caption')
+    expect(run).not.toContain('data-tile=')
+  })
+  it('no rows: the panel and its three tabs stay, and each tab says "No run matches these filters."', () => {
+    const none = draw('#data?q=zzz')
+    expect(tabsOf(none).map((t) => t.value)).toEqual(['platform', 'model', 'run'])
+    for (const kind of ['platform', 'model', 'run']) expect(text(tabPanel(none, kind))).toContain('No run matches these filters.')
+    for (const kind of ['platform', 'model']) {
+      expect(tabPanel(none, kind)).not.toContain('data-data-tiles')
+      expect(tabPanel(none, kind)).toMatch(/<p\b[^>]*class="data-tab-line"[^>]*data-data-no-rows=""[^>]*>No run matches these filters\.<\/p>/)
+    }
+  })
+  it('rows: no line for no rows on any tab', () => {
+    expect(html).not.toContain('No run matches these filters.')
+  })
+  it('not drawn while the index loads or when it failed', () => {
+    expect(draw('#data', { state: 'loading' })).not.toContain('data-data-tabs')
+    expect(draw('#data', { state: 'failed', message: 'x' })).not.toContain('data-data-tabs')
   })
 })
 
@@ -133,13 +242,14 @@ describe('DataView: the states (D121)', () => {
   })
 })
 
-// Task 6 (D116, D117; the plan's Codex review, #16): the runs table in a raised panel titled "Runs", after the totals.
+// Task 6 (D116, D117; the plan's Codex review, #16): the runs table, on the Run tab of "Download by" since round 1
+// task 10 (F20; until then a raised panel titled "Runs", after the totals).
 // The kit Table, named "Runs" on the table itself (aria-label) and on its scroll box (scrollLabel); eleven heads as
 // built; one row per filtered run in the old order (sortRuns), its Model cell the row's header (scope="row"); "Details"
 // to the run's page (the address the page gives, which carries kw_*) and "JSON" saving the run's file, each named for
 // its run; Points and Failed as right-aligned figures; Failed dimmed at 0; the server flags muted. With no rows, one line
 // under the head. The old caption under the table, word for word.
-const runsPanel = (html: string) => /<div\b[^>]*class="ui-card"[^>]*>(?:(?!<div\b[^>]*class="ui-card")[\s\S])*?data-data-runs=""[\s\S]*$/.exec(html)?.[0] ?? ''
+const runsPanel = (html: string) => tabPanel(html, 'run')
 const tableTag = (html: string) => /<table\b[^>]*>/.exec(html)?.[0] ?? ''
 const headsOf = (html: string) => all(/<thead\b[\s\S]*?<\/thead>/.exec(html)?.[0] ?? '', /<th\b[^>]*>([\s\S]*?)<\/th>/).map((m) => text(m[1] ?? ''))
 interface DrawnRow { id: string; cells: string[]; tags: string[]; links: { text: string; href: string; download: boolean; label: string | undefined }[] }
@@ -163,10 +273,10 @@ describe('DataView: the runs table (task 6; D116, D117)', () => {
   const html = draw()
   const panel = runsPanel(html)
 
-  it('after the totals: a raised panel titled "Runs" (D125 (7)) holding the kit Table', () => {
+  it('on the Run tab (F20): the kit Table, no heading of its own (the tab names it)', () => {
     expect(html.indexOf('data-data-totals')).toBeLessThan(html.indexOf('data-data-runs'))
-    expect(panel).toMatch(/^<div\b[^>]*class="ui-card"[^>]*data-variant="default"/)
-    expect(all(panel, /<h2\b[^>]*>([\s\S]*?)<\/h2>/).map((m) => text(m[1] ?? ''))).toEqual(['Runs'])
+    expect(panelTag(panel)).toMatch(/role="tabpanel"/)
+    expect(panel).not.toMatch(/<h2\b/)
     expect(tableTag(panel)).toMatch(/class="ui-table\b/)
   })
   it('the table is at least the old one\'s width, so it scrolls in its box when narrow (data.js:69)', () => {
@@ -273,22 +383,24 @@ describe('DataView: the runs table (task 6; D116, D117)', () => {
   }
 })
 
-// Task 7 (D115, D120; the plan's Codex review, #17): between the totals and the runs, "Download by platform" then
-// "Download by model", each a raised panel with the old title and the old line as its description, drawn only when it
-// has a tile; in each, a kit Grid (at least 210 px) named by the panel's title, of kit Item buttons (outline), each with
+// Task 7 (D115, D120; the plan's Codex review, #17): the platform tiles and the model tiles, since round 1 task 10 on
+// the Platform and Model tabs of "Download by" (F20; until then two raised panels, "Download by platform" and
+// "Download by model"), each tab with the old line above its tiles; in each, a kit Grid (at least 210 px) named by the
+// old panel's title, of kit Item buttons (outline), each with
 // its name and its line, marked with its raw key. A tile whose file is being built is busy (aria-busy), not disabled,
 // so it keeps focus; its line reads "Preparing…". The page's status line, read by assistive technology only, sits
 // outside the tiles and says what the builds are doing.
 interface DrawnTile { key: string; name: string; line: string; tag: string }
 interface DrawnPanel { kind: string; card: string; title: string; line: string; group: string; tiles: DrawnTile[] }
 const tilePanels = (html: string): DrawnPanel[] =>
-  all(html, /<div\b[^>]*class="ui-card"[^>]*>(?:(?!<div\b[^>]*class="ui-card")[\s\S])*?data-data-tiles="(platform|model)"[\s\S]*?<\/button><\/div><\/div><\/div>/).map((m) => {
-    const card = m[0]
-    return {
-      kind: m[1] ?? '',
+  (['platform', 'model'] as const).flatMap((kind) => {
+    const card = tabPanel(html, kind)
+    if (!card.includes('data-data-tiles=')) return []
+    return [{
+      kind,
       card,
-      title: text(/<h2\b[^>]*>([\s\S]*?)<\/h2>/.exec(card)?.[1] ?? ''),
-      line: text(/<div\b[^>]*data-slot="card-description"[^>]*>([\s\S]*?)<\/div>/.exec(card)?.[1] ?? ''),
+      title: /<div\b[^>]*data-data-tiles="[^"]*"[^>]*aria-label="([^"]*)"|<div\b[^>]*aria-label="([^"]*)"[^>]*data-data-tiles=/.exec(card)?.slice(1).find((x) => x !== undefined) ?? '',
+      line: text(/<p\b[^>]*class="data-tab-line"[^>]*>([\s\S]*?)<\/p>/.exec(card)?.[1] ?? ''),
       group: /<div\b[^>]*data-data-tiles="[^"]*"[^>]*>/.exec(card)?.[0] ?? '',
       tiles: all(card, /(<button\b[^>]*data-tile="([^"]*)"[^>]*>)([\s\S]*?)<\/button>/).map((b) => ({
         tag: b[1] ?? '',
@@ -296,7 +408,7 @@ const tilePanels = (html: string): DrawnPanel[] =>
         name: text(/data-slot="item-title"[^>]*>([\s\S]*?)<\/div>/.exec(b[3] ?? '')?.[1] ?? ''),
         line: text(/data-slot="item-description"[^>]*>([\s\S]*?)<\/div>/.exec(b[3] ?? '')?.[1] ?? ''),
       })),
-    }
+    }]
   })
 const statusOf = (html: string) => /<span\b[^>]*role="status"[^>]*data-data-status=""[^>]*>([\s\S]*?)<\/span>/.exec(html)
 
@@ -304,21 +416,21 @@ describe('DataView: the download tiles (task 7; D115, D120)', () => {
   const html = draw()
   const panels = tilePanels(html)
 
-  it('between the totals and the runs: "Download by platform" then "Download by model", each a raised panel', () => {
+  it('the platform tiles on the Platform tab, the model tiles on the Model tab, before the runs (F20)', () => {
     expect(panels.map((p) => p.kind)).toEqual(['platform', 'model'])
     const at = (x: string) => html.indexOf(x)
     expect(at('data-data-totals')).toBeLessThan(at('data-data-tiles="platform"'))
     expect(at('data-data-tiles="platform"')).toBeLessThan(at('data-data-tiles="model"'))
     expect(at('data-data-tiles="model"')).toBeLessThan(at('data-data-runs'))
-    for (const p of panels) expect(p.card).toMatch(/^<div\b[^>]*class="ui-card"[^>]*data-variant="default"/)
+    for (const p of panels) expect(panelTag(p.card)).toMatch(/role="tabpanel"/)
   })
-  it('the old titles and the old lines, word for word, the line as the panel\'s description', () => {
+  it('the old titles name the tile groups and the old lines head the tabs, word for word', () => {
     expect(panels.map((p) => [p.title, p.line])).toEqual([
       [OLD_WORDS.panels.platform.title, OLD_WORDS.panels.platform.line],
       [OLD_WORDS.panels.model.title, OLD_WORDS.panels.model.line],
     ])
   })
-  it('each panel\'s tiles: a kit Grid named by its title, at least 210 px a column; no rule in the panel (B2)', () => {
+  it('each tab\'s tiles: a kit Grid named by the old panel\'s title, at least 210 px a column; no rule in the tab (B2)', () => {
     for (const p of panels) {
       expect(p.group).toMatch(/role="group"/)
       expect(p.group).toMatch(new RegExp(`aria-label="${p.title}"`))
@@ -339,11 +451,11 @@ describe('DataView: the download tiles (task 7; D115, D120)', () => {
       expect(t.tag).not.toMatch(/aria-busy|aria-disabled|\sdisabled/)
     }
   })
-  it('no rows: neither panel is drawn (D115), the runs panel is', () => {
+  it('no rows: no tile is drawn on either tab (D115); the table is, on its tab', () => {
     const none = draw('#data?q=zzz')
     expect(tilePanels(none)).toEqual([])
     expect(none).not.toContain('data-data-tiles')
-    expect(none).toContain('data-data-runs')
+    expect(tabPanel(none, 'run')).toContain('data-data-runs')
   })
   it('not drawn while the index loads or when it failed', () => {
     expect(draw('#data', { state: 'loading' })).not.toContain('data-data-tiles')

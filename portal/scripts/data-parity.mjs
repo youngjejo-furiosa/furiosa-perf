@@ -22,6 +22,12 @@
 // Task 7: the download tiles: each panel's presence, title and line, each tile's kind, raw key, name and line, in order;
 // and every tile's file on every link, each click saving exactly one file (a page-wide count, the plan's Codex review,
 // #2), held by identity (the link, the kind, the raw key: #3) to the old page's name, anchor name and bytes.
+// Feedback round 1 task 10 (F20, F21): the tiles and the table are on three tabs of one panel, "Download by", and the
+// kit keeps the two panels not shown in the document, hidden. The page is read one tab at a time (readDataNew): each
+// tab chosen by its trigger, checked as the one selected with its panel the one shown, and read in that panel only;
+// the tile files are clicked the same way, tab by tab (the round plan's Codex review, #19). The panel, its tabs and the
+// arrival are facts of their own, under two listed differences ("Download by tabs", "no rows on each tab"); D125 (7)
+// went. The record follows through a proved map (the task's report).
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -54,8 +60,12 @@ export const DIFFERENCES = [
   { id: 'D125 (4) colour', from: 5, decided: 'D114, D125 (4)', shown: 'link', reason: 'Failed points has no colour (the kit Stat cannot tint a value, and the designer pulled accents back); the old page tinted it orange even at 0. In the table, a Failed cell above 0 is in the text colour, where the old one was orange; at 0 it is dimmed on both' },
   { id: 'D125 (5) plurals', from: 7, decided: 'D115, D125 (5); portal-orch\'s call after tasks 3-4 (15 Dec): correct plurals in every count', shown: 'link', reason: 'one run and one point are written "1 run" and "1 point"; the old page wrote "1 runs" and "1 points". No reference tile has one point, so "1 point" is held by src/domain/data/page.test.ts' },
   { id: 'D125 (6) no rows', from: 6, decided: 'D116, D125 (6)', shown: 'link', reason: 'with no rows the table\'s head stays and one line under it says "No run matches these filters."; the old page showed a bare head' },
-  { id: 'D125 (7) Runs title', from: 6, decided: 'D116, D125 (7)', shown: 'link', reason: 'the table sits in a panel titled "Runs"; the old panel had no title' },
+  // D125 (7), "the table sits in a panel titled 'Runs'", went with feedback round 1 task 10: the table sits on the Run
+  // tab with no title of its own, as on the old page ('Download by tabs').
   { id: 'D125 (8) kw_', from: 6, decided: 'D117, D125 (8); slice 1', shown: 'link', reason: '"Details" carries the kw_ keys of the address to the run\'s page; the old link carried only the id' },
+  // Feedback round 1 task 10 (F20, F21; Q9): on from the round's first run, after the slice's last task (8).
+  { id: 'Download by tabs', from: 8, decided: 'F20, F21; the designer\'s answer to question 9, 15 Dec; feedback round 1 task 10', shown: 'link', reason: 'the tiles and the table are one raised panel titled "Download by" with three tabs, Platform, Model and Run (its tab list named "Download by"), where the old page drew "Download by platform", "Download by model" and the table one under another; each tab\'s name stands for its old panel\'s title, the tile groups and the table keep their names, and the old lines head the tile tabs. One tab is shown at a time: the one the address names (`by`), Platform on every old link, so the model tiles and the table are one press away' },
+  { id: 'no rows on each tab', from: 8, decided: 'F20; feedback round 1 task 10', shown: 'link', reason: 'with no rows the panel and its tabs stay, and the Platform and Model tabs say "No run matches these filters." under their line, as the Run tab says it under the table\'s head; the old page drew no tile panel' },
   { id: 'filter card', from: 5, decided: 'D107, plan question 14', shown: 'link', reason: 'the filters sit on one raised card under the head, its bar named "Filters", not beside the title; "Download CSV" is an outline button at the row\'s end, not filled with the accent red' },
   { id: 'capitals', from: 8, decided: 'D113, D116 ("the kit sets them in capitals")', shown: 'link', reason: 'the totals\' labels and the table\'s heads are set in the kit\'s capitals (the Stat\'s label, the Table\'s head); the words are the old page\'s, which set them in sentence case' },
   { id: 'en locale', from: 5, decided: 'slice 7 plan, Codex review #18 (portal-orch: keep \'en\', list it)', held: [{ file: 'src/domain/data/filters.test.ts', has: "it('Äther before Zulu, on a browser whose language sorts it after'" }], reason: 'names are ordered as English orders them (localeCompare with \'en\') on every browser, in the table, the tiles and the Hardware list; the old page used the reader\'s own language. On the reference the two orders are the same' },
@@ -139,11 +149,88 @@ const READ_NEW = () => {
     const label = s.querySelector('.ui-stat-label')
     return { key: /** @type {HTMLElement} */ (s).dataset.total, label: t(label), labelCase: label ? getComputedStyle(label).textTransform : null, value: t(v), color: inks.join(' ') || null }
   })
-  // The runs table (task 6): its panel's title, the heads, the rows, the line for no rows, the caption. Each cell's
-  // textContent as it is (the old reader's too). The Failed cell's tone: the colour of the row's Kind cell (the text
-  // colour), the kit's muted colour (read from a probe), or the colour itself.
-  const table = main.querySelector('table[data-data-runs]')
-  const panel = table?.closest('.ui-card')
+  return {
+    address: location.hash,
+    title: t(main.querySelector('h1')),
+    failed: t(failed),
+    loading,
+    filters: card ? { toolbar: bar?.getAttribute('aria-label') ?? null, raised: card.getAttribute('data-variant'), button: card.querySelector('[data-data-csv]')?.getAttribute('data-variant') ?? null } : null,
+    controls,
+    button: t(card?.querySelector('[data-data-csv]')),
+    totals,
+  }
+}
+
+// ---- "Download by" (feedback round 1 task 10; F20, F21; the round plan's Codex review, #19 and #20) ------------------
+// The tiles and the table sit on three tabs of one panel. The kit keeps the two panels not shown in the document,
+// hidden, so the page is read one tab at a time: each tab chosen by its trigger, as a reader would, its being the one
+// tab selected and its panel the one shown checked, and only that panel read (READ_TAB). The arrival (the address, the
+// tab selected and the panel shown) is read before any tab is chosen, since choosing one replaces the address.
+/** @typedef {'platform' | 'model' | 'run'} DataTab */
+/** @type {readonly DataTab[]} */
+export const DATA_TABS = ['platform', 'model', 'run']
+
+/** The panel and its tabs as they are now: the card's title, each tab list's name, each tab and each panel. */
+const READ_TABS = () => {
+  const main = /** @type {HTMLElement} */ (document.querySelector('main'))
+  const tabs = main.querySelector('[data-data-tabs]')
+  const card = tabs?.closest('.ui-card')
+  const t = (/** @type {Element | null | undefined} */ e) => (e ? (e.textContent ?? '').trim() : null)
+  const panels = [...main.querySelectorAll('[data-data-tab-panel]')]
+  return {
+    address: location.hash,
+    drawn: !!tabs,
+    title: t(card?.querySelector('h2')),
+    headings: [...(card?.querySelectorAll('h1, h2, h3') ?? [])].map((h) => t(h)),
+    raised: card?.getAttribute('data-variant') ?? null,
+    lists: [...(tabs?.querySelectorAll('[role="tablist"]') ?? [])].map((l) => ({ name: l.getAttribute('aria-label'), variant: l.getAttribute('data-variant') })),
+    tabs: [...(tabs?.querySelectorAll('[role="tab"]') ?? [])].map((b) => ({
+      value: b.getAttribute('data-data-tab'),
+      name: t(b),
+      selected: b.getAttribute('aria-selected') === 'true',
+      stop: /** @type {HTMLElement} */ (b).tabIndex === 0,
+      controls: b.getAttribute('aria-controls'),
+    })),
+    // A panel is shown when the browser draws it (checkVisibility: nothing hides it or an ancestor), whatever its
+    // attributes say, so a panel marked hidden but drawn anyway is seen; one not drawn must be marked hidden too.
+    shown: panels.filter((p) => p.checkVisibility()).map((p) => ({ value: p.getAttribute('data-data-tab-panel'), id: p.id, role: p.getAttribute('role'), hidden: /** @type {HTMLElement} */ (p).hidden })),
+    unmarked: panels.filter((p) => !p.checkVisibility() && !(/** @type {HTMLElement} */ (p).hidden)).map((p) => p.getAttribute('data-data-tab-panel')),
+  }
+}
+
+/** One tab's panel, read inside it only: a tile tab's line, group and tiles, or the Run tab's table and caption. */
+const READ_TAB = (/** @type {string} */ value) => {
+  const panel = /** @type {HTMLElement | null} */ (document.querySelector(`main [data-data-tab-panel="${value}"]`))
+  if (!panel || !panel.checkVisibility()) return { value, shown: false }
+  const t = (/** @type {Element | null | undefined} */ e) => (e ? (e.textContent ?? '').trim() : null)
+  const noRows = t(panel.querySelector(':scope [data-data-no-rows]'))
+  if (value !== 'run') {
+    // The download tiles (task 7): the tab's line (the old panel's), the group's name, each tile's raw key, name, line
+    // and whether it is busy, in order; the line for no rows.
+    const g = panel.querySelector('[data-data-tiles]')
+    return {
+      value,
+      shown: true,
+      line: t(panel.querySelector('.data-tab-line:not([data-data-no-rows])')),
+      noRows,
+      tiles: g
+        ? {
+            kind: g.getAttribute('data-data-tiles'),
+            group: g.getAttribute('aria-label'),
+            tiles: [...g.querySelectorAll('[data-tile]')].map((b) => ({
+              key: b.getAttribute('data-tile'),
+              name: t(b.querySelector('[data-slot="item-title"]')),
+              line: t(b.querySelector('[data-slot="item-description"]')),
+              busy: b.getAttribute('aria-busy'),
+            })),
+          }
+        : null,
+    }
+  }
+  // The runs table (task 6): a heading of its own (none since task 10: the tab names it), the heads, the rows, the line
+  // for no rows, the caption. Each cell's textContent as it is (the old reader's too). The Failed cell's tone: the
+  // colour of the row's Kind cell (the text colour), the kit's muted colour (read from a probe), or the colour itself.
+  const table = panel.querySelector('table[data-data-runs]')
   let probe = null
   if (table) {
     const p = document.createElement('span')
@@ -156,54 +243,61 @@ const READ_NEW = () => {
     const c = getComputedStyle(cell).color
     return c === getComputedStyle(text).color ? 'text' : c === probe ? 'muted' : c
   }
-  const runs = table
-    ? {
-        title: t(panel?.querySelector('h2')),
-        name: table.getAttribute('aria-label'),
-        heads: [...table.querySelectorAll('thead th')].map((th) => th.textContent),
-        headCase: [...table.querySelectorAll('thead th')].map((th) => getComputedStyle(th).textTransform),
-        rows: [...table.querySelectorAll('tbody tr[data-run-id]')].map((tr) => {
-          const cells = /** @type {HTMLTableRowElement} */ (tr).cells
-          return {
-            id: /** @type {HTMLElement} */ (tr).dataset.runId,
-            cells: [...cells].slice(0, 10).map((c) => c.textContent),
-            failed: tone(/** @type {Element} */ (cells[7]), /** @type {Element} */ (cells[0])),
-            links: [...(cells[10]?.querySelectorAll('a') ?? [])].map((a) => ({ text: a.textContent, href: a.getAttribute('href'), download: a.hasAttribute('download') ? a.getAttribute('download') : null })),
-            lastCell: cells[10]?.textContent ?? null,
-          }
-        }),
-        noRows: t(table.querySelector('[data-data-no-rows]')),
-        caption: t(panel?.querySelector('[data-data-caption]')),
-      }
-    : null
-  // The download tiles (task 7): each panel's kind, title, line and group name; each tile's raw key, name, line and
-  // whether it is busy, in order.
-  const panels = [...main.querySelectorAll('[data-data-tiles]')].map((g) => {
-    const card = g.closest('.ui-card')
-    return {
-      kind: g.getAttribute('data-data-tiles'),
-      title: t(card?.querySelector('h2')),
-      line: t(card?.querySelector('[data-slot="card-description"]')),
-      group: g.getAttribute('aria-label'),
-      tiles: [...g.querySelectorAll('[data-tile]')].map((b) => ({
-        key: b.getAttribute('data-tile'),
-        name: t(b.querySelector('[data-slot="item-title"]')),
-        line: t(b.querySelector('[data-slot="item-description"]')),
-        busy: b.getAttribute('aria-busy'),
-      })),
-    }
-  })
   return {
-    address: location.hash,
-    title: t(main.querySelector('h1')),
-    failed: t(failed),
-    loading,
-    filters: card ? { toolbar: bar?.getAttribute('aria-label') ?? null, raised: card.getAttribute('data-variant'), button: card.querySelector('[data-data-csv]')?.getAttribute('data-variant') ?? null } : null,
-    controls,
-    button: t(card?.querySelector('[data-data-csv]')),
-    totals,
-    panels,
-    runs,
+    value,
+    shown: true,
+    runs: table
+      ? {
+          title: t(panel.querySelector('h2')),
+          name: table.getAttribute('aria-label'),
+          heads: [...table.querySelectorAll('thead th')].map((th) => th.textContent),
+          headCase: [...table.querySelectorAll('thead th')].map((th) => getComputedStyle(th).textTransform),
+          rows: [...table.querySelectorAll('tbody tr[data-run-id]')].map((tr) => {
+            const cells = /** @type {HTMLTableRowElement} */ (tr).cells
+            return {
+              id: /** @type {HTMLElement} */ (tr).dataset.runId,
+              cells: [...cells].slice(0, 10).map((c) => c.textContent),
+              failed: tone(/** @type {Element} */ (cells[7]), /** @type {Element} */ (cells[0])),
+              links: [...(cells[10]?.querySelectorAll('a') ?? [])].map((a) => ({ text: a.textContent, href: a.getAttribute('href'), download: a.hasAttribute('download') ? a.getAttribute('download') : null })),
+              lastCell: cells[10]?.textContent ?? null,
+            }
+          }),
+          noRows: t(table.querySelector('[data-data-no-rows]')),
+          caption: t(panel.querySelector('[data-data-caption]')),
+        }
+      : null,
+  }
+}
+
+/**
+ * Chooses a tab of "Download by" by its trigger (a click, as a reader would) and waits until it is the tab selected and
+ * its panel is shown. Returns the panel and its tabs as they then are.
+ * @param {import('playwright-core').Page} page @param {DataTab} value
+ */
+export async function chooseDataTab(page, value) {
+  await page.locator(`main [data-data-tabs] [role="tablist"] [role="tab"][data-data-tab="${value}"]`).click()
+  await page.waitForFunction((v) => {
+    const tab = document.querySelector(`main [role="tab"][data-data-tab="${v}"]`)
+    const panel = /** @type {HTMLElement | null} */ (document.querySelector(`main [data-data-tab-panel="${v}"]`))
+    return tab?.getAttribute('aria-selected') === 'true' && !!panel && panel.checkVisibility()
+  }, value, { timeout: 5000 })
+  return page.evaluate(READ_TABS)
+}
+
+/**
+ * The tab a reader sees: what choosing it showed, and what was read in its panel. `ok`: it was the one tab selected,
+ * the list's one tab stop, and its panel the one shown, the panel its tab controls.
+ * @param {ReturnType<typeof READ_TABS>} after @param {DataTab} value
+ */
+export function tabShown(after, value) {
+  const sel = after.tabs.filter((x) => x.selected)
+  const shown = after.shown.map((p) => p.value)
+  const own = after.tabs.find((x) => x.value === value)
+  return {
+    selected: sel.map((x) => x.value),
+    stops: after.tabs.filter((x) => x.stop).map((x) => x.value),
+    shown,
+    controls: !!own && after.shown.length === 1 && after.shown[0]?.id === own.controls && after.shown[0]?.role === 'tabpanel' && !after.shown[0]?.hidden && after.unmarked.length === 0,
   }
 }
 const NEW_READY = () => !!document.querySelector('main [data-total]') || /Could not load the data/.test(document.querySelector('main')?.textContent ?? '')
@@ -214,10 +308,33 @@ export async function openDataNew(page, base, hash) {
   await page.goto(base + hash)
   await page.waitForFunction(NEW_READY, null, { timeout: 15000 })
 }
-/** The new page's facts at an address. @param {import('playwright-core').Page} page @param {string} base @param {string} hash */
+/**
+ * The new page's facts at an address: its head, filters and totals; then "Download by" as it is on arrival, and each tab
+ * chosen in turn by its trigger and read in its own panel only (#19). `panels` holds the tile tabs that have tiles, in
+ * order, as the old page's tile panels; `runs` the Run tab's table.
+ * @param {import('playwright-core').Page} page @param {string} base @param {string} hash
+ */
 export async function readDataNew(page, base, hash) {
   await openDataNew(page, base, hash)
-  return page.evaluate(READ_NEW)
+  const head = await page.evaluate(READ_NEW)
+  const arrival = await page.evaluate(READ_TABS)
+  /** @type {Record<string, any>} */
+  const tabs = {}
+  if (arrival.drawn)
+    for (const value of DATA_TABS) {
+      const after = await chooseDataTab(page, value)
+      tabs[value] = { ...tabShown(after, value), read: await page.evaluate(READ_TAB, value) }
+    }
+  const panels = (['platform', 'model']).flatMap((k) => {
+    const r = tabs[k]?.read
+    return r?.shown && r.tiles ? [{ ...r.tiles, line: r.line }] : []
+  })
+  return {
+    ...head,
+    panels,
+    runs: tabs.run?.read?.shown ? tabs.run.read.runs : null,
+    download: arrival.drawn ? { arrival: { address: arrival.address, ...tabShown(arrival, 'platform') }, title: arrival.title, headings: arrival.headings, raised: arrival.raised, lists: arrival.lists, names: arrival.tabs.map((x) => [x.value, x.name]), tabs } : null,
+  }
 }
 
 /** Each listed difference a found fact carries. @param {Found} f @param {string} id */
@@ -334,14 +451,19 @@ export const COMPARISONS = [
         return t.done()
       }
       const { hardwareLabel, taskName } = ctx.lib
-      // The panel's title (D125 (7)): the old panel had none.
+      // Feedback round 1 task 10 (F20): the table is on the Run tab, chosen by its trigger, with no title of its own (the
+      // tab names it), as the old table had none; it keeps its name, "Runs".
+      const runTab = now.download?.tabs?.run
+      const wantTab = { name: 'Run', selected: ['run'], stops: ['run'], shown: ['run'], controls: true }
+      const gotTab = runTab ? { name: now.download.names.find((/** @type {string[]} */ x) => x[0] === 'run')?.[1] ?? null, selected: runTab.selected, stops: runTab.stops, shown: runTab.shown, controls: runTab.controls } : null
       t.count(
-        "the table's panel title",
-        null,
-        runs.title,
-        runs.title !== 'Runs' ? { fact: 'the table\'s panel is titled "Runs"', old: null, new: runs.title } : accept({ fact: 'the table\'s panel title', old: null, new: runs.title }, A['D125 (7) Runs title']),
+        "the table's tab: Run, chosen by its trigger, the one tab selected, its panel the one shown",
+        'under the tiles, always shown',
+        gotTab,
+        JSON.stringify(gotTab) !== JSON.stringify(wantTab) ? { fact: "the table's tab: Run, chosen by its trigger, the one tab selected, its panel the one shown", old: wantTab, new: gotTab } : accept({ fact: "the table's tab", old: 'under the tiles, always shown', new: 'the Run tab' }, A['Download by tabs']),
       )
-      same('the table is named by its panel\'s title', 'Runs', runs.name)
+      same("the table's own title: none (the Run tab names it)", null, runs.title)
+      same('the table is named "Runs"', 'Runs', runs.name)
       same('the heads', old.shown.heads, runs.heads)
       // The kit's capitals (D116): the heads' words the old page's, set in capitals where the old page set none.
       t.count(
@@ -494,6 +616,48 @@ export const COMPARISONS = [
           JSON.stringify(old.shown.panels) !== JSON.stringify(want.panels) ? accept({ fact: 'the tile panels at the same address', old: `${old.shown.panels.length} panels`, new: `${now.panels.length} panels, the old page's at ${pair.old}` }, A['D125 (3) unknown']) : undefined,
         )
       same(`the tile panels, by kind, in order${pair ? ` (the old page's at ${pair.old})` : ''}`, kinds(want.panels), now.panels.map((/** @type {any} */ p) => p.kind))
+      // Feedback round 1 task 10 (F20, F21; #19, #20): one panel "Download by", its tab list named by it, three tabs.
+      const d = now.download
+      const wantPanel = { title: 'Download by', headings: ['Download by'], raised: 'default', lists: [{ name: 'Download by', variant: 'underline' }], names: [['platform', 'Platform'], ['model', 'Model'], ['run', 'Run']] }
+      const gotPanel = d ? { title: d.title, headings: d.headings, raised: d.raised, lists: d.lists, names: d.names } : null
+      const oldTitles = old.shown.panels.map((/** @type {any} */ p) => p.title)
+      t.count(
+        '"Download by": one raised panel, its title the only heading, one tab list named by it, Platform, Model and Run in order',
+        oldTitles,
+        gotPanel,
+        JSON.stringify(gotPanel) !== JSON.stringify(wantPanel) ? { fact: '"Download by": one raised panel, its title the only heading, one tab list named by it, Platform, Model and Run in order', old: wantPanel, new: gotPanel } : accept({ fact: '"Download by"', old: oldTitles, new: 'one panel, three tabs' }, A['Download by tabs']),
+      )
+      // On arrival (read before any tab is chosen, since choosing one replaces the address): the address as written, the
+      // tab it names (none: Platform) selected alone, the list's one tab stop, its panel the one shown.
+      const named = ctx.lib.readTab(Object.fromEntries(new URLSearchParams(link.new.split('?').slice(1).join('?'))))
+      const wantArrival = { address: link.new, selected: [named], stops: [named], shown: [named], controls: true }
+      t.count(
+        '"Download by" on arrival: the address as written, the tab it names selected alone, its panel the one shown',
+        'every panel shown',
+        d?.arrival ?? null,
+        JSON.stringify(d?.arrival ?? null) !== JSON.stringify(wantArrival) ? { fact: '"Download by" on arrival: the address as written, the tab it names selected alone, its panel the one shown', old: wantArrival, new: d?.arrival ?? null } : accept({ fact: '"Download by" on arrival', old: 'every panel shown', new: `the ${named} tab alone` }, A['Download by tabs']),
+      )
+      for (const kind of /** @type {const} */ (['platform', 'model'])) {
+        const tab = d?.tabs?.[kind]
+        const got = tab ? { selected: tab.selected, stops: tab.stops, shown: tab.shown, controls: tab.controls, read: tab.read.shown } : null
+        const wanted = { selected: [kind], stops: [kind], shown: [kind], controls: true, read: true }
+        t.count(
+          `${kind}: the tab, chosen by its trigger: the one tab selected, its panel the one shown and read alone`,
+          'always shown',
+          got,
+          JSON.stringify(got) !== JSON.stringify(wanted) ? { fact: `${kind}: the tab, chosen by its trigger: the one tab selected, its panel the one shown and read alone`, old: wanted, new: got } : accept({ fact: `${kind}: the tab`, old: 'always shown', new: 'chosen by its trigger' }, A['Download by tabs']),
+        )
+        // No rows (F20): where the old page drew no panel of this kind, the tab says so; with tiles, it does not.
+        const noRows = tab?.read?.noRows ?? null
+        if (!want.panels.some((/** @type {any} */ p) => (p.tiles[0]?.kind ?? p.kind) === kind))
+          t.count(
+            `${kind}: no tiles: the tab says "No run matches these filters."`,
+            null,
+            noRows,
+            noRows !== 'No run matches these filters.' ? { fact: `${kind}: no tiles: the tab says "No run matches these filters."`, old: null, new: noRows } : accept({ fact: `${kind}: no tiles: the tab says so`, old: 'no panel', new: noRows }, A['no rows on each tab']),
+          )
+        else same(`${kind}: tiles: no line for no rows`, null, noRows)
+      }
       // A renamed fact: the new page must show the renamed words; equal to them and not to the old ones, it is accepted.
       const renamed = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ wanted, /** @type {unknown} */ n, /** @type {string} */ id) =>
         t.count(fact, o, n, JSON.stringify(n) !== JSON.stringify(wanted) ? { fact: `${fact} (renamed by ${id}: ${JSON.stringify(wanted)})`, old: o, new: n } : JSON.stringify(wanted) !== JSON.stringify(o) ? { fact, old: o, new: n, accepted: id } : undefined)
@@ -501,9 +665,17 @@ export const COMPARISONS = [
         const kind = o.tiles[0]?.kind
         const n = now.panels.find((/** @type {any} */ p) => p.kind === kind)
         if (!n) continue
-        same(`${kind}: the panel's title`, o.title, n.title)
-        same(`${kind}: the panel's line`, o.line, n.line)
-        same(`${kind}: the tiles are named by the panel's title`, o.title, n.group)
+        // F20: the tab's name stands for the old panel's title; the old line heads the tab; the old title names the group.
+        const tabName = d?.names.find((/** @type {string[]} */ x) => x[0] === kind)?.[1] ?? null
+        const wantName = { 'Download by platform': 'Platform', 'Download by model': 'Model' }[/** @type {string} */ (o.title)] ?? null
+        t.count(
+          `${kind}: the tab's name, for the old panel's title`,
+          o.title,
+          tabName,
+          tabName !== wantName || wantName === null ? { fact: `${kind}: the tab's name, for the old panel's title (${JSON.stringify(wantName)})`, old: o.title, new: tabName } : accept({ fact: `${kind}: the tab's name`, old: o.title, new: tabName }, A['Download by tabs']),
+        )
+        same(`${kind}: the tab's line, the old panel's`, o.line, n.line)
+        same(`${kind}: the tiles are named by the old panel's title`, o.title, n.group)
         same(`${kind}: the tiles' raw keys, in order`, o.tiles.map((/** @type {any} */ x) => x.key), n.tiles.map((/** @type {any} */ x) => x.key))
         for (const ot of o.tiles) {
           const nt = n.tiles.find((/** @type {any} */ x) => x.key === ot.key)
@@ -683,30 +855,39 @@ export async function dataParity({ browser, oldBase, newBase, filter, tally }) {
       },
       // Every tile of the page at an address clicked in turn, platforms then models as drawn; each click's one file,
       // and the count of every file the page saved while it was open (#2).
+      // Feedback round 1 task 10 (#19): the tiles are on two tabs; each tab is chosen by its trigger, and only the tiles in
+      // its panel, then shown, are counted and clicked.
       async tileFiles(address) {
         await openDataNew(newPage, newBase, address)
-        const tiles = await newPage.evaluate(() =>
-          [...document.querySelectorAll('main [data-data-tiles]')].flatMap((g) => [...g.querySelectorAll('[data-tile]')].map((b) => ({ kind: /** @type {'platform' | 'model'} */ (g.getAttribute('data-data-tiles')), key: /** @type {string} */ (b.getAttribute('data-tile')) }))),
-        )
+        /** @type {{ kind: 'platform' | 'model', key: string }[]} */
+        const tiles = []
         let saved = 0
         const count = () => void saved++
         newPage.on('download', count)
         /** @type {{ kind: 'platform' | 'model', key: string, name: string, anchor: string | null, bytes: Buffer }[]} */
         const files = []
         try {
-          for (const [i, t] of tiles.entries()) {
-            const tile = newPage.locator('main [data-tile]').nth(i)
-            const f = await download(newPage, () => tile.click(), { settle: 150 }).catch(async (/** @type {Error} */ e) => {
-              // Seen once in task 8 (a 30 s wait on one tile, late in a run; not reproduced in 600 clicks in a loop): say
-              // what the tile and the point under its centre were, so a next time can be diagnosed.
-              const state = await tile.evaluate((b) => {
-                const r = b.getBoundingClientRect()
-                const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-                return { busy: b.getAttribute('aria-busy'), disabled: b.getAttribute('aria-disabled'), top: Math.round(r.top), scrollY, under: top === b || b.contains(top) ? 'the tile' : top?.outerHTML.slice(0, 160) ?? null, toasts: document.querySelectorAll('[data-slot="toast"]').length }
-              }).catch(() => null)
-              throw new Error(`${address}: tile ${i} (${t.kind} ${t.key}) ${JSON.stringify(state)}: ${e.message}`)
-            })
-            files.push({ ...t, ...f })
+          for (const kind of /** @type {const} */ (['platform', 'model'])) {
+            const after = tabShown(await chooseDataTab(newPage, kind), kind)
+            if (!after.controls || after.shown.join() !== kind) throw new Error(`${address}: the ${kind} tab chosen, its panel is not the one shown: ${JSON.stringify(after)}`)
+            const inPanel = `main [data-data-tab-panel="${kind}"] [data-data-tiles="${kind}"] [data-tile]`
+            const keys = await newPage.evaluate((sel) => [...document.querySelectorAll(sel)].map((b) => /** @type {string} */ (b.getAttribute('data-tile'))), inPanel)
+            for (const [i, key] of keys.entries()) {
+              const t = { kind, key }
+              tiles.push(t)
+              const tile = newPage.locator(inPanel).nth(i)
+              const f = await download(newPage, () => tile.click(), { settle: 150 }).catch(async (/** @type {Error} */ e) => {
+                // Seen once in task 8 (a 30 s wait on one tile, late in a run; not reproduced in 600 clicks in a loop): say
+                // what the tile and the point under its centre were, so a next time can be diagnosed.
+                const state = await tile.evaluate((b) => {
+                  const r = b.getBoundingClientRect()
+                  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+                  return { busy: b.getAttribute('aria-busy'), disabled: b.getAttribute('aria-disabled'), top: Math.round(r.top), scrollY, under: top === b || b.contains(top) ? 'the tile' : top?.outerHTML.slice(0, 160) ?? null, toasts: document.querySelectorAll('[data-slot="toast"]').length }
+                }).catch(() => null)
+                throw new Error(`${address}: ${kind} tile ${i} (${key}) ${JSON.stringify(state)}: ${e.message}`)
+              })
+              files.push({ ...t, ...f })
+            }
           }
           // A file saved late by the last click lands here: 1.5 s before the page is left, which would cancel it (Codex code
           // review #6). An earlier tile's late file lands in the next click's step, which then fails on two files.

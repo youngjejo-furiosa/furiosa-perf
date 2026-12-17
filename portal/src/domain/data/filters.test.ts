@@ -10,7 +10,7 @@ import { oldData } from '../old-viewer.testing'
 import { hardwareLabel } from '../platforms'
 import { taskName, tasksInOrder } from '../scenario'
 import { asRun, idsOf, isSameAddressPair, LINKS, OLD_OPTIONS, OLD_WORDS, pairOf, RUNS, settingsOf } from './data.testing'
-import { compareRuns, filterPatch, filterRuns, readData, resolveData, searchPatch, sortRuns, type DataFilters } from './filters'
+import { compareRuns, DATA_TABS, filterPatch, filterRuns, readData, readTab, resolveData, searchPatch, sortRuns, tabPatch, type DataFilters } from './filters'
 
 const ALL: DataFilters = { kind: '', dtask: '', hw: '', q: '' }
 const run = (id: string, r: Partial<RunSummary> = {}) => asRun({ id, ...r })
@@ -324,4 +324,70 @@ describe('scale (D124): 557 and 2,000 runs', () => {
       expect(ms).toBeLessThan(500)
     })
   }
+})
+
+// Feedback round 1, task 10 (F20, F21; the round plan's Codex review, #22): the tab of "Download by" is in the address
+// under `by`: `model` or `run`; no key means Platform. Any other value (empty, another case, `platform`, anything) reads
+// as Platform and is not rewritten. No page of the old viewer or of the portal ever wrote `by`, so no address a site
+// made holds it: every reference link opens on Platform, as it showed the tiles first. A change writes only `by` and
+// replaces the address; choosing the tab already shown writes nothing.
+describe('readTab and tabPatch: the tab in the address (F21; Codex #22)', () => {
+  it('no key is Platform; by=model and by=run are those tabs', () => {
+    expect(readTab({})).toBe('platform')
+    expect(readTab({ by: 'model' })).toBe('model')
+    expect(readTab({ by: 'run' })).toBe('run')
+  })
+  it('an unknown, empty or differently cased value reads as Platform (F21)', () => {
+    for (const by of ['', 'platform', 'Model', 'RUN', 'runs', 'tiles', ' run', 'model ', 'foo']) expect(readTab({ by })).toBe('platform')
+  })
+  it('the tab reads only `by`: filters, kw_ keys and unknown keys change nothing', () => {
+    expect(readTab(settingsOf('#data?kind=baseline&hw=RNGD&q=run&kw_rngd=5&foo=model&task=run'))).toBe('platform')
+    expect(readTab(settingsOf('#data?kind=baseline&by=run&foo=model'))).toBe('run')
+  })
+  it('the filters read nothing of `by` (readData as before)', () => {
+    expect(readData(settingsOf('#data?by=run&kind=baseline'))).toEqual({ ...ALL, kind: 'baseline' })
+  })
+  it('every reference link opens on Platform: none holds `by` (old links keep their meaning)', () => {
+    for (const link of LINKS) {
+      expect(Object.hasOwn(settingsOf(link.new), 'by')).toBe(false)
+      expect(readTab(settingsOf(link.new))).toBe('platform')
+    }
+  })
+  it('the three tabs in order: Platform first (Q9)', () => {
+    expect(DATA_TABS).toEqual(['platform', 'model', 'run'])
+  })
+  it('Platform removes the key; Model and Run write their value', () => {
+    expect(tabPatch('model', 'platform')).toEqual({ by: 'model' })
+    expect(tabPatch('run', 'model')).toEqual({ by: 'run' })
+    expect(tabPatch('platform', 'run')).toEqual({ by: null })
+  })
+  it('the tab already shown writes nothing, so an unknown value stays until another tab is chosen', () => {
+    expect(tabPatch('platform', 'platform')).toBeUndefined()
+    expect(tabPatch('model', 'model')).toBeUndefined()
+    expect(tabPatch('run', 'run')).toBeUndefined()
+  })
+  it('through the store: a change replaces the address, keeps every other key (decoded), and survives a reload', () => {
+    const win = createFakeWindow('#data?by=foo&kw_rngd=5&q=meta-llama%2F&foo=bar')
+    const store = createSettingsStore({ window: win })
+    const entries = win.entries.length
+    const shown = readTab(store.getRoute().settings)
+    expect(shown).toBe('platform')
+    expect(tabPatch('platform', shown)).toBeUndefined()
+    store.set(tabPatch('model', shown) ?? {})
+    expect(win.entries.length).toBe(entries)
+    const reloaded = createSettingsStore({ window: win }).getRoute()
+    expect(readTab(reloaded.settings)).toBe('model')
+    expect(reloaded.settings).toEqual({ by: 'model', kw_rngd: '5', q: 'meta-llama/', foo: 'bar' })
+    store.set(tabPatch('platform', 'model') ?? {})
+    expect(createSettingsStore({ window: win }).getRoute().settings).toEqual({ kw_rngd: '5', q: 'meta-llama/', foo: 'bar' })
+    expect(win.entries.length).toBe(entries)
+  })
+  it('a filter change keeps the tab and an unknown `by` as written', () => {
+    const win = createFakeWindow('#data?by=run')
+    createSettingsStore({ window: win }).set(filterPatch('kind', 'baseline'))
+    expect(readTab(createSettingsStore({ window: win }).getRoute().settings)).toBe('run')
+    const odd = createFakeWindow('#data?by=RUN')
+    createSettingsStore({ window: odd }).set(filterPatch('hw', 'RNGD'))
+    expect(createSettingsStore({ window: odd }).getRoute().settings).toEqual({ by: 'RUN', hw: 'RNGD' })
+  })
 })

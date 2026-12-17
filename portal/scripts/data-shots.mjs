@@ -6,6 +6,10 @@
 // and the measurement sheets come from `npm run measure` (scripts/measure.mjs, regions filters, totals, tiles, runs),
 // copied in under crops/ and listed in the index.
 //
+// Feedback round 1 task 10 (F20): the tiles and the table are on the tabs of "Download by"; each tab is a state of its
+// own at its address (`by=model`, `by=run`), with the default, a filtered state and no rows on each, and the tab
+// focused by keyboard. The old page ignores `by`, so a tab state has no old picture.
+//
 // Each state is <state>-1440.png and <state>-375.png (a page taller than 12,000 px in parts, <state>-375-1.png, …): the whole page (the window first scrolled to the top, so the sticky
 // bar is drawn where it belongs), or the window only where the state is a moment (a list open, a draft typed, a tile
 // busy, a toast shown). The old page is old-<state>-1440.png, the whole page, where a fresh load of the same address
@@ -28,15 +32,31 @@ import { explorerApp, fullShot, launch, run, wholeHeight } from './harness.mjs'
 const BGE = (/** @type {string} */ url) => url.includes('--bge-m3--')
 // The tallest full-page capture taken in one piece (Chrome's limit is 16,384 px).
 const PART = 12000
-const tileOf = (/** @type {Page} */ page) => page.locator('main [data-data-tiles="model"] [data-tile="bge-m3"]')
+const tileOf = (/** @type {Page} */ page) => page.locator('main [data-data-tab-panel="model"] [data-data-tiles="model"] [data-tile="bge-m3"]')
 
 /** @type {State[]} */
 const STATES = [
-  { name: 'default', hash: '#data', shows: 'The default: every run (212), 12 platform tiles, 48 model tiles, the table of 212 rows and the caption' },
+  { name: 'default', hash: '#data', shows: 'The default: every run (212); "Download by" on its Platform tab: the old line and 12 platform tiles' },
+  { name: 'model', hash: '#data?by=model', shows: 'The Model tab: the old line and 48 model tiles', old: false },
+  { name: 'run', hash: '#data?by=run', shows: 'The Run tab: the table of 212 rows and the caption', old: false },
   { name: 'kind-scenario', hash: '#data?kind=scenario', shows: 'Kind "scenario": the scenario runs only' },
-  { name: 'filtered', hash: '#data?hw=RNGD&dtask=image-text', shows: 'Task "Image + text" and Hardware "RNGD": 8 runs, 98 points, 3 models; both variants holding quotes in the Variant column; "1 run" on tiles' },
+  { name: 'filtered', hash: '#data?hw=RNGD&dtask=image-text', shows: 'Task "Image + text" and Hardware "RNGD": 8 runs, 98 points, 3 models; the Platform tab\'s tiles, "1 run" on one' },
+  { name: 'filtered-model', hash: '#data?hw=RNGD&dtask=image-text&by=model', shows: 'The same filters on the Model tab: 3 model tiles', old: false },
+  { name: 'filtered-run', hash: '#data?hw=RNGD&dtask=image-text&by=run', shows: 'The same filters on the Run tab: 8 rows, both variants holding quotes in the Variant column', old: false },
   { name: 'search', hash: '#data?q=2026.4', shows: 'The search "2026.4": the runs whose model or version holds it' },
-  { name: 'no-rows', hash: '#data?q=zzz', shows: 'No rows: the totals at 0, no tile panels, the table\'s head with "No run matches these filters.", the caption' },
+  { name: 'no-rows', hash: '#data?q=zzz', shows: 'No rows: the totals at 0; the Platform tab\'s line, then "No run matches these filters."' },
+  { name: 'no-rows-model', hash: '#data?q=zzz&by=model', shows: 'No rows on the Model tab: its line, then "No run matches these filters."', old: false },
+  { name: 'no-rows-run', hash: '#data?q=zzz&by=run', shows: 'No rows on the Run tab: the table\'s head with "No run matches these filters.", the caption', old: false },
+  {
+    name: 'tab-focus', hash: '#data', shows: 'The Model tab chosen by keyboard (Tab from "Download CSV", then the right arrow): its ring, the Model tab shown', window: true, old: false,
+    act: async (page) => {
+      await page.locator('main [data-data-csv]').focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('ArrowRight')
+      await page.waitForFunction(() => document.querySelector('main [data-data-tab-panel="model"]')?.checkVisibility() === true, null, { timeout: 5000 })
+      await page.waitForTimeout(300)
+    },
+  },
   { name: 'unknown-value', hash: '#data?kind=nope', shows: 'An unknown Kind: it reads as All (D110) and the page is the default\'s; the old page showed All over no rows (its picture is the old page at this address)' },
   {
     name: 'select-open', hash: '#data', shows: 'The Hardware list open, by pointer: All ticked, the shared names in family order', window: true, old: false,
@@ -55,7 +75,7 @@ const STATES = [
     },
   },
   {
-    name: 'busy-tile', hash: '#data', shows: 'bge-m3\'s tile pressed by keyboard while its run files are held: its line reads "Preparing…", the focus ring on it', window: true, old: false,
+    name: 'busy-tile', hash: '#data?by=model', shows: 'bge-m3\'s tile pressed by keyboard while its run files are held: its line reads "Preparing…", the focus ring on it', window: true, old: false,
     route: async (page) => {
       await page.route('**/data/runs/*.json', (route) => (BGE(route.request().url()) ? new Promise(() => {}) : route.continue()))
     },
@@ -63,13 +83,13 @@ const STATES = [
       await tileOf(page).scrollIntoViewIfNeeded()
       await tileOf(page).focus()
       await page.keyboard.press('Enter')
-      await page.waitForFunction(() => document.querySelector('main [data-tile="bge-m3"]')?.getAttribute('aria-busy') === 'true', null, { timeout: 10000 })
-      await page.evaluate(() => document.querySelector('main [data-tile="bge-m3"]')?.scrollIntoView({ block: 'center' }))
+      await page.waitForFunction(() => document.querySelector('main [data-data-tab-panel="model"] [data-tile="bge-m3"]')?.getAttribute('aria-busy') === 'true', null, { timeout: 10000 })
+      await page.evaluate(() => document.querySelector('main [data-data-tab-panel="model"] [data-tile="bge-m3"]')?.scrollIntoView({ block: 'center' }))
       await page.waitForTimeout(300)
     },
   },
   {
-    name: 'failed-toast', hash: '#data', shows: 'bge-m3\'s tile clicked with one of its run files refused (HTTP 503): the kit\'s error toast naming the run; nothing saved', window: true, old: false,
+    name: 'failed-toast', hash: '#data?by=model', shows: 'bge-m3\'s tile clicked with one of its run files refused (HTTP 503): the kit\'s error toast naming the run; nothing saved', window: true, old: false,
     route: async (page) => {
       await page.route('**/data/runs/*.json', (route) => (BGE(route.request().url()) ? route.fulfill({ status: 503, body: 'down' }) : route.continue()))
     },
@@ -77,7 +97,7 @@ const STATES = [
       await tileOf(page).scrollIntoViewIfNeeded()
       await tileOf(page).click()
       await page.waitForFunction(() => document.querySelectorAll('[data-slot="toast"]').length > 0, null, { timeout: 10000 })
-      await page.evaluate(() => document.querySelector('main [data-tile="bge-m3"]')?.scrollIntoView({ block: 'center' }))
+      await page.evaluate(() => document.querySelector('main [data-data-tab-panel="model"] [data-tile="bge-m3"]')?.scrollIntoView({ block: 'center' }))
       await page.waitForTimeout(500)
     },
   },
@@ -188,7 +208,7 @@ await run(async () => {
  */
 function indexText(made, cropJobs, old) {
   const lines = [
-    '# Data, slice 7: pictures for the design review',
+    '# Data, slice 7 and feedback round 1 task 10 (tabs): pictures for the design review',
     '',
     'Made by `npm run shots -- --only s7` (scripts/data-shots.mjs) from the assembled site (`.local/site-new`) and the old viewer\'s reference site (`.local/site-old`), headless Chrome, scale 1. Each state is the whole page at 1440 and at 375 px wide, or the window only where the state is a moment (a list open, a draft typed, a tile busy, a toast). `old-<state>-1440.png` is the old page at the same address, the whole page at 1440: the reference. There is no prototype or Figma frame for this page. The 2× crops and measurement sheets are under `crops/`, from `npm run measure`.',
     '',
@@ -212,7 +232,8 @@ function indexText(made, cropJobs, old) {
     '',
     '- Hover: nothing on this page needs it. The tiles\' and links\' hover washes are not pictured.',
     '- Motion: the kit\'s colour fades, the list\'s and the toast\'s entrances; not pictured.',
-    '- Focus: only the search field (search-draft) and the busy tile (busy-tile). Every stop\'s ring is checked by computed style in `data-checks.mjs` (keyboard, names, order).',
+    '- Focus: only the search field (search-draft), the busy tile (busy-tile) and a tab (tab-focus). Every stop\'s ring is checked by computed style in `data-checks.mjs` (keyboard, names, order, tabs).',
+    '- Hover on a tab (the kit\'s muted underline): not pictured.',
     '- The `progress` pointer over a busy tile: a screenshot holds no pointer.',
     '',
   ]

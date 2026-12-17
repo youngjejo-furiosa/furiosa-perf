@@ -62,6 +62,17 @@
 //             and saves the right file
 //   leave     (task 7) the reader leaves the page during a build: the file is still saved, the right one, and nothing
 //             warns or throws (plan question 12)
+//   tabs      (feedback round 1 task 10; F20, F21; the round plan's Codex review, #19, #20, #22) "Download by": one tab
+//             list named "Download by", Platform, Model and Run, one selected, controlling the one panel shown and
+//             labelled by it; by keyboard (the arrows, Home and End move the focus and choose, the ring on the tab; Tab
+//             from the tab enters its panel, then its first control), by pointer; each choice replaces the address with
+//             `by` alone (Platform removes it), survives a reload and adds no Back step; an unknown, empty or other-case
+//             `by`, and every reference link, open on Platform and stay as written, through a filter change and a press on
+//             Platform; Back and Forward around tab changes; with no rows each tab says so
+//
+// Since round 1 task 10 the tiles and the table are on the tabs of "Download by", and the two panels not shown are in the
+// document, hidden: each check that reads or presses a tile or the table opens or chooses the tab that shows it, and
+// reads in that tab's panel (#19).
 //
 //   node scripts/data-checks.mjs                       every check, on the dev server
 //   node scripts/data-checks.mjs --base <url>          against an app already served there
@@ -69,13 +80,13 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readDataLinks, readDataOldManifest, oldFile, oldFileBytes } from './data-old.mjs'
-import { openDataNew, readDataNew } from './data-parity.mjs'
+import { chooseDataTab, DATA_TABS, openDataNew, readDataNew, tabShown } from './data-parity.mjs'
 import { download, downloads, explorerApp, launch, printVerdict, recordSaves, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').BrowserContext} BrowserContext */
 
-const PARTS = ['selects', 'address', 'back', 'focus', 'typing', 'clear', 'draft', 'download', 'arrival', 'cold', 'keyboard', 'order', 'narrow', 'regions', 'table', 'tone', 'details', 'json', 'names', 'fetch', 'held', 'refused', 'leave', 'race']
+const PARTS = ['selects', 'address', 'back', 'focus', 'typing', 'clear', 'draft', 'download', 'arrival', 'cold', 'keyboard', 'order', 'narrow', 'regions', 'table', 'tone', 'details', 'json', 'names', 'fetch', 'held', 'refused', 'leave', 'race', 'tabs']
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -406,7 +417,8 @@ await run(async () => {
       const moved = []
       const page = await fresh()
       const links = readDataLinks()
-      const extra = ['#data?q=meta-llama/&x=a%20b&kw_rngd=5&foo=bar&kind=nope', '#data?kind=&dtask=&hw=&q=&task=text']
+      // Round 1 task 10 (#22): `by` named, unknown, empty and in another case, each beside other keys.
+      const extra = ['#data?q=meta-llama/&x=a%20b&kw_rngd=5&foo=bar&kind=nope', '#data?kind=&dtask=&hw=&q=&task=text', '#data?by=model&kw_rngd=5', '#data?hw=RNGD&by=run', '#data?by=foo&foo=bar', '#data?by=', '#data?by=RUN&q=qwen']
       for (const hash of [...links.map((l) => l.new), ...extra]) {
         await openDataNew(page, app.base, hash)
         await page.waitForTimeout(250)
@@ -449,7 +461,7 @@ await run(async () => {
         const s = await page.evaluate(() => ({
           title: document.querySelector('main h1')?.textContent,
           alert: document.querySelector('main [role="alert"]')?.textContent,
-          controls: document.querySelectorAll('main [data-control], main [role="toolbar"], main [data-total], main [data-data-csv]').length,
+          controls: document.querySelectorAll('main [data-control], main [role="toolbar"], main [data-total], main [data-data-csv], main [data-data-tabs]').length,
         }))
         const words = how === '503' ? s.alert === 'Could not load the data: data/index.json: HTTP 503' : /^Could not load the data: /.test(s.alert ?? '')
         verdict(`cold the index ${how === '503' ? 'refused (HTTP 503)' : 'not reached (network failure)'}: the head, the old failure words, no controls, no run file asked for`, s.title === 'Data' && words && s.controls === 0 && JSON.stringify(asked) === JSON.stringify(['index.json']), { ...s, asked })
@@ -477,7 +489,7 @@ await run(async () => {
         title: document.querySelector('main h1')?.textContent,
         text: (document.querySelector('main')?.textContent ?? '').includes('Loading…'),
         spinner: !!document.querySelector('main [role="status"]'),
-        controls: document.querySelectorAll('main [data-control], main [role="toolbar"], main [data-total]').length,
+        controls: document.querySelectorAll('main [data-control], main [role="toolbar"], main [data-total], main [data-data-tabs]').length,
       }))
       release()
       await page.waitForSelector('main [data-total]', { timeout: 10000 })
@@ -524,21 +536,25 @@ await run(async () => {
 
     // ---- narrow -------------------------------------------------------------------------------------------------
     if (parts.includes('narrow')) {
-      /** @type {{ state: string, width: number, table?: number, tiles?: { right: number, cut: (string | null)[] } }[]} */
+      /** @type {{ state: string, tab?: string, width: number, table?: number, tiles?: { right: number, cut: (string | null)[] } }[]} */
       const seen = []
+      // Each state on each tab (round 1 task 10): the table is measured where it is shown (the Run tab), the tiles on theirs.
       for (const [state, hash] of [['default', '#data'], ['filtered', '#data?hw=RNGD&dtask=image-text'], ['no rows', '#data?q=zzz'], ['unknown value', '#data?kind=nope'], ['long search', '#data?q=google%2Fgemma-4-31B-it-FP8-block%202026.4.0']]) {
-        const page = await open(hash, 375)
-        seen.push({
-          state,
-          width: await page.evaluate(() => document.documentElement.scrollWidth),
-          table: await page.evaluate(() => Math.round(document.querySelector('main table[data-data-runs]')?.parentElement?.getBoundingClientRect().right ?? 0)),
-          // Task 7: the tiles' right edge, and any tile whose words overflow it.
-          tiles: await page.evaluate(() => {
-            const ts = [...document.querySelectorAll('main [data-tile]')]
-            return { right: Math.round(Math.max(0, ...ts.map((t) => t.getBoundingClientRect().right))), cut: ts.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.getAttribute('data-tile')) }
-          }),
-        })
-        await close(page)
+        for (const tab of DATA_TABS) {
+          const page = await open(tab === 'platform' ? hash : `${hash}${hash.includes('?') ? '&' : '?'}by=${tab}`, 375)
+          seen.push({
+            state,
+            tab,
+            width: await page.evaluate(() => document.documentElement.scrollWidth),
+            table: await page.evaluate(() => Math.round(document.querySelector('main table[data-data-runs]')?.parentElement?.getBoundingClientRect().right ?? 0)),
+            // Task 7: the tiles' right edge, and any tile whose words overflow it.
+            tiles: await page.evaluate(() => {
+              const ts = [...document.querySelectorAll('main [data-tile]')].filter((t) => t.checkVisibility())
+              return { right: Math.round(Math.max(0, ...ts.map((t) => t.getBoundingClientRect().right))), cut: ts.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.getAttribute('data-tile')) }
+            }),
+          })
+          await close(page)
+        }
       }
       for (const how of ['failed', 'loading']) {
         const page = await fresh(375)
@@ -549,69 +565,80 @@ await run(async () => {
         seen.push({ state: how, width: await page.evaluate(() => document.documentElement.scrollWidth) })
         await close(page)
       }
-      verdict('narrow at 375 px nothing is wider than the window, the runs table\'s box and the tiles included, no tile\'s words cut', seen.every((s) => s.width <= 375 && (s.table ?? 0) <= 375 && (s.tiles?.right ?? 0) <= 375 && (s.tiles?.cut.length ?? 0) === 0) && seen.filter((s) => s.table).length === 5 && seen.filter((s) => (s.tiles?.right ?? 0) > 0).length === 4, seen)
+      verdict('narrow at 375 px nothing is wider than the window, the runs table\'s box and the tiles included, no tile\'s words cut', seen.every((s) => s.width <= 375 && (s.table ?? 0) <= 375 && (s.tiles?.right ?? 0) <= 375 && (s.tiles?.cut.length ?? 0) === 0) && seen.filter((s) => s.table).length === 5 && seen.filter((s) => s.table).every((s) => s.tab === 'run') && seen.filter((s) => (s.tiles?.right ?? 0) > 0).length === 8, seen)
     }
 
-    // ---- order (task 8) ------------------------------------------------------------------------------------------
+    // ---- order (task 8; round 1 task 10) ---------------------------------------------------------------------------
+    // Each tab at its address: Tab from the title reaches the filters, "Download CSV", the tab shown (the list's one
+    // stop), its panel (the kit makes a tab panel a stop), then what the panel holds: every tile in order, or the
+    // table's box where it scrolls and the first three rows' Details and JSON. Nothing of a hidden tab is reached.
     if (parts.includes('order')) {
-      for (const width of [1440, 375]) {
-        const page = await open('#data', width)
-        // What Tab must reach, read from the page: the filters, the button, every tile, the table's box if it scrolls,
-        // the first three rows' two links.
-        const want = await page.evaluate(() => {
-          const main = /** @type {HTMLElement} */ (document.querySelector('main'))
-          const box = /** @type {HTMLElement} */ (main.querySelector('table[data-data-runs]')?.parentElement)
-          const links = [...main.querySelectorAll('table[data-data-runs] tbody tr[data-run-id]')].slice(0, 3).flatMap((tr) => [...tr.querySelectorAll('a')].map((a) => `link ${a.getAttribute('aria-label')}`))
-          return [
-            ...[...main.querySelectorAll('[data-data-filters] [data-control]')].map((e) => `control ${/** @type {HTMLElement} */ (e).dataset.control}`),
-            'button Download CSV',
-            ...[...main.querySelectorAll('[data-data-tiles] [data-tile]')].map((t) => `tile ${t.closest('[data-data-tiles]')?.getAttribute('data-data-tiles')} ${t.getAttribute('data-tile')}`),
-            ...(box && box.tabIndex === 0 ? ['box Runs'] : []),
-            ...links,
-          ]
-        })
-        await page.evaluate(() => {
-          const h = /** @type {HTMLElement} */ (document.querySelector('main h1'))
-          h.tabIndex = -1
-          h.focus()
-        })
-        /** @type {{ what: string, ring: boolean }[]} */
-        const stops = []
-        for (let i = 0; i < want.length; i++) {
-          await page.keyboard.press('Tab')
-          // The kit's ring fades in (its colour transitions); read it once it has (a read at once missed the search
-          // field's ring about one run in two).
-          await page.waitForTimeout(150)
-          stops.push(
-            await page.evaluate(() => {
-              const el = /** @type {HTMLElement} */ (document.activeElement)
-              const c = getComputedStyle(el)
-              const ring = el.matches(':focus-visible') && ((c.boxShadow !== 'none' && c.boxShadow !== '' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow)) || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && c.outlineColor !== 'rgba(0, 0, 0, 0)'))
-              const what = el.dataset.control
-                ? `control ${el.dataset.control}`
-                : el.hasAttribute('data-data-csv')
-                  ? `button ${el.textContent?.trim()}`
-                  : el.hasAttribute('data-tile')
-                    ? `tile ${el.closest('[data-data-tiles]')?.getAttribute('data-data-tiles')} ${el.getAttribute('data-tile')}`
-                    : el.querySelector(':scope > table[data-data-runs]')
-                      ? `box ${el.getAttribute('aria-label')}`
-                      : el.tagName === 'A'
-                        ? `link ${el.getAttribute('aria-label')}`
-                        : `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}`
-              return { what, ring }
-            }),
+      for (const width of [1440, 375])
+        for (const tab of DATA_TABS) {
+          const page = await open(tab === 'platform' ? '#data' : `#data?by=${tab}`, width)
+          const want = await page.evaluate((tab) => {
+            const main = /** @type {HTMLElement} */ (document.querySelector('main'))
+            const panel = /** @type {HTMLElement} */ (main.querySelector(`[data-data-tab-panel="${tab}"]`))
+            const box = /** @type {HTMLElement | undefined} */ (panel.querySelector('table[data-data-runs]')?.parentElement ?? undefined)
+            const links = [...panel.querySelectorAll('table[data-data-runs] tbody tr[data-run-id]')].slice(0, 3).flatMap((tr) => [...tr.querySelectorAll('a')].map((a) => `link ${a.getAttribute('aria-label')}`))
+            return [
+              ...[...main.querySelectorAll('[data-data-filters] [data-control]')].map((e) => `control ${/** @type {HTMLElement} */ (e).dataset.control}`),
+              'button Download CSV',
+              `tab ${tab}`,
+              `panel ${tab}`,
+              ...[...panel.querySelectorAll('[data-data-tiles] [data-tile]')].map((t) => `tile ${t.closest('[data-data-tiles]')?.getAttribute('data-data-tiles')} ${t.getAttribute('data-tile')}`),
+              ...(box && box.tabIndex === 0 ? ['box Runs'] : []),
+              ...links,
+            ]
+          }, tab)
+          await page.evaluate(() => {
+            const h = /** @type {HTMLElement} */ (document.querySelector('main h1'))
+            h.tabIndex = -1
+            h.focus()
+          })
+          /** @type {{ what: string, ring: boolean }[]} */
+          const stops = []
+          for (let i = 0; i < want.length; i++) {
+            await page.keyboard.press('Tab')
+            // The kit's ring fades in (its colour transitions); read it once it has (a read at once missed the search
+            // field's ring about one run in two).
+            await page.waitForTimeout(150)
+            stops.push(
+              await page.evaluate(() => {
+                const el = /** @type {HTMLElement} */ (document.activeElement)
+                const c = getComputedStyle(el)
+                const ring = el.matches(':focus-visible') && ((c.boxShadow !== 'none' && c.boxShadow !== '' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow)) || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && c.outlineColor !== 'rgba(0, 0, 0, 0)'))
+                const what = el.dataset.control
+                  ? `control ${el.dataset.control}`
+                  : el.hasAttribute('data-data-csv')
+                    ? `button ${el.textContent?.trim()}`
+                    : el.getAttribute('role') === 'tab'
+                      ? `tab ${el.getAttribute('data-data-tab')}`
+                      : el.getAttribute('role') === 'tabpanel'
+                        ? `panel ${el.getAttribute('data-data-tab-panel')}`
+                        : el.hasAttribute('data-tile')
+                          ? `tile ${el.closest('[data-data-tiles]')?.getAttribute('data-data-tiles')} ${el.getAttribute('data-tile')}`
+                          : el.querySelector(':scope > table[data-data-runs]')
+                            ? `box ${el.getAttribute('aria-label')}`
+                            : el.tagName === 'A'
+                              ? `link ${el.getAttribute('aria-label')}`
+                              : `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 30)}`
+                return { what, ring }
+              }),
+            )
+          }
+          const got = stops.map((x) => x.what)
+          const wrong = got.findIndex((w, i) => w !== want[i])
+          const noRing = stops.filter((x) => !x.ring).map((x) => x.what)
+          const tiles = want.filter((w) => w.startsWith('tile')).length
+          const least = tab === 'run' ? 5 + 2 + 6 : 5 + 2 + (tab === 'platform' ? 12 : 48)
+          verdict(
+            `order at ${width}, the ${tab} tab: Tab from the title reaches the four filters, "Download CSV", the tab, its panel, ${tab === 'run' ? `${want.includes('box Runs') ? 'the table\'s box, ' : ''}the first three rows' Details and JSON` : `all ${tiles} tiles in order`}; each with a ring`,
+            wrong < 0 && noRing.length === 0 && want.length >= least,
+            wrong < 0 ? { stops: got.length, noRing } : { at: wrong, want: want[wrong], got: got[wrong], noRing },
           )
+          await close(page)
         }
-        const got = stops.map((x) => x.what)
-        const wrong = got.findIndex((w, i) => w !== want[i])
-        const noRing = stops.filter((x) => !x.ring).map((x) => x.what)
-        verdict(
-          `order at ${width}: Tab from the title reaches the four filters, "Download CSV", all ${want.filter((w) => w.startsWith('tile')).length} tiles in order${want.includes('box Runs') ? ', the table\'s box' : ''}, then the first three rows' Details and JSON; each with a ring`,
-          wrong < 0 && noRing.length === 0 && want.length >= 5 + 60 + 6,
-          wrong < 0 ? { stops: got.length, noRing } : { at: wrong, want: want[wrong], got: got[wrong], noRing },
-        )
-        await close(page)
-      }
     }
 
     // ---- regions (task 8) ----------------------------------------------------------------------------------------
@@ -640,24 +667,26 @@ await run(async () => {
             W,
             filters: edge(card),
             totals: edge(main.querySelector('[data-data-totals]')),
-            tiles: [...main.querySelectorAll('[data-data-tiles]')].map((g) => edge(g.closest('[data-slot="card"]'))),
-            runs: edge(main.querySelector('table[data-data-runs]')?.closest('[data-slot="card"]')),
+            download: edge(main.querySelector('[data-data-tabs]')?.closest('[data-slot="card"]')),
+            tiles: [...main.querySelectorAll('[data-data-tiles]')].filter((g) => g.checkVisibility()).length,
+            noRows: main.querySelector('[data-data-tab-panel="platform"] [data-data-no-rows]')?.checkVisibility() ?? false,
             outOfCard: inCard,
             cut,
           }
         })
         const inside = (/** @type {{ left: number, right: number } | null} */ r) => !!r && r.left >= 0 && r.right <= s.W
-        const good = inside(s.filters) && inside(s.totals) && inside(s.runs) && s.tiles.every(inside) && s.tiles.length === (state === 'no rows' ? 0 : 2) && s.outOfCard.length === 0 && s.cut.length === 0
+        const good = inside(s.filters) && inside(s.totals) && inside(s.download) && s.tiles === (state === 'no rows' ? 0 : 1) && s.noRows === (state === 'no rows') && s.outOfCard.length === 0 && s.cut.length === 0
         ok = ok && good
         seen.push({ state, ...s, good })
         await close(page)
       }
-      verdict('regions at 375 px each region (filter card, totals, tile panels, Runs panel) inside the window, every filter inside its card, no total cut; no tile panel with no rows', ok, seen)
+      verdict('regions at 375 px each region (filter card, totals, "Download by") inside the window, every filter inside its card, no total cut; on the Platform tab its tiles, or with no rows the line that says so', ok, seen)
     }
 
     // ---- table (task 6) -----------------------------------------------------------------------------------------
     if (parts.includes('table')) {
-      for (const [width, hash] of /** @type {[number, string][]} */ ([[1440, '#data'], [375, '#data'], [1440, '#data?q=zzz'], [375, '#data?hw=RNGD&dtask=image-text']])) {
+      // On the Run tab (round 1 task 10), where the table is shown.
+      for (const [width, hash] of /** @type {[number, string][]} */ ([[1440, '#data?by=run'], [375, '#data?by=run'], [1440, '#data?q=zzz&by=run'], [375, '#data?hw=RNGD&dtask=image-text&by=run']])) {
         const page = await open(hash, width)
         const s = await page.evaluate(() => {
           const table = /** @type {HTMLTableElement} */ (document.querySelector('main table[data-data-runs]'))
@@ -673,7 +702,7 @@ await run(async () => {
             rowHeaders: rows.filter((r) => r.querySelectorAll('th[scope="row"]').length === 1 && /** @type {HTMLTableRowElement} */ (r).cells[2]?.matches('th[scope="row"]')).length,
             links: names.length,
             uniqueNames: new Set(names).size,
-            noRows: document.querySelector('main [data-data-no-rows]')?.textContent ?? null,
+            noRows: table.querySelector('[data-data-no-rows]')?.textContent ?? null,
           }
         })
         const named = await page.getByRole('table', { name: 'Runs', exact: true }).count()
@@ -688,7 +717,7 @@ await run(async () => {
 
     // ---- tone (task 6) ------------------------------------------------------------------------------------------
     if (parts.includes('tone')) {
-      const page = await open('#data')
+      const page = await open('#data?by=run')
       const s = await page.evaluate(() => {
         const probe = (/** @type {string} */ v) => {
           const p = document.createElement('span')
@@ -733,7 +762,7 @@ await run(async () => {
     // ---- details (task 6) ---------------------------------------------------------------------------------------
     if (parts.includes('details')) {
       for (const how of ['pointer', 'keys']) {
-        const start = '#data?hw=RNGD&kw_rngd=5'
+        const start = '#data?hw=RNGD&kw_rngd=5&by=run'
         const page = await open(start)
         const rowsOf = () => page.evaluate(() => [...document.querySelectorAll('main tbody tr[data-run-id]')].map((r) => /** @type {HTMLElement} */ (r).dataset.runId))
         const before = { ...(await at(page)), rows: await rowsOf(), shown: await shown(page) }
@@ -765,7 +794,7 @@ await run(async () => {
     // ---- json (task 6) ------------------------------------------------------------------------------------------
     if (parts.includes('json')) {
       for (const how of ['pointer', 'keys']) {
-        const page = await open('#data?q=QWEN3')
+        const page = await open('#data?q=QWEN3&by=run')
         const before = await at(page)
         const id = (await page.locator('main tbody tr[data-run-id]').nth(1).getAttribute('data-run-id')) ?? ''
         const link = page.locator('main tbody tr[data-run-id]').nth(1).getByRole('link', { name: `JSON, ${id}`, exact: true })
@@ -844,17 +873,19 @@ await run(async () => {
       return release
     }
 
-    // ---- names (task 7) -----------------------------------------------------------------------------------------
+    // ---- names (task 7; round 1 task 10) ----------------------------------------------------------------------------
     if (parts.includes('names')) {
       const page = await open('#data')
       /** @type {unknown[]} */
       const bad = []
       let named = 0
       for (const [kind, title] of /** @type {const} */ ([['platform', 'Download by platform'], ['model', 'Download by model']])) {
+        // Each group is read on its own tab, shown (#19): a hidden one is not in the accessibility tree.
+        await chooseDataTab(page, kind)
         const group = page.getByRole('group', { name: title, exact: true })
         const snap = await group.ariaSnapshot()
         const names = [...snap.matchAll(/- button "((?:[^"\\]|\\.)*)"/g)].map((m) => (m[1] ?? '').replace(/\\(.)/g, '$1'))
-        const drawn = await page.locator(`main [data-data-tiles="${kind}"] [data-tile]`).evaluateAll((bs) => bs.map((b) => ({ name: b.querySelector('[data-slot="item-title"]')?.textContent ?? '', line: b.querySelector('[data-slot="item-description"]')?.textContent ?? '' })))
+        const drawn = await page.locator(`main [data-data-tab-panel="${kind}"] [data-data-tiles="${kind}"] [data-tile]`).evaluateAll((bs) => bs.map((b) => ({ name: b.querySelector('[data-slot="item-title"]')?.textContent ?? '', line: b.querySelector('[data-slot="item-description"]')?.textContent ?? '' })))
         if (names.length !== drawn.length || names.length === 0) bad.push({ kind, names: names.length, drawn: drawn.length })
         for (const [i, d] of drawn.entries()) {
           named++
@@ -863,22 +894,43 @@ await run(async () => {
         }
       }
       verdict('names every tile\'s accessible name holds its name and its line, in groups named by their panels\' titles', bad.length === 0 && named === 60, bad.length ? bad.slice(0, 5) : `${named} tiles named`)
-      // Keyboard: from "Download CSV", Tab reaches every tile in order, each with a ring.
-      await page.locator('main [data-data-csv]').focus()
-      /** @type {{ tile: string | null, kind: string | null, ring: boolean }[]} */
+      await close(page)
+      // Keyboard: from "Download CSV", Tab reaches the Platform tab, its panel, then every platform tile in order, each
+      // with a ring; on the Model tab (ArrowRight on the tab), Tab reaches its panel, then the model tiles in order.
+      const kb = await open('#data')
+      const stop = () =>
+        kb.evaluate(() => {
+          const a = /** @type {HTMLElement} */ (document.activeElement)
+          const what = a.getAttribute('role') === 'tab' ? `tab:${a.getAttribute('data-data-tab')}` : a.getAttribute('role') === 'tabpanel' ? `panel:${a.getAttribute('data-data-tab-panel')}` : `${a.closest('[data-data-tiles]')?.getAttribute('data-data-tiles') ?? null}:${a.getAttribute('data-tile')}`
+          return { what, ring: a.matches(':focus-visible') && getComputedStyle(a).boxShadow !== 'none' }
+        })
+      await kb.locator('main [data-data-csv]').focus()
+      /** @type {{ what: string, ring: boolean }[]} */
       const stops = []
       for (let i = 0; i < 14; i++) {
-        await page.keyboard.press('Tab')
-        stops.push(
-          await page.evaluate(() => {
-            const a = /** @type {HTMLElement} */ (document.activeElement)
-            return { tile: a.getAttribute('data-tile'), kind: a.closest('[data-data-tiles]')?.getAttribute('data-data-tiles') ?? null, ring: a.matches(':focus-visible') && getComputedStyle(a).boxShadow !== 'none' }
-          }),
-        )
+        await kb.keyboard.press('Tab')
+        await kb.waitForTimeout(120)
+        stops.push(await stop())
       }
-      const want = await page.locator('main [data-tile]').evaluateAll((bs) => bs.slice(0, 14).map((b) => b.getAttribute('data-tile')))
-      verdict('names Tab from "Download CSV" reaches the 12 platform tiles, then the first model tiles, in order, each with a ring', JSON.stringify(stops.map((x) => x.tile)) === JSON.stringify(want) && stops.every((x) => x.ring) && stops[0]?.kind === 'platform' && stops[12]?.kind === 'model', stops.map((x) => `${x.kind}:${x.tile}${x.ring ? '' : ' (no ring)'}`))
-      await close(page)
+      const platforms = await kb.locator('main [data-data-tab-panel="platform"] [data-tile]').evaluateAll((bs) => bs.map((b) => `platform:${b.getAttribute('data-tile')}`))
+      // Back to the tab, and on to Model by the arrow key.
+      await kb.locator('main [role="tab"][data-data-tab="platform"]').focus()
+      await kb.keyboard.press('ArrowRight')
+      await kb.waitForFunction(() => document.querySelector('main [data-data-tab-panel="model"]')?.checkVisibility() === true, null, { timeout: 5000 })
+      /** @type {{ what: string, ring: boolean }[]} */
+      const onModel = [await stop()]
+      for (let i = 0; i < 4; i++) {
+        await kb.keyboard.press('Tab')
+        await kb.waitForTimeout(120)
+        onModel.push(await stop())
+      }
+      const models = await kb.locator('main [data-data-tab-panel="model"] [data-tile]').evaluateAll((bs) => bs.slice(0, 3).map((b) => `model:${b.getAttribute('data-tile')}`))
+      const want = ['tab:platform', 'panel:platform', ...platforms]
+      const wantModel = ['tab:model', 'panel:model', ...models]
+      verdict('names Tab from "Download CSV" reaches the Platform tab, its panel and the 12 platform tiles in order; on the Model tab, its panel and the model tiles in order; each with a ring',
+        JSON.stringify(stops.map((x) => x.what)) === JSON.stringify(want) && platforms.length === 12 && JSON.stringify(onModel.map((x) => x.what)) === JSON.stringify(wantModel) && [...stops, ...onModel].every((x) => x.ring),
+        { platform: stops.map((x) => `${x.what}${x.ring ? '' : ' (no ring)'}`), model: onModel.map((x) => `${x.what}${x.ring ? '' : ' (no ring)'}`) })
+      await close(kb)
     }
 
     // ---- fetch (task 7) -----------------------------------------------------------------------------------------
@@ -887,6 +939,9 @@ await run(async () => {
       const asked = runsAsked(page)
       await openDataNew(page, app.base, '#data')
       await page.waitForTimeout(300)
+      // Round 1 task 10: the model tiles are on their tab; choosing it asks for nothing.
+      await chooseDataTab(page, 'model')
+      await page.waitForTimeout(200)
       const atOpen = [...asked]
       const model = runsOf('model', 'bge-m3')
       const f1 = await download(page, () => tile(page, 'model', 'bge-m3').click())
@@ -897,6 +952,7 @@ await run(async () => {
       const shared = index.runs.find((r) => r.id === model[0])
       const platKey = `${shared?.hw}|${shared?.backend}|${shared?.ver}`
       const plat = runsOf('platform', platKey)
+      await chooseDataTab(page, 'platform')
       const f3 = await download(page, () => tile(page, 'platform', platKey).click())
       const third = asked.slice(first.length + second.length)
       const want = refBytes('default', 'model', 'bge-m3')
@@ -939,6 +995,7 @@ await run(async () => {
       const release = await holdRun(page, heldId)
       await openDataNew(page, app.base, '#data')
       await page.waitForTimeout(150)
+      await chooseDataTab(page, 'model')
       // By keyboard: focus the tile, Enter.
       await tile(page, 'model', 'bge-m3').focus()
       await page.keyboard.press('Enter')
@@ -972,9 +1029,20 @@ await run(async () => {
       verdict('held meanwhile another tile saves its file, the Hardware filter changes the page, and a tile under it saves the file of the new filters; the held tile stays busy',
         other.bytes.equals(refBytes('default', 'model', 'gpt-oss-120b')) && totalsBefore[0] === '212' && totalsAfter[0] !== '212' && stillBusy.busy === 'true' && under.bytes.equals(refBytes('hw=RNGD', 'model', underKey)),
         { other: other.name, totalsBefore, totalsAfter, stillBusy, under: under.name })
-      // The file comes: the file of the click (no filter), not of the filters now (hw=RNGD).
+      // Round 1 task 10 (F20): the tab changes while the file is held (to Run, then Platform): nothing stops the build.
+      await chooseDataTab(page, 'run')
+      await page.waitForTimeout(200)
+      const onRun = { status: await statusText(page), busy: (await tileState(page, 'model', 'bge-m3')).busy, saved: saved.count() }
+      const toPlatform = tabShown(await chooseDataTab(page, 'platform'), 'platform')
+      // The file comes: the file of the click (no filter), not of the filters now (hw=RNGD), with the Platform tab shown.
       const late = await download(page, async () => release())
       await page.waitForTimeout(200)
+      const shownAtSave = (await page.evaluate(() => [...document.querySelectorAll('main [data-data-tab-panel]')].filter((p) => p.checkVisibility()).map((p) => p.getAttribute('data-data-tab-panel')))).join()
+      // (The status line then says the last event, the other tile's file saved; the held tile is still busy.)
+      verdict('held a tab change while the file is held (to Run, then Platform) stops nothing: the tile still busy, nothing saved early; the file is saved with the Platform tab shown',
+        onRun.busy === 'true' && onRun.saved === 2 && toPlatform.controls && shownAtSave === 'platform' && late.name === 'furiosa-perf_bge-m3.csv',
+        { onRun, toPlatform, shownAtSave, late: late.name })
+      await chooseDataTab(page, 'model')
       const free = await tileState(page, 'model', 'bge-m3')
       const all = await saved.all()
       const clickFile = refBytes('default', 'model', 'bge-m3')
@@ -994,7 +1062,7 @@ await run(async () => {
         const runs = runsOf('model', 'bge-m3')
         const bad = /** @type {string} */ (runs[1])
         await page.route(runPath(bad), (route) => (how === '503' ? route.fulfill({ status: 503, body: 'down' }) : route.abort('failed')))
-        await openDataNew(page, app.base, '#data')
+        await openDataNew(page, app.base, '#data?by=model')
         await page.waitForTimeout(150)
         const line = await tileState(page, 'model', 'bge-m3')
         await tile(page, 'model', 'bge-m3').click()
@@ -1027,7 +1095,7 @@ await run(async () => {
       const asked = runsAsked(page)
       const heldId = /** @type {string} */ (runsOf('model', 'bge-m3')[1])
       const release = await holdRun(page, heldId)
-      await openDataNew(page, app.base, '#data')
+      await openDataNew(page, app.base, '#data?by=model')
       // Slice 7 task 9, Codex code review #5 and #6: the held file must have been asked for, RNGD vs GPU drawn and Data's
       // controls gone before the release, so a Data page still mounted under #summary cannot pass; and every file saved
       // in the whole scenario is counted, a late second one included.
@@ -1052,7 +1120,7 @@ await run(async () => {
     // and nothing throws. Every file saved in 2 s after the press is counted.
     if (parts.includes('race')) {
       for (const [typed, key, runs] of /** @type {const} */ ([['QWEN3', 'bge-m3', '23'], ['bge', 'bge-reranker-v2-m3', '6']])) {
-        const page = await open('#data')
+        const page = await open('#data?by=model')
         const got = saves(page)
         const box = await tile(page, 'model', key).boundingBox()
         await search(page).click()
@@ -1065,7 +1133,190 @@ await run(async () => {
         const files = await got.all()
         const state = { hash: (await at(page)).hash, totals: await totals(page), files: files.map((f) => f.name) }
         const right = files.every((f) => f.name === `furiosa-perf_${key}.csv` && f.bytes.equals(refBytes('default', 'model', key)))
-        verdict(`race "${typed}" typed, then the ${key} tile pressed by pointer: the search applied, and no file but that tile's, at most once`, state.hash === `#data?q=${typed}` && state.totals[0] === runs && files.length <= 1 && right, state)
+        verdict(`race "${typed}" typed, then the ${key} tile pressed by pointer: the search applied, and no file but that tile's, at most once`, state.hash === `#data?by=model&q=${typed}` && state.totals[0] === runs && files.length <= 1 && right, state)
+        await close(page)
+      }
+    }
+
+    // ---- tabs (round 1 task 10; F20, F21; the round plan's Codex review, #19, #20, #22) ---------------------------------
+    if (parts.includes('tabs')) {
+      /** The panel and its tabs, as assistive technology and the reader meet them. @param {Page} page */
+      const state = (page) =>
+        page.evaluate(() => {
+          const main = /** @type {HTMLElement} */ (document.querySelector('main'))
+          const lists = [...main.querySelectorAll('[data-data-tabs] [role="tablist"]')]
+          const tabs = [...main.querySelectorAll('[data-data-tabs] [role="tab"]')]
+          // Drawn, whatever the attributes say (a panel marked hidden but drawn is seen).
+          const shown = [...main.querySelectorAll('[data-data-tab-panel]')].filter((p) => p.checkVisibility())
+          const panel = shown[0]
+          const a = /** @type {HTMLElement | null} */ (document.activeElement)
+          const c = a ? getComputedStyle(a) : null
+          return {
+            hash: location.hash,
+            length: history.length,
+            lists: lists.map((l) => l.getAttribute('aria-label')),
+            tabs: tabs.map((t) => (t.textContent ?? '').trim()),
+            selected: tabs.filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.getAttribute('data-data-tab')),
+            stops: tabs.filter((t) => /** @type {HTMLElement} */ (t).tabIndex === 0).map((t) => t.getAttribute('data-data-tab')),
+            shown: shown.map((p) => p.getAttribute('data-data-tab-panel')),
+            // The panel shown is the one the selected tab controls, and is labelled by it.
+            paired: !!panel && !(/** @type {HTMLElement} */ (panel).hidden) && tabs.some((t) => t.getAttribute('aria-selected') === 'true' && t.getAttribute('aria-controls') === panel.id && panel.getAttribute('aria-labelledby') === t.id),
+            focus: a?.getAttribute('role') === 'tab' ? `tab ${a.getAttribute('data-data-tab')}` : a?.getAttribute('role') === 'tabpanel' ? `panel ${a.getAttribute('data-data-tab-panel')}` : a?.hasAttribute('data-tile') ? `tile ${a.getAttribute('data-tile')}` : a?.tagName === 'A' ? `link ${a.getAttribute('aria-label')}` : a ? `${a.tagName.toLowerCase()} ${a.getAttribute('aria-label') ?? ''}`.trim() : null,
+            ring: !!a && !!c && a.matches(':focus-visible') && c.boxShadow !== 'none' && c.boxShadow !== '',
+          }
+        })
+      /** One tab shown, as it should be. @param {Awaited<ReturnType<typeof state>>} x @param {string} tab */
+      const one = (x, tab) => x.selected.join() === tab && x.stops.join() === tab && x.shown.join() === tab && x.paired
+
+      // What assistive technology meets (#20): one tab list named "Download by", its three tabs, one selected.
+      {
+        const page = await open('#data')
+        const list = await page.getByRole('tablist', { name: 'Download by', exact: true }).count()
+        const tabs = await page.getByRole('tablist', { name: 'Download by', exact: true }).getByRole('tab').evaluateAll((ts) => ts.map((t) => `${(t.textContent ?? '').trim()}${t.getAttribute('aria-selected') === 'true' ? ' (selected)' : ''}`))
+        const panel = await page.getByRole('tabpanel', { name: 'Platform', exact: true }).count()
+        const hidden = await page.getByRole('tabpanel').count()
+        const x = await state(page)
+        verdict('tabs one tab list named "Download by": Platform (selected), Model, Run; one panel reached, named by its tab; the other two hidden from assistive technology (#19, #20)',
+          list === 1 && JSON.stringify(tabs) === JSON.stringify(['Platform (selected)', 'Model', 'Run']) && panel === 1 && hidden === 1 && one(x, 'platform') && JSON.stringify(x.lists) === JSON.stringify(['Download by']),
+          { list, tabs, panel, panels: hidden, x })
+        await close(page)
+      }
+
+      // By keyboard (#20): Tab from "Download CSV" to the tab; the arrows, Home and End move the focus and choose, with the
+      // ring on the tab; each choice replaces the address with `by` alone; Tab enters the panel, then its first control.
+      {
+        const page = await open('#data?kw_rngd=5&foo=bar')
+        const start = await at(page)
+        await page.locator('main [data-data-csv]').focus()
+        await page.keyboard.press('Tab')
+        await page.waitForTimeout(150)
+        const first = await state(page)
+        /** @type {{ key: string, want: string, x: Awaited<ReturnType<typeof state>>, ok: boolean }[]} */
+        const steps = []
+        for (const [key, want] of /** @type {const} */ ([['ArrowRight', 'model'], ['ArrowRight', 'run'], ['ArrowRight', 'platform'], ['ArrowLeft', 'run'], ['Home', 'platform'], ['End', 'run'], ['ArrowLeft', 'model']])) {
+          await page.keyboard.press(key)
+          await page.waitForFunction((t) => document.querySelector(`main [data-data-tab-panel="${t}"]`)?.checkVisibility() === true, want, { timeout: 5000 }).catch(() => null)
+          await page.waitForTimeout(200)
+          const x = await state(page)
+          const settings = settingsOf(x.hash)
+          const wantSettings = { kw_rngd: '5', foo: 'bar', ...(want === 'platform' ? {} : { by: want }) }
+          const ok = one(x, want) && x.focus === `tab ${want}` && x.ring && x.length === start.length && JSON.stringify(Object.entries(settings).sort()) === JSON.stringify(Object.entries(wantSettings).sort())
+          steps.push({ key, want, x, ok })
+        }
+        verdict('tabs by keyboard: Tab from "Download CSV" reaches the selected tab; the arrows (wrapping), Home and End move the focus and choose, the ring on the tab; each choice writes only `by` (Platform removes it), replacing the address',
+          first.focus === 'tab platform' && first.ring && steps.every((x) => x.ok), { first: { focus: first.focus, ring: first.ring }, steps: steps.map((x) => ({ key: x.key, want: x.want, ok: x.ok, hash: x.x.hash, focus: x.x.focus, ring: x.x.ring, shown: x.x.shown, added: x.x.length - start.length })) })
+        // Tab from the tab enters its panel, then its first control: on Model, the first model tile.
+        await page.keyboard.press('Tab')
+        await page.waitForTimeout(150)
+        const inPanel = await state(page)
+        await page.keyboard.press('Tab')
+        await page.waitForTimeout(150)
+        const firstControl = await state(page)
+        const firstTile = await page.locator('main [data-data-tab-panel="model"] [data-tile]').first().getAttribute('data-tile')
+        verdict('tabs Tab from the chosen tab enters its panel (a stop, with a ring), then its first control', inPanel.focus === 'panel model' && inPanel.ring && firstControl.focus === `tile ${firstTile}` && firstControl.ring, { inPanel: { focus: inPanel.focus, ring: inPanel.ring }, firstControl: { focus: firstControl.focus, ring: firstControl.ring } })
+        await close(page)
+      }
+
+      // By pointer: a press on a tab chooses it, replacing the address; a reload keeps it; a press on the tab shown writes
+      // nothing; Back leaves Data, since no tab change added a step.
+      {
+        const page = await fresh()
+        await page.goto(app.base + '#summary')
+        await page.waitForSelector('main h1')
+        await page.waitForTimeout(300)
+        await page.getByRole('tab', { name: 'Data' }).first().click().catch(async () => page.getByRole('tab', { name: 'Data' }).last().click())
+        await page.waitForSelector('main [data-total]')
+        await page.waitForTimeout(250)
+        const start = await at(page)
+        await chooseDataTab(page, 'run')
+        await page.waitForTimeout(200)
+        const onRun = await state(page)
+        await page.reload()
+        await page.waitForSelector('main [data-total]')
+        await page.waitForTimeout(300)
+        const reloaded = await state(page)
+        await page.locator('main [role="tab"][data-data-tab="run"]').click()
+        await page.waitForTimeout(300)
+        const again = await state(page)
+        await chooseDataTab(page, 'model')
+        await page.waitForTimeout(200)
+        const onModel = await state(page)
+        await page.goBack()
+        await page.waitForFunction(() => location.hash.startsWith('#summary'), null, { timeout: 5000 }).catch(() => null)
+        await page.waitForTimeout(400)
+        const back = (await at(page)).hash
+        await page.goForward()
+        await page.waitForSelector('main [data-total]')
+        await page.waitForTimeout(400)
+        const forward = await state(page)
+        const ok =
+          start.hash === '#data' && onRun.hash === '#data?by=run' && one(onRun, 'run') && onRun.length === start.length && reloaded.hash === '#data?by=run' && one(reloaded, 'run') &&
+          again.hash === '#data?by=run' && again.length === start.length && onModel.hash === '#data?by=model' && onModel.length === start.length && back.startsWith('#summary') && forward.hash === '#data?by=model' && one(forward, 'model')
+        verdict('tabs by pointer: a press chooses the tab and replaces the address (by=run), a reload keeps it, a press on the tab shown writes nothing; Back leaves Data in one step, Forward returns to the last tab, shown', ok,
+          { start: start.hash, onRun: onRun.hash, reloaded: [reloaded.hash, reloaded.shown], again: again.hash, onModel: onModel.hash, added: onModel.length - start.length, back, forward: [forward.hash, forward.shown] })
+        await close(page)
+      }
+
+      // Old links and unknown values (F21; #22): every reference link opens on Platform; `by=model` and `by=run` on their
+      // tabs; an unknown, empty or other-case value on Platform; none is rewritten on arrival.
+      {
+        const page = await fresh()
+        /** @type {unknown[]} */
+        const bad = []
+        const cases = [
+          ...readDataLinks().map((l) => /** @type {[string, string]} */ ([l.new, 'platform'])),
+          ...(/** @type {[string, string][]} */ ([['#data?by=model', 'model'], ['#data?by=run&hw=RNGD', 'run'], ['#data?by=foo&foo=bar', 'platform'], ['#data?by=', 'platform'], ['#data?by=RUN', 'platform'], ['#data?by=Model&q=qwen', 'platform'], ['#data?by=platform', 'platform'], ['#data?by=%20run', 'platform']])),
+        ]
+        for (const [hash, tab] of cases) {
+          await openDataNew(page, app.base, hash)
+          await page.waitForTimeout(200)
+          const x = await state(page)
+          if (!one(x, tab) || x.hash !== hash) bad.push({ hash, tab, now: x.hash, selected: x.selected, shown: x.shown })
+        }
+        verdict(`tabs old links keep their meaning (#22): ${cases.length - 8} reference links open on Platform; by=model and by=run on theirs; an unknown, empty or other-case \`by\` on Platform; none rewritten`, bad.length === 0, bad.length ? bad : `${cases.length} addresses`)
+        await close(page)
+      }
+
+      // An unknown value stays through a filter change and a press on the tab shown (Platform), and goes only when another
+      // tab is chosen (F21, D110's rule).
+      {
+        const page = await open('#data?by=foo&kw_rngd=5')
+        await choose(page, 'Kind', 'baseline')
+        await waitSettings(page, (s) => s.kind === 'baseline')
+        await page.waitForTimeout(200)
+        const afterFilter = await state(page)
+        await page.locator('main [role="tab"][data-data-tab="platform"]').click()
+        await page.waitForTimeout(300)
+        const afterPlatform = await state(page)
+        await chooseDataTab(page, 'model')
+        await page.waitForTimeout(200)
+        const afterModel = await state(page)
+        await choose(page, 'Kind', 'All')
+        await waitSettings(page, (s) => !('kind' in s))
+        await page.waitForTimeout(200)
+        const modelAfterFilter = await state(page)
+        const ok =
+          JSON.stringify(settingsOf(afterFilter.hash)) === JSON.stringify({ by: 'foo', kw_rngd: '5', kind: 'baseline' }) && one(afterFilter, 'platform') &&
+          afterPlatform.hash === afterFilter.hash && JSON.stringify(settingsOf(afterModel.hash)) === JSON.stringify({ by: 'model', kw_rngd: '5', kind: 'baseline' }) && one(afterModel, 'model') &&
+          JSON.stringify(settingsOf(modelAfterFilter.hash)) === JSON.stringify({ by: 'model', kw_rngd: '5' }) && one(modelAfterFilter, 'model')
+        verdict('tabs an unknown `by` stays through a filter change and a press on Platform, and is replaced only by another tab; a filter change keeps the tab chosen', ok,
+          { afterFilter: afterFilter.hash, afterPlatform: afterPlatform.hash, afterModel: afterModel.hash, modelAfterFilter: [modelAfterFilter.hash, modelAfterFilter.shown] })
+        await close(page)
+      }
+
+      // With no rows, each tab says so, in its panel, shown.
+      {
+        const page = await open('#data?q=zzz')
+        /** @type {Record<string, string | null>} */
+        const said = {}
+        for (const tab of DATA_TABS) {
+          await chooseDataTab(page, tab)
+          said[tab] = await page.evaluate((t) => {
+            const line = document.querySelector(`main [data-data-tab-panel="${t}"] [data-data-no-rows]`)
+            return line?.checkVisibility() ? (line.textContent ?? '').trim() : null
+          }, tab)
+        }
+        verdict('tabs with no rows, each tab says "No run matches these filters.", seen', DATA_TABS.every((t) => said[t] === 'No run matches these filters.'), said)
         await close(page)
       }
     }

@@ -777,7 +777,8 @@ await run(async () => {
   // view, a search that matches nothing leaves the filters and the empty panels on screen: held, nothing moves. Deep in
   // the list (3,000 px), the same result lies wholly above the scroll: the region lets go, and the browser shows the end of
   // the new content, never a view of only empty space. The deep change comes by the address (the field is far above:
-  // typing in it would scroll it into view), as it would on Back or from another tab.
+  // typing in it would scroll it into view), as it would on Back or from another tab. Since round 1 task 10 the long list
+  // is the Run tab's table (`by=run`): the Platform tab, shown on arrival, is too short to clamp.
   if (parts.includes('jump') && (!scenarioArg || scenarioArg.startsWith('data-'))) {
     const NOTHING = 'zzzz-no-such-run'
     for (const sc of [
@@ -785,8 +786,8 @@ await run(async () => {
       { name: 'data-empties-deep', main: 3000, vp: /** @type {[number, number]} */ ([1440, 1000]) },
     ]) {
       if (scenarioArg && sc.name !== scenarioArg) continue
-      const page = await open('data', sc.vp[0], sc.vp[1])
-      const label = `jump ${sc.name} (#data ${sc.vp[0]}x${sc.vp[1]})`
+      const page = await open('data?by=run', sc.vp[0], sc.vp[1])
+      const label = `jump ${sc.name} (#data?by=run ${sc.vp[0]}x${sc.vp[1]})`
       try {
         const field = page.getByRole('searchbox', { name: 'Model or version' }).or(page.getByLabel('Model or version')).first()
         await field.evaluate((el) => el.setAttribute('data-sc-target', ''))
@@ -799,7 +800,7 @@ await run(async () => {
         const { before, samples, after } = await sampled(page, async () => {
           if (deep)
             await page.evaluate((q) => {
-              history.replaceState(history.state, '', `#data?q=${q}`)
+              history.replaceState(history.state, '', `#data?by=run&q=${q}`)
               window.dispatchEvent(new HashChangeEvent('hashchange'))
             }, NOTHING)
           else {
@@ -1353,7 +1354,8 @@ await run(async () => {
   // ---- back ----------------------------------------------------------------------------------------------------------
   if (parts.includes('back')) {
     {
-      const page = await open('data', 1440, 1000)
+      // The runs table is on the Run tab (round 1 task 10).
+      const page = await open('data?by=run', 1440, 1000)
       await wheel(page, 'main', 400, 8)
       // Into the runs table: as far as a visible "Details" link.
       for (let i = 0; i < 60; i++) {
@@ -1370,8 +1372,8 @@ await run(async () => {
       await settle(page)
       await page.waitForTimeout(600)
       const back = await snap(page)
-      verdict('back #data: the main area was scrolled before leaving (the measure needs a nonzero scroll)', before.main > 100, `main ${before.main}`)
-      verdict('back #data -> Details -> Back: the main area\'s scroll is put back', near(back.main, before.main) && back.hash === before.hash, `main ${before.main} -> run page ${onRun.main} (${onRun.hash.slice(0, 20)}…) -> Back ${back.main}`)
+      verdict('back #data?by=run: the main area was scrolled before leaving (the measure needs a nonzero scroll)', before.main > 100, `main ${before.main}`)
+      verdict('back #data?by=run -> Details -> Back: the main area\'s scroll is put back', near(back.main, before.main) && back.hash === before.hash, `main ${before.main} -> run page ${onRun.main} (${onRun.hash.slice(0, 20)}…) -> Back ${back.main}`)
       await page.context().close()
     }
     {
@@ -1401,6 +1403,10 @@ await run(async () => {
       const first = await snap(page)
       const dataTab = page.locator('nav[aria-label="Pages"]:visible [role="tab"]', { hasText: 'Data' }).first()
       await dataTab.click()
+      await settle(page)
+      // Round 1 task 10: the Platform tab, shown on arrival, is too short to scroll 100 px at 800; the Run tab (chosen by
+      // its trigger, which replaces the address and adds no entry) holds the long table.
+      await page.locator('main [role="tab"][data-data-tab="run"]').click()
       await settle(page)
       await wheel(page, 'main', 400, 3)
       const data = await snap(page)

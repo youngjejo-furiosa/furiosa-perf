@@ -34,6 +34,10 @@ export const DATA_WORDS = {
   filters: 'Filters',
   // Each row's two links, as the old page wrote them; heard with the row's run id (the plan's Codex review, #16).
   links: { details: 'Details', json: 'JSON' },
+  // Feedback round 1, task 10 (F20, Q9): the one panel the tiles and the table sit in, its title also the tab list's
+  // name, and its three tabs, Platform first. The old panels' titles above still name the tile groups.
+  downloadBy: 'Download by',
+  tabs: { platform: 'Platform', model: 'Model', run: 'Run' },
 } as const
 // A row link's accessible name: its words, then the run id, so two rows' links are told apart (#16).
 export const runLinkName = (words: string, id: string) => `${words}, ${id}`

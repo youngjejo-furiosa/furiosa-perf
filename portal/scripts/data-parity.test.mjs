@@ -20,9 +20,16 @@ describe('listProblems', () => {
   })
   it('the real list holds the differences the tasks recorded, each once', () => {
     const ids = DIFFERENCES.map((d) => d.id)
-    for (const id of ['D125 (1) names', 'D125 (2) tasks', 'D125 (3) unknown', 'D125 (4) colour', 'D125 (5) plurals', 'D125 (6) no rows', 'D125 (7) Runs title', 'D125 (8) kw_', 'en locale', 'D118 (1) guarded cell', 'D118 (2) CR quoted', 'D118 (3) head quoted', 'header guard'])
+    for (const id of ['D125 (1) names', 'D125 (2) tasks', 'D125 (3) unknown', 'D125 (4) colour', 'D125 (5) plurals', 'D125 (6) no rows', 'D125 (8) kw_', 'en locale', 'D118 (1) guarded cell', 'D118 (2) CR quoted', 'D118 (3) head quoted', 'header guard', 'Download by tabs', 'no rows on each tab'])
       expect(ids).toContain(id)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+  // Feedback round 1 task 10 (F20): the table sits on the Run tab with no title of its own, as on the old page, so the
+  // difference "a panel titled Runs" is gone from the list; two come in, each shown by a link.
+  it('round 1 task 10: D125 (7) gone; "Download by tabs" and "no rows on each tab" shown by a link', () => {
+    const ids = DIFFERENCES.map((d) => d.id)
+    expect(ids).not.toContain('D125 (7) Runs title')
+    for (const id of ['Download by tabs', 'no rows on each tab']) expect(DIFFERENCES.find((d) => d.id === id)?.shown).toBe('link')
   })
   it('a held entry whose test is in its file is fine; one whose test is not, or whose file is not, is named', () => {
     expect(listProblems([entry({ held: [{ file: 'a.test.ts', has: "it('holds the thing')" }] })], 5, undefined, read)).toEqual([])

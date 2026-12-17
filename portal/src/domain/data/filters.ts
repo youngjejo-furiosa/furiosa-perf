@@ -45,6 +45,23 @@ export function searchPatch(value: string, asked: string, typedAt: string | unde
   return filterPatch('q', value)
 }
 
+// Feedback round 1, task 10 (F20, F21; the round plan's Codex review, #22): the tab of "Download by", Platform first
+// (Q9). It is in the address under `by`, which no page of the old viewer or of the portal wrote before, so no address a
+// site made holds it: `model` and `run` name those tabs; no key, and any other value (empty, another case, `platform`),
+// is Platform, and an unknown value is not rewritten (D110's rule for a filter). Choosing a tab writes only `by` and
+// replaces the address (the store's default, D109); Platform removes the key; the tab already shown writes nothing,
+// so an unknown value stays until another tab is chosen.
+export type DataTab = 'platform' | 'model' | 'run'
+export const DATA_TABS: readonly DataTab[] = ['platform', 'model', 'run']
+export function readTab(settings: RawSettings): DataTab {
+  const by = Object.hasOwn(settings, 'by') ? settings['by'] : undefined
+  return by === 'model' || by === 'run' ? by : 'platform'
+}
+export function tabPatch(tab: DataTab, shown: DataTab): Patch | undefined {
+  if (tab === shown) return undefined
+  return { by: tab === 'platform' ? null : tab }
+}
+
 // Hardware in family order (RNGD, H100, H200, RTX, other), then by name: the table's and the tiles' order (D111).
 export const compareHardware = (a: string, b: string) => famOrder(a) - famOrder(b) || byName(a, b)
 

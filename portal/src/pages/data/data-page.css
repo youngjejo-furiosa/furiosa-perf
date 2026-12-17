@@ -34,6 +34,23 @@
   padding-inline-start: 0;
 }
 
+/* "Download by" (feedback round 1 task 10, F20): each tab's body, inside the kit's tab panel (never on it: a display
+ * rule there would undo the kit's `hidden` on the panels not shown). Its controls (task 11), the old panel's line, then
+ * the tiles, 16 px apart, as the card spaced its head and content. The Run tab holds the table and its caption as the
+ * Runs panel did. */
+.data-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+}
+/* The line above a tab's tiles: the old panel's description, in its type (the kit card's description, muted). With no
+ * rows, the line that says so, in the same type. */
+.data-tab-line {
+  margin: 0;
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground-muted);
+}
+
 /* The download tiles (D115): a tile fills its cell, so a row of tiles lines up, its text from the top, as RNGD vs GPU's
  * model tiles. */
 .data-tile {

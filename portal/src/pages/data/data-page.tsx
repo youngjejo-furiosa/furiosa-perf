@@ -1,7 +1,9 @@
 // The Data page (slice 7), ported as built in layout B2 (D106, D107): the head "Data"; one raised card of filters under
-// it (FilterBar); the four totals, each a kit Stat on its own raised card (D113); the runs table in its raised panel
-// with the old caption (RunsTable, D116). Task 5 drew the head, the filters, the totals and the states (D121); task 6
-// the table; task 7 the download tiles between the totals and the table (DownloadTiles, D115), and their builds (D120).
+// it (FilterBar); the four totals, each a kit Stat on its own raised card (D113); then "Download by" (DownloadPanel;
+// feedback round 1 task 10, F20), one raised panel with three tabs: Platform and Model hold the download tiles
+// (DownloadTiles, D115), Run the runs table with the old caption (RunsTable, D116). Task 5 drew the head, the filters,
+// the totals and the states (D121); task 6 the table; task 7 the tiles and their builds (D120). The tab shown is the
+// address's (`by`, readTab, F21); choosing one replaces the address, and the tab already shown writes nothing.
 //
 // What is asked comes from the address (readData), what is applied and offered from the index (resolveData: an unknown
 // value reads as All, D110), the rows from filterRuns, the totals from totals(), the words from DATA_WORDS. Every
@@ -19,14 +21,13 @@ import { Card, CardContent, Grid, Stat, useToast } from '@furiosa-ai/ui-kit/comp
 import { useMemo, useRef, useState } from 'react'
 import { useIndex, useLoadRuns, type Loadable, type SiteIndex } from '../../data'
 import { runsFile } from '../../domain/data/csv'
-import { filterPatch, filterRuns, readData, resolveData, searchPatch, sortRuns, type FilterKey } from '../../domain/data/filters'
+import { filterPatch, filterRuns, readData, readTab, resolveData, searchPatch, sortRuns, tabPatch, type DataTab, type FilterKey } from '../../domain/data/filters'
 import { DATA_WORDS, modelTiles, platformTiles, runRows, totals, type DataTotals, type Tile } from '../../domain/data/page'
 import { save } from '../../export/files'
 import { hashCodec, useHrefFor, useHrefWith, useRoute, useRouteNow, useSetSettings, type RawSettings } from '../../settings'
 import { OnePage, PageFailed, PageLoading } from '../../shell'
-import { DownloadTiles } from './download-tiles'
+import { DownloadPanel } from './download-panel'
 import { FilterBar } from './filter-bar'
-import { RunsTable } from './runs-table'
 import { createTileBuilds, type TileBuilds, type TileBuildsDeps, type TileBuildsView } from './tile-builds'
 import './data-page.css'
 
@@ -38,6 +39,8 @@ export interface DataViewProps {
   onFilter?(key: FilterKey, value: string): void
   onSearch?(value: string, typedAt: string | undefined): void
   onDownload?(): void
+  // A tab of "Download by" chosen (F21).
+  onTab?(tab: DataTab): void
   // A tile clicked: the page builds and saves its file (D120).
   onTile?(tile: Tile): void
   // The tiles whose files are being built (tileId), and the status line's words.
@@ -51,13 +54,13 @@ const NOTHING = () => {}
 const NONE: ReadonlySet<string> = new Set()
 const RUN_PAGE = (id: string) => hashCodec.write({ page: 'run', settings: { id } })
 
-export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = NOTHING, onDownload = NOTHING, onTile = NOTHING, busy = NONE, status = '', runHref = RUN_PAGE }: DataViewProps): React.JSX.Element {
+export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = NOTHING, onDownload = NOTHING, onTab = NOTHING, onTile = NOTHING, busy = NONE, status = '', runHref = RUN_PAGE }: DataViewProps): React.JSX.Element {
   const shown = useMemo(() => {
     if (index.state !== 'ready') return undefined
     const asked = readData(settings)
     const { applied, controls } = resolveData(index.value.runs, asked)
     const filtered = filterRuns(index.value.runs, applied)
-    return { asked, controls, totals: totals(filtered), platforms: platformTiles(filtered), models: modelTiles(filtered), rows: runRows(sortRuns(filtered)) }
+    return { asked, tab: readTab(settings), controls, totals: totals(filtered), platforms: platformTiles(filtered), models: modelTiles(filtered), rows: runRows(sortRuns(filtered)) }
   }, [index, settings])
   if (shown === undefined) {
     return (
@@ -68,9 +71,7 @@ export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = N
     <OnePage title={DATA_WORDS.title}>
       <FilterBar controls={shown.controls} search={shown.asked.q} at={at} onFilter={onFilter} onSearch={onSearch} onDownload={onDownload} />
       <Totals totals={shown.totals} />
-      <DownloadTiles kind="platform" tiles={shown.platforms} busy={busy} onPick={onTile} />
-      <DownloadTiles kind="model" tiles={shown.models} busy={busy} onPick={onTile} />
-      <RunsTable rows={shown.rows} runHref={runHref} />
+      <DownloadPanel tab={shown.tab} onTab={onTab} platforms={shown.platforms} models={shown.models} rows={shown.rows} busy={busy} onPick={onTile} runHref={runHref} />
       {/* What the tiles' builds are doing, for assistive technology (#17): outside the tiles, so it is heard wherever
           focus is, and drawn from the start, so a change to it is announced. */}
       <span role="status" className="data-hidden" data-data-status="">
@@ -150,6 +151,11 @@ export function DataPage(): React.JSX.Element {
         const runs = index.value.runs
         const file = runsFile(runs, resolveData(runs, readData(routeNow().settings)).applied)
         save(file.name, csvBlob(file.text))
+      }}
+      // F21: only `by`, replacing the address; the tab already shown writes nothing, so an unknown value stays.
+      onTab={(tab) => {
+        const patch = tabPatch(tab, readTab(routeNow().settings))
+        if (patch !== undefined) setSettings(patch)
       }}
       // The tile's file, from the filters at the click (#3); a click on a busy tile does nothing (#2).
       onTile={(tile) => {
