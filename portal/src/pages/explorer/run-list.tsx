@@ -37,6 +37,7 @@ import { ControlStack } from '../../shell'
 import { goneTitle, goneWhy, referenceNote, tickedNames, type GoneRun, type RunGroup, type RunPick } from '../../domain/explorer/run-list'
 import type { SeriesIdentity } from '../../domain/explorer/series'
 import './run-list.css'
+import { writeClipboard } from '../../shell/clipboard'
 
 export interface RunListProps {
   pick: RunPick
@@ -136,7 +137,7 @@ function CopyExact({ href, disabled }: { href: string; disabled: boolean }) {
   useEffect(() => () => clearTimeout(timer.current), [])
   const copy = () => {
     const written = href
-    navigator.clipboard.writeText(new URL(written, window.location.href).href).then(
+    writeClipboard(new URL(written, window.location.href).href).then(
       () => {
         clearTimeout(timer.current)
         setCopied(written)

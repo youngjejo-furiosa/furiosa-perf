@@ -3,6 +3,12 @@
 
 export type RegionName = 'column' | 'main'
 
+// A move the reader made that reaches a region without passing through it: the shell's page keys scroll the main area
+// from the body or the bar (use-page-keys.ts). The shell sends this event to the region first, so a scroll being put
+// back (use-region-memory.ts) stops, as it does for the reader's own wheel, touch, press or key inside the region, and
+// the new place is remembered (feedback round 1 task 13, Codex code review #7).
+export const REGION_READER_MOVE = 'portal-region-reader-move'
+
 export interface RegionMemory {
   save(entry: string, region: RegionName, top: number): void
   load(entry: string, region: RegionName): number | undefined

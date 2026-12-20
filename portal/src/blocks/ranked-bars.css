@@ -9,7 +9,9 @@
   padding-inline-start: 0;
 }
 
-/* A row's notes (D97; F28): a line of their own under the name, so the line break, not a dot, sets them apart; mono, in
+/* ui-kit-gap: a second line under a table row's header cell that the table's automatic column sizing measures as one
+ * line (kit ask K81).
+ * A row's notes (D97; F28): a line of their own under the name, so the line break, not a dot, sets them apart; mono, in
  * the subtle colour. Two notes on one row keep " · " between them (in this wrapper); each note is kept whole. An inline
  * block the cell's full width, not a block: it always takes a line of its own, while the table still sizes the Model
  * column from the name and the notes as one line, as it did before (a block let the column narrow by about 40 px at

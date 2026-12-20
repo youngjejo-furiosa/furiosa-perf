@@ -803,3 +803,35 @@ describe('entry identity leaves the address as written', () => {
     expect(window.entries).toEqual(['#data?q=a%20b&q=c%20d'])
   })
 })
+
+describe('two neighbouring entries with the same address (feedback round 1 task 13; Codex code review #2)', () => {
+  it('Back and Forward between them tell the subscribers once each, and the entry is the one reached', () => {
+    const { store, window, changed } = setup('#data?by=model')
+    const first = store.entry()
+    // The Data tab in the bar (a link), then the Model tab (a replace): the new entry has the first one's address.
+    window.navigate('#data')
+    store.set({ by: 'model' })
+    const second = store.entry()
+    expect(window.entries).toEqual(['#data?by=model', '#data?by=model'])
+    expect(second).not.toBe(first)
+    changed.mockClear()
+    window.back()
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(store.entry()).toBe(first)
+    window.forward()
+    expect(changed).toHaveBeenCalledTimes(2)
+    expect(store.entry()).toBe(second)
+  })
+
+  it('one step of Back still tells once (popstate and hashchange), and asking for the id tells nobody', () => {
+    const { store, window, changed } = setup('#explorer')
+    store.entry()
+    window.navigate('#data')
+    store.entry()
+    changed.mockClear()
+    window.back()
+    expect(changed).toHaveBeenCalledTimes(1)
+    store.entry()
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+})

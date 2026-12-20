@@ -97,6 +97,14 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
   let address: Address = { page: '', settings: {} }
   let route: CurrentRoute
   let seen = ''
+  // The entry id the store last saw with `seen` (feedback round 1 task 13, Codex code review #2): two neighbouring
+  // entries can hold the same address (the Data tab, then the Model tab, which replaces), and a step between them is a
+  // change of entry even though the address is the same.
+  let seenEntry: string | undefined
+  const markSeen = () => {
+    seen = where()
+    seenEntry = entryOf(win.history.state)
+  }
   // A Back that leave() asked for: the address it left from, and, once it has landed, the address it reached. While
   // either is current, leave() does nothing more. A replace written before the Back lands moves `from` with it; once it
   // has landed, any write by the store, or any other move, forgets it.
@@ -122,16 +130,17 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
     address = { page: addressPageOf(raw.page), settings }
     // Every replace keeps the entry's history state, its mark included.
     if (added) win.history.replaceState(win.history.state, '', codec.write(address))
-    seen = where()
+    markSeen()
     show()
   }
 
   const notify = () => {
     for (const listener of [...listeners]) listener()
   }
-  // popstate and hashchange both arrive for one step of Back; the second finds nothing new.
+  // popstate and hashchange both arrive for one step of Back; the second finds nothing new. A step to another entry with
+  // the same address is new all the same.
   const sync = () => {
-    if (where() === seen) return false
+    if (where() === seen && entryOf(win.history.state) === seenEntry) return false
     read(address.settings)
     if (leaving?.to === undefined && leaving !== undefined) {
       // The Back leave() asked for has landed: write what it keeps on the entry reached, before anyone is told.
@@ -140,7 +149,7 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
         if (url !== codec.write(address)) {
           address = next(leaving.keep)
           win.history.replaceState(win.history.state, '', url)
-          seen = where()
+          markSeen()
           show()
         }
       }
@@ -172,7 +181,7 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
     address = after
     if (history === 'push') win.history.pushState(mark === undefined ? null : { mark }, '', url)
     else win.history.replaceState(win.history.state, '', url)
-    seen = where()
+    markSeen()
     leaving = leaving !== undefined && leaving.to === undefined && history !== 'push' ? { ...leaving, from: seen } : undefined
     show()
     notify()
@@ -219,6 +228,8 @@ export function createSettingsStore(options: StoreOptions = {}): SettingsStore {
       const base = state !== null && typeof state === 'object' ? (state as Record<string, unknown>) : {}
       // No address given: the entry keeps its address exactly as it is written, encoding and all (arrival writes nothing).
       win.history.replaceState({ ...base, entry: id }, '')
+      // Giving the id is no move: the entry the store last saw is this one, with its id now.
+      if (where() === seen) seenEntry = id
       return id
     },
 

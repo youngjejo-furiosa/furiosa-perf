@@ -104,14 +104,17 @@ export function renameRecord(text, map) {
 
 /**
  * The record with every line of the named facts taken out, and each one's comparison's head count lowered to match.
+ * `where` lists, for each name, the comparison (or the link, for a value line) of each line taken out.
  * @param {string} text @param {readonly string[]} names
- * @returns {{ text: string, counts: number[] }}
+ * @returns {{ text: string, counts: number[], where: string[][] }}
  */
 export function takeOut(text, names) {
   const layout = layoutOf(text)
   const lines = text.split('\n')
   const read = lines.map((l) => readLine(l, layout))
   const counts = names.map(() => 0)
+  /** @type {string[][]} */
+  const where = names.map(() => [])
   /** @type {Map<string, number>} each group's last head row */
   const heads = new Map()
   /** @type {Set<number>} */
@@ -122,6 +125,7 @@ export function takeOut(text, names) {
     const i = names.findIndex((n) => pattern(n).test(/** @type {string} */ (r.name)))
     if (i < 0) continue
     counts[i] = (counts[i] ?? 0) + 1
+    where[i]?.push(r.group ?? r.cols[0] ?? '')
     gone.add(row)
     if (r.kind !== 'fact') continue
     const h = heads.get(/** @type {string} */ (r.group))
@@ -136,7 +140,7 @@ export function takeOut(text, names) {
     hr.cols[last] = `# ${n} facts, ${a} accepted, ${d} different`
     lines[h] = hr.cols.join('\t')
   }
-  return { text: lines.filter((_, row) => !gone.has(row)).join('\n'), counts }
+  return { text: lines.filter((_, row) => !gone.has(row)).join('\n'), counts, where }
 }
 
 /**
@@ -160,8 +164,19 @@ export function proveMap(saved, latest, map) {
   for (const [i, n] of news.entries()) if (!b1.counts[i]) throw new Error(`the map's new fact took no line out of the new record: ${n}`)
   const a = m.maskOld?.length ? maskOld(a2.text, m.maskOld) : a2.text
   const b = m.maskOld?.length ? maskOld(b1.text, m.maskOld) : b1.text
+  // A replacement stands where the fact it replaces stood: in the same comparisons, as many times in each (feedback
+  // round 1 task 13, Codex code review #6). Taking both out lowers both records' counts alike, so without this a new
+  // fact missing on one link would pass.
+  /** @type {string[]} */
+  const coverage = []
+  for (const [k, [from, to]] of (m.replace ?? []).entries()) {
+    const was = [...(a1.where[(m.drop ?? []).length + k] ?? [])].sort()
+    const is = [...(b1.where[(m.new ?? []).length + k] ?? [])].sort()
+    if (JSON.stringify(was) !== JSON.stringify(is))
+      coverage.push(`replace coverage: "${from}" stood in ${was.length} places, "${to}" stands in ${is.length}; only before: ${JSON.stringify(was.filter((w) => !is.includes(w)).slice(0, 5))}; only after: ${JSON.stringify(is.filter((w) => !was.includes(w)).slice(0, 5))}`)
+  }
   return {
-    diff: a === b ? [] : diffLines(a, b),
+    diff: [...coverage, ...(a === b ? [] : diffLines(a, b))],
     counts: { rename: a2.counts, drop: a1.counts.slice(0, (m.drop ?? []).length + (m.replace ?? []).length), new: b1.counts },
     saved: a,
     latest: b,

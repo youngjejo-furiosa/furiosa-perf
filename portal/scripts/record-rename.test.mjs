@@ -155,3 +155,34 @@ describe('proveMap', () => {
     expect(proveMap(SAVED, latest, [['multiple, header', 'multiple, basis line 2']]).diff).toEqual([])
   })
 })
+
+// Feedback round 1 task 13 (Codex code review #6): a replacement covers the same comparisons as the fact it replaces.
+describe('proveMap, a replacement\'s coverage', () => {
+  const SAVED2 = [
+    'link a\t# 1 facts, 0 accepted, 0 different',
+    'link a\told fact\tsame\t111111111111\t111111111111',
+    'link b\t# 1 facts, 0 accepted, 0 different',
+    'link b\told fact\tsame\t222222222222\t222222222222',
+    '',
+  ].join('\n')
+  const BOTH = [
+    'link a\t# 1 facts, 0 accepted, 0 different',
+    'link a\tnew fact\tsame\t333333333333\t333333333333',
+    'link b\t# 1 facts, 0 accepted, 0 different',
+    'link b\tnew fact\tsame\t444444444444\t444444444444',
+    '',
+  ].join('\n')
+  it('passes where the new fact stands in every comparison the old one stood in', () => {
+    expect(proveMap(SAVED2, BOTH, { replace: [['old fact', 'new fact']] }).diff).toEqual([])
+  })
+  it('planted fault: the new fact missing on one link fails, though the counts are lowered to match', () => {
+    const latest = BOTH.replace('link b\t# 1 facts', 'link b\t# 0 facts').replace('link b\tnew fact\tsame\t444444444444\t444444444444\n', '')
+    const r = proveMap(SAVED2, latest, { replace: [['old fact', 'new fact']] })
+    expect(r.diff.length).toBeGreaterThan(0)
+    expect(r.diff.join('\n')).toMatch(/old fact.*new fact/)
+  })
+  it('planted fault: the new fact twice on a link where the old one stood once fails', () => {
+    const latest = BOTH.replace('link a\t# 1 facts', 'link a\t# 2 facts').replace('link a\tnew fact\tsame\t333333333333\t333333333333', 'link a\tnew fact\tsame\t333333333333\t333333333333\nlink a\tnew fact\tsame\t555555555555\t555555555555')
+    expect(proveMap(SAVED2, latest, { replace: [['old fact', 'new fact']] }).diff.length).toBeGreaterThan(0)
+  })
+})

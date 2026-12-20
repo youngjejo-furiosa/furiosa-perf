@@ -38,6 +38,7 @@ import type { MetricContext, MetricDef, MetricId } from '../../domain/metrics'
 import { ViewBar } from '../../blocks/view-bar'
 import { Panel } from '../../shell'
 import './batches-panel.css'
+import { writeClipboard } from '../../shell/clipboard'
 
 // The card while it has no model: the files on their way, or one failed (Codex #20 on the B2 plan). What the chips and
 // the follow line show comes from the scenario the model will be built from; `children` is the loading line, or nothing.
@@ -226,7 +227,7 @@ function CopyAll({ conc, copyText }: CopyFor) {
     if (text === undefined) return
     const written = text
     const at = epoch.current
-    navigator.clipboard.writeText(written).then(
+    writeClipboard(written).then(
       () => {
         if (epoch.current !== at) return
         clearTimeout(timer.current)

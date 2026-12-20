@@ -2,6 +2,7 @@ import { Button, Stack } from '@furiosa-ai/ui-kit/components'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { shownCommand } from '../domain/commands'
 import './command-block.css'
+import { writeClipboard } from '../shell/clipboard'
 
 // How long Copy reads "Copied" (run.js:93 waits 1200 ms).
 export const COPIED_MS = 1200
@@ -31,7 +32,7 @@ export function CommandBlock({ command, label, caption, copyLabel = 'Copy' }: Co
   function copy(): void {
     const written = command
     // As before, a clipboard that refuses leaves the label as it is.
-    navigator.clipboard.writeText(written).then(
+    writeClipboard(written).then(
       () => {
         clearTimeout(timer.current)
         setCopiedText(written)
