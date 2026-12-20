@@ -229,7 +229,9 @@ export function drawnSummary() {
           const head = row.querySelector('th[scope="row"]')
           const notes = [...(head?.querySelectorAll('.ranked-bars-note') ?? [])]
           const name = head ? /** @type {Element} */ (head.cloneNode(true)) : null
-          name?.querySelectorAll('.ranked-bars-note').forEach((x) => x.remove())
+          // The name without its notes: from feedback round 1 task 11c (F28) the notes and the " · " between two sit in
+          // one wrapper, taken out whole, so no separator is left in the name (Codex #2 on the addendum).
+          name?.querySelectorAll('.ranked-bars-notes, .ranked-bars-note').forEach((x) => x.remove())
           const mult = row.querySelector('.ranked-bars-multiple')
           const colour = mult ? getComputedStyle(mult).color : ''
           return {
@@ -254,12 +256,22 @@ export function drawnSummary() {
     group || section
       ? {
           group: group?.getAttribute('aria-label') ?? null,
-          tiles: [...(group?.querySelectorAll('[data-shown-row]') ?? [])].map((b) => ({
-            model: t(b.querySelector('[data-slot="item-title"]')),
-            line: t(b.querySelector('[data-slot="item-description"]')),
-            pressed: b.getAttribute('aria-pressed'),
-            button: b.tagName === 'BUTTON',
-          })),
+          // Each tile's line as the old page wrote it: from feedback round 1 task 11c (F29) the multiple is the tile's
+          // last line (.model-tiles-figure), joined to the line again with " · ". The figure is read only as seen: its
+          // box drawn and its text as rendered (innerText), so a figure hidden or not drawn reads as none and the line
+          // differs from the old page's (Codex #10 on the addendum).
+          tiles: [...(group?.querySelectorAll('[data-shown-row]') ?? [])].map((b) => {
+            const line = t(b.querySelector('[data-slot="item-description"]'))
+            const fig = /** @type {HTMLElement | null} */ (b.querySelector('.model-tiles-figure'))
+            const box = fig?.getBoundingClientRect()
+            const seen = fig && box && box.width > 0 && box.height > 0 && fig.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? fig.innerText.replace(/ /g, ' ').replace(/\s+/g, ' ').trim() : ''
+            return {
+              model: t(b.querySelector('[data-slot="item-title"]')),
+              line: seen ? `${line} · ${seen}` : line,
+              pressed: b.getAttribute('aria-pressed'),
+              button: b.tagName === 'BUTTON',
+            }
+          }),
           heading: section ? t(section.querySelector('h3')) : null,
           comparison: section ? t(section.querySelector('h3')?.parentElement?.querySelector('p')) : null,
           legend: [...(chart?.querySelectorAll('[class~="ui-bar-chart-legend"]') ?? [])].map((g) => t(g)),

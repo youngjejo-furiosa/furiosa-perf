@@ -5,6 +5,10 @@ export interface PickTile {
   id: string
   title: string
   line: string
+  /** F29: the figure the tile is ranked by, drawn as its last line in the shared row figure, with the rows' colour rule
+   *  (dimmed: below 1×, from the ratio, Codex #1). Optional (Codex #9): Releases keeps Total at the end of `line` until
+   *  its task 9. */
+  figure?: { shown: string; dimmed: boolean }
   /** The picked tile: drawn selected, and said pressed (aria-pressed; Codex #23 on the slice 5 plan). */
   pressed: boolean
 }

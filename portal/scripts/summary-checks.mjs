@@ -48,9 +48,13 @@
 //   names     feedback round 1 task 9 (F19): at 1440 and 375, every ranked row's model name and every tile's title is
 //             16 px medium in the kit's sans (rows: the shared row-title class, 16/24; tiles: the kit Item's title at
 //             the md size, 16/22.4); a row's notes stay 12 px mono, regular; at 1440 no name is cut and the table
-//             doesn't scroll sideways. Names that wrap are listed, not failed
+//             doesn't scroll sideways. Names that wrap are listed, not failed. Task 11c (F28, F29): no note starts
+//             with "·", each row's notes on a line of their own under its name, whole, " · " between two; every
+//             multiple on the rows and the tiles 16 px mono regular at 20.8 px, in the text colour from 1× and muted
+//             below; each tile's figure seen as its last line, inside every box that clips it; none without a multiple
 //   rows      kit 0.1.2 upgrade (K19): at 1440 and 375 every ranked row whose name is one line is 56 to 57 px (within
-//             0.5), none shorter, and the head row keeps the kit's height
+//             0.5), none shorter, and the head row keeps the kit's height; task 11c (Codex #11): every track is its
+//             measured length in px, each bar its share of it
 //   race      the stale-result race (Codex #24): a run file of comparison A held, B chosen and drawn, then A answers
 //             late (or fails late, or Back is pressed while A loads): the page ends showing B, its controls, run IDs,
 //             values, tiles and chart those of B opened fresh
@@ -74,6 +78,10 @@ const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric',
 // The ranked table's head row, as the kit draws it at its default size, by window width (measured on kit 0.1.0,
 // 17 Dec; at 375 a head wraps): `rows` holds that the room added to the body rows (K19) never reaches the head.
 const RANKED_HEAD = /** @type {Record<number, number>} */ ({ 1440: 36, 375: 39.69 })
+// The ranked rows' track, in px (feedback round 1 task 11c; the addendum's Codex call #11): measured on the committed
+// page before F29 (20 Dec, `333830d`), 407.09 at 1440, and at 375 the track's floor (--ui-space-32), the table scrolling
+// in its own box. A bar's length is a share of the track, so the share alone cannot see the track shrink.
+const RANKED_TRACK = /** @type {Record<number, number>} */ ({ 1440: 407.09, 375: 128 })
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -958,6 +966,169 @@ await run(async () => {
           await page.close()
         }
       }
+      // Feedback round 1 task 11c (F28, F29; the addendum's Codex calls #1, #2, #10). The notes: none starts with "·",
+      // each row's notes on a line of their own under its name (the wrapper's top at or below the name's last line,
+      // its start at the name's start), each note whole (one line), 12 px mono; the name holds no "·". The figures:
+      // every multiple on the rows and every tile figure is 16 px, weight 400, the kit's mono, at 20.8 px line height,
+      // in the text colour from 1× and muted below (the blob's dimmed flag, from the ratio); each tile whose whole line
+      // (the blob's) ends with a multiple draws it, seen (its box drawn, read by innerText), as its last line, with
+      // the comparison alone above it, and its text box inside every box that clips it and inside the window; a tile
+      // with no multiple draws none. At 1440 no figure is cut.
+      /** @param {Page} page */
+      const readF = (page) =>
+        page.evaluate(() => {
+          const root = getComputedStyle(document.documentElement)
+          const first = (/** @type {string} */ f) => f.split(',')[0]?.trim().replace(/^["']|["']$/g, '') ?? ''
+          const mono = first(root.getPropertyValue('--ui-font-mono'))
+          const probe = (/** @type {string} */ token) => {
+            const e = document.createElement('span')
+            e.style.color = `var(${token})`
+            document.body.appendChild(e)
+            const c = getComputedStyle(e).color
+            e.remove()
+            return c
+          }
+          const tones = { text: probe('--ui-color-foreground'), muted: probe('--ui-color-foreground-muted') }
+          const blob = JSON.parse(document.querySelector('[data-summary]')?.getAttribute('data-facts') ?? '{}')
+          const tone = (/** @type {Element} */ e) => {
+            const c = getComputedStyle(e).color
+            return c === tones.text ? 'text' : c === tones.muted ? 'muted' : c
+          }
+          const type = (/** @type {Element} */ e) => {
+            const st = getComputedStyle(e)
+            return { size: st.fontSize, weight: st.fontWeight, lineHeight: st.lineHeight, family: first(st.fontFamily) }
+          }
+          const tops = (/** @type {Node} */ node) => {
+            const r = document.createRange()
+            r.selectNodeContents(node)
+            return [...r.getClientRects()].filter((b) => b.width > 0)
+          }
+          // The text's own box (the range's), held to every ancestor that clips and to the window (Codex #10). Sideways,
+          // every box that clips counts, one that scrolls included (a figure reached only by a sideways scroll is cut).
+          // Up and down, only the boxes inside the first one that scrolls up and down: the tiles below a region's fold
+          // are reached by its scroll, so it and the boxes round it don't cut them. A box with no box of its own
+          // (display: contents) clips nothing.
+          const clipped = (/** @type {Element} */ e) => {
+            const r = document.createRange()
+            r.selectNodeContents(e)
+            const b = r.getBoundingClientRect()
+            if (!b.width || !b.height) return 'no box'
+            if (b.left < -0.5 || b.right > window.innerWidth + 0.5) return `window ${Math.round(b.left)}..${Math.round(b.right)}`
+            let scrolledY = false
+            for (let a = e.parentElement; a; a = a.parentElement) {
+              const st = getComputedStyle(a)
+              if (st.display === 'contents') continue
+              const c = a.getBoundingClientRect()
+              const name = `${a.tagName.toLowerCase()}.${[...a.classList].join('.')}`
+              if ((st.overflowX !== 'visible' || st.clipPath !== 'none') && (b.left < c.left - 0.5 || b.right > c.right + 0.5)) return name
+              if (!scrolledY && (st.overflowY !== 'visible' || st.clipPath !== 'none') && !/auto|scroll/.test(st.overflowY) && (b.top < c.top - 0.5 || b.bottom > c.bottom + 0.5)) return name
+              if (/auto|scroll/.test(st.overflowY)) scrolledY = true
+            }
+            return null
+          }
+          const rowsBlob = /** @type {any[]} */ (blob.rows ?? [])
+          const rows = [...document.querySelectorAll('.ranked-bars tbody tr')].map((tr, i) => {
+            const th = /** @type {Element} */ (tr.querySelector('th[scope="row"]'))
+            const nameNode = [...th.childNodes].find((n) => n.nodeType === 3)
+            const nameRects = nameNode ? tops(nameNode) : []
+            const wrap = th.querySelector('.ranked-bars-notes')
+            const notes = [...th.querySelectorAll('.ranked-bars-note')]
+            const wb = wrap?.getBoundingClientRect()
+            const last = nameRects[nameRects.length - 1]
+            const mult = tr.querySelector('.ranked-bars-multiple')
+            const cell = tr.querySelector('.ranked-bars-multiple-cell')
+            return {
+              model: nameNode?.textContent ?? '',
+              nameDot: /·/.test(nameNode?.textContent ?? ''),
+              notes: notes.map((n) => ({ text: n.textContent ?? '', lines: new Set(tops(n).map((b) => Math.round(b.top))).size, ...type(n) })),
+              notesWrap: wrap ? { text: (wrap.textContent ?? '').trim(), below: !!last && !!wb && wb.top >= last.bottom - 0.5, start: !!wb && !!nameRects[0] && Math.abs(wb.left - nameRects[0].left) <= 0.5 } : null,
+              strayDot: [...th.childNodes].some((n) => n.nodeType === 3 && n !== nameNode && /·/.test(n.textContent ?? '')),
+              figure: mult ? { text: mult.textContent ?? '', ...type(mult), tone: tone(mult), cut: !!cell && mult.getBoundingClientRect().right > cell.getBoundingClientRect().right + 0.5, lines: new Set(tops(mult).map((b) => Math.round(b.top))).size } : null,
+              dimmed: rowsBlob[i]?.dimmed ?? null,
+              blobModel: rowsBlob[i]?.model ?? null,
+            }
+          })
+          const tilesBlob = /** @type {any[]} */ (blob.perBatch?.tiles ?? [])
+          const dimmedOf = new Map(rowsBlob.map((r) => [r.model, r.dimmed]))
+          const tiles = [...document.querySelectorAll('.model-tiles [data-shown-row]')].map((b, i) => {
+            const fig = /** @type {HTMLElement | null} */ (b.querySelector('.model-tiles-figure'))
+            const desc = b.querySelector('[data-slot="item-description"]')
+            const box = fig?.getBoundingClientRect()
+            const seen = !!fig && !!box && box.width > 0 && box.height > 0 && fig.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+            const whole = tilesBlob[i]?.line ?? ''
+            const m = / · ([\d.]+×(?: faster| slower)?)$/.exec(whole)
+            const content = fig?.parentElement
+            return {
+              model: tilesBlob[i]?.model ?? null,
+              want: m ? m[1] : null,
+              wantLine: m ? whole.slice(0, -m[0].length) : whole,
+              line: (desc?.textContent ?? '').trim(),
+              figure: fig ? { seen, text: seen ? fig.innerText.trim() : '', ...type(fig), tone: tone(fig), clip: clipped(fig), last: content?.lastElementChild === fig, below: !!desc && !!box && box.top >= desc.getBoundingClientRect().bottom - 0.5 } : null,
+              dimmed: dimmedOf.get(tilesBlob[i]?.model) ?? null,
+            }
+          })
+          return { mono, rows, tiles, sideways: window.innerWidth < document.documentElement.scrollWidth }
+        })
+      const isFigure = (/** @type {any} */ f, /** @type {string} */ mono) => f.size === '16px' && f.weight === '400' && f.lineHeight === '20.8px' && f.family === mono
+      for (const [w, h] of [[1440, 1000], [375, 800]]) {
+        // Rows: every model, and the GPU's older versions noted (rows with two notes).
+        /** @type {any[]} */
+        const rowsSeen = []
+        let mono = ''
+        for (const hash of ['#summary?show=all', '#summary?gpu=hw%3AH100-80GB-HBM3&show=all']) {
+          const page = await open(hash, w, h)
+          const r = await readF(page)
+          mono = r.mono
+          rowsSeen.push(...r.rows.map((x) => ({ ...x, hash })))
+          await page.close()
+        }
+        const noted = rowsSeen.filter((x) => x.notes.length > 0)
+        const notesBad = rowsSeen.filter(
+          (x) =>
+            x.nameDot ||
+            x.strayDot ||
+            x.notes.some((/** @type {any} */ n) => /^\s*·/.test(n.text) || n.lines !== 1 || n.size !== '12px' || n.weight !== '400' || n.family !== mono) ||
+            (x.notes.length > 0 && !(x.notesWrap?.below && x.notesWrap?.start)) ||
+            (x.notes.length > 1 && x.notesWrap?.text !== x.notes.map((/** @type {any} */ n) => n.text).join(' · ')),
+        )
+        verdict(`names notes at ${w}: no note starts with "·" and no "·" is left by the name; each row's notes on a line of their own under its name, each whole, 12 px mono; two notes joined by " · " (F28)`, noted.length > 0 && noted.some((x) => x.notes.length > 1) && notesBad.length === 0, {
+          rows: rowsSeen.length,
+          noted: noted.length,
+          two: noted.filter((x) => x.notes.length > 1).length,
+          first: noted[0] && { model: noted[0].model, notes: noted[0].notes, wrap: noted[0].notesWrap },
+          bad: notesBad.slice(0, 3),
+        })
+        const figBad = rowsSeen.filter((x) => !x.figure || !isFigure(x.figure, mono) || x.figure.tone !== (x.dimmed ? 'muted' : 'text') || x.figure.lines !== 1 || (w >= 600 && x.figure.cut) || x.model !== x.blobModel)
+        verdict(`names figures ranked rows at ${w}: every multiple 16 px, weight 400, ${mono}, 20.8 px line height, on one line, in the text colour from 1× and muted below${w >= 600 ? ', none cut' : ''} (F29)`, rowsSeen.length > 0 && rowsSeen.some((x) => x.dimmed) && figBad.length === 0, {
+          rows: rowsSeen.length,
+          dimmed: rowsSeen.filter((x) => x.dimmed).length,
+          first: rowsSeen[0]?.figure,
+          bad: figBad.slice(0, 3).map((x) => ({ model: x.model, figure: x.figure, dimmed: x.dimmed })),
+        })
+        // Tiles: Output TPS (higher is better), TPOT (lower is better: "faster", "slower", dimmed from the ratio), and
+        // the per-batch Embedding body.
+        /** @type {any[]} */
+        const tilesSeen = []
+        for (const hash of ['#summary?metric=tps&show=all', '#summary?metric=tpot&show=all', '#summary?task=embedding&show=all']) {
+          const page = await open(hash, w, h)
+          const r = await readF(page)
+          tilesSeen.push(...r.tiles.map((x) => ({ ...x, hash })))
+          await page.close()
+        }
+        const tileBad = tilesSeen.filter((x) =>
+          x.want === null
+            ? x.figure !== null || x.line !== x.wantLine
+            : !x.figure || !x.figure.seen || x.figure.text !== x.want || !isFigure(x.figure, mono) || x.figure.tone !== (x.dimmed ? 'muted' : 'text') || x.figure.clip !== null || !x.figure.last || !x.figure.below || x.line !== x.wantLine,
+        )
+        verdict(`names figures tiles at ${w}: each tile's multiple seen as its last line under the comparison, its text as the blob's line ends, 16 px, weight 400, ${mono}, 20.8 px line height, coloured by the ratio (muted below 1×, "slower" included), its text inside every box that clips it and the window; none on a tile with no multiple (F29; Codex #1, #10)`, tilesSeen.length > 0 && tilesSeen.some((x) => /slower$/.test(x.want ?? '')) && tilesSeen.some((x) => x.dimmed) && tileBad.length === 0, {
+          tiles: tilesSeen.length,
+          noMultiple: tilesSeen.filter((x) => x.want === null).length,
+          slower: tilesSeen.filter((x) => /slower$/.test(x.want ?? '')).length,
+          dimmed: tilesSeen.filter((x) => x.dimmed).length,
+          first: tilesSeen[0] && { want: tilesSeen[0].want, line: tilesSeen[0].line, figure: tilesSeen[0].figure },
+          bad: tileBad.slice(0, 3),
+        })
+      }
     }
 
     // ---- rows (kit 0.1.2 upgrade, K19) -------------------------------------------------------------------------------
@@ -974,16 +1145,35 @@ await run(async () => {
             return new Set([...range.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top))).size
           }
           const height = (/** @type {Element} */ e) => Math.round(e.getBoundingClientRect().height * 100) / 100
+          const width = (/** @type {Element | null} */ e) => (e ? Math.round(e.getBoundingClientRect().width * 100) / 100 : NaN)
+          const blob = JSON.parse(document.querySelector('[data-summary]')?.getAttribute('data-facts') ?? '{}')
           return {
             head: [...document.querySelectorAll('.ranked-bars thead tr')].map(height),
-            rows: [...document.querySelectorAll('.ranked-bars tbody tr')].map((tr) => {
+            rows: [...document.querySelectorAll('.ranked-bars tbody tr')].map((tr, i) => {
               const th = tr.querySelector('th[scope="row"]')
               const name = th ? [...th.childNodes].find((n) => n.nodeType === 3) : undefined
-              return { name: name?.textContent ?? '', height: height(tr), lines: name ? lines(name) : 0 }
+              const b = blob.rows?.[i]?.bars ?? { rngd: NaN, gpu: NaN }
+              const track = width(tr.querySelector('.ranked-bars-track'))
+              return {
+                name: name?.textContent ?? '',
+                height: height(tr),
+                lines: name ? lines(name) : 0,
+                track,
+                // Each bar's laid-out px against the track's px × the blob's share.
+                barsOff: [['rngd', b.rngd], ['gpu', b.gpu]].map(([k, pct]) => Math.abs(width(tr.querySelector(`.ranked-bars-bar-${k}`)) - (track * Number(pct)) / 100)),
+              }
             }),
           }
         })
         await page.close()
+        const track = RANKED_TRACK[w] ?? 0
+        const trackOk = r.rows.length > 0 && r.rows.every((x) => Math.abs(x.track - track) <= 0.5 && x.barsOff.every((d) => d <= 0.5))
+        verdict(`rows ranked rows at ${w}: every track ${track} px (within 0.5), each bar its share of it (Codex #11 on the addendum)`, trackOk, {
+          rows: r.rows.length,
+          tracks: [...new Set(r.rows.map((x) => x.track))],
+          worstBar: Math.max(...r.rows.flatMap((x) => x.barsOff)),
+          off: r.rows.filter((x) => Math.abs(x.track - track) > 0.5 || x.barsOff.some((d) => d > 0.5)).slice(0, 3),
+        })
         const one = r.rows.filter((x) => x.lines === 1)
         const head = RANKED_HEAD[w] ?? 0
         const fits = (/** @type {number} */ h) => h >= 55.5 && h <= 57.5

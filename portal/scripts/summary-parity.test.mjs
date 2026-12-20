@@ -2,7 +2,7 @@
 // whole and once less the server power fold's open state and closed line, so the second line holds every other value
 // on the page while the fold goes.
 import { describe, expect, it } from 'vitest'
-import { lessFold, lessShow, lessStep, pageTally } from './summary-parity.mjs'
+import { lessFold, lessNotes, lessShow, lessStep, pageTally } from './summary-parity.mjs'
 
 /** @param {string} family @param {string} name @param {number} kw @param {Record<string, unknown>} [extra] */
 const field = (family, name, kw, extra = {}) => ({ family, name, kw, placeholder: false, ...extra })
@@ -169,5 +169,29 @@ describe('pageTally: a required listed difference', () => {
   it('with no listed difference, required changes nothing', () => {
     expect(run((fact) => fact('v', 1, 1, undefined, true)).found).toEqual([])
     expect(run((fact) => fact('v', 1, 2, undefined, true)).found).toEqual([{ fact: 'v', old: 1, new: 2 }])
+  })
+})
+
+// Feedback round 1 task 11c (F28): the page less the ranked rows' notes, which lose their leading dot. Everything else,
+// the model names included (Codex #2), keeps its digest.
+describe('lessNotes', () => {
+  /** @param {string[][]} notes */
+  const page = (notes, names = ['a', 'b']) => ({
+    blob: { state: 'ready', rows: [] },
+    ranked: { label: 'T', rows: names.map((model, i) => ({ model, notes: notes[i] ?? [], multiple: '2.00×', tone: 'text' })) },
+    more: null,
+  })
+  it('the notes going (or changing) gives the same JSON', () => {
+    expect(JSON.stringify(lessNotes(page([['· GPU ×8 not measured'], []])))).toBe(JSON.stringify(lessNotes(page([['GPU ×8 not measured'], []]))))
+  })
+  it('the model names, and everything else, still count', () => {
+    expect(JSON.stringify(lessNotes(page([[], []], ['a ·', 'b'])))).not.toBe(JSON.stringify(lessNotes(page([[], []]))))
+    const p = page([[], []])
+    expect(JSON.stringify(lessNotes({ ...p, more: 'x' }))).not.toBe(JSON.stringify(lessNotes(p)))
+    expect(Object.keys(lessNotes(p).ranked.rows[0])).toEqual(['model', 'multiple', 'tone'])
+  })
+  it('a page with no ranked rows is as read', () => {
+    const none = { blob: {}, ranked: null }
+    expect(JSON.stringify(lessNotes(none))).toBe(JSON.stringify(none))
   })
 })

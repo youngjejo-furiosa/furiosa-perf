@@ -31,12 +31,26 @@ describe('the tiles and the picked model (summary.js:109, common.js:453)', () =>
   }
   it('one tile per row shown, its line the comparison and the multiple; the first picked by default', () => {
     const x = body(site, { metric: 'tps', show: 'all' })
+    // F29: each tile also carries its comparison and its figure (the multiple without its mark) apart, and the row's
+    // dimmed flag, from its ratio (Codex #1), for the drawing; the whole line stays as the old page wrote it.
+    const c = 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0'
     expect(x.tiles.items).toEqual([
-      { model: 'a', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0 · 3.00×' },
-      { model: 'b', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0 · 2.50×' },
-      { model: 'c', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0 · 2.00×' },
+      { model: 'a', line: `${c} · 3.00×`, comparison: c, figure: '3.00×', dimmed: false },
+      { model: 'b', line: `${c} · 2.50×`, comparison: c, figure: '2.50×', dimmed: false },
+      { model: 'c', line: `${c} · 2.00×`, comparison: c, figure: '2.00×', dimmed: false },
     ])
     expect(x.tiles.pick).toBe('a')
+  })
+  it('F29 (Codex #10 on the addendum): a tile whose row has no multiple has no figure, and its line is the comparison alone', () => {
+    // TPOT not recorded on RNGD's one batch: the model stays ranked, its value "—" and no multiple (rank.ts' Side).
+    const none: MadeSite = {
+      runs: [model('z', 'RNGD', 8), model('z', 'RTX-PRO-6000', 2)],
+      files: { 'RNGD-8-z': madeFile([{ conc: 1, out: 100, tpot: NaN }]), 'RTX-PRO-6000-2-z': madeFile([{ conc: 1, out: 100 }]) },
+    }
+    const x = body(none, { metric: 'tpot', show: 'all' })
+    expect(x.row?.ratio).toBeNull()
+    const c = 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0'
+    expect(x.tiles.items).toEqual([{ model: 'z', line: c, comparison: c, figure: undefined, dimmed: false }])
   })
   it('`pick` chooses among the tiles shown; one Show hides gives the first', () => {
     expect(body(site, { metric: 'tps', show: 'all', pick: 'c' }).tiles.pick).toBe('c')

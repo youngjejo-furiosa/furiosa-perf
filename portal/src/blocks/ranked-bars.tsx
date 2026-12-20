@@ -1,9 +1,9 @@
 // RNGD vs GPU's ranked bars (D95; designer, 10 Dec: option A, the roomier rows, the multiple dimmed below 1×; slice 5
 // task 7): a kit Table at its default size, one row per model, best multiple first.
-//   - Model: the row's header (scope="row"), in the shared row title, 16 px medium (F19), its notes after it in the
-//     subtle colour (D97).
-//   - Multiple: two decimals with its bound's mark, mono, in the text colour from 1×, muted below (no red); a dash where
-//     there is none (D100 (9)).
+//   - Model: the row's header (scope="row"), in the shared row title, 16 px medium (F19), its notes on a line of their
+//     own under it in the subtle colour (D97; F28: no leading dot, " · " between two).
+//   - Multiple: two decimals with its bound's mark, in the shared row figure, 16 px mono (F29), in the text colour from
+//     1×, muted below (no red); a dash where there is none (D100 (9)).
 //   - The bars: two per row, RNGD's over the GPU's, the lengths given (the old scale over the rows shown, rank.ts). They
 //     only draw what the text says, so they are hidden from assistive technology.
 //   - The values: a column of their own at the bars' right, so every row's track is one length and the GPU bars line
@@ -17,6 +17,7 @@ import { Fragment } from 'react'
 import type { RankedBarRow } from '../domain/summary/page'
 import './ranked-bars.css'
 import './row-title.css'
+import './row-figure.css'
 
 export interface RankedBarsProps {
   rows: readonly RankedBarRow[]
@@ -54,17 +55,27 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
           <TableRow key={r.model}>
             {/* tabIndex -1 and data-shown-row: the page sends focus here when a last "more" step shows this row first. */}
             {/* row-title: the model name is the row's main information, 16 px medium (F19); its notes keep their own type. */}
+            {/* F28: the notes on a line of their own under the name, no leading dot; between two, " · ", inside the
+                wrapper, so the name read without the wrapper holds no dot (Codex #2). The space keeps the name and the
+                first note apart for a screen reader. */}
             <TableHead className="ranked-bars-model row-title" scope="row" tabIndex={-1} data-shown-row={r.model}>
               {r.model}
-              {r.notes.map((n, i) => (
-                <Fragment key={i}>
+              {r.notes.length > 0 && (
+                <>
                   {' '}
-                  <span className="ranked-bars-note">{n}</span>
-                </Fragment>
-              ))}
+                  <span className="ranked-bars-notes">
+                    {r.notes.map((n, i) => (
+                      <Fragment key={i}>
+                        {i > 0 && ' · '}
+                        <span className="ranked-bars-note">{n}</span>
+                      </Fragment>
+                    ))}
+                  </span>
+                </>
+              )}
             </TableHead>
             <TableCell className="ranked-bars-multiple-cell">
-              <span aria-hidden="true" className={r.dimmed ? 'ranked-bars-multiple ranked-bars-multiple-dimmed' : 'ranked-bars-multiple'}>
+              <span aria-hidden="true" className={r.dimmed ? 'ranked-bars-multiple row-figure ranked-bars-multiple-dimmed' : 'ranked-bars-multiple row-figure'}>
                 {r.multiple.shown}
               </span>
               <span className="ranked-bars-said">{r.multiple.said}</span>

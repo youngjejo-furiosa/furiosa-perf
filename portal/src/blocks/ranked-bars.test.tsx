@@ -22,7 +22,7 @@ const ROWS: RankedBarRow[] = [
   },
   {
     model: 'Qwen3.6-27B-FP8',
-    notes: ['· GPU ×4 not measured'],
+    notes: ['GPU ×4 not measured'],
     multiple: { shown: '0.85×', said: '0.85×' },
     dimmed: true,
     values: [
@@ -30,6 +30,17 @@ const ROWS: RankedBarRow[] = [
       { shown: '812 ×2', said: 'RTX PRO 6000 ×2: 812' },
     ],
     bars: { rngd: 24.2, gpu: 28.5 },
+  },
+  {
+    model: 'Llama-3.3-70B-Instruct',
+    notes: ['vLLM 0.11.0', 'GPU ×8 not measured'],
+    multiple: { shown: '3.03×', said: '3.03×' },
+    dimmed: false,
+    values: [
+      { shown: '3,151 ×8', said: 'RNGD ×8: 3,151' },
+      { shown: '1,040 ×4', said: 'H100 80GB HBM3 ×4: 1,040' },
+    ],
+    bars: { rngd: 80, gpu: 26.4 },
   },
   {
     model: 'gpt-oss-120b',
@@ -68,13 +79,14 @@ describe('RankedBars', () => {
   })
   it('one row per model, in order; the model is the row header, its notes after it', () => {
     const rows = bodyRows(html)
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(4)
     expect(rows.map((r) => text(/<th [^>]*scope="row"[^>]*>([\s\S]*?)<\/th>/.exec(r)?.[1] ?? ''))).toEqual([
       'Llama-3.1-8B-Instruct',
-      'Qwen3.6-27B-FP8 · GPU ×4 not measured',
+      'Qwen3.6-27B-FP8 GPU ×4 not measured',
+      'Llama-3.3-70B-Instruct vLLM 0.11.0 · GPU ×8 not measured',
       'gpt-oss-120b',
     ])
-    expect(rows[1]).toMatch(/<span class="ranked-bars-note">· GPU ×4 not measured<\/span>/)
+    expect(rows[1]).toMatch(/<span class="ranked-bars-note">GPU ×4 not measured<\/span>/)
   })
   it('each row header can take focus from the page (not a tab stop), so "more" can send it to the first row it showed (portal-orch, task 8)', () => {
     const heads = [...html.matchAll(/<th ([^>]*scope="row"[^>]*)>/g)].map((m) => m[1] ?? '')
@@ -92,15 +104,16 @@ describe('RankedBars', () => {
   })
   it('the multiple in its own cell, as shown and said; muted below 1× only', () => {
     const cells = bodyRows(html).map((r) => /<td [^>]*class="[^"]*ranked-bars-multiple-cell[^"]*"[^>]*>([\s\S]*?)<\/td>/.exec(r)?.[1] ?? '')
-    expect(cells.map((c) => text(seen(c)))).toEqual(['≥2.98×', '0.85×', '—'])
-    expect(cells.map((c) => text(read(c)))).toEqual(['at least 2.98×', '0.85×', 'no multiple'])
-    expect(cells.map((c) => /ranked-bars-multiple-dimmed/.test(c))).toEqual([false, true, false])
+    expect(cells.map((c) => text(seen(c)))).toEqual(['≥2.98×', '0.85×', '3.03×', '—'])
+    expect(cells.map((c) => text(read(c)))).toEqual(['at least 2.98×', '0.85×', '3.03×', 'no multiple'])
+    expect(cells.map((c) => /ranked-bars-multiple-dimmed/.test(c))).toEqual([false, true, false, false])
   })
   it('the bars: two per row, as long as given, hidden from assistive technology; a row with no multiple has both at zero', () => {
     const widths = bodyRows(html).map((r) => [...r.matchAll(/class="ranked-bars-bar ranked-bars-bar-(rngd|gpu)" style="inline-size:([\d.]+)%"/g)].map((m) => [m[1], Number(m[2])]))
     expect(widths).toEqual([
       [['rngd', 85], ['gpu', 28.5]],
       [['rngd', 24.2], ['gpu', 28.5]],
+      [['rngd', 80], ['gpu', 26.4]],
       [['rngd', 0], ['gpu', 0]],
     ])
     for (const r of bodyRows(html)) expect(r).toMatch(/<div aria-hidden="true" class="ranked-bars-track">/)
@@ -108,15 +121,17 @@ describe('RankedBars', () => {
   it('the two values at the bars\' right, as shown; each said with its side, count and bound', () => {
     const cells = bodyRows(html).map((r) => /<td [^>]*class="[^"]*ranked-bars-values-cell[^"]*"[^>]*>([\s\S]*?)<\/td>/.exec(r)?.[1] ?? '')
     // Nothing else in the cell: what is seen is hidden from assistive technology, and what is said is not seen.
-    expect(cells.map((c) => text(seen(read(c))))).toEqual(['', '', ''])
+    expect(cells.map((c) => text(seen(read(c))))).toEqual(['', '', '', ''])
     expect(cells.map((c) => [...c.matchAll(/<span aria-hidden="true" class="ranked-bars-value[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]))).toEqual([
       ['≥1,912 ×4', '642 ×4'],
       ['690 ×4', '812 ×2'],
+      ['3,151 ×8', '1,040 ×4'],
       ['0 ×4', '512 ×4'],
     ])
     expect(cells.map((c) => text(read(c)))).toEqual([
       'RNGD ×4: at least 1,912 RTX PRO 6000 ×4: 642',
       'RNGD ×4: 690 RTX PRO 6000 ×2: 812',
+      'RNGD ×8: 3,151 H100 80GB HBM3 ×4: 1,040',
       'RNGD ×4: 0 RTX PRO 6000 ×4: 512',
     ])
   })
@@ -135,5 +150,50 @@ describe('RankedBars', () => {
       ['.ranked-bars-bars-cell, .ranked-bars-values-cell', true],
     ])
     expect(rules.filter((r) => /ranked-bars-(track|values)\b/.test(r.selector) && /padding/.test(r.body))).toEqual([])
+  })
+})
+
+// F28 and F29 (feedback round 1 task 11c). The notes: no leading dot; one line of their own under the name, a wrapper
+// that holds the notes and the " · " between two (Codex #2: the name, read without the wrapper, stays clean). The
+// multiple: the shared row-figure class (16 px mono, regular), its colour rule unchanged.
+describe('RankedBars, the notes and the figure (F28, F29)', () => {
+  const html = draw()
+  const heads = bodyRows(html).map((r) => /<th [^>]*scope="row"[^>]*>([\s\S]*?)<\/th>/.exec(r)?.[1] ?? '')
+  const wrapper = (h: string) => /<span class="ranked-bars-notes">([\s\S]*)<\/span>$/.exec(h)?.[1]
+  it('a row\'s notes sit in one wrapper after the name; a row without notes has none', () => {
+    expect(heads.map((h) => wrapper(h) !== undefined)).toEqual([false, true, true, false])
+    // The name is everything before the wrapper, and holds no note and no dot.
+    expect(heads.map((h) => text(h.replace(/<span class="ranked-bars-notes">[\s\S]*$/, '')))).toEqual(ROWS.map((r) => r.model))
+  })
+  it('no drawn note starts with "·"; two notes keep " · " between them, inside the wrapper', () => {
+    const notes = heads.flatMap((h) => [...h.matchAll(/<span class="ranked-bars-note">([^<]*)<\/span>/g)].map((m) => m[1] ?? ''))
+    expect(notes).toEqual(['GPU ×4 not measured', 'vLLM 0.11.0', 'GPU ×8 not measured'])
+    expect(notes.some((n) => /^\s*·/.test(n))).toBe(false)
+    expect(wrapper(heads[2] ?? '')).toBe('<span class="ranked-bars-note">vLLM 0.11.0</span> · <span class="ranked-bars-note">GPU ×8 not measured</span>')
+    expect(wrapper(heads[1] ?? '')).toBe('<span class="ranked-bars-note">GPU ×4 not measured</span>')
+  })
+  it('the stylesheet: the wrapper is a line of its own in the notes\' type (12 px mono, subtle); each note kept whole', async () => {
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync(new URL('./ranked-bars.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = (sel: string) => new RegExp(`(?:^|\\})\\s*${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+    // An inline block the cell's full width: a line of its own, while the Model column is sized as before (task 11c).
+    expect(rule('.ranked-bars-notes')).toMatch(/display:\s*inline-block/)
+    expect(rule('.ranked-bars-notes')).toMatch(/inline-size:\s*100%/)
+    expect(rule('.ranked-bars-notes')).toMatch(/font:\s*var\(--ui-text-meta\)/)
+    expect(rule('.ranked-bars-notes')).toMatch(/color:\s*var\(--ui-color-foreground-subtle\)/)
+    expect(rule('.ranked-bars-note')).toMatch(/white-space:\s*nowrap/)
+  })
+  it('every multiple takes the shared row figure; its colour classes stay', () => {
+    const mults = bodyRows(html).map((r) => /<span aria-hidden="true" class="([^"]*\branked-bars-multiple\b[^"]*)"/.exec(r)?.[1] ?? '')
+    expect(mults.every((c) => c.split(' ').includes('row-figure'))).toBe(true)
+    expect(mults.map((c) => c.split(' ').includes('ranked-bars-multiple-dimmed'))).toEqual([false, true, false, false])
+  })
+  it('the multiple\'s own rule sets no type of its own (row-figure does), only its colour and nowrap', async () => {
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync(new URL('./ranked-bars.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const body = /(?:^|\})\s*\.ranked-bars-multiple\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(body).not.toMatch(/font/)
+    expect(body).toMatch(/color:\s*var\(--ui-color-foreground\)/)
+    expect(body).toMatch(/white-space:\s*nowrap/)
   })
 })

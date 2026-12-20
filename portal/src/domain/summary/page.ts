@@ -114,7 +114,8 @@ function valueSaid(name: string, x: { n: number; v: number | null; ge: boolean }
 export function rankedBarRows(rows: readonly RankedRow[], gpuName: string): RankedBarRow[] {
   return rows.map((r) => ({
     model: r.model,
-    notes: r.notes.map((n) => n.text),
+    // F28: drawn without the leading "·" each note's text starts with (rank.ts keeps it, word for word).
+    notes: r.notes.map((n) => n.text.replace(/^· /, '')),
     multiple: {
       shown: r.multiple,
       said: r.ratio === null ? 'no multiple' : r.multiple.replace(/^[≥≤]/, (m) => MARK_SAID[m] ?? m),
@@ -158,9 +159,16 @@ export function pickPatch(body: PerBatchBody | undefined, model: string): Patch 
 
 // The tiles as the shared ModelTiles draws them (slice 6 D146): the model is both the id a tile is picked and found by,
 // and its title. Only the drawing takes this shape; the body, pickPatch and the facts blob keep the model (Codex #15 on
-// the slice 6 plan: RNGD vs GPU's saved record stays as it is).
+// the slice 6 plan: RNGD vs GPU's saved record stays as it is). F29: the line is the comparison and the multiple its own
+// figure, with the row's dimmed flag (Codex #1); the body and the blob keep the whole line.
 export function pickTiles(tiles: readonly PerBatchTile[]): PickTile[] {
-  return tiles.map((t) => ({ id: t.model, title: t.model, line: t.line, pressed: t.pressed }))
+  return tiles.map((t) => ({
+    id: t.model,
+    title: t.model,
+    line: t.comparison,
+    figure: t.figure === undefined ? undefined : { shown: t.figure, dimmed: t.dimmed },
+    pressed: t.pressed,
+  }))
 }
 
 // ---- the facts blob (D105) ------------------------------------------------------------------------------------------
@@ -180,7 +188,8 @@ export interface PageFacts {
   /** The per-batch body as the page draws it (task 8): the tiles, the picked model, its heading, the chart's series with
    *  their runs and every group it is given, and the per-batch line; null for an at-SLO metric or nothing to draw. */
   perBatch: {
-    tiles: readonly PerBatchTile[]
+    /** Each tile's model, whole line and pressed, as before F29 (Codex #1: the blob keeps its shape). */
+    tiles: readonly { model: string; line: string; pressed: boolean }[]
     pick: string
     heading: BatchBars['heading']
     series: readonly { id: string; name: string; run: string }[]
@@ -237,7 +246,7 @@ export function pageFacts(
 function perBatchFacts(body: PerBatchBody): NonNullable<PageFacts['perBatch']> {
   const b = body.bars
   return {
-    tiles: body.tiles,
+    tiles: body.tiles.map((t) => ({ model: t.model, line: t.line, pressed: t.pressed })),
     pick: body.pick,
     heading: b.heading,
     series: b.series.map((x) => ({ id: x.id, name: x.name, run: x.id === 'rngd' ? b.runs.rngd : b.runs.gpu })),

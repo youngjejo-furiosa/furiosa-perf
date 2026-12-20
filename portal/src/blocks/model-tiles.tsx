@@ -1,12 +1,14 @@
 // The model tiles (D96; slice 5 task 8; lifted for Releases, slice 6 D146): pick a tile to see its chart at every batch.
-// A kit Grid of columns at least 210 px wide holding one kit Item button per tile, its title and its line ("RNGD ×8 ·
-// RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0 · 2.31×" on RNGD vs GPU). A tile is keyed, marked and reported by its
+// A kit Grid of columns at least 210 px wide holding one kit Item button per tile, its title, its line ("RNGD ×8 ·
+// RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0" on RNGD vs GPU) and, where it has one, its figure ("2.31×") as its
+// last line in the shared row figure, 16 px mono, in the rows' colour rule (F29). A tile is keyed, marked and reported by its
 // id, apart from its title: RNGD vs GPU's id is the model, Releases' a model and a count, so one model can have two
 // tiles. The picked tile is the Item's `selected`, which a button row says as aria-pressed (Codex #23). Each tile is a
 // plain tab stop, in reading order.
 import { Grid, Item, ItemContent, ItemDescription, ItemTitle } from '@furiosa-ai/ui-kit/components'
 import type { PickTile } from '../domain/tiles'
 import './model-tiles.css'
+import './row-figure.css'
 
 export interface ModelTilesProps {
   tiles: readonly PickTile[]
@@ -25,6 +27,7 @@ export function ModelTiles({ tiles, label, onPick }: ModelTilesProps): React.JSX
           <ItemContent>
             <ItemTitle>{t.title}</ItemTitle>
             <ItemDescription className="model-tiles-line">{t.line}</ItemDescription>
+            {t.figure && <div className={t.figure.dimmed ? 'model-tiles-figure row-figure model-tiles-figure-dimmed' : 'model-tiles-figure row-figure'}>{t.figure.shown}</div>}
           </ItemContent>
         </Item>
       ))}

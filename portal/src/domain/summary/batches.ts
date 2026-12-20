@@ -11,13 +11,19 @@ import type { SummaryScenario } from './state'
 
 export interface ModelTile {
   model: string
+  /** The whole line, as the old page wrote it: the comparison, then the figure (the facts blob's). */
   line: string
+  /** F29: the two parts apart, for the drawing (pickTiles, page.ts): the comparison, and the figure, none without a
+   *  multiple; and the row's dimmed flag (ratio below 1, Codex #1), so the figure keeps the rows' colour rule. */
+  comparison: string
+  figure: string | undefined
+  dimmed: boolean
 }
 
 // A tile per row shown, its line the comparison and the multiple; the address's `pick` when it is one of them, else the
 // first (common.js:453): a model Show hides gives the first tile.
 export function modelTiles(rows: readonly RankedRow[], asked: string | undefined): { items: ModelTile[]; pick: string | undefined } {
-  const items = rows.map((r) => ({ model: r.model, line: r.tile }))
+  const items = rows.map((r) => ({ model: r.model, line: r.tile, comparison: r.comparison, figure: r.figure, dimmed: r.dimmed }))
   return { items, pick: items.some((x) => x.model === asked) ? asked : items[0]?.model }
 }
 

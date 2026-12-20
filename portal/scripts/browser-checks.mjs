@@ -93,7 +93,8 @@
 //               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units;
 //               Models and Show (F17): Show only under All, the bar unmoved as it comes and goes, the Featured line (F18),
 //               no step under Featured, "Show all models" on the empty line; model names 16 px medium on the rows and
-//               tiles, none cut at 1440 (F19)
+//               tiles, none cut at 1440 (F19); the notes without their dot on their own line (F28) and every multiple
+//               16 px mono, the tiles' as their last line (F29); each ranked track its length in px (task 11c)
 //
 // Data (slice 7 task 5), on the same assembled site:
 //   data-checks       scripts/data-checks.mjs: the filters through a reload with no Back step, "All" and an emptied

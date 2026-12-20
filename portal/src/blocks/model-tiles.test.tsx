@@ -80,3 +80,43 @@ describe('ModelTiles, picked by id', () => {
     expect(tiles.map((b) => /aria-pressed="(true|false)"/.exec(b[1] ?? '')?.[1])).toEqual(['false', 'true'])
   })
 })
+
+// F29 (feedback round 1 task 11c): the multiple leaves the end of the line and is the tile's last line, in the shared
+// row-figure class (16 px mono, regular), with the rows' colour rule from the ratio (Codex #1): the text colour from 1×,
+// muted below. A tile with no figure (Releases until its task 9, Codex #9; a model with no multiple) draws none.
+describe('ModelTiles, the figure (F29)', () => {
+  const FIG = [
+    { id: 'a', title: 'a', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0', figure: { shown: '2.47× faster', dimmed: false }, pressed: false },
+    { id: 'b', title: 'b', line: 'RNGD ×8 · RTX PRO 6000 ×8 · vLLM 0.12.0', figure: { shown: '1.01× slower', dimmed: true }, pressed: true },
+    { id: 'c', title: 'c', line: 'RNGD ×4 · 2026.4.0, 2026.5.0b0 · 1.10×', pressed: false },
+  ]
+  const out = renderToStaticMarkup(<ModelTiles tiles={FIG} label="Models" onPick={() => {}} />)
+  const tiles = [...out.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => m[2] ?? '')
+  const figureOf = (t: string) => /<div class="([^"]*\bmodel-tiles-figure\b[^"]*)">([^<]*)<\/div>/.exec(t)
+  it('the figure is the tile\'s last line, after the line, in row-figure; the line holds the comparison only', () => {
+    for (const [i, t] of tiles.slice(0, 2).entries()) {
+      const f = figureOf(t)
+      expect(f?.[2]).toBe(FIG[i]?.figure?.shown)
+      expect(f?.[1].split(' ')).toContain('row-figure')
+      expect(t.indexOf('model-tiles-figure')).toBeGreaterThan(t.indexOf(`>${FIG[i]?.line}<`))
+      expect(t).toMatch(/<\/div><\/div>$/)
+      expect(t.slice(t.indexOf('model-tiles-figure'))).not.toMatch(/data-slot="item-(title|description)"/)
+    }
+  })
+  it('the colour rule from the flag handed on: dimmed only where the ratio is below 1', () => {
+    expect(tiles.slice(0, 2).map((t) => /\bmodel-tiles-figure-dimmed\b/.test(figureOf(t)?.[1] ?? ''))).toEqual([false, true])
+  })
+  it('a tile with no figure draws none, its line as given', () => {
+    expect(figureOf(tiles[2] ?? '')).toBeNull()
+    expect(tiles[2]).toContain(`>${FIG[2]?.line}<`)
+  })
+  it('the stylesheet: the figure\'s colours are the rows\' (text, muted below 1×), tokens only, no kit class', async () => {
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync(new URL('./model-tiles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(/\.model-tiles-figure\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(/color:\s*var\(--ui-color-foreground\)/)
+    expect(/\.model-tiles-figure-dimmed\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(/color:\s*var\(--ui-color-foreground-muted\)/)
+    expect(css).not.toMatch(/\.ui-/)
+    // The figure's type is row-figure's alone.
+    expect(/\.model-tiles-figure\s*\{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/font/)
+  })
+})

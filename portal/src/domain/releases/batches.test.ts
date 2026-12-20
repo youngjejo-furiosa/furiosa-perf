@@ -84,6 +84,19 @@ describe('the tiles (D142)', () => {
     expect(body?.pick).toBe('s6-two-counts|8')
     expect(two.map((t) => t.pressed)).toEqual([false, true])
   })
+  it('F29, Codex #9: Releases keeps Total at the end of its line and gives no separate figure until its own task 9', () => {
+    const { body, grid } = bodyOf(byName('six: tps, six series'))
+    const tiles = body?.tiles ?? []
+    expect(tiles.length).toBeGreaterThan(0)
+    for (const t of tiles) {
+      const row = grid.rows.find((r) => r.key === t.id)
+      expect(t.figure).toBeUndefined()
+      expect('figure' in t).toBe(false)
+      // The version list, then Total: "RNGD ×8 · 2.0, 3.0, 4.0 · 1.20×".
+      expect(t.line).toMatch(/^RNGD ×\d+ · .+ · /)
+      expect(t.line.endsWith(` · ${row?.total.text}`)).toBe(true)
+    }
+  })
   it('a pick not among the tiles shown gives the first; no tiles, no pick', () => {
     const { grid } = bodyOf(byName('six: tps, pick nope'))
     expect(releaseTiles(grid.rows, grid.heads, 'nope').pick).toBe(grid.rows[0]?.key)

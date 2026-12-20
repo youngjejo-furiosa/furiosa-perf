@@ -51,7 +51,9 @@ export interface RankedRow extends RankedModel {
   bars: { rngd: number; gpu: number }
   /** "RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0": the tile's line and the picked heading's. */
   comparison: string
-  /** The tile's line: the comparison, then the multiple without its mark, as the old page wrote it. */
+  /** The tile's figure (F29): the multiple without its mark ("2.31×", "1.01× slower"); none where there is no multiple. */
+  figure: string | undefined
+  /** The tile's line: the comparison, then the figure, as the old page wrote it. */
   tile: string
 }
 
@@ -129,6 +131,7 @@ export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>)
   const rows = shown.map((x): RankedRow => {
     const bound = x.ratio === null ? undefined : boundOf(x.rngd.ge, x.gpu.ge)
     const comparison = comparisonLine(x.rngd, x.gpu, dev, s.gpuHw)
+    const figure = x.ratio === null ? undefined : comparisonMultipleText(x.ratio, m.higher)
     return {
       ...x,
       bound,
@@ -138,7 +141,8 @@ export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>)
       values: { rngd: valueText(x.rngd), gpu: valueText(x.gpu) },
       bars: barLengths(x.ratio, scale.gpuLen),
       comparison,
-      tile: comparison + (x.ratio === null ? '' : ` · ${comparisonMultipleText(x.ratio, m.higher)}`),
+      figure,
+      tile: comparison + (figure === undefined ? '' : ` · ${figure}`),
     }
   })
   return { ranked, rows, total: ranked.length, more: stepOf(rows.length, ranked.length, s.show), scale }

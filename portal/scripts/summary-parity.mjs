@@ -182,6 +182,15 @@ export function lessShow(d) {
 }
 
 /**
+ * A page as read, less the ranked rows' notes (feedback round 1 task 11c, F28: drawn without their leading dot). Every
+ * other key keeps its place, the rows' model names included, so a page with no ranked rows gives the same JSON.
+ * @param {any} d
+ */
+export function lessNotes(d) {
+  return d.ranked ? { ...d, ranked: { ...d.ranked, rows: d.ranked.rows.map((/** @type {any} */ r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'notes'))) } } : d
+}
+
+/**
  * What rank.ts worked out (newRankFacts), less the step button (feedback round 1 task 8, F17): the line that holds the
  * rest while the step under Featured changes.
  * @param {any} r
@@ -461,7 +470,11 @@ export function compareRankedBars(oldAt, o, drawn, h) {
     const n = t.rows[i]
     const blobRow = (drawn.blob.rows ?? [])[i]
     const at = `ranked row ${i + 1} (${r.model})`
-    fact(`${at}: the notes after the name (D97)`, r.notes.map((/** @type {any} */ x) => h.rn(x.text)), n?.notes)
+    // F28 (feedback round 1 task 11c): drawn on a line of their own under the name, each without the old page's
+    // leading "· ". A listed difference, required: a note drawn with its dot fails. A row with no note is compared as
+    // before.
+    const notes = r.notes.map((/** @type {any} */ x) => h.rn(x.text))
+    fact(`${at}: the notes after the name (D97)`, notes, n?.notes, notes.length ? { to: notes.map((/** @type {string} */ x) => x.replace(/^· /, '')), reason: REASON_NO_DOT } : undefined, true)
     fact(`${at}: the multiple with its mark`, r.multiple, n?.multiple, r.multiple === null ? { to: '—', reason: REASON_DASH } : undefined)
     fact(
       `${at}: the multiple said in words ("≥" at least, "≤" at most; none: "no multiple")`,
@@ -559,6 +572,7 @@ export function compareBatchBars(oldAt, o, drawn, h) {
 }
 const REASON_SPACE = 'D100 (10): one space, not two, between a value and its count'
 const REASON_DASH = 'D100 (9): a dash where a row has no multiple (question 13)'
+const REASON_NO_DOT = 'F28 (feedback round 1 task 11c; the designer, 16 Dec: the bullet "isn\'t so necessary"): a row\'s notes sit on a line of their own under the name, each without the "· " the old page wrote before it; two notes keep " · " between them'
 
 // ---- the accepted differences: one list (task 9) -----------------------------------------------------------------
 // Every difference from the old page that a comparison accepts, gathered from the plan's D100 and the reports of tasks 1
@@ -592,6 +606,7 @@ export function acceptedList(REASONS) {
     { id: 'F17 Models and Show', reason: PAGE_REASONS.models, decided: 'F17; question 5 (Show not drawn under Featured), taken by portal-orch; feedback round 1 task 8', shown: 'link' },
     { id: 'F17 no step under Featured', reason: REASONS.step, decided: 'F17; plan review Codex #14 (the empty line keeps "Show all models"); feedback round 1 task 8', shown: 'link' },
     { id: 'F18 the Featured line', reason: PAGE_REASONS.featured, decided: 'F18; question 4 (only the count line ships), taken by portal-orch; feedback round 1 task 8', shown: 'link' },
+    { id: 'F28 no dot', reason: REASON_NO_DOT, decided: 'F28 (the round plan\'s addendum, 16 Dec; its Codex review, #2); feedback round 1 task 11c', shown: 'link' },
   ]
 }
 // What is by design not a fact, so no comparison can see it; printed at the end of every run.
@@ -753,6 +768,10 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
         record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}, less the fold's state and line`, lessFold(kept))
         // Feedback round 1 task 8 (F17, F18): less Models and Show, the step button and the Featured line too.
         record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}, less the fold, Models and Show, the step and the Featured line`, lessShow(lessFold(kept)))
+        // Feedback round 1 task 11c (F28): the whole page less the ranked rows' notes, which lose their leading dot. This
+        // line holds everything else on the page, the model names included (Codex #2), to its digest while the three
+        // lines above change with the notes.
+        record.value(at.link, `${at.comparison}: new page ${address}${featured ? ` {featured=${featured}}` : ''}, less the rows' notes`, lessNotes(kept))
         return drawn
       },
       async oldFacts(address, featured) {
@@ -783,7 +802,7 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
     const list = acceptedList(REASONS)
     const reasons = list.map((x) => x.reason)
     // Every reason the comparisons can write is on the list (a reason left off would fail only where it is used).
-    for (const r of [...Object.values(REASONS), ...Object.values(PAGE_REASONS), POOLING_BEST, REASON_SPACE, REASON_DASH, REASON_NAMES, REASON_TONE, REASON_B2, REASON_ONE]) {
+    for (const r of [...Object.values(REASONS), ...Object.values(PAGE_REASONS), POOLING_BEST, REASON_SPACE, REASON_DASH, REASON_NO_DOT, REASON_NAMES, REASON_TONE, REASON_B2, REASON_ONE]) {
       if (reasons.includes(/** @type {string} */ (r))) continue
       console.log(`DIFFERENT  every reason a comparison writes is on the list of accepted differences\n     old: on the list\n     new: ${r}`)
       bad++

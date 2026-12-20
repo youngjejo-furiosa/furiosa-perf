@@ -224,12 +224,20 @@ describe('the ranked bars\' rows (D95; Codex #22): what is shown, and what a scr
     expect(rows.map((r) => r.model)).toEqual(ranking?.rows.map((r) => r.model))
     for (const [i, r] of rows.entries()) {
       const x = ranking?.rows[i]
-      expect(r.notes).toEqual(x?.notes.map((n) => n.text))
+      // F28: drawn without the leading "·" each note's text starts with; rank.ts' texts stay word for word.
+      expect(r.notes).toEqual(x?.notes.map((n) => n.text.replace(/^· /, '')))
       expect(r.multiple.shown).toBe(x?.multiple)
       expect(r.values.map((v) => v.shown)).toEqual([x?.values.rngd, x?.values.gpu])
       expect(r.bars).toEqual(x?.bars)
       expect(r.dimmed).toBe(x?.dimmed)
     }
+  })
+  it('F28: no drawn note starts with "·"; rank.ts\' own texts keep it; a row can carry two notes', () => {
+    const all = rows.flatMap((r) => r.notes)
+    expect(all.length).toBeGreaterThan(0)
+    expect(all.some((n) => /^\s*·/.test(n))).toBe(false)
+    expect(ranking?.rows.flatMap((r) => r.notes).every((n) => n.text.startsWith('· '))).toBe(true)
+    expect(rows.find((r) => r.model === 'Llama-3.3-70B-Instruct')?.notes).toEqual(['vLLM 0.11.0', 'GPU ×8 not measured'])
   })
   it('the bound marks are said in words: "≥" at least, "≤" at most; a row with no multiple says so', () => {
     const said = (shown: string) => rows.find((r) => r.multiple.shown === shown)?.multiple.said
@@ -297,11 +305,39 @@ describe('the per-batch body (D96; slice 5 task 8): the tiles, the picked model 
     expect(rank(mi, lm)?.rows).toEqual([])
     expect(perBatchBody(mi, rank(mi, lm), lm)).toBeUndefined()
   })
-  it('the tiles as the shared part draws them (slice 6 D146; Codex #15): the model is the id and the title; the body keeps the model', () => {
-    expect(pickTiles(body!.tiles)).toEqual(body!.tiles.map((t) => ({ id: t.model, title: t.model, line: t.line, pressed: t.pressed })))
-    expect(body!.tiles.every((t) => Object.keys(t).join() === 'model,line,pressed')).toBe(true)
+  it('the tiles as the shared part draws them (slice 6 D146; Codex #15; F29): the model is the id and the title; the line the comparison, the multiple its own figure; the body keeps the model and the whole line', () => {
+    const rows = new Map((ranking?.rows ?? []).map((r) => [r.model, r]))
+    expect(pickTiles(body!.tiles)).toEqual(
+      body!.tiles.map((t) => {
+        const r = rows.get(t.model)!
+        return { id: t.model, title: t.model, line: r.comparison, figure: r.ratio === null ? undefined : { shown: t.line.slice(r.comparison.length + 3), dimmed: r.dimmed }, pressed: t.pressed }
+      }),
+    )
+    // The line and the figure joined again are the tile's old whole line (the facts blob's, and the parity reader's).
+    for (const t of pickTiles(body!.tiles)) expect(t.figure ? `${t.line} · ${t.figure.shown}` : t.line).toBe(body!.tiles.find((x) => x.model === t.id)?.line)
+    expect(pickTiles(body!.tiles).every((t) => t.figure && !/^[≥≤]/.test(t.figure.shown))).toBe(true)
     // The id a tile reports is what pickPatch takes.
     for (const t of pickTiles(body!.tiles)) expect(pickPatch(body, t.id)).toEqual({ pick: t.title })
+  })
+  it('F29, Codex #1: the tile figure keeps the rows\' colour rule from the ratio, not from its text: lower is better, a ratio below 1 reads "1.01× slower" and is dimmed', () => {
+    const st = resolve({ metric: 'tpot', show: 'all' })
+    const lt = new Map(st.toLoad.map((id) => [id, sampleFile(id)]))
+    const rt = rank(st, lt)
+    const bt = perBatchBody(st, rt, lt)
+    const tiles = pickTiles(bt!.tiles)
+    const byId = new Map(tiles.map((t) => [t.id, t]))
+    const slow = rt!.rows.find((r) => r.model === 's5-null-last')!
+    expect(slow.ratio).toBeLessThan(1)
+    expect(byId.get('s5-null-last')?.figure).toEqual({ shown: '1.01× slower', dimmed: true })
+    // Every figure's dimmed flag is its row's, which is ratio < 1, whatever the text says.
+    for (const r of rt!.rows) expect(byId.get(r.model)?.figure?.dimmed).toBe(r.ratio === null ? undefined : r.ratio < 1)
+    expect(tiles.some((t) => /faster$/.test(t.figure?.shown ?? '') && !t.figure?.dimmed)).toBe(true)
+    expect(tiles.some((t) => /slower$/.test(t.figure?.shown ?? '') && t.figure?.dimmed)).toBe(true)
+  })
+  it('F29, Codex #1: the facts blob\'s tiles keep their shape, the model, the whole line and pressed', () => {
+    const facts = pageFacts(s, settings, { state: 'ready', ranking, words: panelWords(s, ranking), perBatch: body })
+    expect(facts.perBatch?.tiles.every((t) => Object.keys(t).join() === 'model,line,pressed')).toBe(true)
+    expect(facts.perBatch?.tiles).toEqual(body!.tiles.map((t) => ({ model: t.model, line: t.line, pressed: t.pressed })))
   })
   it('a tile writes `pick` every time, its value one of the tiles shown (D83); any other value writes nothing', () => {
     expect(pickPatch(body, 's5-batch-pairs')).toEqual({ pick: 's5-batch-pairs' })
@@ -313,7 +349,7 @@ describe('the per-batch body (D96; slice 5 task 8): the tiles, the picked model 
     const facts = pageFacts(s, settings, { state: 'ready', ranking, words: panelWords(s, ranking), perBatch: body })
     const b = body!.bars
     expect(facts.perBatch).toEqual({
-      tiles: body!.tiles,
+      tiles: body!.tiles.map((t) => ({ model: t.model, line: t.line, pressed: t.pressed })),
       pick: 's5-batch-pairs',
       heading: b.heading,
       series: b.series.map((x) => ({ id: x.id, name: x.name, run: x.id === 'rngd' ? b.runs.rngd : b.runs.gpu })),

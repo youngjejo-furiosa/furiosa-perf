@@ -1,0 +1,9 @@
+/* The shared row figure (feedback round 1, F29): the figure a row or tile is ranked by, as RNGD vs GPU's multiple on its
+ * ranked rows and tiles and, when they come, Releases' Total. The designer, 16 Dec: "the multiplier numbers should be
+ * larger. This number is quite important." The kit's mono meta role (D95: mono, so figures line up down a column) at
+ * the md size, the model name's size (F19): 16 / 20.8 px, regular, the only weight ABC Favorit Mono ships. No colour:
+ * each block keeps its own rule (the text colour from 1×, muted below). Tokens only, and no rule aims at a kit class. */
+.row-figure {
+  font: var(--ui-text-meta);
+  font-size: var(--ui-font-size-md);
+}

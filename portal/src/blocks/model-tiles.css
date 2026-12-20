@@ -13,3 +13,12 @@
 .model-tiles-line {
   font: var(--ui-text-meta);
 }
+/* The figure (F29): the tile's last line, in the shared row figure (row-figure.css, 16 px mono), in the ranked rows'
+ * colour rule: the text colour from 1×, the muted colour below (from the ratio, Codex #1); never red. */
+.model-tiles-figure {
+  color: var(--ui-color-foreground);
+  white-space: nowrap;
+}
+.model-tiles-figure-dimmed {
+  color: var(--ui-color-foreground-muted);
+}
