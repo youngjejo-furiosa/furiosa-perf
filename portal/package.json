@@ -22,7 +22,8 @@
     "measure": "npm run build && npm run site && node scripts/measure.mjs"
   },
   "dependencies": {
-    "@furiosa-ai/ui-kit": "0.1.0",
+    "@furiosa-ai/ui-kit": "0.1.2",
+    "@phosphor-icons/react": "2.1.10",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
