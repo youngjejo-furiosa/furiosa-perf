@@ -75,9 +75,11 @@ export function pageTally() {
     facts.push(d ? { fact: name, old: d.old, new: d.new, found: d, counted: true } : { fact: name, old: was, new: is, counted: true })
   }
   // `required` (feedback round 1 task 8): where the listed difference applies, the page must show it, so the old page's
-  // way fails too, as Releases' comparator does (the round plan, section 3). Without it the old way passes as before.
+  // way fails too, as Releases' comparator does (the round plan, section 3). From task 12 it is the default, so every
+  // listed difference is required, the older ones (D100, B2, F11, one batch) too; `false` would let the old way pass
+  // silently, and no call passes it.
   /** @type {(fact: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }, required?: boolean) => void} */
-  const fact = (name, was, is, changed, required = false) =>
+  const fact = (name, was, is, changed, required = true) =>
     differ(
       name,
       was,

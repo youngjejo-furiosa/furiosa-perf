@@ -43,6 +43,32 @@ describe('F17: no step under Featured is required, not only allowed (feedback ro
   })
 })
 
+// Feedback round 1 task 12 (the `required` flag left to it by task 8): every listed difference is required, not only
+// the round's. Where one applies, the old page's way is a difference too. Two of the older ones, by putting the old
+// page's way back into what the new page worked out: D100 (10)'s one space and D100 (9)'s dash.
+describe('every listed difference is required, the older ones too (feedback round 1 task 12)', () => {
+  const compare = (link: (typeof RANK_LINKS)[number], f: (now: ReturnType<typeof newRankFacts>) => ReturnType<typeof newRankFacts>) => {
+    const now = newRankFacts(INDEX, link.featured, link.settings, sampleFile)
+    return { now: unexpected(compareRankFacts(link.old, now, HARDWARE, runOf).found), oldWay: unexpected(compareRankFacts(link.old, f(now), HARDWARE, runOf).found).map((d) => d.fact) }
+  }
+  it('D100 (10): the old two spaces before a count fail', () => {
+    const link = RANK_LINKS.find((l) => !asksPoolingBest(l.settings, newRankFacts(INDEX, l.featured, l.settings, sampleFile)) && l.old.rows.some((r) => r.values.some((v) => v.includes('  ×'))))
+    expect(link).toBeDefined()
+    const i = (link as (typeof RANK_LINKS)[number]).old.rows.findIndex((r) => r.values.some((v) => v.includes('  ×')))
+    const r = compare(link as (typeof RANK_LINKS)[number], (now) => ({ ...now, rows: now.rows.map((x, j) => (j === i ? { ...x, values: (link as (typeof RANK_LINKS)[number]).old.rows[i]!.values } : x)) }))
+    expect(r.now).toEqual([])
+    expect(r.oldWay).toEqual([`row ${i + 1} (${(link as (typeof RANK_LINKS)[number]).old.rows[i]!.model}): both values with their "≥" and count`])
+  })
+  it('D100 (9): no dash where a row has no multiple fails', () => {
+    const link = RANK_LINKS.find((l) => !asksPoolingBest(l.settings, newRankFacts(INDEX, l.featured, l.settings, sampleFile)) && l.old.rows.some((r) => r.multiple === null))
+    expect(link).toBeDefined()
+    const i = (link as (typeof RANK_LINKS)[number]).old.rows.findIndex((r) => r.multiple === null)
+    const r = compare(link as (typeof RANK_LINKS)[number], (now) => ({ ...now, rows: now.rows.map((x, j) => (j === i ? { ...x, multiple: null } : x)) }))
+    expect(r.now).toEqual([])
+    expect(r.oldWay).toEqual([`row ${i + 1} (${(link as (typeof RANK_LINKS)[number]).old.rows[i]!.model}): the multiple with its mark`])
+  })
+})
+
 describe('the comparison covers the gate\'s cases', () => {
   const all = RANK_LINKS.map((l) => ({ link: l, ...compareRankFacts(l.old, newRankFacts(INDEX, l.featured, l.settings, sampleFile), HARDWARE, runOf) }))
   it('compares a fixed number of facts (a skipped link or fact changes it)', () => {

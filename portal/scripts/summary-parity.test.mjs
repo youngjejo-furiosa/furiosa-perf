@@ -161,7 +161,13 @@ describe('pageTally: a required listed difference', () => {
   it('the old way fails where the difference is required, and passes silently where it is not', () => {
     const old = { text: 'Show all 32 · 27 more' }
     expect(run((fact) => fact('step', old, old, change, true)).found).toEqual([{ fact: 'step', old: null, new: old }])
-    expect(run((fact) => fact('step', old, old, change)).found).toEqual([])
+    expect(run((fact) => fact('step', old, old, change, false)).found).toEqual([])
+  })
+  // Feedback round 1 task 12: every listed difference is required unless its call says otherwise, the older ones too.
+  it('required is the default: with no flag, the old way fails where a listed difference applies', () => {
+    const old = { text: 'Show all 32 · 27 more' }
+    expect(run((fact) => fact('step', old, old, change)).found).toEqual([{ fact: 'step', old: null, new: old }])
+    expect(run((fact) => fact('step', old, null, change)).found).toEqual([{ fact: 'step', old, new: null, accepted: 'F17' }])
   })
   it('a third form fails either way', () => {
     expect(run((fact) => fact('line', null, 'x', { to: 'y', reason: 'F18' }, true)).found).toEqual([{ fact: 'line', old: 'y', new: 'x' }])

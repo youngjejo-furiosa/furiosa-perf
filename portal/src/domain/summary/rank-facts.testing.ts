@@ -343,8 +343,9 @@ function rankTally() {
   const found: RankDifference[] = []
   const facts: ComparedFact<RankDifference>[] = []
   let counted = 0
-  // `required` (feedback round 1 task 8): where the listed difference applies, the old page's way fails too.
-  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }, required = false) => {
+  // `required` (feedback round 1 task 8): where the listed difference applies, the old page's way fails too. From task
+  // 12 it is the default, so every listed difference is required, D100's too.
+  const fact = (name: string, was: unknown, is: unknown, changed?: { to: unknown; reason: string }, required = true) => {
     counted++
     const d: RankDifference | undefined = required && changed && !alike(changed.to, is)
       ? { fact: name, old: changed.to, new: is }

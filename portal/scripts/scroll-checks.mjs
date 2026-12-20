@@ -56,12 +56,15 @@
 //   edge    a mouse click on a Select whose trigger sits at a region's edge opens its list, and choosing an option
 //           with the mouse closes it with focus back on the trigger; nothing scrolls at either step, under overlay and
 //           classic scroll bars (feedback round 1, overlay and 720 report). The reported case first: RNGD vs GPU at
-//           1280x720 with both regions at their end, where classic scroll bars leave the Metric trigger 2 px under the
-//           main area's top edge, inside the region's 16 px scroll padding (F7). Then the Metric trigger and the
+//           1280x720 with the column at its end and the Metric trigger 2 px inside the main area's top edge, inside
+//           the region's scroll padding (F7), where the report found it; from task 12 placed by scrolling to that
+//           offset, not by a window height (decisions.md, task 9 entry). Then the Metric trigger and the
 //           column's first Select placed 2 px inside the region's top edge and 8 px under it (partly hidden), clicked on
 //           their visible part. Red before select-focus.ts: the kit put focus back with a plain focus(), which scrolled
 //           the trigger to the padding (14 or 24 px). The click is a reader's (a pointer press at a point):
-//           Playwright's locator.click scrolls its target into view first, which no mouse does
+//           Playwright's locator.click scrolls its target into view first, which no mouse does. Every frame is sampled
+//           from the press until 700 ms after the click has completed, with no gap over 100 ms (Codex #16 of tooling
+//           1b, #24 of tooling 2), and the list's state and focus are read only after that
 //
 //   node scripts/scroll-checks.mjs                        serves .local/site-new on 5187 (npm run site first)
 //   node scripts/scroll-checks.mjs --base <url>           an app already served there (npm run checks passes this)
@@ -1567,7 +1570,12 @@ await run(async () => {
   // part. Choosing an option then scrolled the region by the same 14 px (24 px partly under the edge): the kit's
   // return of focus to the trigger, until select-focus.ts (K74).
   if (parts.includes('edge')) {
-    const REPORTED_H = 787
+    // The largest gap allowed between two sampled frames from the press on (Codex #24 of tooling 2). Measured on the
+    // real page: 140 edge samples in tooling task 2's serial, lanes and plant runs (load 5 to 13) had gaps of 17 to
+    // 53 ms (median 18, the 60 Hz frame; 99th percentile 49), and task 12's runs are in its report. 100 ms is about
+    // twice the largest seen, six frames: a region that moves and comes back within it is still seen at its far point
+    // in most cases, and a stall of the sampler longer than it fails the coverage, not the page.
+    const EDGE_MAX_GAP_MS = 100
     /** @type {import('playwright-core').Browser | null} */
     let classic = null
     try {
@@ -1576,12 +1584,16 @@ await run(async () => {
       printVerdict('SKIP', 'edge under classic scroll bars', `${e instanceof Error ? e.message : e}`)
     }
     /**
-     * Each region's scroll sampled every frame from now until 700 ms after the next press on the page (a pointerdown,
-     * caught first, on the window); `__edgeMoved` the most either moved from where it was now. The window starts at the
-     * input event itself, not at this call (tooling task 2, Codex #16 of 1b): timed from here, a driver held up 750 ms
-     * under load before its click sampled only the time before the click, and a click that scrolled the region 14 px
-     * read as 0. `__edgeCover` says what the samples cover: when the press came, how many frames were sampled after it
-     * and the last one's time, so a verdict can show that the 700 ms after the press were sampled (edgeCovered).
+     * Each region's scroll sampled every frame from now until 700 ms after the click has completed (the driver's
+     * page.mouse.click has returned: clickDone marks it); `__edgeMoved` the most either moved from where it was now.
+     * Coverage is counted from the next press on the page (a pointerdown, caught first, on the window), not from this
+     * call (tooling task 2, Codex #16 of 1b): timed from here, a driver held up 750 ms under load before its click
+     * sampled only the time before the click, and a click that scrolled the region 14 px read as 0. It ends 700 ms
+     * after the click completed, not after the press (task 12, Codex #24 of tooling 2): ended 700 ms after the press, a
+     * press held 750 ms before its release was not watched at the release, and the state read after it was read sooner
+     * than 700 ms after the click. `__edgeCover` says what the samples cover: when the press came, when the click
+     * completed, how many frames were sampled after the press, the last one's time and the largest gap between two
+     * frames from the press on, so a verdict can show the whole window was sampled (edgeCovered).
      * @param {Page} page
      */
     const sampleRegions = (page) =>
@@ -1591,7 +1603,7 @@ await run(async () => {
         const read = () => ({ main: r.main.scrollTop, col: r.column ? r.column.scrollTop : 0 })
         const s0 = read()
         w.__edgeMoved = 0
-        const c = (w.__edgeCover = { began: performance.now(), pressAt: /** @type {number | null} */ (null), after: 0, lastAt: 0, maxGap: 0, done: false })
+        const c = (w.__edgeCover = { began: performance.now(), pressAt: /** @type {number | null} */ (null), clickDoneAt: /** @type {number | null} */ (null), after: 0, lastAt: 0, maxGap: 0, done: false })
         addEventListener('pointerdown', () => {
           if (c.pressAt === null) c.pressAt = performance.now()
         }, { capture: true, once: true })
@@ -1606,23 +1618,41 @@ await run(async () => {
           }
           previous = now
           c.lastAt = now
-          // Done 700 ms after the press, or 10 s after the start with no press (the verdict then fails on coverage).
-          if ((c.pressAt !== null && now - c.pressAt >= 700) || (c.pressAt === null && now - c.began > 10000)) c.done = true
+          // Done 700 ms after the click completed, or 10 s after the start with no completed click (the verdict then
+          // fails on coverage).
+          if ((c.pressAt !== null && c.clickDoneAt !== null && now - c.clickDoneAt >= 700) || (c.clickDoneAt === null && now - c.began > 10000)) c.done = true
           else requestAnimationFrame(tick)
         }
         tick()
       })
+    /** Marks, in the page's clock, that the driver's click has completed (its page.mouse.click returned). @param {Page} page */
+    const clickDone = (page) =>
+      page.evaluate(() => {
+        const c = /** @type {any} */ (window).__edgeCover
+        if (c && c.clickDoneAt === null) c.clickDoneAt = performance.now()
+      })
     /**
-     * Waits for the sampling to end, and reads what it covered: the press seen, at least 10 frames after it, the last at
-     * 700 ms or more after it. @param {Page} page
+     * Waits for the sampling to end, and reads what it covered: the press seen, the click completed, at least 10 frames
+     * after the press, the last at 700 ms or more after the click completed, and no gap between two frames from the
+     * press on longer than EDGE_MAX_GAP_MS. Only then is the page's state read (the callers read it after this).
+     * @param {Page} page
      */
     const edgeCovered = async (page) => {
       await page.waitForFunction(() => /** @type {any} */ (window).__edgeCover?.done === true, null, { timeout: 15000 }).catch(() => {})
-      return page.evaluate(() => {
+      return page.evaluate((maxGap) => {
         const c = /** @type {any} */ (window).__edgeCover
         const span = c.pressAt === null ? null : Math.round(c.lastAt - c.pressAt)
-        return { covered: c.pressAt !== null && c.after >= 10 && span !== null && span >= 700, pressAfterMs: c.pressAt === null ? null : Math.round(c.pressAt - c.began), framesAfter: c.after, spanAfterMs: span, maxGapMs: c.maxGap }
-      })
+        const afterClick = c.clickDoneAt === null ? null : Math.round(c.lastAt - c.clickDoneAt)
+        return {
+          covered: c.pressAt !== null && c.after >= 10 && afterClick !== null && afterClick >= 700 && c.maxGap <= maxGap,
+          pressAfterMs: c.pressAt === null ? null : Math.round(c.pressAt - c.began),
+          clickAfterPressMs: c.pressAt === null || c.clickDoneAt === null ? null : Math.round(c.clickDoneAt - c.pressAt),
+          framesAfter: c.after,
+          spanAfterMs: span,
+          afterClickMs: afterClick,
+          maxGapMs: c.maxGap,
+        }
+      }, EDGE_MAX_GAP_MS)
     }
     /**
      * Choose the open list's second option with the mouse, as a reader does; read how far each region scrolled at any
@@ -1636,6 +1666,7 @@ await run(async () => {
       if (!b) return { chose: false, moved: -1, focusOnTrigger: false, triggerOffset: null, cover: { covered: false } }
       await sampleRegions(page)
       await page.mouse.click(b.x + Math.min(20, b.width / 2), b.y + b.height / 2)
+      await clickDone(page)
       const cover = await edgeCovered(page)
       const after = await page.evaluate(() => {
         const r = /** @type {any} */ (window).__regions()
@@ -1671,6 +1702,7 @@ await run(async () => {
       })
       await sampleRegions(page)
       await page.mouse.click(at.x, at.y)
+      await clickDone(page)
       const cover = await edgeCovered(page)
       const after = await page.evaluate(() => {
         const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
@@ -1681,26 +1713,28 @@ await run(async () => {
     }
     for (const [kind, maker] of /** @type {const} */ ([['overlay', classicAll ? null : browser], ['classic', classic]])) {
       if (!maker) continue
-      // The reported case: both regions at their end, by the wheel, as a reader gets there. Reported at 1280x720; since
-      // feedback round 1 task 8 (F17, F18) the default page under Featured is 36 px shorter (no step button, the count
-      // line), so the reported geometry (Metric 2 px inside the padding under classic scroll bars) moved to 684 px. Since
-      // task 9 (F19, 16 px names) two featured names wrap in the 175 px Model column at 1280 under classic scroll bars
-      // (rows 71.4 → 81 and 56.2 → 81, the main area 774 → 811 px), so it is at 721 px. Since task 11a (F30 A) the
-      // title's strip takes 65.6 px from both regions, so the same geometry (Metric 2.5 px under the main area's top,
-      // under both kinds of scroll bar) is at 787 px (721 + 65.6, rounded up). From then the top scroll padding is the
-      // fade's band plus 16 px (48 px), so the trigger is inside it either way.
+      // The reported case: RNGD vs GPU at the reported 1280x720, the column at its end by the wheel, as a reader gets
+      // there, and the Metric trigger 2 px inside the main area's top edge, where the overlay and 720 report found it
+      // (+2.1 px): under the top fade's band and inside the scroll padding (36 px since task 11a, the band plus 4). Until
+      // task 12 the trigger got there by a window height with both regions wheeled to their end (720, then 684 after
+      // task 8, 721 after task 9, 787 after task 11a), which moved with every change to the page's length. From task 12
+      // (decisions.md, task 9 entry) the main area is scrolled to the offset that puts the trigger there, whatever the
+      // page's length, and the fixture verdict holds the place to 0.5 px under both kinds of scroll bar.
       {
-        const page = await open('summary', 1280, REPORTED_H, maker)
-        const label = `edge ${kind}: #summary 1280x${REPORTED_H}, both regions at their end, a click on Metric`
+        const page = await open('summary', 1280, 720, maker)
+        const label = `edge ${kind}: #summary 1280x720, the column at its end, Metric placed 2 px inside the main area's top edge (the reported place)`
         try {
-          await toEnd(page, 'main')
           await toEnd(page, 'column')
           await page.getByRole('combobox', { name: 'Metric' }).first().evaluate((el) => el.setAttribute('data-sc-target', ''))
+          const placed = await page.evaluate(() => {
+            const r = /** @type {any} */ (window).__regions()
+            const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
+            r.main.scrollTop += t.getBoundingClientRect().top - (r.main.getBoundingClientRect().top + 2)
+            return { padding: parseFloat(getComputedStyle(r.main).scrollPaddingTop) || 0, colAtEnd: r.column.scrollTop >= r.column.scrollHeight - r.column.clientHeight - 1 }
+          })
+          await page.waitForTimeout(400)
           const r = await pressAtEdge(page)
-          // Under classic scroll bars the trigger must be where the report found it, inside the scroll padding, or the
-          // case is not set up; under overlay ones it sits lower (18 px), and the click must open it all the same.
-          const fixture = r.at.hit && (kind === 'overlay' || (r.at.offsetTop >= 0 && r.at.offsetTop < 16))
-          verdict(`${label}: the fixture holds (the trigger hit${kind === 'classic' ? ', its top 0 to 16 px under the region\'s top edge, inside the scroll padding' : ''})`, fixture, r.at)
+          verdict(`${label}: the fixture holds (placed within 0.5 px, inside the scroll padding, the column at its end, the trigger hit)`, r.at.hit && Math.abs(r.at.offsetTop - 2) <= 0.5 && r.at.offsetTop < placed.padding && placed.colAtEnd, { ...r.at, ...placed })
           verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1 && r.cover.covered, r)
           const c = await chooseWithMouse(page)
           verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1 && c.cover.covered, c)

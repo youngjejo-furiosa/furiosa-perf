@@ -101,29 +101,28 @@ const SHOTS = [
   // Model names (F19).
   { name: 'names-rows', change: 'Model names (F19)', hash: 'summary?show=all', what: 'ranked rows' },
   { name: 'names-tiles', change: 'Model names (F19)', hash: 'summary?metric=tps&pick=Qwen3.6-27B-FP8', what: 'tiles (per batch)' },
-  // Data (F20-F22).
-  { name: 'data-platform', change: 'Data (F20-F22)', hash: 'data', what: 'Data: the platform tiles' },
+  // Data (F20-F22). From task 12 each tab is opened by its address (`by`, F21; task 10), not by scrolling to a panel:
+  // the before set (task 1, one long page) scrolled to the model tiles and to the table, which are now tabs. The names
+  // stay, so before and after pair; the new states (a Sort by list open, the table sorted by Points, no rows on each
+  // tab) have no before.
+  { name: 'data-platform', change: 'Data (F20-F22)', hash: 'data', what: 'Data: the Platform tab (the default)' },
+  { name: 'data-model', change: 'Data (F20-F22)', hash: 'data?by=model', what: 'Data: the Model tab (before the round: the model tiles, scrolled to)' },
+  { name: 'data-runs', change: 'Data (F20-F22)', hash: 'data?by=run', what: 'Data: the Run tab (before the round: the runs table, scrolled to)' },
   {
-    name: 'data-model',
+    name: 'data-sort-open',
     change: 'Data (F20-F22)',
     hash: 'data',
-    what: 'Data: the model tiles, scrolled to',
+    what: 'Data: the Platform tab, its Sort by list open',
+    keep: true,
     before: async (page) => {
-      await page.locator('[data-data-tiles="model"]').first().evaluate((el) => el.scrollIntoView({ block: 'start' }))
-      await page.waitForTimeout(300)
+      await page.getByRole('combobox', { name: 'Sort by' }).first().click()
+      await page.waitForTimeout(400)
     },
   },
-  {
-    name: 'data-runs',
-    change: 'Data (F20-F22)',
-    hash: 'data',
-    what: 'Data: the runs table, scrolled to',
-    before: async (page) => {
-      await page.locator('main table').first().evaluate((el) => el.scrollIntoView({ block: 'start' }))
-      await page.waitForTimeout(300)
-    },
-  },
-  { name: 'data-empty', change: 'Data (F20-F22)', hash: 'data?q=zzzz-no-run', what: 'Data with no rows' },
+  { name: 'data-runs-points', change: 'Data (F20-F22)', hash: 'data?by=run&rsort=-points', what: 'Data: the Run tab sorted by Points, largest first' },
+  { name: 'data-empty', change: 'Data (F20-F22)', hash: 'data?q=zzzz-no-run', what: 'Data with no rows: the Platform tab' },
+  { name: 'data-empty-model', change: 'Data (F20-F22)', hash: 'data?q=zzzz-no-run&by=model', what: 'Data with no rows: the Model tab' },
+  { name: 'data-empty-run', change: 'Data (F20-F22)', hash: 'data?q=zzzz-no-run&by=run', what: 'Data with no rows: the Run tab' },
 ]
 
 await run(async () => {
