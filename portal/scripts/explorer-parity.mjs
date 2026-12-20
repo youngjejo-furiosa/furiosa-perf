@@ -93,7 +93,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { PORTAL, readBasis, SITE_OLD, sourceModules } from './harness.mjs'
+import { failedAssertion, PORTAL, readBasis, SITE_OLD, sourceModules } from './harness.mjs'
 import { runOut } from './run-out.mjs'
 import { saveAsked } from './fact-record.mjs'
 import { expectedPair, expectedReleases, formatOld, oldPage, parseAddress, readAtSloTpsUser, readDrawerLinks, readLinks, readOld, readOld4, readReleases, readRunOld, readSummaryBest, releasesComparable } from './explorer-old.mjs'
@@ -2042,6 +2042,7 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
     const bad = found.filter((x) => !x.accepted)
     for (const x of found) if (x.accepted) acceptedCount.set(x.accepted, (acceptedCount.get(x.accepted) ?? 0) + 1)
     console.log(`${bad.length ? 'DIFFERENT' : 'same     '}  ${name}  (${counted} facts${found.length - bad.length ? `, ${found.length - bad.length} accepted` : ''})`)
+    if (bad.length) failedAssertion(`Explorer: ${name}`)
     for (const h of heads) console.log(`           ${h}`)
     for (const n of notes) console.log(`           ${n}`)
     // PARITY_ACCEPTED=1 also prints each accepted difference, by the id it is accepted under.
@@ -2546,6 +2547,7 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
     else if (!r.base) console.log(`  no saved record at ${RECORD_BASE} to diff with`)
     else if (r.diff.length) {
       console.log(`DIFFERENT  Explorer's fact record equals the saved one line for line (${RECORD_BASE})\n   ${r.diff.length} lines differ:`)
+      failedAssertion(`Explorer's fact record equals the saved one line for line (${RECORD_BASE})`)
       for (const d of r.diff.slice(0, process.env.PARITY_ALL ? r.diff.length : 20)) console.log(`   ${d}`)
       unexpected++
       failedLinks++
@@ -2554,12 +2556,14 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
   console.log(`Explorer: the head and the caption as drawn checked against the basis blob (B2 task 7) on ${BASIS_CHECKED.heads} pages and ${BASIS_CHECKED.files} file reads`)
   if (full && (BASIS_CHECKED.heads === 0 || BASIS_CHECKED.files === 0)) {
     console.log('DIFFERENT  the head and the caption as drawn are checked against the basis blob on some page and some file read (B2 task 7)')
+    failedAssertion('the head and the caption as drawn are checked against the basis blob on some page and some file read (B2 task 7)')
     unexpected++
     failedLinks++
   }
   // Task 12: the whole comparison does not shrink (a filtered or partial run is not held to it).
   if (!filter && ['slice2', 'slice3', 'drawer', 'slice4'].every((p) => parts.includes(p)) && compared < EXPLORER_FACTS_MIN) {
     console.log(`DIFFERENT  Explorer compares at least ${EXPLORER_FACTS_MIN} facts (task 12's count)\n   facts compared\n     old: ${EXPLORER_FACTS_MIN}\n     new: ${compared}`)
+    failedAssertion(`Explorer compares at least ${EXPLORER_FACTS_MIN} facts (task 12's count)`)
     unexpected++
     failedLinks++
   }
@@ -2567,6 +2571,7 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
   const unlinked = Object.values(A).filter((a) => !a.id || !a.reason || !a.link)
   if (unlinked.length) {
     console.log(`DIFFERENT  every accepted difference has its reason and its link\n   ${unlinked.map((a) => a.id).join('\n   ')}`)
+    failedAssertion(`every accepted difference has its reason and its link`)
     unexpected += unlinked.length
     failedLinks++
   }

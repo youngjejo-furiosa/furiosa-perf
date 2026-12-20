@@ -21,6 +21,47 @@ import { inflateSync } from 'node:zlib'
 // "More" no longer mounts on the others).
 export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-fr1t7')
 
+// ---- the plan (tooling task 2; the Codex review of tooling task 1b, #12) -------------------------------------------
+// The count of files a full comparison reaches, and their names, written by hand in tests/exports-plan.txt, apart from
+// the baseline's manifest and from CASES: a case dropped from both, the baseline saved again without it, must fail.
+
+/** The plan's file. */
+export const EXPORTS_PLAN = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'tests', 'exports-plan.txt')
+
+/**
+ * The plan read: its `count <n>` line and its file names in order ("//" lines are comments). Throws on a plan with no
+ * count, a count that is not its list's length, or a name twice.
+ * @param {string} text
+ * @returns {{ count: number, files: string[] }}
+ */
+export function readExportPlan(text) {
+  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//'))
+  const counts = lines.filter((l) => /^count\s/.test(l))
+  if (counts.length !== 1 || !/^count \d+$/.test(counts[0] ?? '')) throw new Error('the exports plan needs one line "count <n>"')
+  const count = Number((counts[0] ?? '').slice(6))
+  const files = lines.filter((l) => !/^count\s/.test(l))
+  if (files.length !== count) throw new Error(`the exports plan counts ${count} files but lists ${files.length}`)
+  const twice = files.filter((f, i) => files.indexOf(f) !== i)
+  if (twice.length) throw new Error(`the exports plan lists ${twice.join(', ')} twice`)
+  return { count, files }
+}
+
+/**
+ * How a list of files (a baseline's manifest, or what a comparison reached) differs from the plan: each planned file
+ * missing, each unplanned file, and the count.
+ * @param {{ count: number, files: readonly string[] }} plan @param {readonly string[]} files
+ * @returns {string[]}
+ */
+export function planProblems(plan, files) {
+  const have = new Set(files)
+  const want = new Set(plan.files)
+  return [
+    ...(files.length !== plan.count ? [`${files.length} files where the plan has ${plan.count}`] : []),
+    ...plan.files.filter((f) => !have.has(f)).map((f) => `${f}: planned, not there`),
+    ...files.filter((f) => !want.has(f)).map((f) => `${f}: there, not planned`),
+  ]
+}
+
 // A pixel differs when any channel (R, G, B or A) is more than `delta` away; at most `pixels` such pixels pass.
 // Measured in task 1: one build's PNGs are byte-steady run to run; a change to the canvas code (a planted clearRect at the
 // right edge) also moved 4 or 5 anti-aliased curve pixels elsewhere by up to 9, with the SVG byte-equal. A clipped tick

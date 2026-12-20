@@ -13,10 +13,17 @@ export const out = (/** @type {string} */ sub) => (process.env.PORTAL_RUN_OUT ? 
 export function called(name) {
   const dir = join(PORTAL, '.local', 'stub-calls')
   mkdirSync(dir, { recursive: true })
-  const n = readdirSync(dir).filter((f) => f.startsWith(`${name}.`)).length
   const keys = ['PORTAL_PORT_OFFSET', 'PARITY_RECORD_SAVE', 'CHECKS_VERDICTS_SAVE', 'PORTAL_RUN_OUT']
-  writeFileSync(join(dir, `${name}.${n}.json`), JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null])) }))
-  return n
+  const text = JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(keys.map((k) => [k, process.env[k] ?? null])) })
+  // Each call takes the first free number, created exclusively: the parity lanes start at once (tooling task 2).
+  for (let n = readdirSync(dir).filter((f) => f.startsWith(`${name}.`)).length; ; n++) {
+    try {
+      writeFileSync(join(dir, `${name}.${n}.json`), text, { flag: 'wx' })
+      return n
+    } catch (e) {
+      if (/** @type {any} */ (e).code !== 'EEXIST') throw e
+    }
+  }
 }
 
 /** What a scenario asks a stand-in to do while it runs: write, append, copy or remove files (relative to the portal). */

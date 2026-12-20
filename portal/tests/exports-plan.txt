@@ -1,0 +1,65 @@
+// The export comparison's plan (tooling task 2; the Codex review of tooling task 1b, #12): how many files the full
+// comparison (`node scripts/export-baseline.mjs --compare <baseline> --raw`, and `npm run gates`) must reach, and
+// their names, in order. Written apart from the baseline's manifest and from export-baseline.mjs's CASES, so a case
+// dropped from both, with the baseline saved again without it, fails both comparisons instead of passing 56 of 56.
+// A change to the exports changes this file on purpose, with its count, in the same commit.
+count 59
+01-default.svg
+01-default.png
+01-default.csv
+01-default@375.png
+02-best-per-side.svg
+02-best-per-side.png
+02-best-per-side.csv
+03-across-releases-three.svg
+03-across-releases-three.png
+03-across-releases-three.csv
+03-across-releases-three@375.png
+04-pick-runs-four-reference.svg
+04-pick-runs-four-reference.png
+04-pick-runs-four-reference.csv
+05-rack-chart.svg
+05-rack-chart.png
+05-rack-chart.csv
+05-rack-chart@375.png
+06-custom-formula.svg
+06-custom-formula.png
+06-custom-formula.csv
+06-custom-formula@375.png
+07-image-text.svg
+07-image-text.png
+07-image-text.csv
+08-output-tps-per-8-card.svg
+08-output-tps-per-8-card.png
+08-output-tps-per-8-card.csv
+09-across-releases-five.svg
+09-across-releases-five.png
+09-across-releases-five.csv
+09-across-releases-five@375.png
+10-custom-functions.svg
+10-custom-functions.png
+10-custom-functions.csv
+11-image-custom-picks.svg
+11-image-custom-picks.png
+11-image-custom-picks.csv
+12-concurrency-vs.svg
+12-concurrency-vs.png
+12-concurrency-vs.csv
+13-concurrency-releases.svg
+13-concurrency-releases.png
+13-concurrency-releases.csv
+14-concurrency-picks.svg
+14-concurrency-picks.png
+14-concurrency-picks.csv
+15-csv-names-server-power.svg
+15-csv-names-server-power.png
+15-csv-names-server-power.csv
+16-kw-other.svg
+16-kw-other.png
+16-kw-other.csv
+17-slo-76-number-no-arrow.svg
+17-slo-76-number-no-arrow.png
+17-slo-76-number-no-arrow.csv
+18-slo-81.4-number-no-arrow.svg
+18-slo-81.4-number-no-arrow.png
+18-slo-81.4-number-no-arrow.csv

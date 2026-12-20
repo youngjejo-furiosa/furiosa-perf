@@ -31,6 +31,8 @@
 //                                          not its fixed count, or (with no filter) when a link is skipped. Any other
 //                                          --only value fails the run (slice 5 task 1, Codex #12)
 //   npm run parity -- --only explorer --part slice3,drawer   only those Explorer parts (slice2, slice3, drawer, slice4)
+//   npm run parity -- --only run-details,summary,releases   those suites, in this script's order (tooling task 2:
+//                                          one lane of scripts/parity-lanes.mjs); each named once
 //   PARITY_SHOW=1 npm run parity           also print every Run details fact read
 //   PARITY_ALL=1 npm run parity            print every Explorer difference, not the first 12 of each link
 import { readFileSync } from 'node:fs'
@@ -40,7 +42,8 @@ import { dataParity } from './data-parity.mjs'
 import { summaryParity } from './summary-parity.mjs'
 import { DATA_LINK_COUNT } from './data-old.mjs'
 import { FactRecord, saveAsked } from './fact-record.mjs'
-import { launch, needSites, noteConditions, PORTAL, run, serve, SITE_NEW, SITE_OLD, stop } from './harness.mjs'
+import { failedAssertion, launch, needSites, noteConditions, PORTAL, run, serve, SITE_NEW, SITE_OLD, stop } from './harness.mjs'
+import { PARITY_SUITES, suiteLine } from './parity-suites.mjs'
 import { runOut } from './run-out.mjs'
 import { releasesParity } from './releases-parity.mjs'
 
@@ -326,23 +329,26 @@ await run(async () => {
   needSites()
   const args = process.argv.slice(2)
   // Slice 5 task 1 (Codex #12): an --only that names no suite (or none at all) would compare nothing, or everything,
-  // and pass; it fails instead.
-  const SUITES = ['run-details', 'explorer', 'summary', 'data', 'releases']
+  // and pass; it fails instead. Tooling task 2: --only takes a list, each suite once (a lane of parity-lanes.mjs).
+  const SUITES = PARITY_SUITES
   const onlyAt = args.indexOf('--only')
   const part = onlyAt >= 0 ? args.splice(onlyAt, 2)[1] : undefined
-  if ((onlyAt >= 0 && (part === undefined || !SUITES.includes(part))) || args.includes('--only')) throw new Error(`--only takes one of ${SUITES.join(', ')}; got ${JSON.stringify(part ?? null)}`)
+  const parts = part === undefined ? undefined : part.split(',')
+  if ((onlyAt >= 0 && (!parts || !parts.length || parts.some((x) => !SUITES.includes(x)) || new Set(parts).size !== parts.length)) || args.includes('--only')) throw new Error(`--only takes one or more of ${SUITES.join(', ')}, each once, separated by commas; got ${JSON.stringify(part ?? null)}`)
   // Explorer's parts (slice 3 task 10): slice2 (its links, the fresh default, Best per side), slice3 (slice 3's links),
   // drawer (the drawer links), slice4 (slice 4's links as their tasks switch them on: Scale from task 2). All by default.
   const explorerParts = args.indexOf('--part') >= 0 ? (args.splice(args.indexOf('--part'), 2)[1] ?? '').split(',') : undefined
   const only = args[0]
-  const runDetails = part === undefined || part === 'run-details'
-  const explorer = part === undefined || part === 'explorer'
-  const summary = part === undefined || part === 'summary'
-  const data = part === undefined || part === 'data'
-  const releases = part === undefined || part === 'releases'
+  const asked = (/** @type {string} */ suite) => parts === undefined || parts.includes(suite)
+  const runDetails = asked('run-details')
+  const explorer = asked('explorer')
+  const summary = asked('summary')
+  const data = asked('data')
+  const releases = asked('releases')
   // Releases alone: its sets' passes serve their own sites; nothing is served here.
-  if (part === 'releases') {
+  if (parts?.length === 1 && parts[0] === 'releases') {
     const r = releasesParity({ filter: only })
+    console.log(suiteLine('releases', `${r.links} Releases links (${r.facts} facts)`))
     console.log(r.bad ? `\nFAIL: ${r.bad} unexpected differences or problems` : `\nPASS: no unexpected difference on ${r.links} Releases links (${r.facts} facts)`)
     return r.bad ? 1 : 0
   }
@@ -365,7 +371,7 @@ await run(async () => {
 
   const browser = await launch()
   // Tooling task 1 (process speed plan, change 1): a full run begins with the test conditions, kept beside the records.
-  if (part === undefined && !only) await noteConditions(browser, join(PORTAL, '.local', 'parity'), saveAsked(process.env))
+  if (parts === undefined && !only) await noteConditions(browser, join(PORTAL, '.local', 'parity'), saveAsked(process.env))
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   for (const origin of [OLD, NEW]) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
   await context.addInitScript(RECORD_COPIES)
@@ -408,6 +414,7 @@ await run(async () => {
     for (const f of found) if (f.accepted) acceptedCount.set(f.accepted, (acceptedCount.get(f.accepted) ?? 0) + 1)
     if (old.broken !== undefined || now.broken !== undefined) bad.push({ fact: 'page', old: old.broken, new: now.broken })
     console.log(`${bad.length ? 'DIFFERENT' : 'same     '}  ${link.name}`)
+    if (bad.length) failedAssertion(`Run details: ${link.name}`)
     if (bad.length) {
       failedLinks++
       unexpected += bad.length
@@ -427,9 +434,11 @@ await run(async () => {
       if (r.saved) console.log(`  saved as the record later runs must equal: ${RUN_RECORD.base}`)
       else if (!r.base) {
         console.log(`DIFFERENT  Run details' fact record is diffed with a saved one\n     old: ${RUN_RECORD.base}\n     new: none saved (PARITY_RECORD_SAVE=1 saves one)`)
+        failedAssertion("Run details' fact record is diffed with a saved one")
         unexpected++
       } else if (r.diff.length) {
         console.log(`DIFFERENT  Run details' fact record equals the saved one line for line (${RUN_RECORD.base})\n   ${r.diff.length} lines differ:`)
+        failedAssertion("Run details' fact record equals the saved one line for line")
         for (const d of r.diff.slice(0, 20)) console.log(`   ${d}`)
         unexpected++
       } else console.log(`  equal line for line to the saved record (${RUN_RECORD.base})`)
@@ -450,7 +459,10 @@ await run(async () => {
   const dataBad = data ? await dataParity({ browser, oldBase: OLD, newBase: NEW, filter: only, tally: dataTally }) : 0
   // Slice 7 task 8: a run of every Data link names the count it compared, and it must be the fixed count.
   const dataShort = data && !only && dataTally.links !== DATA_LINK_COUNT ? 1 : 0
-  if (dataShort) console.log(`\nDIFFERENT  a run of every link compares every Data link\n     old: ${DATA_LINK_COUNT}\n     new: ${dataTally.links ?? 0}`)
+  if (dataShort) {
+    console.log(`\nDIFFERENT  a run of every link compares every Data link\n     old: ${DATA_LINK_COUNT}\n     new: ${dataTally.links ?? 0}`)
+    failedAssertion('a run of every link compares every Data link')
+  }
   // Slice 6 task 6: Releases, each set in a process of its own on the same two ports, so this process's servers and
   // browser are closed first.
   /** @type {{ bad: number, facts: number, links: number } | undefined} */
@@ -461,10 +473,18 @@ await run(async () => {
   }
   // Slice 5 task 9: a full run (no --only) runs every suite; one left out fails it, whatever the condition above says.
   const ran = [runDetails && 'run-details', explorer && 'explorer', summary && 'summary', data && 'data', releasesTally && 'releases'].filter(Boolean)
-  const left = part === undefined ? SUITES.filter((x) => !ran.includes(x)) : []
-  if (left.length) console.log(`\nDIFFERENT  a full run runs every suite\n     old: ${SUITES.join(', ')}\n     new: ${ran.join(', ')}`)
+  const left = parts === undefined ? SUITES.filter((x) => !ran.includes(x)) : []
+  if (left.length) {
+    console.log(`\nDIFFERENT  a full run runs every suite\n     old: ${SUITES.join(', ')}\n     new: ${ran.join(', ')}`)
+    failedAssertion('a full run runs every suite')
+  }
   const bad = unexpected + pageErrors.length + explorerBad + summaryBad + dataBad + dataShort + left.length + (releasesTally?.bad ?? 0)
-  const passed = [runDetails ? `${links.length} Run details links` : '', explorer ? 'Explorer' : '', summary ? 'RNGD vs GPU' : '', data ? `${dataTally.links ?? 0} of ${dataTally.of ?? DATA_LINK_COUNT} Data links (${dataTally.facts ?? 0} facts)` : '', releasesTally ? `${releasesTally.links} Releases links (${releasesTally.facts} facts)` : ''].filter(Boolean).join(', ')
+  // Each suite run, by name, with what the last line says of it (tooling task 2): parity-lanes.mjs checks that each lane
+  // ran the suites planned for it, and writes the full run's last line in suite order from these.
+  /** @type {[string, string | false][]} */
+  const said = [['run-details', runDetails && `${links.length} Run details links`], ['explorer', explorer && 'Explorer'], ['summary', summary && 'RNGD vs GPU'], ['data', data && `${dataTally.links ?? 0} of ${dataTally.of ?? DATA_LINK_COUNT} Data links (${dataTally.facts ?? 0} facts)`], ['releases', !!releasesTally && `${releasesTally?.links} Releases links (${releasesTally?.facts} facts)`]]
+  for (const [suite, text] of said) if (text) console.log(suiteLine(suite, text))
+  const passed = said.map(([, text]) => text).filter(Boolean).join(', ')
   console.log(bad ? `\nFAIL: ${bad} unexpected differences or page errors` : `\nPASS: no unexpected difference on ${passed}`)
   return bad ? 1 : 0
 })

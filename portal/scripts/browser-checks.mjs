@@ -142,12 +142,19 @@
 // verdict's identity beside it (harness.mjs printVerdict), so the list holds every name whole, ": " and all (#3); a
 // list that holds a name twice is not saved. Under PORTAL_RUN_OUT (run-out.mjs; `npm run gates` sets it) the list and
 // the conditions go to that folder, and a run of one name writes its list too, for the gates to judge a rerun (#6, #7).
+//
+// Tooling task 2 (the Codex review of tooling task 1b, #4 and #13): run itself under CHECKS_VERDICT_IDS=1 (as `npm run
+// plant` runs a check), this script prints the identity of each of its own checks, passes on its scripts' identity and
+// diagnostic lines, and prints a diagnostic, never an assertion's identity, for a runner's own failure: a run that ran
+// no check, a script ended by a signal, one that printed no verdict or exited red with no failed check, a lane that ran
+// no script. The per-script verdict line ("scroll-checks (…): 3 PASS, 0 FAIL…") is a tally of the script's own
+// assertions, so it is never an assertion's identity either.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CHECK_SCRIPTS, LANES, OWN } from './checks-list.mjs'
 import { linkLines } from './explorer-old.mjs'
-import { compareVerdicts, isVerdictId, lanesProblems, repeatedVerdicts, verdictIdLine, verdictList } from './gate-lib.mjs'
+import { compareVerdicts, diagnosticLine, isMachineLine, lanesProblems, repeatedVerdicts, verdictIdLine, verdictList } from './gate-lib.mjs'
 import { checksSummary, launch, noteConditions, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
 import { runOut } from './run-out.mjs'
 
@@ -178,13 +185,28 @@ await run(async () => {
   let ran = 0
   /** This script's own verdict lines, its checks' and one per script, for the verdict list. @type {string[]} */
   const ownLines = []
-  /** @type {(name: string, ok: boolean, saw: unknown) => void} */
-  const verdict = (name, ok, saw) => {
+  /** Under CHECKS_VERDICT_IDS=1 (a planted run): every identity and diagnostic printed too (tooling task 2). */
+  const ids = process.env['CHECKS_VERDICT_IDS'] === '1'
+  /**
+   * One verdict: printed, and kept for the verdict list. An assertion of this script (`assertion`) prints its identity
+   * under CHECKS_VERDICT_IDS=1; a script's tally does not.
+   * @type {(name: string, ok: boolean, saw: unknown, assertion?: boolean) => void}
+   */
+  const verdict = (name, ok, saw, assertion = true) => {
     ran++
     if (!ok) failed++
     const line = `${ok ? 'PASS' : 'FAIL'}  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`
     ownLines.push(line, verdictIdLine(ok ? 'PASS' : 'FAIL', name))
     console.log(line)
+    if (ids && assertion) console.log(verdictIdLine(ok ? 'PASS' : 'FAIL', name))
+  }
+  /** A runner's own failure (tooling task 2, #4, #13): a FAIL line, and a diagnostic, never an assertion. @type {(name: string, saw: string) => void} */
+  const diagnostic = (name, saw) => {
+    failed++
+    const line = `FAIL  ${name}: ${saw}`
+    ownLines.push(line, diagnosticLine(name))
+    console.log(line)
+    if (ids) console.log(diagnosticLine(name))
   }
 
   // ---- the scripts of tasks 5 to 9 and later, each run against this site (checks-list.mjs) -------------------------
@@ -214,8 +236,12 @@ await run(async () => {
       let rest = ''
       const take = (/** @type {string} */ line) => {
         seen.push(line)
-        // A verdict's identity line is for the verdict list, not for the reader.
-        if (isVerdictId(line)) return
+        // A verdict's identity line and a diagnostic are for the verdict list, not for the reader; under
+        // CHECKS_VERDICT_IDS=1 they are passed on unindented, for the planted run's verdict (tooling task 2).
+        if (isMachineLine(line)) {
+          if (ids) (live ? console.log(line) : out.push(line))
+          return
+        }
         if (live) console.log(`  | ${line}`)
         else out.push(`  | ${line}`)
       }
@@ -1058,7 +1084,12 @@ await run(async () => {
   const scriptVerdict = (/** @type {ScriptRun} */ r) => {
     const lines = tallyLines(r.seen)
     for (const line of lines.skipped) skipped.push({ script: r.name, line })
-    verdict(`${r.name} (scripts/${r.file}${r.own.length ? ` ${r.own.join(' ')}` : ''})`, r.code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, ${lines.skip} SKIP, exit ${r.code}`)
+    const name = `${r.name} (scripts/${r.file}${r.own.length ? ` ${r.own.join(' ')}` : ''})`
+    verdict(name, r.code === 0 && lines.fail === 0 && lines.pass > 0, `${lines.pass} PASS, ${lines.fail} FAIL, ${lines.skip} SKIP, exit ${r.code}`, false)
+    // The script's run itself, apart from its checks (tooling task 2, #13): ended by a signal, no verdict printed, or red
+    // with no failed check is the runner's or the machine's failure, a diagnostic.
+    const broken = r.code === null ? 'ended by a signal before it finished' : lines.pass + lines.fail + lines.skip === 0 ? `printed no verdict (exit ${r.code})` : r.code !== 0 && lines.fail === 0 ? `exited ${r.code} with no failed check` : null
+    if (broken && ids) console.log(diagnosticLine(`${r.name} ${broken}`))
   }
   /** A guard of the lanes run, kept out of the verdict list (a serial run has none). @type {(name: string, ok: boolean, saw: string) => void} */
   const guard = (name, ok, saw) => {
@@ -1100,6 +1131,7 @@ await run(async () => {
     console.log(`\nverdict list: ${list.length} verdicts -> ${VERDICTS.latest}`)
     if (lanes) {
       const missing = CHECK_SCRIPTS.filter(([n]) => !results.has(n)).map(([n]) => n)
+      if (missing.length && ids) console.log(diagnosticLine(`lanes: not run: ${missing.join(', ')}`))
       guard('every check script ran in a lane', missing.length === 0, missing.length ? `not run: ${missing.join(', ')}` : `${results.size} of ${CHECK_SCRIPTS.length}, in ${LANES.length} lanes: ${LANES.map((l) => l.map((n) => `${n} ${((results.get(n)?.ms ?? 0) / 1000).toFixed(0)} s`).join(' + ')).join(' | ')}`)
       if (!c) guard('the verdict list equals the one a serial run saved', false, `none saved at ${VERDICTS.base}; save one: CHECKS_VERDICTS_SAVE=1 npm run checks`)
       else guard('the verdict list equals the one a serial run saved, name for name', c.diff.length === 0, c.diff.length ? `${c.diff.length} lines differ:\n   ${c.diff.slice(0, 12).join('\n   ')}` : `${list.length} verdicts`)
@@ -1115,7 +1147,7 @@ await run(async () => {
   }
 
   // Task 10, Codex code review 12: a run that ran no check passes nothing (an `only` that names no check or script).
-  if (ran === 0) verdict(`at least one check ran${only ? ` for "${only}"` : ''}`, false, 'none ran')
+  if (ran === 0) diagnostic(`at least one check ran${only ? ` for "${only}"` : ''}`, 'none ran')
   console.log(`\n${checksSummary(failed, skipped)}`)
   return failed ? 1 : 0
 })

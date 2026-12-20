@@ -28,8 +28,8 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
-import { compareFiles, comparePixels, decodePng, EXPORTS_BASELINE, normaliseSvgIds, PNG_TOLERANCE, filesToClear, rawOnly } from './export-baseline-lib.mjs'
+import { failedAssertion, launch, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
+import { compareFiles, comparePixels, decodePng, EXPORTS_BASELINE, EXPORTS_PLAN, normaliseSvgIds, planProblems, PNG_TOLERANCE, filesToClear, rawOnly, readExportPlan } from './export-baseline-lib.mjs'
 import { exportsLatest } from './run-out.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -190,6 +190,7 @@ await run(async () => {
     if (r.ok) t.ok++
     else failed++
     console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${label}: ${r.how}${r.ok ? '' : ` ${JSON.stringify(r.detail ?? '').slice(0, 400)}`}`)
+    if (!r.ok) failedAssertion(label)
   }
   // The baseline's files this run compared (slice 7 task 9, Codex code review #13): a full comparison must reach every one.
   /** @type {Set<string>} */
@@ -219,6 +220,7 @@ await run(async () => {
     if (c.csvPower && !csvOwn) {
       failed++
       console.log(`FAIL  ${c.name}: the CSV's line 3 is not the picture's plus "· ${c.csvPower}": ${JSON.stringify({ csv: csvLines, svg: lines })}`)
+      failedAssertion(`${c.name}: the CSV's line 3`)
     }
     const entry = {
       name: c.name,
@@ -256,6 +258,7 @@ await run(async () => {
     if (!was) {
       failed++
       console.log(`FAIL  ${c.name}: not in the baseline`)
+      failedAssertion(`${c.name}: in the baseline`)
       continue
     }
     for (const f of entry.files) {
@@ -264,6 +267,7 @@ await run(async () => {
       if (!was.files.some((/** @type {any} */ x) => x.file === f.file)) {
         failed++
         console.log(`FAIL  ${label}: not in the baseline`)
+        failedAssertion(`${label}: in the baseline`)
         continue
       }
       const before = readFileSync(join(args.dir, f.file))
@@ -271,6 +275,7 @@ await run(async () => {
       if (f.download !== was.files.find((/** @type {any} */ x) => x.file === f.file).download) {
         failed++
         console.log(`FAIL  ${label}: saved as ${f.download}, the baseline as ${was.files.find((/** @type {any} */ x) => x.file === f.file).download}`)
+        failedAssertion(`${label}: saved as the baseline's name`)
       }
       const r = compareFiles(f.kind, before, now, args.tolerance)
       verdict(f.kind, label, args.raw ? rawOnly(r) : r)
@@ -283,6 +288,18 @@ await run(async () => {
     for (const f of missed) {
       failed++
       console.log(`FAIL  ${f}: in the baseline, compared by no case`)
+      failedAssertion(`${f}: compared by a case`)
+    }
+    // Tooling task 2 (#12): the baseline and what was compared, each against the plan written apart from both.
+    const plan = readExportPlan(readFileSync(EXPORTS_PLAN, 'utf8'))
+    const inBaseline = saved.cases.flatMap((/** @type {any} */ x) => x.files.map((/** @type {any} */ f) => f.file))
+    for (const [what, files] of /** @type {[string, string[]][]} */ ([['the baseline', inBaseline], ['the comparison', [...compared]]])) {
+      const p = planProblems(plan, files)
+      if (p.length) {
+        failed++
+        console.log(`FAIL  ${what} holds the plan's ${plan.count} files (tests/exports-plan.txt): ${p.slice(0, 6).join('; ')}${p.length > 6 ? '; …' : ''}`)
+        failedAssertion(`${what} holds the plan's files`)
+      } else console.log(`PASS  ${what} holds the plan's ${plan.count} files (tests/exports-plan.txt)`)
     }
   }
   const manifest = { site, build, tolerance: args.tolerance, cases: entries }
@@ -291,6 +308,7 @@ await run(async () => {
   if (errors.length) {
     failed++
     console.log(`FAIL  page errors: ${errors.join('; ')}`)
+    failedAssertion('no page error')
   }
   {
     for (const [kind, t] of Object.entries(tally)) console.log(`${kind}: ${t.ok} of ${t.files} pass, ${t.raw} byte-equal to the baseline`)

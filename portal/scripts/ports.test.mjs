@@ -36,24 +36,23 @@ describe('shifted', () => {
   })
 })
 
-describe('gatesPorts: the two sets one gates run takes (tooling task 1b, Codex #10)', () => {
-  it('parity and the checks on the offset, the exports 100 above it, the two sets apart', async () => {
+describe('gatesPorts: the sets one gates run takes (tooling task 1b, Codex #10; tooling task 2, parity in lanes)', () => {
+  it('the checks on the offset, the exports 100 above it, the three parity lanes 200, 400 and 600 above it, all apart', async () => {
     const { gatesPorts } = await import('./ports.mjs')
-    expect(gatesPorts({})).toEqual({ main: 0, exports: 100 })
-    expect(gatesPorts({ PORTAL_PORT_OFFSET: '200' })).toEqual({ main: 200, exports: 300 })
-    for (const o of ['0', '200', '400', '1000']) {
+    expect(gatesPorts({})).toEqual({ main: 0, exports: 100, lanes: [200, 400, 600] })
+    expect(gatesPorts({ PORTAL_PORT_OFFSET: '800' })).toEqual({ main: 800, exports: 900, lanes: [1000, 1200, 1400] })
+    for (const o of ['0', '800']) {
       const s = gatesPorts({ PORTAL_PORT_OFFSET: o })
-      const a = Object.values(PORTS).map((p) => p + s.main)
-      const b = Object.values(PORTS).map((p) => p + s.exports)
-      expect(a.filter((p) => b.includes(p)), o).toEqual([])
+      const sets = [s.main, s.exports, ...s.lanes].map((x) => Object.values(PORTS).map((p) => p + x))
+      sets.forEach((a, i) => sets.slice(i + 1).forEach((b) => expect(a.filter((p) => b.includes(p)), o).toEqual([])))
     }
   })
-  it('refuses an offset off the 200 block, so two gates runs on different offsets never meet (100 was parity on 5284 and the exports on 5284)', async () => {
+  it('refuses an offset that is not a multiple of the block (800), so two gates runs never share a port', async () => {
     const { gatesPorts } = await import('./ports.mjs')
-    for (const o of ['100', '20', '300']) expect(() => gatesPorts({ PORTAL_PORT_OFFSET: o }), o).toThrow(/multiple of 200/)
+    for (const o of ['100', '20', '200', '400', '600']) expect(() => gatesPorts({ PORTAL_PORT_OFFSET: o }), o).toThrow(/multiple of 800/)
   })
-  it('refuses a block whose exports set would leave the allowed range', async () => {
+  it('refuses a block whose last lane would leave the allowed range', async () => {
     const { gatesPorts } = await import('./ports.mjs')
-    expect(() => gatesPorts({ PORTAL_PORT_OFFSET: '2000' })).toThrow(/PORTAL_PORT_OFFSET/)
+    expect(() => gatesPorts({ PORTAL_PORT_OFFSET: '1600' })).toThrow(/PORTAL_PORT_OFFSET/)
   })
 })

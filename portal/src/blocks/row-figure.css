@@ -1,3 +1,6 @@
+/* ui-kit-gap: a mono type role above 12 px for an emphasised figure (kit ask K80): 16 px at a kit line height, or a
+ * medium ABC Favorit Mono. Until then the meta role at --ui-font-size-md, 16 / 20.8 px, where 20.8 is no kit line
+ * height. Remove when the kit has the role. */
 /* The shared row figure (feedback round 1, F29): the figure a row or tile is ranked by, as RNGD vs GPU's multiple on its
  * ranked rows and tiles and, when they come, Releases' Total. The designer, 16 Dec: "the multiplier numbers should be
  * larger. This number is quite important." The kit's mono meta role (D95: mono, so figures line up down a column) at

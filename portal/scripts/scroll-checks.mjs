@@ -72,7 +72,7 @@
 //                                                         ROUND_TASK): what `npm run checks` runs
 //   node scripts/scroll-checks.mjs --classic              every part under classic scroll bars (launchClassic) instead
 //                                                         of overlay ones (a probe: the records and gates are overlay's)
-import { launch, launchClassic, printVerdict, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
+import { launch, launchClassic, printDiagnostic, printVerdict, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
 
 const PORT = 5187
 const PARTS = ['fit', 'title', 'fade', 'wheel', 'fold', 'jump', 'load', 'tab', 'keys', 'back', 'narrow', 'edge']
@@ -1575,7 +1575,15 @@ await run(async () => {
     } catch (e) {
       printVerdict('SKIP', 'edge under classic scroll bars', `${e instanceof Error ? e.message : e}`)
     }
-    /** Each region's scroll sampled every frame for 700 ms from now; `__edgeMoved` the most either moved. @param {Page} page */
+    /**
+     * Each region's scroll sampled every frame from now until 700 ms after the next press on the page (a pointerdown,
+     * caught first, on the window); `__edgeMoved` the most either moved from where it was now. The window starts at the
+     * input event itself, not at this call (tooling task 2, Codex #16 of 1b): timed from here, a driver held up 750 ms
+     * under load before its click sampled only the time before the click, and a click that scrolled the region 14 px
+     * read as 0. `__edgeCover` says what the samples cover: when the press came, how many frames were sampled after it
+     * and the last one's time, so a verdict can show that the 700 ms after the press were sampled (edgeCovered).
+     * @param {Page} page
+     */
     const sampleRegions = (page) =>
       page.evaluate(() => {
         const w = /** @type {any} */ (window)
@@ -1583,14 +1591,39 @@ await run(async () => {
         const read = () => ({ main: r.main.scrollTop, col: r.column ? r.column.scrollTop : 0 })
         const s0 = read()
         w.__edgeMoved = 0
-        const t0 = performance.now()
+        const c = (w.__edgeCover = { began: performance.now(), pressAt: /** @type {number | null} */ (null), after: 0, lastAt: 0, maxGap: 0, done: false })
+        addEventListener('pointerdown', () => {
+          if (c.pressAt === null) c.pressAt = performance.now()
+        }, { capture: true, once: true })
+        let previous = performance.now()
         const tick = () => {
+          const now = performance.now()
           const s = read()
           w.__edgeMoved = Math.max(w.__edgeMoved, Math.abs(s.main - s0.main), Math.abs(s.col - s0.col))
-          if (performance.now() - t0 < 700) requestAnimationFrame(tick)
+          if (c.pressAt !== null && now >= c.pressAt) {
+            c.after++
+            c.maxGap = Math.max(c.maxGap, Math.round(now - Math.max(previous, c.pressAt)))
+          }
+          previous = now
+          c.lastAt = now
+          // Done 700 ms after the press, or 10 s after the start with no press (the verdict then fails on coverage).
+          if ((c.pressAt !== null && now - c.pressAt >= 700) || (c.pressAt === null && now - c.began > 10000)) c.done = true
+          else requestAnimationFrame(tick)
         }
         tick()
       })
+    /**
+     * Waits for the sampling to end, and reads what it covered: the press seen, at least 10 frames after it, the last at
+     * 700 ms or more after it. @param {Page} page
+     */
+    const edgeCovered = async (page) => {
+      await page.waitForFunction(() => /** @type {any} */ (window).__edgeCover?.done === true, null, { timeout: 15000 }).catch(() => {})
+      return page.evaluate(() => {
+        const c = /** @type {any} */ (window).__edgeCover
+        const span = c.pressAt === null ? null : Math.round(c.lastAt - c.pressAt)
+        return { covered: c.pressAt !== null && c.after >= 10 && span !== null && span >= 700, pressAfterMs: c.pressAt === null ? null : Math.round(c.pressAt - c.began), framesAfter: c.after, spanAfterMs: span, maxGapMs: c.maxGap }
+      })
+    }
     /**
      * Choose the open list's second option with the mouse, as a reader does; read how far each region scrolled at any
      * frame up to 700 ms after, and where focus went (the kit puts it back on the trigger).
@@ -1600,11 +1633,11 @@ await run(async () => {
       // No list open (the press before failed to open it): nothing to choose, and the verdict fails without waiting.
       const option = page.getByRole('option').nth(1)
       const b = (await option.count()) ? await option.boundingBox() : null
-      if (!b) return { chose: false, moved: -1, focusOnTrigger: false, triggerOffset: null }
+      if (!b) return { chose: false, moved: -1, focusOnTrigger: false, triggerOffset: null, cover: { covered: false } }
       await sampleRegions(page)
       await page.mouse.click(b.x + Math.min(20, b.width / 2), b.y + b.height / 2)
-      await page.waitForTimeout(700)
-      return page.evaluate(() => {
+      const cover = await edgeCovered(page)
+      const after = await page.evaluate(() => {
         const r = /** @type {any} */ (window).__regions()
         const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
         const region = /** @type {HTMLElement} */ (r.column && r.column.contains(t) ? r.column : r.main)
@@ -1615,6 +1648,7 @@ await run(async () => {
           triggerOffset: Math.round((t.getBoundingClientRect().top - region.getBoundingClientRect().top) * 10) / 10,
         }
       })
+      return { ...after, cover }
     }
     /**
      * Click the marked trigger at the middle of what shows of it inside its region; read whether its list opened and
@@ -1637,13 +1671,13 @@ await run(async () => {
       })
       await sampleRegions(page)
       await page.mouse.click(at.x, at.y)
-      await page.waitForTimeout(700)
+      const cover = await edgeCovered(page)
       const after = await page.evaluate(() => {
         const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
         const list = document.getElementById(t.getAttribute('aria-controls') ?? '')
         return { expanded: t.getAttribute('aria-expanded'), listShown: !!list && list.matches(':popover-open') && list.getBoundingClientRect().height > 0, moved: Math.round(/** @type {any} */ (window).__edgeMoved * 10) / 10 }
       })
-      return { at, ...after }
+      return { at, ...after, cover }
     }
     for (const [kind, maker] of /** @type {const} */ ([['overlay', classicAll ? null : browser], ['classic', classic]])) {
       if (!maker) continue
@@ -1667,9 +1701,9 @@ await run(async () => {
           // case is not set up; under overlay ones it sits lower (18 px), and the click must open it all the same.
           const fixture = r.at.hit && (kind === 'overlay' || (r.at.offsetTop >= 0 && r.at.offsetTop < 16))
           verdict(`${label}: the fixture holds (the trigger hit${kind === 'classic' ? ', its top 0 to 16 px under the region\'s top edge, inside the scroll padding' : ''})`, fixture, r.at)
-          verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1, r)
+          verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1 && r.cover.covered, r)
           const c = await chooseWithMouse(page)
-          verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1, c)
+          verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1 && c.cover.covered, c)
         } finally {
           await page.context().close()
         }
@@ -1693,9 +1727,9 @@ await run(async () => {
             await page.waitForTimeout(400)
             const r = await pressAtEdge(page)
             verdict(`${label}: the fixture holds (placed within 0.5 px, the trigger hit)`, r.at.hit && Math.abs(r.at.offsetTop - offset) <= 0.5, r.at)
-            verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1, r)
+            verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1 && r.cover.covered, r)
             const c = await chooseWithMouse(page)
-            verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1, c)
+            verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1 && c.cover.covered, c)
           } finally {
             await page.context().close()
           }
@@ -1709,7 +1743,11 @@ await run(async () => {
     const off = figures.filter((f) => !near(f.measured, f.report))
     console.log(`\nfigures: ${figures.length - off.length} of ${figures.length} within 1 px of the scroll investigation's${off.length ? `; not: ${off.map((f) => `${f.what} (${f.measured} vs ${f.report})`).join('; ')}` : ''}`)
   }
-  if (ran === 0) verdict('at least one check ran', false, 'none ran')
+  // A run that ran nothing is the runner's failure, not a check's (tooling task 2, Codex #4 of 1b): a diagnostic.
+  if (ran === 0) {
+    failed++
+    printDiagnostic('at least one check ran', 'none ran')
+  }
   console.log(failed ? `\n${failed} FAILED of ${ran}` : `\nALL ${ran} PASS`)
   return failed ? 1 : 0
 })

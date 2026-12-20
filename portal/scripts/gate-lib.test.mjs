@@ -3,11 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BUILD_INPUTS_FILE, buildInputs } from './build-inputs.mjs'
+import { BUILD_INPUTS_FILE, buildInputs, typecheckInputs } from './build-inputs.mjs'
 import {
   bundleHits,
   compareVerdicts,
   conditionsLine,
+  diagnosticLine,
   isAssembledSite,
   lanesProblems,
   plantKind,
@@ -220,11 +221,15 @@ describe('bundleHits: the planted form in the built files a site serves', () => 
 
 describe('verdictOf: what a planted run says (tooling task 1b, #4)', () => {
   const ran = (/** @type {number | null} */ exit, /** @type {string[]} */ lines = [], signal = /** @type {string | null} */ (null)) => verdictOf({ started: true, exit, signal, lines })
-  it('red as planted only when the check failed a verdict; green is a check that cannot see the fault', () => {
-    expect(ran(1, ['PASS  a: 1', 'FAIL  b: 2'])).toMatchObject({ code: 0, word: 'RED' })
-    expect(ran(1, ['  | FAIL  edge: moved 14'])).toMatchObject({ code: 0, word: 'RED' })
-    expect(ran(1, ['DIFFERENT  a fact', 'FAIL: 1 unexpected differences'])).toMatchObject({ code: 0, word: 'RED' })
+  it('red as planted only when the check failed an assertion, by its identity line; green is a check that cannot see the fault', () => {
+    // Tooling task 2: the identity line (printed under CHECKS_VERDICT_IDS=1, as plant.mjs runs a check) is what counts.
+    const id = (/** @type {string} */ name) => verdictIdLine('FAIL', name)
+    expect(ran(1, ['PASS  a: 1', 'FAIL  b: 2', id('b')])).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(1, ['  | FAIL  edge: moved 14', id('edge')])).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(1, ['DIFFERENT  a fact', id('a fact'), 'FAIL: 1 unexpected differences'])).toMatchObject({ code: 0, word: 'RED' })
     expect(ran(0, ['PASS  a: 1'])).toMatchObject({ code: 1, word: 'STAYED GREEN' })
+    // The reader's line alone, with no identity, is not an assertion's.
+    expect(ran(1, ['PASS  a: 1', 'FAIL  b: 2'])).toMatchObject({ code: 5, word: 'NO VERDICT' })
   })
   it('a check that never ran its assertion proves nothing: not started, killed, or red with no failed verdict', () => {
     expect(verdictOf({ started: false, exit: null, lines: [] })).toMatchObject({ code: 5, word: 'NOT RUN' })
@@ -411,5 +416,55 @@ describe("the gates' own rules (tooling task 1b)", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+// ---- tooling task 2 ---------------------------------------------------------------------------------------------
+
+describe('verdictList: a runner\'s diagnostic is a line of its own (tooling task 2, #4, #13)', () => {
+  it('a diagnostic makes the list differ in names, never passes for a verdict, and is not unnamed', () => {
+    const list = verdictList([{ script: 'scroll-checks', lines: ['FAIL  at least one check ran: none ran', diagnosticLine('at least one check ran')] }])
+    expect(list).toEqual(['scroll-checks\tDIAGNOSTIC\tat least one check ran'])
+  })
+})
+
+describe('typecheckInputs: everything tsc reads (tooling task 2, #5, #15)', () => {
+  /** @type {string} */
+  let portal
+  const put = (/** @type {string} */ file, /** @type {string} */ text) => {
+    mkdirSync(join(portal, file, '..'), { recursive: true })
+    writeFileSync(join(portal, file), text)
+  }
+  beforeEach(() => {
+    portal = mkdtempSync(join(tmpdir(), 'gate-lib-tsc-'))
+    put('tsconfig.json', JSON.stringify({ include: ['src'] }))
+    put('tsconfig.node.json', JSON.stringify({ include: ['vite.config.ts', 'scripts'] }))
+    put('src/app.tsx', 'app')
+    put('src/app.test.tsx', 'test')
+    put('scripts/gates.mjs', 'gates')
+    put('vite.config.ts', 'config')
+    put('package.json', '{}')
+  })
+  afterEach(() => rmSync(portal, { recursive: true, force: true }))
+
+  it('lists both tsconfigs, every file they include (test files too) and package.json, by path', () => {
+    const paths = typecheckInputs(portal).split('\n').filter(Boolean).map((l) => l.slice(66))
+    expect(paths).toEqual(['package.json', 'scripts/gates.mjs', 'src/app.test.tsx', 'src/app.tsx', 'tsconfig.json', 'tsconfig.node.json', 'vite.config.ts'])
+    // The build's own list leaves the test file and tsconfig.node.json out: that is why gates needs this one.
+    expect(buildInputs(portal)).not.toMatch(/app\.test|tsconfig\.node/)
+  })
+  it('a change to a test file or a tsconfig changes the list', () => {
+    const before = typecheckInputs(portal)
+    put('src/app.test.tsx', 'const broken: number = "wrong"')
+    expect(typecheckInputs(portal)).not.toBe(before)
+    const mid = typecheckInputs(portal)
+    put('tsconfig.node.json', JSON.stringify({ include: ['vite.config.ts', 'scripts'], compilerOptions: { strict: false } }))
+    expect(typecheckInputs(portal)).not.toBe(mid)
+  })
+  it('refuses a tsconfig it cannot follow, rather than leave its inputs out', () => {
+    put('tsconfig.json', JSON.stringify({ include: ['src/**/*.ts'] }))
+    expect(() => typecheckInputs(portal)).toThrow(/pattern/)
+    put('tsconfig.json', JSON.stringify({ include: ['src'], extends: './base.json' }))
+    expect(() => typecheckInputs(portal)).toThrow(/extends/)
   })
 })

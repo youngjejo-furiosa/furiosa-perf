@@ -109,6 +109,7 @@ export function siteStaleness(portal, folder) {
 
 const VERDICT = /^(PASS|FAIL|SKIP) {2}/
 const VERDICT_ID = /^@@verdict (\{.*\})$/
+const DIAGNOSTIC = /^@@diagnostic (\{.*\})$/
 
 /**
  * The identity line of one verdict (harness.mjs printVerdict prints it under CHECKS_VERDICT_IDS=1).
@@ -118,6 +119,22 @@ export const verdictIdLine = (status, name) => `@@verdict ${JSON.stringify({ sta
 
 /** Whether a line is a verdict's identity line, kept out of what a reader is shown. @param {string} line */
 export const isVerdictId = (line) => VERDICT_ID.test(line)
+
+// ---- diagnostics (tooling task 2; the Codex review of tooling task 1b, #4, #13, #14, #18) -------------------------
+// A runner's or the machine's own failure is not a check's: "none ran", a nested script ended before its first
+// assertion, a server that could not bind, a set's pass that crashed, a gate run refused. Each prints its FAIL or
+// DIFFERENT line for a reader as before, and under CHECKS_VERDICT_IDS=1 a `@@diagnostic {"name":…}` line beside it
+// (harness.mjs printDiagnostic, diagnosticOf). A planted run is red only on a failed assertion's identity line, and any
+// diagnostic makes it prove nothing (verdictOf).
+
+/** The machine line of one diagnostic. @param {string} name */
+export const diagnosticLine = (name) => `@@diagnostic ${JSON.stringify({ name })}`
+
+/** Whether a line is a diagnostic's machine line. @param {string} line */
+export const isDiagnostic = (line) => DIAGNOSTIC.test(line)
+
+/** Whether a line is one of the two machine lines, never shown to a reader. @param {string} line */
+export const isMachineLine = (line) => VERDICT_ID.test(line) || DIAGNOSTIC.test(line)
 
 /**
  * @param {readonly { script: string, lines: readonly string[] }[]} groups each script's own output lines, in its order
@@ -132,6 +149,13 @@ export function verdictList(groups) {
     let named = 0
     for (const line of g.lines) {
       if (VERDICT.test(line)) printed++
+      const d = DIAGNOSTIC.exec(line)
+      if (d) {
+        // A runner's own failure in the list: never a name a serial run saved, so the list differs in names.
+        named++
+        out.push(`${g.script}\tDIAGNOSTIC\t${String(JSON.parse(/** @type {string} */ (d[1])).name).replace(/[\t\n]+/g, ' ')}`)
+        continue
+      }
       const m = VERDICT_ID.exec(line)
       if (!m) continue
       const v = JSON.parse(/** @type {string} */ (m[1]))
@@ -287,23 +311,33 @@ export function bundleHits(dir, needle) {
   return { hits, files: files.sort() }
 }
 
-/** A line by which a check says it went red: a failed verdict, a parity difference, or parity's own last line. */
-const RED_LINE = /^(\s*\| )?(FAIL {2}|DIFFERENT {2})|^FAIL: /
-
 /**
- * A planted run's verdict (tooling task 1b, #4). Red only when the check ran to its end, exited non-zero and printed
- * at least one failed verdict: a check that could not start, was killed, or ended red without one (a port taken, a
- * crash, a bad argument) never ran the assertion the plant is meant to reach, so it proves nothing (exit 5). A check
- * that passes with the fault in place cannot see it.
+ * A planted run's verdict (tooling task 1b, #4; tooling task 2, the Codex review of 1b, #4, #13, #14, #18). plant.mjs
+ * runs the check under CHECKS_VERDICT_IDS=1, so every assertion prints its identity line (gate-lib verdictIdLine) and
+ * every runner or machine failure a diagnostic line (diagnosticLine). Red only when the check ran to its end, exited
+ * non-zero, printed at least one failed assertion's identity, and no diagnostic: a check that could not start, was
+ * killed, ended red on a runner's diagnostic ("none ran", a nested script ended before its first assertion, a server
+ * that could not bind, a gate run refused) or with no failed assertion at all (a crash, a bad argument) proves nothing
+ * about the plant (exit 5), even when assertions failed beside the diagnostic, since they may have failed because of
+ * it. A FAIL or DIFFERENT line printed without its identity does not count. A check that passes with the fault in place
+ * cannot see it.
  * @param {{ started: boolean, exit: number | null, signal?: string | null, lines: readonly string[] }} r
  */
 export function verdictOf(r) {
   if (!r.started) return { code: 5, word: 'NOT RUN', text: 'NOT RUN: the check could not start, so it proves nothing about the plant' }
   if (r.exit === null || r.signal) return { code: 5, word: 'NOT RUN', text: `NOT RUN: the check was ended by ${r.signal ?? 'a signal'} before it finished, so it proves nothing about the plant` }
+  const diagnostics = r.lines.filter((l) => DIAGNOSTIC.test(l.trim())).map((l) => String(JSON.parse(/** @type {string} */ (DIAGNOSTIC.exec(l.trim())?.[1])).name))
+  if (diagnostics.length) {
+    return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the run reported ${diagnostics.length} runner or machine failure${diagnostics.length === 1 ? '' : 's'} (the first: ${(diagnostics[0] ?? '').slice(0, 140)}), not the plant seen; rerun it clean` }
+  }
   if (r.exit === 0) return { code: 1, word: 'STAYED GREEN', text: 'STAYED GREEN: the check passed with the fault in place, so it cannot see this fault' }
-  const red = r.lines.filter((l) => RED_LINE.test(l))
-  if (!red.length) return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the check exited ${r.exit} without one failed verdict (no "FAIL  ", "DIFFERENT  " or "FAIL:" line): a crash, a port taken or a bad argument, not the plant seen; read its log` }
-  return { code: 0, word: 'RED', text: `RED as planted: the check failed (exit ${r.exit}; ${red.length} red line${red.length === 1 ? '' : 's'}, the first: ${(red[0] ?? '').trim().slice(0, 140)})` }
+  const failed = r.lines
+    .map((l) => VERDICT_ID.exec(l.trim()))
+    .filter((m) => m !== null)
+    .map((m) => JSON.parse(/** @type {string} */ (m[1])))
+    .filter((v) => v.status === 'FAIL')
+  if (!failed.length) return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the check exited ${r.exit} without one failed assertion (no "@@verdict" FAIL line; plant runs the check under CHECKS_VERDICT_IDS=1): a crash, a refusal or a bad argument, not the plant seen; read its log` }
+  return { code: 0, word: 'RED', text: `RED as planted: the check failed (exit ${r.exit}; ${failed.length} failed assertion${failed.length === 1 ? '' : 's'}, the first: ${String(failed[0].name).slice(0, 140)})` }
 }
 
 // ---- the test conditions line (change 1) ------------------------------------------------------------------------

@@ -56,7 +56,8 @@ export function fakePortal(scenario = {}) {
   put('index.html', '<html></html>\n')
   put('vite.config.ts', 'export default {}\n')
   put('package-lock.json', '{}\n')
-  put('tsconfig.json', '{}\n')
+  put('tsconfig.json', JSON.stringify({ include: ['src'] }) + '\n')
+  put('tsconfig.node.json', JSON.stringify({ include: ['vite.config.ts', 'scripts'] }) + '\n')
   put('tests/links/run-details.txt', 'link\n')
   put('.local/site-old/data/index.json', '{}')
   put('.local/site-six-old/data/index.json', '{}')
@@ -64,6 +65,8 @@ export function fakePortal(scenario = {}) {
   put('.local/checks/verdicts.txt', SAVED_VERDICTS.join('\n') + '\n')
   const base = '.local/parity/explorer-exports-fr1t7'
   for (const f of EXPORT_FILES) put(`${base}/${f}`, `bytes of ${f}\n`)
+  // The exports' plan (tooling task 2, Codex #12 of tooling 1b): its own count and list, written apart from the baseline.
+  put('tests/exports-plan.txt', `// the fake portal's export plan\ncount ${EXPORT_FILES.length}\n${EXPORT_FILES.join('\n')}\n`)
   put(`${base}/manifest.json`, JSON.stringify({ cases: [{ name: '01-a', files: EXPORT_FILES.slice(0, 3).map((file) => ({ file })) }, { name: '02-b', files: [{ file: EXPORT_FILES[3] }] }] }))
   put('.local/scenario.json', JSON.stringify(scenario))
   return root

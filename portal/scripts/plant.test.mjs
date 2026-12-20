@@ -23,7 +23,7 @@ const T = 60_000
 describe('plant in a fake portal', () => {
   it('control: a check that fails a verdict is red as planted (exit 0), and the file and site are put back', () => {
     const root = portal()
-    const r = plant(root, "console.log('FAIL  the check: it saw the plant'); process.exit(1)")
+    const r = plant(root, "console.log('FAIL  the check: it saw the plant'); console.log('@@verdict ' + JSON.stringify({ status: 'FAIL', name: 'the check' })); process.exit(1)")
     expect(r.out).toMatch(/RED as planted/)
     expect(r.code).toBe(0)
     expect(readIn(root, 'src/app.tsx')).toBe(ORIGINAL)
@@ -56,8 +56,8 @@ describe('plant in a fake portal', () => {
     expect(r.code).not.toBe(0)
   }, T)
 
-  it('#4 parity\'s red counts: DIFFERENT lines and its FAIL: line', () => {
-    const r = plant(portal(), "console.log('DIFFERENT  a fact\\n     old: 1\\n     new: 2'); console.log('FAIL: 1 unexpected differences or page errors'); process.exit(1)")
+  it('#4 parity\'s red counts: a DIFFERENT line with its identity (tooling task 2: every assertion prints one under CHECKS_VERDICT_IDS=1)', () => {
+    const r = plant(portal(), "console.log('DIFFERENT  a fact\\n     old: 1\\n     new: 2'); if (process.env.CHECKS_VERDICT_IDS === '1') console.log('@@verdict ' + JSON.stringify({ status: 'FAIL', name: 'a fact' })); console.log('FAIL: 1 unexpected differences or page errors'); process.exit(1)")
     expect(r.out).toMatch(/RED as planted/)
     expect(r.code).toBe(0)
   }, T)

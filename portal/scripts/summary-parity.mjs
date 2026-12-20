@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'vite'
 import { FactRecord, recordingModule, saveAsked, withBands } from './fact-record.mjs'
-import { PORTAL, SITE_NEW } from './harness.mjs'
+import { failedAssertion, PORTAL, SITE_NEW } from './harness.mjs'
 import { runOut } from './run-out.mjs'
 import { CASES, facts5, FEATURED_DIR, readSummaryLinks, readSummaryOld, SUMMARY_LINK_COUNT, summaryOldPage } from './summary-old.mjs'
 import { drawnShow, expectedFeaturedLine, expectedShowDrawn, expectedStep, showValues } from './show-facts.mjs'
@@ -699,6 +699,7 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
   let bad = 0
   if (all.length !== SUMMARY_LINK_COUNT) {
     console.log(`DIFFERENT  the link list holds ${SUMMARY_LINK_COUNT} links\n     old: ${SUMMARY_LINK_COUNT}\n     new: ${all.length}`)
+    failedAssertion(`the link list holds ${SUMMARY_LINK_COUNT} links`)
     bad++
   }
   const vite = await createServer({
@@ -805,6 +806,7 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
     for (const r of [...Object.values(REASONS), ...Object.values(PAGE_REASONS), POOLING_BEST, REASON_SPACE, REASON_DASH, REASON_NO_DOT, REASON_NAMES, REASON_TONE, REASON_B2, REASON_ONE]) {
       if (reasons.includes(/** @type {string} */ (r))) continue
       console.log(`DIFFERENT  every reason a comparison writes is on the list of accepted differences\n     old: on the list\n     new: ${r}`)
+      failedAssertion(`every reason a comparison writes is on the list of accepted differences`)
       bad++
     }
     const idOf = new Map(list.map((x) => [x.reason, x.id]))
@@ -827,6 +829,7 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
         const listed = tallied.facts.filter((x) => x.found).map((x) => x.found)
         if (tallied.facts.filter((x) => x.counted).length !== counted || listed.length !== found.length || listed.some((x, i) => x !== found[i])) {
           console.log(`DIFFERENT  ${c.name}: ${link.name}: every fact compared is listed for the record\n     old: ${counted} facts, ${found.length} differences\n     new: ${tallied.facts.length} listed, ${listed.length} with a difference`)
+          failedAssertion(`${c.name}: ${link.name}: every fact compared is listed for the record`)
           bad++
         }
         ran.set(c.name, (ran.get(c.name) ?? 0) + 1)
@@ -840,6 +843,7 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
         const outcome = new Map(checked.map((x, i) => [found[i], x.parts ? `accepted:${x.parts.map((r) => idOf.get(r)).join(',')}` : x.offList ? `DIFFERENT, off the list: ${x.accepted}` : 'DIFFERENT']))
         record.facts(link.name, c.name, tallied, (f) => outcome.get(f) ?? 'DIFFERENT')
         console.log(`${unexpected.length ? 'DIFFERENT' : 'same     '}  ${c.name}: ${link.name}  (${counted} facts${found.length > unexpected.length ? `, ${found.length - unexpected.length} accepted` : ''})`)
+        if (unexpected.length) failedAssertion(`RNGD vs GPU ${c.name}: ${link.name}`)
         for (const x of checked) {
           const tag = x.parts ? `accepted [${x.parts.map((r) => idOf.get(r)).join(', ')}]: ` : x.offList ? 'DIFFERENT, accepted with a reason not on the list: ' : ''
           console.log(`   ${tag}${x.fact}\n     old: ${JSON.stringify(x.old)?.slice(0, 600)}\n     new: ${JSON.stringify(x.new)?.slice(0, 600)}${x.offList ? `\n     reason: ${x.accepted}` : ''}`)
@@ -859,10 +863,14 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
     for (const c of COMPARISONS) {
       if (ran.get(c.name) === links.length) continue
       console.log(`DIFFERENT  ${c.name} compares every link\n     old: ${links.length}\n     new: ${ran.get(c.name) ?? 0}`)
+      failedAssertion(`${c.name} compares every link`)
       bad++
     }
     for (const r of readerFailures) {
-      for (const c of r.failed) console.log(`DIFFERENT  the old reader's check holds on the old page: ${r.address}\n     fact: ${c.fact}\n     worked: ${JSON.stringify(c.worked)?.slice(0, 300)}\n     page:   ${JSON.stringify(c.other)?.slice(0, 300)}`)
+      for (const c of r.failed) {
+        console.log(`DIFFERENT  the old reader's check holds on the old page: ${r.address}\n     fact: ${c.fact}\n     worked: ${JSON.stringify(c.worked)?.slice(0, 300)}\n     page:   ${JSON.stringify(c.other)?.slice(0, 300)}`)
+        failedAssertion(`the old reader's check holds on the old page: ${r.address}`)
+      }
       bad += r.failed.length
     }
     if (!filter) {
@@ -870,15 +878,18 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
       for (const c of CASES) {
         if (casesSeen.has(c.name)) continue
         console.log(`DIFFERENT  a link shows the case: ${c.name}\n     old: shown\n     new: on no link`)
+        failedAssertion(`a link shows the case: ${c.name}`)
         bad++
       }
       if (valuesOverBars.compared === 0) {
         console.log('DIFFERENT  the values written over the bars are compared on some link\n     old: at least one\n     new: none')
+        failedAssertion('the values written over the bars are compared on some link')
         bad++
       }
       for (const x of list) {
         if (x.shown !== 'link' || seen.has(x.id)) continue
         console.log(`DIFFERENT  an accepted difference the list says a link shows is seen on some link\n     old: ${x.id}: ${x.reason}\n     new: on no link`)
+        failedAssertion(`an accepted difference the list says a link shows is seen on some link`)
         bad++
       }
     }
@@ -889,9 +900,11 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
       if (r.saved) console.log(`  saved as the record later runs must equal: ${SUMMARY_RECORD_BASE}`)
       else if (!r.base) {
         console.log(`DIFFERENT  RNGD vs GPU's fact record is diffed with a saved one\n     old: ${SUMMARY_RECORD_BASE}\n     new: none saved (PARITY_RECORD_SAVE=1 saves one)`)
+        failedAssertion(`RNGD vs GPU's fact record is diffed with a saved one`)
         bad++
       } else if (r.diff.length) {
         console.log(`DIFFERENT  RNGD vs GPU's fact record equals the saved one line for line (${SUMMARY_RECORD_BASE})\n   ${r.diff.length} lines differ:`)
+        failedAssertion(`RNGD vs GPU's fact record equals the saved one line for line (${SUMMARY_RECORD_BASE})`)
         for (const d of r.diff.slice(0, process.env.PARITY_ALL ? r.diff.length : 20)) console.log(`   ${d}`)
         bad++
       } else console.log(`  equal line for line to the saved record (${SUMMARY_RECORD_BASE})`)
@@ -917,6 +930,7 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
   console.log(`\nRNGD vs GPU: ${compared} facts compared on ${links.length} links; ${[...seen.values()].reduce((n, e) => n + e.facts, 0)} accepted differences, each listed above`)
   if (compared === 0) {
     console.log(`DIFFERENT  RNGD vs GPU compares at least one fact\n     ${COMPARISONS.length ? 'no link matched the filter' : 'no comparison is built yet (tasks 4 to 9 add them)'}`)
+    failedAssertion(`RNGD vs GPU compares at least one fact`)
     bad++
   }
   console.log(bad ? `\nRNGD vs GPU FAIL: ${bad} unexpected differences or missing comparisons` : '\nRNGD vs GPU PASS: no unexpected difference')

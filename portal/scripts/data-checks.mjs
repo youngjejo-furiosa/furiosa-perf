@@ -87,7 +87,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readDataLinks, readDataOldManifest, oldFile, oldFileBytes } from './data-old.mjs'
 import { chooseDataTab, DATA_TABS, openDataNew, readDataNew, tabShown } from './data-parity.mjs'
-import { download, downloads, explorerApp, launch, printVerdict, recordSaves, run } from './harness.mjs'
+import { download, downloads, explorerApp, launch, printDiagnostic, printVerdict, recordSaves, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').BrowserContext} BrowserContext */
@@ -1684,7 +1684,11 @@ await run(async () => {
     verdict('the checks ran to their end', false, e instanceof Error ? e.message : String(e))
   }
   if (errors.length) verdict('no page threw', false, errors)
-  if (ran === 0) verdict('at least one check ran', false, 'none ran')
+  // A run that ran nothing is the runner's failure, not a check's (tooling task 2, Codex #4 of 1b): a diagnostic.
+  if (ran === 0) {
+    failed++
+    printDiagnostic('at least one check ran', 'none ran')
+  }
   console.log(failed ? `\nFAIL: ${failed} of ${ran} checks` : `\nALL PASS: ${ran} checks`)
   return failed ? 1 : 0
 })

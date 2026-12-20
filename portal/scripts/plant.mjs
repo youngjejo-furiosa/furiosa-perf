@@ -28,13 +28,20 @@
 // back only over the planted bytes: a file edited by anyone during the run is left as it is, and the run says where the
 // original is (#11). A refused plant whose clean rebuild fails exits 4, as any restore that fails does (#11).
 //
+// Tooling task 2 (the Codex review of tooling task 1b): the check runs under CHECKS_VERDICT_IDS=1, and red means at
+// least one failed assertion's identity line and no diagnostic line (gate-lib.mjs verdictOf): a runner's "none ran",
+// a nested script ended before its first assertion, a server that could not bind, a refused gate run prove nothing
+// (#4, #13, #14, #18). The original is read again just before the plant is written, under a lock that one plant run
+// holds at a time (.local/plants/.lock): an edit saved after the first read refuses the plant and is kept (#11). Only
+// the window between that last read and the write, a few microseconds, is left unguarded against an editor.
+//
 // Exit: 0 the check went red as planted; 1 it stayed green (it cannot see this fault); 3 refused (the plant did not
 // compile or did not reach the bundle, or a bad argument); 4 the original or the clean site could not be restored (or
 // the file was changed during the run and was left as it is); 5 no verdict: the check did not start, was killed, or
 // ended red without a failed verdict.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundleHits, plantKind, plantText, verdictOf } from './gate-lib.mjs'
@@ -81,6 +88,47 @@ try {
   process.exit(3)
 }
 const { name, file, find, put, bundle, six, check } = args
+
+// One plant run at a time (#11): two plants at once would each read the other's plant as their original. The lock names
+// its process; a lock whose process has ended is taken over.
+const LOCK = join(PORTAL, '.local', 'plants', '.lock')
+mkdirSync(dirname(LOCK), { recursive: true })
+{
+  const take = () => {
+    try {
+      const fd = openSync(LOCK, 'wx')
+      writeFileSync(fd, `${process.pid}\n`)
+      closeSync(fd)
+      return true
+    } catch {
+      return false
+    }
+  }
+  if (!take()) {
+    const holder = Number(readFileSync(LOCK, 'utf8').trim())
+    let alive = false
+    try {
+      process.kill(holder, 0)
+      alive = holder > 0
+    } catch {}
+    if (alive) {
+      say(`REFUSED: another plant (process ${holder}) holds ${relative(PORTAL, LOCK)}; one plant runs at a time`)
+      process.exit(3)
+    }
+    rmSync(LOCK, { force: true })
+    if (!take()) {
+      say(`REFUSED: ${relative(PORTAL, LOCK)} was taken meanwhile; one plant runs at a time`)
+      process.exit(3)
+    }
+  }
+}
+const unlock = () => {
+  try {
+    if (Number(readFileSync(LOCK, 'utf8').trim()) === process.pid) rmSync(LOCK, { force: true })
+  } catch {}
+}
+process.on('exit', unlock)
+
 const dir = join(PORTAL, '.local', 'plants', name)
 mkdirSync(dir, { recursive: true })
 const buildLog = join(dir, 'build.log')
@@ -105,6 +153,9 @@ let kind
 /** @type {string} */
 let planted = ''
 const original = readFileSync(file)
+// A test seam (scripts/tooling-2.test.mjs, #11): a command run here, at the start of the window between reading the
+// original and writing the plant, as an editor saving meanwhile would. Unset, nothing happens.
+if (process.env['PLANT_TEST_AFTER_READ']) spawnSync('sh', ['-c', process.env['PLANT_TEST_AFTER_READ']], { cwd: PORTAL, stdio: 'inherit' })
 try {
   kind = plantKind(PORTAL, file)
   planted = plantText(original.toString('utf8'), find, put)
@@ -156,6 +207,16 @@ for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
 
 writeFileSync(join(dir, 'planted'), planted)
 plantedSha = sha(Buffer.from(planted, 'utf8'))
+// The original read again, last thing before the write (#11): an edit saved since the first read refuses the plant, and
+// the file is left as the edit left it.
+{
+  const now = existsSync(file) ? sha(readFileSync(file)) : null
+  if (now !== before) {
+    restored = true
+    say(`REFUSED: ${rel} changed after it was read (an edit saved meanwhile); nothing planted, the file left as it is`)
+    process.exit(3)
+  }
+}
 writeFileSync(file, planted)
 say(`${name}: planted in ${rel}: ${JSON.stringify(find)} -> ${JSON.stringify(put)}`)
 
@@ -214,7 +275,8 @@ const result = await new Promise((done) => {
   /** @type {string[]} */
   const lines = []
   let started = false
-  const child = spawn(/** @type {string} */ (check[0]), check.slice(1), { cwd: PORTAL, stdio: ['ignore', 'pipe', 'pipe'] })
+  // Under CHECKS_VERDICT_IDS=1 every assertion prints its identity and every runner failure a diagnostic (#4, #13, #14).
+  const child = spawn(/** @type {string} */ (check[0]), check.slice(1), { cwd: PORTAL, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CHECKS_VERDICT_IDS: '1' } })
   child.on('spawn', () => {
     started = true
   })

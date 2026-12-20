@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
-import { conditionsLine, siteStaleness, verdictIdLine } from './gate-lib.mjs'
+import { conditionsLine, diagnosticLine, siteStaleness, verdictIdLine } from './gate-lib.mjs'
 import { PORTS, shifted } from './ports.mjs'
 import { runOut } from './run-out.mjs'
 
@@ -309,6 +309,27 @@ export function printVerdict(status, name, saw) {
 }
 
 /**
+ * A runner's or the machine's own failure, not a check's (tooling task 2; the Codex review of tooling task 1b, #4, #13,
+ * #14): "none ran", a pass that crashed, a server that could not bind. Printed as a FAIL line for a reader (or the
+ * `line` given, e.g. parity's DIFFERENT), and under CHECKS_VERDICT_IDS=1 a diagnostic's machine line (gate-lib.mjs
+ * diagnosticLine), which makes a planted run prove nothing (verdictOf).
+ * @param {string} name @param {unknown} saw @param {string} [line] the reader's line, when not `FAIL  name: saw`
+ */
+export function printDiagnostic(name, saw, line) {
+  console.log(line ?? `FAIL  ${name}: ${typeof saw === 'string' ? saw : JSON.stringify(saw)}`)
+  if (process.env['CHECKS_VERDICT_IDS'] === '1') console.log(diagnosticLine(name))
+}
+
+/**
+ * The identity of a parity assertion that failed (tooling task 2, #14): parity prints its own DIFFERENT lines as it
+ * always did; under CHECKS_VERDICT_IDS=1 this marks one as an assertion, which is what a planted run must reach.
+ * @param {string} name
+ */
+export function failedAssertion(name) {
+  if (process.env['CHECKS_VERDICT_IDS'] === '1') console.log(verdictIdLine('FAIL', name))
+}
+
+/**
  * A check script's verdict lines counted: lines starting PASS, FAIL or SKIP followed by two spaces, as every check
  * prints them. A SKIP is a check that could not run here; it is never a pass, so its lines are kept to be listed.
  * @param {readonly string[]} lines
@@ -350,6 +371,8 @@ export async function run(main) {
   } catch (e) {
     // After Ctrl-C the closed browser makes the script throw; that is not news.
     if (!interrupted) console.error(e instanceof Error ? (e.stack ?? e.message) : e)
+    // A throw is no check's verdict (a port taken, a bad argument, a page that never drew): a diagnostic (tooling 2, #13, #14).
+    if (!interrupted && process.env['CHECKS_VERDICT_IDS'] === '1') console.log(diagnosticLine(`threw: ${String(e instanceof Error ? e.message : e).split('\n')[0]}`))
     code = 1
   } finally {
     await stop()
@@ -1058,8 +1081,10 @@ export async function noteChecks(o) {
     // sooner than 140 ms" could not see an early timer under the lanes' load. Playwright's clock is installed and paused
     // once the page is drawn; the pointer arrives, the clock is moved on by 60 ms, then to 139 ms, and the page is given
     // real time to draw whatever those timers did (the clock stays still meanwhile, so nothing more can fire): the note
-    // must still be closed. Then on to 400 ms: it must be open. Load can only delay what the page draws, never move a
-    // timer that is not due across the 139 ms line. The clock then runs on with real time for the rest of the checks.
+    // must still be closed. Then on to 399 ms: it must be open, so it opened before 400 ms (the original bound, "after <
+    // 400"; tooling task 2, Codex #8 of 1b: moved on to exactly 400, a note planted to open at 400 ms passed). Load can
+    // only delay what the page draws, never move a timer that is not due across the 139 ms line. The clock then runs on
+    // with real time for the rest of the checks.
     await page.clock.install()
     await page.clock.pauseAt(Date.now() + 1000)
     const t = await centre(page)
@@ -1071,13 +1096,13 @@ export async function noteChecks(o) {
     await page.clock.runFor(79)
     await page.waitForTimeout(600)
     const at139 = await expanded()
-    await page.clock.runFor(261)
+    await page.clock.runFor(260)
     await page.waitForFunction(() => document.querySelector('[data-method-note]')?.getAttribute('aria-expanded') === 'true', null, { timeout: 3000 }).catch(() => {})
-    const at400 = await expanded()
+    const at399 = await expanded()
     await page.clock.resume()
     await page.waitForTimeout(300)
     const rested = await note(page)
-    verdict('note closed at first; a 150 ms rest of the pointer opens it, not sooner, and focus does not move', first.expanded === 'false' && !first.shown && at60 === 'false' && at139 === 'false' && at400 === 'true' && rested.expanded === 'true' && rested.shown && rested.focus === 'body', { first: first.expanded, at60, at139, at400, rested: rested.expanded, focus: rested.focus, clock: 'paused, moved on by hand' })
+    verdict('note closed at first; a 150 ms rest of the pointer opens it, not sooner, and focus does not move', first.expanded === 'false' && !first.shown && at60 === 'false' && at139 === 'false' && at399 === 'true' && rested.expanded === 'true' && rested.shown && rested.focus === 'body', { first: first.expanded, at60, at139, at399, rested: rested.expanded, focus: rested.focus, clock: 'paused, moved on by hand' })
     // Placed under the icon and the words, its edge on the icon's, which is the card's content edge (the trigger's box
     // reaches 8 px further out, room for its ring).
     const edge = await page.evaluate(() => ({ icon: document.querySelector('[data-method-note] svg')?.getBoundingClientRect().left ?? -1, title: document.querySelector('[data-method-note]')?.closest('[data-slot="card-header"]')?.querySelector('h2')?.getBoundingClientRect().left ?? -1 }))

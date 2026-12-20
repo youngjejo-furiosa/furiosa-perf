@@ -38,7 +38,7 @@ import { join } from 'node:path'
 import { createServer } from 'vite'
 import { DATA_LINK_COUNT, dataOldPage, oldFile, oldFileBytes, readDataLinks, readDataOld, readDataOldManifest, sameIdentities } from './data-old.mjs'
 import { FactRecord, saveAsked, tally } from './fact-record.mjs'
-import { download, PORTAL, recordSaves, SITE_OLD } from './harness.mjs'
+import { download, failedAssertion, PORTAL, recordSaves, SITE_OLD } from './harness.mjs'
 import { runOut } from './run-out.mjs'
 
 /** @typedef {import('./data-old.mjs').DataLink} DataLink */
@@ -848,6 +848,7 @@ export async function dataParity({ browser, oldBase, newBase, filter, tally }) {
   let bad = 0
   const fail = (/** @type {string} */ what, /** @type {unknown} */ o, /** @type {unknown} */ n) => {
     console.log(`DIFFERENT  ${what}\n     old: ${JSON.stringify(o)}\n     new: ${JSON.stringify(n)}`)
+    failedAssertion(`${what}`)
     bad++
   }
   if (all.length !== DATA_LINK_COUNT) fail(`the link list holds ${DATA_LINK_COUNT} links`, DATA_LINK_COUNT, all.length)
@@ -966,6 +967,7 @@ export async function dataParity({ browser, oldBase, newBase, filter, tally }) {
         if (counted === 0) empty.set(c.name, (empty.get(c.name) ?? 0) + 1)
         const unexpected = found.filter((f) => !f.accepted || !ids.includes(f.accepted))
         console.log(`${unexpected.length ? 'DIFFERENT' : 'same     '}  ${c.name}: ${link.name}  (${counted} facts${found.length > unexpected.length ? `, ${found.length - unexpected.length} accepted` : ''})`)
+        if (unexpected.length) failedAssertion(`Data ${c.name}: ${link.name}`)
         for (const f of found) {
           const ok = !!f.accepted && ids.includes(f.accepted)
           const tag = ok ? `accepted [${f.accepted}]: ` : f.accepted ? `DIFFERENT, accepted as "${f.accepted}", which is not switched on for task ${DATA_TASK} or not on the list: ` : ''

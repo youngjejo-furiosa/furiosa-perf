@@ -3,7 +3,8 @@
 // compared pixel by pixel under a stated tolerance, and each file kind compared on its own.
 import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { compareFiles, comparePixels, decodePng, firstDifference, normaliseSvgIds, PNG_TOLERANCE, filesToClear, rawOnly } from './export-baseline-lib.mjs'
+import { readFileSync } from 'node:fs'
+import { compareFiles, comparePixels, decodePng, EXPORTS_PLAN, firstDifference, normaliseSvgIds, planProblems, PNG_TOLERANCE, filesToClear, rawOnly, readExportPlan } from './export-baseline-lib.mjs'
 
 // ---- a small PNG writer for the tests: RGBA or RGB, 8 bits, each row with the filter asked ----------------------------
 
@@ -249,5 +250,26 @@ describe('filesToClear: only this tool’s own files', () => {
   })
   it('refuses a folder where a file of a picture or table kind is not in the manifest', () => {
     expect(() => filesToClear(['01-default.svg', 'design.png', 'manifest.json'], manifest)).toThrow(/design\.png/)
+  })
+})
+
+describe('the exports plan (tooling task 2; the Codex review of tooling task 1b, #12)', () => {
+  it('the plan in tests/ counts 59 files and lists 59 names, each once', () => {
+    const plan = readExportPlan(readFileSync(EXPORTS_PLAN, 'utf8'))
+    expect(plan.count).toBe(59)
+    expect(plan.files).toHaveLength(59)
+    expect(plan.files[0]).toBe('01-default.svg')
+  })
+  it('refuses a plan without its count, with a count that is not its list, or with a name twice', () => {
+    expect(() => readExportPlan('a.svg\n')).toThrow(/count/)
+    expect(() => readExportPlan('count 2\na.svg\n')).toThrow(/counts 2 files but lists 1/)
+    expect(() => readExportPlan('count 2\na.svg\na.svg\n')).toThrow(/twice/)
+    expect(readExportPlan('// a note\ncount 1\na.svg\n')).toEqual({ count: 1, files: ['a.svg'] })
+  })
+  it("names each planned file missing, each unplanned one, and a count that is not the plan's", () => {
+    const plan = { count: 3, files: ['a.svg', 'a.png', 'b.svg'] }
+    expect(planProblems(plan, ['a.svg', 'a.png', 'b.svg'])).toEqual([])
+    expect(planProblems(plan, ['a.svg', 'a.png'])).toEqual(['2 files where the plan has 3', 'b.svg: planned, not there'])
+    expect(planProblems(plan, ['a.svg', 'a.png', 'c.svg'])).toEqual(['b.svg: planned, not there', 'c.svg: there, not planned'])
   })
 })

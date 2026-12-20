@@ -36,7 +36,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FactRecord, saveAsked, tally } from './fact-record.mjs'
-import { launch, PORTAL, run, serve } from './harness.mjs'
+import { failedAssertion, launch, PORTAL, printDiagnostic, run, serve } from './harness.mjs'
 import { runOut } from './run-out.mjs'
 import { oldSite, readReleasesLinks, readReleasesOld, RELEASES_LINK_COUNT, releasesOldPage } from './releases-old.mjs'
 import { readReleasesNew } from './releases-page.mjs'
@@ -292,6 +292,7 @@ async function compareSet(set, o) {
   console.log(`\nReleases, the ${set} set: ${links.length} of ${all.length} links from tests/links/releases.txt`)
   if (all.length !== RELEASES_LINK_COUNT[set]) {
     console.log(`DIFFERENT  the ${set} set holds its fixed count of links\n     old: ${RELEASES_LINK_COUNT[set]}\n     new: ${all.length}`)
+    failedAssertion(`the ${set} set holds its fixed count of links`)
     bad++
   }
   if (!links.length) {
@@ -341,6 +342,7 @@ async function compareSet(set, o) {
       const offList = found.filter((f) => f.accepted && !reasons.includes(f.accepted))
       const unexpected = found.filter((f) => !f.accepted || offList.includes(f))
       console.log(`${unexpected.length || failedChecks.length || !counted ? 'DIFFERENT' : 'same     '}  ${link.name}  (${counted} facts${found.length > unexpected.length ? `, ${found.length - unexpected.length} accepted` : ''})`)
+      if (unexpected.length) failedAssertion(`Releases ${set}: ${link.name}`)
       for (const f of found) {
         const id = f.accepted ? idOf.get(f.accepted) : undefined
         console.log(`   ${id ? `accepted [${id}]: ` : f.accepted ? 'DIFFERENT, accepted with a reason not on the list: ' : ''}${f.fact}\n     old: ${JSON.stringify(f.old)?.slice(0, 500)}\n     new: ${JSON.stringify(f.new)?.slice(0, 500)}`)
@@ -350,8 +352,14 @@ async function compareSet(set, o) {
           if (!e.links.includes(link.name)) e.links.push(link.name)
         }
       }
-      for (const c of failedChecks) console.log(`   DIFFERENT  the old reader's check holds on the old page: ${c.fact}\n     worked: ${JSON.stringify(c.worked)?.slice(0, 300)}\n     page:   ${JSON.stringify(c.other)?.slice(0, 300)}`)
-      if (!counted) console.log('   DIFFERENT  the link compares at least one fact')
+      for (const c of failedChecks) {
+        console.log(`   DIFFERENT  the old reader's check holds on the old page: ${c.fact}\n     worked: ${JSON.stringify(c.worked)?.slice(0, 300)}\n     page:   ${JSON.stringify(c.other)?.slice(0, 300)}`)
+        failedAssertion(`the old reader's check holds on the old page: ${c.fact}`)
+      }
+      if (!counted) {
+        console.log('   DIFFERENT  the link compares at least one fact')
+        failedAssertion('the link compares at least one fact')
+      }
       bad += unexpected.length + failedChecks.length + (counted ? 0 : 1)
     }
     await oldPage.close()
@@ -362,9 +370,11 @@ async function compareSet(set, o) {
       if (r.saved) console.log(`  saved as the record later runs must equal: ${releasesRecord(set).base}`)
       else if (!r.base) {
         console.log(`DIFFERENT  the ${set} set's fact record is diffed with a saved one\n     old: ${releasesRecord(set).base}\n     new: none saved (PARITY_RECORD_SAVE=1 saves one)`)
+        failedAssertion(`the ${set} set's fact record is diffed with a saved one`)
         bad++
       } else if (r.diff.length) {
         console.log(`DIFFERENT  the ${set} set's fact record equals the saved one line for line (${releasesRecord(set).base})\n   ${r.diff.length} lines differ:`)
+        failedAssertion(`the ${set} set's fact record equals the saved one line for line (${releasesRecord(set).base})`)
         for (const d of r.diff.slice(0, process.env.PARITY_ALL ? r.diff.length : 20)) console.log(`   ${d}`)
         bad++
       } else console.log(`  equal line for line to the saved record (${releasesRecord(set).base})`)
@@ -380,10 +390,12 @@ async function compareSet(set, o) {
   bad += thrown.length
   if (!o.filter && linksCompared !== RELEASES_LINK_COUNT[set]) {
     console.log(`DIFFERENT  a run of every link compares every ${set} link\n     old: ${RELEASES_LINK_COUNT[set]}\n     new: ${linksCompared}`)
+    failedAssertion(`a run of every link compares every ${set} link`)
     bad++
   }
   if (compared === 0) {
     console.log(`DIFFERENT  the ${set} set compares at least one fact`)
+    failedAssertion(`the ${set} set compares at least one fact`)
     bad++
   }
   mkdirSync(dirname(tallyFile(set)), { recursive: true })
@@ -408,12 +420,12 @@ export function releasesParity(o = {}) {
     const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--set', set, ...(o.filter ? [o.filter] : [])], { stdio: 'inherit', cwd: PORTAL })
     const code = child.status ?? 1
     if (code) {
-      console.log(`\nDIFFERENT  the ${set} set's pass passes\n     old: exit 0\n     new: exit ${code}${child.signal ? ` (${child.signal})` : ''}`)
+      printDiagnostic(`the ${set} set's pass passes`, '', `\nDIFFERENT  the ${set} set's pass passes\n     old: exit 0\n     new: exit ${code}${child.signal ? ` (${child.signal})` : ''}`)
       bad++
     }
     if (existsSync(tallyFile(set))) tallies.push(JSON.parse(readFileSync(tallyFile(set), 'utf8')))
     else {
-      console.log(`DIFFERENT  the ${set} set's pass leaves its tally\n     new: none at ${tallyFile(set)}`)
+      printDiagnostic(`the ${set} set's pass leaves its tally`, '', `DIFFERENT  the ${set} set's pass leaves its tally\n     new: none at ${tallyFile(set)}`)
       bad++
     }
   }
@@ -425,6 +437,7 @@ export function releasesParity(o = {}) {
     for (const l of links) console.log(`          link: ${l}`)
     if (!o.filter && facts === 0) {
       console.log(`DIFFERENT  an accepted difference is seen on some link\n     old: ${d.id}\n     new: on no link`)
+      failedAssertion(`an accepted difference is seen on some link`)
       bad++
     }
   }
@@ -432,6 +445,7 @@ export function releasesParity(o = {}) {
   const links = tallies.reduce((n, t) => n + t.links, 0)
   if (facts === 0) {
     console.log(`DIFFERENT  Releases compares at least one fact\n     ${o.filter ? `no link matched "${o.filter}"` : 'none compared'}`)
+    failedAssertion(`Releases compares at least one fact`)
     bad++
   }
   console.log(`\nReleases: ${facts} facts compared on ${links} links (${tallies.map((t) => `${t.set} ${t.links} of ${RELEASES_LINK_COUNT[t.set]}`).join(', ')})`)

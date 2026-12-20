@@ -146,15 +146,23 @@ describe('gates in a fake portal', () => {
     expect(r.code).toBe(2)
   }, T)
 
-  it('#10 under PORTAL_PORT_OFFSET the exports never share a port set with parity and the checks', () => {
-    for (const offset of ['100', '200']) {
+  it('#10 under PORTAL_PORT_OFFSET the exports and the parity lanes never share a port set with each other or the checks', () => {
+    for (const offset of ['0', '800']) {
       const root = portal()
-      gates(root, [], { PORTAL_PORT_OFFSET: offset })
-      const main = [...calls(root, 'parity'), ...calls(root, 'checks')].map((c) => Number(c.env.PORTAL_PORT_OFFSET ?? 0))
-      const exp = calls(root, 'exports').map((c) => Number(c.env.PORTAL_PORT_OFFSET ?? 0))
-      // Each set spans 5181 to 5187: two offsets less than 7 apart share a port.
-      for (const a of main) for (const b of exp) expect(Math.abs(a - b), `offset ${offset}: parity/checks ${a}, exports ${b}`).toBeGreaterThanOrEqual(7)
+      const r = gates(root, [], { PORTAL_PORT_OFFSET: offset })
+      expect(lastLine(r.out), offset).toMatch(/^GATES PASS/)
+      const sets = [...calls(root, 'parity'), ...calls(root, 'checks'), ...calls(root, 'exports')].map((c) => Number(c.env.PORTAL_PORT_OFFSET ?? 0))
+      // Three lanes, the checks and the exports: five sets. Each spans 5181 to 5187: two offsets less than 7 apart share a port.
+      expect(sets.length, offset).toBe(5)
+      sets.forEach((a, i) => sets.slice(i + 1).forEach((b) => expect(Math.abs(a - b), `offset ${offset}: ${sets.join(', ')}`).toBeGreaterThanOrEqual(7)))
     }
+  }, T)
+
+  it('tooling 2: a parity lane that leaves out a suite fails the gates, by the lanes\' rule and by the missing record', () => {
+    const r = gates(portal({ parity: { drop: ['summary'] } }))
+    expect(r.code).toBe(1)
+    expect(r.out).toMatch(/a full run runs every suite: summary ran 0 times/)
+    expect(r.out).toMatch(/FAIL {2}record RNGD vs GPU/)
   }, T)
 
   it('#12 an export comparison that reaches only part of the baseline fails, whatever the exporter says', () => {
