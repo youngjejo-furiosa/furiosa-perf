@@ -36,7 +36,7 @@ export interface ReleasesControls {
   sort: SelectControl<'sort'> & { fixed: string | undefined }
   /** Models (F17): Featured or All, as chips; only with a featured list. Writes `show`. */
   models: SelectControl<'show'> | undefined
-  /** Show (F17): Top 10, 20, 50 or All models; drawn while Models is All, or alone with no featured list (showDrawn). */
+  /** Show (F17): Top 10, 20, 50 or All models; drawn while Models is All, or alone with no featured list (show.ts showDrawn). */
   show: SelectControl<'show'>
   /** The view switch at the bar's end, for the metrics with one value per run (D140). */
   view: SelectControl<'view'> | undefined
@@ -80,11 +80,6 @@ export function selectPatch(s: ReleasesScenario, key: ReleasesKey, value: string
   const options = key === 'show' ? showChoices(s.featured) : (key === 'scen' ? c.shape : c[key])?.options
   if (!options || (key === 'sort' && c.sort.fixed)) return undefined
   return options.some((o) => o.value === value) ? { [key]: value } : undefined
-}
-
-// Whether the Show select is drawn (F17): not while Models is Featured.
-export function showDrawn(c: Pick<ReleasesControls, 'models'>): boolean {
-  return c.models?.value !== 'featured'
 }
 
 // The panel's description while Models is Featured (F18): the featured rows shown of every row ranked. A row is a model

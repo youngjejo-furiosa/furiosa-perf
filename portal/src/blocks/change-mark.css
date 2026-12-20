@@ -1,0 +1,12 @@
+/* ChangeMark (change-mark.tsx; slice 6 D135, D136). Tokens only, and no rule aims at a kit class.
+ * ui-kit-gap: a change mark for a table cell (kit ask K60): the colour of a step by its class. Past the band, better or
+ * worse, the text colour; inside it, muted. No red and no fill: the glyph says the direction, and a worse step's cell
+ * carries its own rule (change-grid.css). The mark places its spoken words against itself. */
+.change-mark {
+  position: relative;
+  color: var(--ui-color-foreground);
+  white-space: nowrap;
+}
+.change-mark[data-change="inside"] {
+  color: var(--ui-color-foreground-muted);
+}

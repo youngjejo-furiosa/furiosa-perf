@@ -84,11 +84,27 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect(words.caption.length).toBe(2)
     expect(caption(html)).toContain('3 kW')
   })
-  it('the body, until tasks 7 to 9: the rows ranked; no step under Featured (F17); the body says which view it stands for', () => {
-    expect(text(main(html))).toContain(rowsLine(grid))
+  it('the table view draws the table (task 7), marked as the result; no stand-in line; no step under Featured (F17)', () => {
     expect(main(html)).toMatch(/data-view="table"/)
+    expect([...main(html).matchAll(/data-releases-result="([^"]+)"/g)].map((m) => m[1])).toEqual(['table'])
+    expect(main(html)).not.toContain('data-releases-body')
+    expect(text(main(html))).not.toContain(rowsLine(grid))
+    // Every shown row has its header, keyed for focus after "more".
+    expect([...main(html).matchAll(/data-shown-row="([^"]+)"/g)].map((m) => m[1])).toEqual(grid.rows.map((r) => r.key))
     expect(grid.rows.length).toBeLessThan(grid.ranked.length)
     expect(main(html)).not.toContain('releases-more')
+  })
+  it('the arrows and the per-batch body keep the stand-in line until tasks 8 and 9, marked as such', () => {
+    for (const settings of [{ view: 'arrows' }, { metric: 'tps' }] as Record<string, string>[]) {
+      const m = main(draw(settings))
+      expect([...m.matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1]), JSON.stringify(settings)).toEqual(['stand-in'])
+      expect(text(m), JSON.stringify(settings)).toContain(rowsLine(worked(settings).grid))
+    }
+  })
+  it('an empty line is marked as the empty result; loading and a failed file mark no result', () => {
+    expect([...main(draw({ task: 'image-text' })).matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1])).toEqual(['empty'])
+    expect(main(draw({}, LOADING))).not.toContain('data-releases-result')
+    expect(main(draw({}, { state: 'failed', message: 'x' }))).not.toContain('data-releases-result')
   })
   it('under Top N and All: Models on All, then Show with the choice; the step button under Top N with its old words (F17)', () => {
     for (const [show, shown] of [['10', 'Top 10'], ['all', 'All models']]) {

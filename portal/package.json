@@ -15,7 +15,7 @@
     "site:six-old": "node scripts/theme.mjs && rm -rf .local/site-six-old && PYTHONPATH=.. .local/py/bin/furiosa-perf report tests/results-six -o .local/site-six-old --theme .local/theme && cp tests/results-six/featured.json .local/site-six-old/featured.json",
     "site:six": "PORTAL_SITE=.local/site-six-old node scripts/site.mjs .local/site-six-new",
     "parity": "npm run build && npm run site && npm run site:six && node scripts/parity.mjs",
-    "checks": "npm run build && npm run site && node scripts/browser-checks.mjs",
+    "checks": "npm run build && npm run site && npm run site:six && node scripts/browser-checks.mjs",
     "gates": "node scripts/gates.mjs",
     "plant": "node scripts/plant.mjs",
     "shots": "npm run build && npm run site && node scripts/shots.mjs",

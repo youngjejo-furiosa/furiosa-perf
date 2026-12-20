@@ -6,7 +6,8 @@ import { readSummary, resolveSummary } from './state'
 import { HARDWARE, INDEX, LINKS, SITE_FEATURED, sampleFile, settingsOf } from './summary.testing'
 import { rank } from './rank'
 import { panelWords } from './words'
-import { featuredCount, pageFacts, perBatchBody, pickPatch, pickTiles, rankedBarRows, selectPatch, showDrawn, summaryControls } from './page'
+import { featuredCount, pageFacts, perBatchBody, pickPatch, pickTiles, rankedBarRows, selectPatch, summaryControls } from './page'
+import { showDrawn } from '../show'
 import { featuredLine } from '../show'
 import { batchLine, labelsInFull } from '../batch-chart'
 import { numberPatch } from '../controls'
@@ -54,7 +55,7 @@ describe('the controls, on every reference link, as the old page drew them (D87:
       expect(c.show.key).toBe('show')
       expect(c.show.value).toBe(String(o.show))
       expect(c.show.options.map((x) => x.value)).toEqual(['10', '20', '50', 'all'])
-      expect(showDrawn(c)).toBe(!o.featured.length || o.show !== 'featured')
+      expect(showDrawn(c.models)).toBe(!o.featured.length || o.show !== 'featured')
     })
   }
 })

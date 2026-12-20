@@ -75,8 +75,8 @@ describe('BatchesPanel', () => {
   it('the table fills its card; the Batch column is the narrow one and starts on the title\'s edge (L15): its head and every row\'s head carry its class', () => {
     const { model, html } = draw(link('the default pair'))
     expect(html).toMatch(/<table [^>]*class="ui-table batches-table"/)
-    expect(html).toMatch(/<th [^>]*class="ui-table-head batches-batch"[^>]*>Batch<\/th>/)
-    expect([...html.matchAll(/<th [^>]*class="ui-table-head batches-batch"[^>]*scope="row"|<th [^>]*scope="row"[^>]*class="ui-table-head batches-batch"/g)]).toHaveLength(model.rows.length)
+    expect(html).toMatch(/<th [^>]*class="ui-table-head batches-batch table-flush"[^>]*>Batch<\/th>/)
+    expect([...html.matchAll(/<th [^>]*class="ui-table-head batches-batch table-flush"[^>]*scope="row"|<th [^>]*scope="row"[^>]*class="ui-table-head batches-batch table-flush"/g)]).toHaveLength(model.rows.length)
   })
 
   it('a column head per run: a swatch in its line’s colour, its name as a link to the run, backend and version', () => {

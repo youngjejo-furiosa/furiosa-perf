@@ -27,12 +27,6 @@
 .runs-nowrap {
   white-space: nowrap;
 }
-/* ui-kit-gap: a table whose first column lines up with its card's content edge (kit ask K52, as Batches). The kit pads
- * every cell 12 px, so "Kind" started 12 px right of the panel's title "Runs"; the first column drops its start padding,
- * so the heads, the first cells and the row rules all start on the title's edge. */
-.runs-first {
-  padding-inline-start: 0;
-}
 
 /* ui-kit-gap: a sortable table head (kit ask K66; feedback round 1 task 11, F22). The kit's TableHead has no sort control,
  * so each sortable head holds a plain button that takes the head's own type (the kit's mono capitals, its subtle grey)
@@ -108,17 +102,4 @@
  * ("Preparing…") and the pointer shows it is working; it is not disabled, so it keeps focus. */
 .data-tile[aria-busy="true"] {
   cursor: progress;
-}
-
-/* ui-kit-gap: text for assistive technology only (the page's status line, #17). The kit hides its own copy status
- * (SecretInput) this way but exports no part for it. */
-.data-hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

@@ -7,7 +7,8 @@
 //          value its trigger, chip or field shows; the Server power card (always open, feedback round 1 F11: its title,
 //          whether its field is drawn, its name and figure, and the unit after it); the bar's selects (label, value shown, whether it can be chosen, and what describes it)
 //          and the view switch at its end (its label, chips and the pressed one); the panel's title, the method note's
-//          lines, the caption's lines, the body line, the empty line, the "more" button, a failure alert and a spinner.
+//          lines, the caption's lines, the body line, the empty line, the "more" button, a failure alert, a spinner, and
+//          the result drawn by its marker (data-releases-result; Releases task 7), its kind and its table's rows.
 // The kit's Select draws its list only once opened, so the option lists come from the blob; releases-checks.mjs opens
 // every select and holds the drawn lists to the blob.
 
@@ -21,7 +22,7 @@
  *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
  *   bar: DrawnControl[],
  *   view: { label: string, options: string[], pressed: string[] } | null,
- *   panel: { title: string, description: string | null, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean } | null,
+ *   panel: { title: string, description: string | null, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean, result: { kind: string | null, rows: string[], text: string } | null } | null,
  *   more: string | null,
  *   failed: string | null,
  * }} DrawnReleases
@@ -143,6 +144,12 @@ export function drawnReleases() {
         view: body?.getAttribute('data-view') ?? null,
         failed: alertOf(body),
         spinner: !!body?.querySelector('[data-slot="spinner"], .ui-spinner'),
+        // The result drawn, whatever it is (Releases task 7): the kind its marker names, its table's rows as read (the
+        // hidden words included), and its words. None while loading or failed.
+        result: (() => {
+          const r = body?.querySelector('[data-releases-result]')
+          return r ? { kind: r.getAttribute('data-releases-result'), rows: [...r.querySelectorAll('tr')].map((tr) => t(tr)), text: t(r) } : null
+        })(),
       }
     : null
   const moreButton = card?.querySelector('.releases-more')

@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { arrowRows } from './arrows'
 import { releasePerBatch } from './batches'
 import { releaseGrid } from './grid'
-import { featuredCount, pageFacts, pickPatch, releaseBody, releasesControls, rowsLine, selectPatch, showDrawn, type ReleasesControls } from './page'
+import { featuredCount, pageFacts, pickPatch, releaseBody, releasesControls, rowsLine, selectPatch, type ReleasesControls } from './page'
+import { showDrawn } from '../show'
 import { featuredLine } from '../show'
 import { LINKS, loadedFor, SETS, type OldControl, type ReleasesLink } from './releases.testing'
 import { readReleases, resolveReleases, type ReleasesScenario } from './state'
@@ -51,7 +52,7 @@ describe('every reference link: the controls equal the old page\'s, after the re
       if (c.models) expect([c.models.key, c.models.label, c.models.value, c.models.options]).toEqual(['show', 'Models', oldShow?.value === 'featured' ? 'featured' : 'all', [{ value: 'featured', label: 'Featured' }, { value: 'all', label: 'All' }]])
       expect([c.show.key, c.show.label, c.show.value]).toEqual(['show', oldShow?.label, oldShow?.value])
       expect(c.show.options.map((o) => [o.value, o.label])).toEqual(oldShow?.options?.filter((o) => o.value !== 'featured').map((o) => [o.value, o.label]))
-      expect(showDrawn(c)).toBe(!listed || oldShow?.value !== 'featured')
+      expect(showDrawn(c.models)).toBe(!listed || oldShow?.value !== 'featured')
       for (const key of ['dev', 'task', 'scen', 'metric', 'sort']) {
         const old = oldControl(link, key)
         const now = shownControl(c, key)

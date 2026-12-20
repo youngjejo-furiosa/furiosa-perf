@@ -37,6 +37,8 @@ import { batchesChips, batchesFailureText, batchesFollowText, batchesSloText, ty
 import type { MetricContext, MetricDef, MetricId } from '../../domain/metrics'
 import { ViewBar } from '../../blocks/view-bar'
 import { Panel } from '../../shell'
+import '../../blocks/hidden-text.css'
+import '../../blocks/table-flush.css'
 import './batches-panel.css'
 import { writeClipboard } from '../../shell/clipboard'
 
@@ -252,10 +254,10 @@ function CopyAll({ conc, copyText }: CopyFor) {
         </Button>
       </Tooltip>
       {/* What describes the button itself: the kit's Tooltip describes its own wrapper, which takes no focus. */}
-      <span className="batches-hidden" id={`${id}-about`}>
+      <span className="batches-hidden hidden-text" id={`${id}-about`}>
         {about}
       </span>
-      <span role="status" className="batches-hidden">
+      <span role="status" className="batches-hidden hidden-text">
         {done ? 'Copied' : ''}
       </span>
     </span>
@@ -327,7 +329,7 @@ function BatchesTable({ model, runHref, onRunOpen, shown, pick }: BatchesTablePr
     <Table size="sm" className="batches-table" aria-label={name} scrollLabel={name} onFocus={revealInBox}>
       <TableHeader>
         <TableRow>
-          <TableHead className="batches-batch">Batch</TableHead>
+          <TableHead className="batches-batch table-flush">Batch</TableHead>
           {model.columns.map((c) => (
             <TableHead key={c.runId} className="batches-num" data-run={c.runId}>
               <span className="batches-run">
@@ -358,7 +360,7 @@ function BatchesTable({ model, runHref, onRunOpen, shown, pick }: BatchesTablePr
               if (!(e.target instanceof Element && e.target.closest('button, a'))) pick(r.conc)
             }}
           >
-            <TableHead scope="row" className="batches-batch">
+            <TableHead scope="row" className="batches-batch table-flush">
               <Button size="xs" type="button" variant="ghost" aria-pressed={r.conc === shown} onClick={() => pick(r.conc)}>
                 b{r.conc}
               </Button>

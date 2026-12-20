@@ -15,9 +15,11 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@furiosa-ai/ui-kit/components'
 import { Fragment } from 'react'
 import type { RankedBarRow } from '../domain/summary/page'
+import './hidden-text.css'
 import './ranked-bars.css'
 import './row-title.css'
 import './row-figure.css'
+import './table-flush.css'
 
 export interface RankedBarsProps {
   rows: readonly RankedBarRow[]
@@ -33,7 +35,7 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
     <Table aria-label={label} className="ranked-bars" scrollLabel={scrollLabel}>
       <TableHeader>
         <TableRow>
-          <TableHead className="ranked-bars-model">Model</TableHead>
+          <TableHead className="table-flush">Model</TableHead>
           <TableHead>Multiple</TableHead>
           <TableHead colSpan={2}>
             {/* ui-kit-gap: a key for bars drawn outside a kit chart (K14); the charts draw their own. */}
@@ -58,7 +60,7 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
             {/* F28: the notes on a line of their own under the name, no leading dot; between two, " · ", inside the
                 wrapper, so the name read without the wrapper holds no dot (Codex #2). The space keeps the name and the
                 first note apart for a screen reader. */}
-            <TableHead className="ranked-bars-model row-title" scope="row" tabIndex={-1} data-shown-row={r.model}>
+            <TableHead className="table-flush row-title" scope="row" tabIndex={-1} data-shown-row={r.model}>
               {r.model}
               {r.notes.length > 0 && (
                 <>
@@ -78,7 +80,7 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
               <span aria-hidden="true" className={r.dimmed ? 'ranked-bars-multiple row-figure ranked-bars-multiple-dimmed' : 'ranked-bars-multiple row-figure'}>
                 {r.multiple.shown}
               </span>
-              <span className="ranked-bars-said">{r.multiple.said}</span>
+              <span className="ranked-bars-said hidden-text">{r.multiple.said}</span>
             </TableCell>
             <TableCell className="ranked-bars-bars-cell">
               {/* ui-kit-gap: paired bars in a table cell, scaled to the row's multiple (K14): the kit has BarChart for a
@@ -97,7 +99,7 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
                     <span aria-hidden="true" className={i === 0 ? 'ranked-bars-value' : 'ranked-bars-value ranked-bars-value-gpu'}>
                       {v.shown}
                     </span>
-                    <span className="ranked-bars-said">{v.said}</span>
+                    <span className="ranked-bars-said hidden-text">{v.said}</span>
                   </Fragment>
                 ))}
               </div>

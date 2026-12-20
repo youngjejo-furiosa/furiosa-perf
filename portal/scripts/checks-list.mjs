@@ -17,25 +17,30 @@ export const CHECK_SCRIPTS = [
   ['summary-checks', 'summary-checks.mjs', []],
   ['data-checks', 'data-checks.mjs', []],
   ['releases-checks', 'releases-checks.mjs', []],
+  ['releases-six', 'releases-checks.mjs', ['--set', 'six']],
   ['scroll-checks', 'scroll-checks.mjs', ['--gated']],
   ['kit-probes', 'kit-probes.mjs', []],
 ]
 
+/** The checks run on the six set's site, which browser-checks.mjs serves beside the main one (Releases task 7). */
+export const ON_SIX = Object.freeze(['releases-six'])
+
 /**
  * The lanes, each run one script after another, all lanes at once, beside browser-checks.mjs's own checks (about 45 s,
- * in its own process meanwhile). The scroll checks have a lane to themselves, and the scripts that time the method
- * note's 150 ms hover rest (explorer-chart's `note`, summary-checks, releases-checks) have lanes of their own, as the
- * plan asks. The rest are balanced by the seconds each took in a serial run on 16 Dec at c78d202 (tooling-1 report):
- * scroll 338; summary 155 + chart 46; releases 168; layout 56 + options 73 + drawer 71 + batches 34 + resolved 16;
- * data 89 + export 54 + views 33 + image 22. The kit probes (kit 0.1.2 upgrade, a few seconds) follow Releases.
+ * in its own process meanwhile). Three lanes, not five (21 Dec; Releases task 7, step B): five used more memory than
+ * the Mac has. The scroll checks keep a lane to themselves. The scripts that time the method note's 150 ms hover rest
+ * (explorer-chart's `note`, summary-checks, releases-checks) are never in the scroll lane and never two at once in one
+ * lane: RNGD vs GPU and the chart one after another in the second lane, as before; Releases in the third. With the
+ * scroll lane alone, three lanes cannot give each of the three a lane of its own. The rest are balanced by the seconds
+ * each took in a serial run on 16 Dec at c78d202 (tooling-1 report): scroll 338; summary 155 + chart 46 + layout 56 +
+ * options 73 + drawer 71 + batches 34 + resolved 16 = 451; releases 168 + the six pass + kit probes (a few seconds) +
+ * data 89 + export 54 + views 33 + image 22. The six pass follows Releases, in Releases' lane.
  * @type {readonly (readonly string[])[]}
  */
 export const LANES = [
   ['scroll-checks'],
-  ['summary-checks', 'explorer-chart'],
-  ['releases-checks', 'kit-probes'],
-  ['explorer-layout', 'explorer-options', 'explorer-drawer', 'explorer-batches', 'explorer-resolved'],
-  ['data-checks', 'explorer-export', 'explorer-views', 'explorer-image'],
+  ['summary-checks', 'explorer-chart', 'explorer-layout', 'explorer-options', 'explorer-drawer', 'explorer-batches', 'explorer-resolved'],
+  ['releases-checks', 'releases-six', 'kit-probes', 'data-checks', 'explorer-export', 'explorer-views', 'explorer-image'],
 ]
 
 /** The name browser-checks.mjs's own checks go under in the verdict list. */

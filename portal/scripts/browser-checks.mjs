@@ -42,6 +42,8 @@
 //               bar (its pressed chip, "More", then "Export CSV" at its end: B2 task 8), the column heads' run links
 //               and every batch row in document order, each with a visible ring; Enter selects a row, and "Copy all metrics" on the Batches bar is then a stop, whose Enter copies; the menu opens
 //               and picks from the keyboard
+//   homes  (Releases task 7, step A) every hidden text is a 1 × 1 px box, absolute and clipped, and every flush first
+//               column has no start padding and starts on its panel title's left edge, on seven pages
 //   explorer-narrow  at 375 px, eight Explorer states (a row selected on four; Pick runs… with its list and a stale
 //               ID's warning) are no wider than the window
 //   The checks of tasks 5 to 9, each its own script run against this site (--base), so `npm run checks` holds them all:
@@ -111,7 +113,10 @@
 //               old link arriving unchanged; arrival writing nothing; SLO, Rack power, Server power and the view switch only
 //               for their metrics; Server power always open with "kW" (F11); carried power on Back and pending edits (Codex #13); the index and run files
 //               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px; Models and Show
-//               (F17) and the Featured line in rows (F18)
+//               (F17) and the Featured line in rows (F18); the table view (Releases task 7)
+//   releases-six      scripts/releases-checks.mjs --set six (Releases task 7, step B): on the six set's site, served
+//               beside the main one on the preview port (5182, which no check uses) once site-sets.mjs confirms the
+//               folder holds the six set and its sentinel; every verdict starts "six: "
 //
 // Scrolling (feedback round 1, F26; task 1), on the same assembled site:
 //   scroll-checks     scripts/scroll-checks.mjs --gated: the parts the round's gates hold by now (task 1: the page keys;
@@ -134,6 +139,9 @@
 //                                          verdict list: every script ran in a lane, and the verdict list equals the one
 //                                          a serial run saved, name for name, all PASS. A full run only.
 //   CHECKS_VERDICTS_SAVE=1 npm run checks  a serial full run that passes saves its verdict list as the one lanes must equal
+//   CHECKS_VERDICTS_SAVE=1 node scripts/browser-checks.mjs --lanes   so does a lanes run (21 Dec; Releases task 7): it
+//                                          prints its whole diff from the saved list instead of judging it, and saves
+//                                          only if every check passed; read the diff
 //
 // A full run (no name given) begins with the test conditions line and keeps it beside the verdict list, and writes the
 // verdict list, every verdict's script, status and name (gate-lib.mjs verdictList), to .local/checks/verdicts.latest.txt.
@@ -152,13 +160,18 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CHECK_SCRIPTS, LANES, OWN } from './checks-list.mjs'
+import { CHECK_SCRIPTS, LANES, ON_SIX, OWN } from './checks-list.mjs'
 import { linkLines } from './explorer-old.mjs'
 import { compareVerdicts, diagnosticLine, isMachineLine, lanesProblems, repeatedVerdicts, verdictIdLine, verdictList } from './gate-lib.mjs'
 import { checksSummary, launch, noteConditions, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
+import { PORTS } from './ports.mjs'
+import { SETS, sentinelHolds, setOfIndex } from './site-sets.mjs'
 import { runOut } from './run-out.mjs'
 
 const PORT = 5187
+// The six set's site (Releases task 7, step B): served beside the main one, on the preview port, which no check uses.
+const SITE_SIX = join(PORTAL, SETS.six.new)
+const SIX_PORT = PORTS.preview
 const TEXT = 'H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300'
 const OTHER = 'RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300'
 const runLink = (/** @type {string} */ id, extra = '') => `#run?id=${encodeURIComponent(id)}${extra}`
@@ -175,10 +188,21 @@ const saveVerdicts = process.env['CHECKS_VERDICTS_SAVE'] === '1'
 
 await run(async () => {
   if (lanes && only !== undefined) throw new Error('--lanes runs every check; it takes no name')
-  if (lanes && saveVerdicts) throw new Error('CHECKS_VERDICTS_SAVE=1 saves the verdict list from a serial run only (npm run checks)')
   const laneTrouble = lanesProblems(CHECK_SCRIPTS.map(([n]) => n), LANES)
   if (lanes && laneTrouble.length) throw new Error(`the lanes do not hold every check script once (checks-list.mjs): ${laneTrouble.join('; ')}`)
   const base = await serve(SITE_NEW, PORT)
+  // The six set's site, when a script that runs on it is in this run: first confirmed to hold the six set and its
+  // sentinel (site-sets.mjs), so the six pass never runs on the main set's folder.
+  const sixWanted = CHECK_SCRIPTS.some(([n]) => ON_SIX.includes(n) && (only === undefined || n.startsWith(only)))
+  const sixBase = sixWanted
+    ? await (async () => {
+        const index = join(SITE_SIX, 'data', 'index.json')
+        if (!existsSync(index)) throw new Error(`no data/index.json in ${SITE_SIX}; run \`npm run site:six\` first`)
+        const runs = JSON.parse(readFileSync(index, 'utf8')).runs ?? []
+        if (setOfIndex(runs) !== 'six' || !sentinelHolds(runs)) throw new Error(`${SITE_SIX} does not hold the six set and its sentinel; run \`npm run site:six\``)
+        return serve(SITE_SIX, SIX_PORT)
+      })()
+    : null
   const browser = await launch()
   if (only === undefined) await noteConditions(browser, CHECKS_DIR, saveVerdicts)
   let failed = 0
@@ -224,13 +248,15 @@ await run(async () => {
    */
   const runScript = (name, file, own, live) =>
     new Promise((done) => {
-      const header = `\n---- ${name}: node scripts/${file} ${own.join(' ')} --base ${base}`
+      const at = ON_SIX.includes(name) ? sixBase : base
+      if (!at) throw new Error(`${name} runs on the six set's site, which this run did not serve`)
+      const header = `\n---- ${name}: node scripts/${file} ${own.join(' ')} --base ${at}`
       if (live) console.log(header)
       /** @type {string[]} */
       const seen = []
       const out = [header]
       const t = Date.now()
-      const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', base], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, CHECKS_VERDICT_IDS: '1' } })
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', file), ...own, '--base', at], { cwd: PORTAL, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, CHECKS_VERDICT_IDS: '1' } })
       children.add(child)
       // Whole lines only, each indented, so the script's own PASS, FAIL and SKIP lines can be counted.
       let rest = ''
@@ -1043,6 +1069,88 @@ await run(async () => {
     })
   }
 
+  if (wanted('homes')) {
+    // Releases task 7, step A (strategy item 5): the two stand-ins written in many files get one home each, and this
+    // holds what they do wherever they are used, before the move and after it. Every hidden text (a status line, a
+    // disabled select's reason, the spoken words beside a mark) is a 1 × 1 px box, placed absolutely and clipped; every
+    // first column made flush (kit ask K52) has no start padding, and its content starts on its panel title's words'
+    // left edge within 0.5 px. Found by the shared classes and by the names the elements kept, so a place that loses the shared
+    // class is still found, and fails.
+    const HIDDEN = '.hidden-text, .view-bar-hidden, .ranked-bars-said, .command-block-status, .run-list-status, .batches-hidden, .data-hidden'
+    const FLUSH = '.table-flush, .ranked-bars-model, .batches-batch, .runs-first'
+    /** Each link, what must be drawn before it is read, and how many of each it must hold at least. @type {[string, string, string, number, number][]} */
+    const links = [
+      ['Explorer (Batches)', '#explorer', 'main tbody th[scope="row"]', 2, 2],
+      ['Explorer (Pick runs…)', '#explorer?model=s3-picks&view=runs', 'main button:has-text("Copy link to these exact runs")', 1, 0],
+      ['RNGD vs GPU', '#summary', '[data-summary] tbody th', 3, 2],
+      ['Data (by run)', '#data?by=run', '[data-data-runs] tbody th', 1, 2],
+      ['Releases, the arrows view', '#releases?view=arrows', '[role="toolbar"] button[disabled]', 1, 0],
+      ['Releases, the table (every row)', '#releases?show=all', '[data-releases-result="table"] tbody th', 20, 10],
+      ['Run details', runLink(TEXT, '&scen=1024%2F1024&b=1'), '.command-block-text', 1, 0],
+    ]
+    /** @type {{ name: string, hidden: number, flush: number, enough: boolean, badHidden: unknown[], badFlush: unknown[] }[]} */
+    const seen = []
+    for (const [name, hash, ready, hiddenAtLeast, flushAtLeast] of links) {
+      const page = await fresh()
+      await page.goto(base + hash)
+      await page.waitForSelector(ready, { state: 'attached', timeout: 20000 })
+      await page.waitForTimeout(400)
+      const r = await page.evaluate(
+        ([hiddenSel, flushSel]) => {
+          /** The left edge of an element's first words. @param {Element} e */
+          const wordsLeft = (e) => {
+            const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, { acceptNode: (n) => ((n.textContent ?? '').trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) })
+            const node = walk.nextNode()
+            if (!node) return null
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            const text = node.textContent ?? ''
+            range.setStart(node, text.length - text.trimStart().length)
+            return range.getBoundingClientRect().left
+          }
+          const hidden = [...document.querySelectorAll(String(hiddenSel))].map((e) => {
+            const c = getComputedStyle(e)
+            const b = e.getBoundingClientRect()
+            const ok = c.position === 'absolute' && Math.round(b.width) === 1 && Math.round(b.height) === 1 && c.overflow === 'hidden' && c.clipPath === 'inset(50%)' && c.whiteSpace === 'nowrap'
+            return { what: `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`, ok, saw: ok ? undefined : { position: c.position, box: [b.width, b.height], overflow: c.overflow, clip: c.clipPath, wrap: c.whiteSpace } }
+          })
+          const flush = [...document.querySelectorAll(String(flushSel))].map((e) => {
+            const title = e.closest('[data-slot="card"]')?.querySelector('[data-slot="card-header"] h2, h2')
+            // Where the cell's content starts (its box less its start border and padding): its words, or the button
+            // that holds them (Batches' b1… keep their own padding, by design).
+            const c = getComputedStyle(e)
+            const left = e.getBoundingClientRect().left + parseFloat(c.borderInlineStartWidth) + parseFloat(c.paddingInlineStart)
+            const edge = title ? wordsLeft(title) : null
+            const pad = c.paddingInlineStart
+            const ok = pad === '0px' && edge !== null && Math.abs(left - edge) <= 0.5
+            return { what: `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${(e.textContent ?? '').trim().slice(0, 20)}"`, ok, saw: ok ? undefined : { pad, left, edge, title: title?.textContent ?? null } }
+          })
+          return { hidden, flush }
+        },
+        [HIDDEN, FLUSH],
+      )
+      seen.push({
+        name,
+        hidden: r.hidden.length,
+        flush: r.flush.length,
+        enough: r.hidden.length >= hiddenAtLeast && r.flush.length >= flushAtLeast,
+        badHidden: r.hidden.filter((x) => !x.ok).slice(0, 3),
+        badFlush: r.flush.filter((x) => !x.ok).slice(0, 3),
+      })
+      await page.context().close()
+    }
+    verdict(
+      'homes every hidden text is a 1 × 1 px box, absolute and clipped, on seven pages (Explorer\'s Batches and Pick runs…, RNGD vs GPU, Data, Releases\' table and arrows view, Run details)',
+      seen.length === links.length && seen.every((x) => x.enough && x.badHidden.length === 0),
+      seen.map((x) => ({ name: x.name, hidden: x.hidden, enough: x.enough, bad: x.badHidden })),
+    )
+    verdict(
+      'homes each flush first cell has no start padding and starts on its panel title\'s left edge within 0.5 px (Batches, RNGD vs GPU\'s ranked rows, Data\'s runs, Releases\' table)',
+      seen.length === links.length && seen.every((x) => x.enough && x.badFlush.length === 0),
+      seen.map((x) => ({ name: x.name, flush: x.flush, enough: x.enough, bad: x.badFlush })),
+    )
+  }
+
   if (wanted('explorer-narrow')) {
     /** @type {{ hash: string, select?: number, width: number, wide: string[] }[]} */
     const seen = []
@@ -1133,15 +1241,21 @@ await run(async () => {
       const missing = CHECK_SCRIPTS.filter(([n]) => !results.has(n)).map(([n]) => n)
       if (missing.length && ids) console.log(diagnosticLine(`lanes: not run: ${missing.join(', ')}`))
       guard('every check script ran in a lane', missing.length === 0, missing.length ? `not run: ${missing.join(', ')}` : `${results.size} of ${CHECK_SCRIPTS.length}, in ${LANES.length} lanes: ${LANES.map((l) => l.map((n) => `${n} ${((results.get(n)?.ms ?? 0) / 1000).toFixed(0)} s`).join(' + ')).join(' | ')}`)
-      if (!c) guard('the verdict list equals the one a serial run saved', false, `none saved at ${VERDICTS.base}; save one: CHECKS_VERDICTS_SAVE=1 npm run checks`)
+      // A lanes run may save the list (21 Dec; Releases task 7, step B), after its diff has been read: under
+      // CHECKS_VERDICTS_SAVE=1 the whole diff is printed, not judged, and the list is saved below if every check passed.
+      if (saveVerdicts) console.log(c ? `  ${c.diff.length} lines differ from the saved list (${VERDICTS.base})${c.diff.length ? `:\n   ${c.diff.join('\n   ')}` : ''}` : `  (none saved at ${VERDICTS.base})`)
+      else if (!c) guard('the verdict list equals the one a serial run saved', false, `none saved at ${VERDICTS.base}; save one: CHECKS_VERDICTS_SAVE=1 node scripts/browser-checks.mjs --lanes`)
       else guard('the verdict list equals the one a serial run saved, name for name', c.diff.length === 0, c.diff.length ? `${c.diff.length} lines differ:\n   ${c.diff.slice(0, 12).join('\n   ')}` : `${list.length} verdicts`)
-    } else if (saveVerdicts) {
+    }
+    if (saveVerdicts) {
       if (failed || skipped.length) throw new Error('CHECKS_VERDICTS_SAVE=1 saves only a run with every check passed and none skipped')
       const twice = repeatedVerdicts(list)
       const unnamed = list.filter((l) => l.split('\t')[1] === 'UNNAMED')
       if (twice.length || unnamed.length) throw new Error(`CHECKS_VERDICTS_SAVE=1 saves only a list whose every verdict is named once; give these distinct names, or print them through printVerdict:\n   ${[...twice, ...unnamed].join('\n   ')}`)
       writeFileSync(VERDICTS.base, text)
       console.log(`  saved as the list a lanes run must equal: ${VERDICTS.base}`)
+    } else if (lanes) {
+      // judged above
     } else if (!c) console.log(`  (none saved; CHECKS_VERDICTS_SAVE=1 npm run checks saves one)`)
     else console.log(c.diff.length ? `  ${c.diff.length} lines differ from the saved list (${VERDICTS.base}); a lanes run would fail on that` : `  equal to the saved list (${VERDICTS.base})`)
   }

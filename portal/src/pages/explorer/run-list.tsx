@@ -36,6 +36,7 @@ import { SeriesSwatch } from '../../blocks/series-swatch'
 import { ControlStack } from '../../shell'
 import { goneTitle, goneWhy, referenceNote, tickedNames, type GoneRun, type RunGroup, type RunPick } from '../../domain/explorer/run-list'
 import type { SeriesIdentity } from '../../domain/explorer/series'
+import '../../blocks/hidden-text.css'
 import './run-list.css'
 import { writeClipboard } from '../../shell/clipboard'
 
@@ -152,7 +153,7 @@ function CopyExact({ href, disabled }: { href: string; disabled: boolean }) {
       <Button disabled={disabled} onClick={copy} size="sm" type="button" variant="outline">
         {done ? 'Copied' : 'Copy link to these exact runs'}
       </Button>
-      <span className="run-list-status" role="status">
+      <span className="hidden-text" role="status">
         {done ? 'Copied' : ''}
       </span>
     </div>

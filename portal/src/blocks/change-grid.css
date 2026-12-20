@@ -1,0 +1,74 @@
+/* ChangeGrid (change-grid.tsx; slice 6 D135-D139). Tokens only, and no rule aims at a kit class (ui-*): each rule is on
+ * a class of this file, put on a kit part with className. The table stays at the kit's default size. */
+
+/* The box the table and its order's words sit in: the words are placed against it, out of sight. */
+.change-grid-box {
+  position: relative;
+  inline-size: 100%;
+}
+
+/* The Model column takes what the others leave, and keeps at least 192 px, so a long name wraps rather than crushing
+ * the column (D139). The count column is narrow. */
+.change-grid-model-head,
+.change-grid-model {
+  min-inline-size: var(--ui-space-48);
+}
+.change-grid-model,
+.change-grid-cell,
+.change-grid-total,
+.change-grid-release {
+  position: relative;
+}
+
+/* A release's head (ui-kit-gap, kit ask K63): the kit sets heads in capitals; a release name ("5.0b3") and a flag
+ * ("+overlap") keep their own case. Its lines stack: the name, the month, the flags. */
+.change-grid-release {
+  text-transform: none;
+}
+.change-grid-line {
+  display: block;
+}
+/* D139: where six releases do not fit at 1440, the release columns give way first. A flag ("+enable-chunked-prefill")
+ * is the widest thing in its column; it may break after a hyphen, so its column is as wide as its figures. */
+.change-grid-flags {
+  white-space: normal;
+}
+
+/* Figures line up by their last digit, in every release column and Total, heads included. */
+.change-grid-release,
+.change-grid-cell,
+.change-grid-total {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The count, as the old page drew it: quieter than the values. */
+.change-grid-count {
+  color: var(--ui-color-foreground-muted);
+  white-space: nowrap;
+}
+
+/* A step under its value, and Total's span: small, in the kit's meta role (F29: only the figure a row is ranked by is
+ * large). The span, the month and the dash for a release the row lacks are in the subtle colour (D135, D136). */
+.change-grid-step,
+.change-grid-counts {
+  font: var(--ui-text-meta);
+}
+.change-grid-sub {
+  font: var(--ui-text-meta);
+  color: var(--ui-color-foreground-subtle);
+}
+.change-grid-missing {
+  color: var(--ui-color-foreground-subtle);
+}
+/* A zero count is muted (D137); the other count keeps the text colour. */
+.change-grid-zero {
+  color: var(--ui-color-foreground-muted);
+}
+
+/* ui-kit-gap: the regression rule (kit ask K60): a worse step's cell gets a 2 px rule at its start edge, in the text
+ * colour. A mark, not a divider: it is on the cells that carry data-regression only, never on Total (D136). */
+.change-grid-cell[data-regression] {
+  box-shadow: inset 2px 0 0 var(--ui-color-foreground);
+}

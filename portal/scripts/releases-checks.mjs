@@ -37,39 +37,73 @@
 //   models    feedback round 1 task 8 (F17, F18): the Models chips pressed by pointer, Show comes and goes after them
 //             with Metric, Sort by and Models unmoved, at 1440 and 375; the Featured line in rows exactly under
 //             Featured (Codex #16: a model at two counts is two rows; the main set has none, so page.test.ts and the six
-//             set's parity hold that case); "Show all models" on the line where Featured
-//             hides every row writes show=all (Codex #14); focus after the last step is printed, not gated, until the
-//             table draws rows (Codex #15)
+//             pass hold that case); "Show all models" on the line where Featured hides every row writes show=all (Codex
+//             #14), focus then on the first row; under Top 10, focus after the last step is on the first row that was
+//             not shown before (Releases task 7; plan review Codex #13)
 //   narrow    at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or
-//             the body runs past it: the default, a changed server power figure, the method note open, the arrows view, a per-batch
-//             metric, the empty lines, loading and a failed file
+//             the body runs past it, except inside a kit table's scroll box that is itself inside the window, named and
+//             a tab stop while it overflows, whose last cell is whole once it is scrolled to its end (Releases task 7;
+//             plan review Codex #1): the default, a changed server power figure, the method note open, the arrows view,
+//             a per-batch metric, the empty lines, every row, Top 10 with its step button, loading and a failed file
+//   table     Releases task 7, step C: the table as drawn against the grid in the blob (heads, the counts row first,
+//             each row's header said with its count, every value, step, class and glyph, Total and its span), a rule
+//             beside every ▼ step and nowhere else, each mark's colour its class's, no red and no fill, the type of
+//             Model, Total, steps and counts at 1440 and 375, the counts equal to the glyphs under Show on All, only
+//             Total marked sorted and only under the Total sort
+//
+// The six set (Releases task 7, step B; plan review Codex #8), with --set six on the six set's site (browser-checks.mjs
+// serves it beside the main site): every verdict's name starts "six: ", so the verdict list holds each name once.
+//   identity  the site served holds the six set and its sentinel (site-sets.mjs)
+//   witness   the six set's links reach the cases only it holds, at least as often as when the pass was written: a
+//             model at two counts, six releases, six series
+//   table     as on main, on the six set's table links; and the six-release table at 1440 has no scroll box, at 375 it
+//             scrolls in its own named box (the measured widths are printed); the two-count model's rows are named with
+//             "RNGD ×4" and "RNGD ×8", each asserted
 //
 //   node scripts/releases-checks.mjs                       every check, on the dev server
 //   node scripts/releases-checks.mjs --base <url>          against an app already served there
 //   node scripts/releases-checks.mjs --only power,stale    only the checks named
+//   node scripts/releases-checks.mjs --set six --base <url>   the six set's pass, on the six set's site
 import { explorerApp, launch, noteChecks, openNote, printVerdict, run } from './harness.mjs'
+import { dividerOf, shadowStrokes, transparentColour } from './measure-lib.mjs'
 import { readReleasesLinks, RELEASES_LINK_COUNT } from './releases-old.mjs'
 import { drawnReleases, NEW_READY } from './releases-page.mjs'
+import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models']
+const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table']
+// The six set's pass (--set six): its own parts, on its own site.
+const SIX_PARTS = ['identity', 'witness', 'table']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
 const TEXT_FILE = /RNGD_[^/]*--text--[^/]*\.json$/
+const IMAGE_FILE = /RNGD_[^/]*--image-text--[^/]*\.json$/
+// What the six pass must reach, at least: links whose table holds one model at two counts, whose table has six release
+// columns, whose per-batch chart six series. Counted on the six set's 31 links when the pass was written (Releases task
+// 7, 21 Dec): 11, 13 and 2.
+const SIX_WITNESSES = { twoCounts: 11, sixReleases: 13, sixSeries: 2 }
+// The six set's model at two counts (tests/results-six/make-six-runs.mjs).
+const TWO_COUNTS = 's6-two-counts'
 
 await run(async () => {
   const args = process.argv.slice(2)
+  const setAt = args.indexOf('--set')
+  const set = setAt >= 0 ? args.splice(setAt, 2)[1] : 'main'
+  if (set !== 'main' && set !== 'six') throw new Error(`--set takes main or six; got ${set}`)
+  const own = set === 'six' ? SIX_PARTS : PARTS
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args.splice(onlyAt, 2)[1] ?? '').split(',') : PARTS
-  const unknown = parts.filter((p) => !PARTS.includes(p))
-  if (unknown.length) throw new Error(`--only takes ${PARTS.join(', ')}; got ${unknown.join(', ')}`)
+  const parts = onlyAt >= 0 ? (args.splice(onlyAt, 2)[1] ?? '').split(',') : own
+  const unknown = parts.filter((p) => !own.includes(p))
+  if (unknown.length) throw new Error(`--only takes ${own.join(', ')}${set === 'six' ? ' with --set six' : ''}; got ${unknown.join(', ')}`)
   const app = await explorerApp(args)
   const browser = await launch()
   let failed = 0
+  // The six pass's names start "six: ", so a name is in the verdict list once (Releases task 7, step B).
+  const prefix = set === 'six' ? 'six: ' : ''
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
     if (!ok) failed++
-    printVerdict(ok ? 'PASS' : 'FAIL', name, saw)
+    printVerdict(ok ? 'PASS' : 'FAIL', prefix + name, saw)
   }
   /** @type {string[]} */
   const errors = []
@@ -115,7 +149,10 @@ await run(async () => {
     await field.press('Enter')
   }
   /** What a reader sees of a drawn page: the blob's controls, state and words, and the panel as drawn. @param {import('./releases-page.mjs').DrawnReleases} d */
-  const drawnOf = (d) => ({ state: d.blob.state, controls: d.blob.controls, words: d.blob.words, total: d.blob.total, more: d.blob.more, panel: d.panel, view: d.view, bar: d.bar, controlsDrawn: d.controls })
+  const drawnOf = (d) => ({ state: d.blob.state, controls: d.blob.controls, words: d.blob.words, total: d.blob.total, more: d.blob.more, rows: d.blob.rows, panel: d.panel, view: d.view, bar: d.bar, controlsDrawn: d.controls })
+  // A drawn result of any kind (Releases task 7, step B; plan review Codex #7): the body the page marks as its result,
+  // whatever it is (the table, a stand-in line, an empty line; later the arrows and the per-batch body).
+  const RESULT = '[data-view] [data-releases-result]'
 
   try {
     // ---- selects ------------------------------------------------------------------------------------------------
@@ -432,7 +469,9 @@ await run(async () => {
             title: t(document.querySelector('.side-page-main h2')),
             spinner: !!(body ?? main)?.querySelector('[data-slot="spinner"], .ui-spinner'),
             alert: t((body ?? main)?.querySelector('[role="alert"], [data-slot="alert"]')),
-            line: t(document.querySelector('[data-releases-body], [data-releases-empty]')),
+            // A drawn result of any kind, by its marker (Releases task 7): its kind, and its words.
+            result: document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null,
+            line: t(document.querySelector('[data-view] [data-releases-result]')),
             state: JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}').state ?? null,
           }
         })
@@ -487,9 +526,9 @@ await run(async () => {
       const ok =
         JSON.stringify(s.indexLoading.h1) === '["Releases"]' && !s.indexLoading.column && s.indexLoading.spinner && s.indexLoading.state === null &&
         JSON.stringify(s.indexFailed.h1) === '["Releases"]' && !s.indexFailed.column && /^Could not load the data: /.test(s.indexFailed.alert) &&
-        s.runsLoading.column && s.runsLoading.state === 'loading' && s.runsLoading.spinner && s.runsLoading.bar.join() === 'Metric,Sort by,Models,View' && s.runsLoading.title !== '' && s.runsLoading.line === '' &&
-        s.runFailed.column && s.runFailed.state === 'failed' && /^Could not load the data: /.test(s.runFailed.alert) && s.runFailed.line === '' && !s.runFailed.spinner &&
-        s.afterFailure.state === 'ready' && s.afterFailure.alert === '' && /ranked\.|measured/.test(s.afterFailure.line)
+        s.runsLoading.column && s.runsLoading.state === 'loading' && s.runsLoading.spinner && s.runsLoading.bar.join() === 'Metric,Sort by,Models,View' && s.runsLoading.title !== '' && s.runsLoading.result === null && s.runsLoading.line === '' &&
+        s.runFailed.column && s.runFailed.state === 'failed' && /^Could not load the data: /.test(s.runFailed.alert) && s.runFailed.result === null && !s.runFailed.spinner &&
+        s.afterFailure.state === 'ready' && s.afterFailure.alert === '' && s.afterFailure.result !== null && /measured/.test(s.afterFailure.line)
       verdict('states the index loading (the title and the line, no column) and refused (the failure line, no column); run files loading (the column, the bar and head, the spinner, no result); a run file refused (the failure line in the panel; the column works)', ok, seen)
     }
 
@@ -507,7 +546,7 @@ await run(async () => {
       await page.waitForTimeout(1500)
       const state = async () => {
         const b = await blob(page)
-        return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: await page.locator('[data-releases-body], [data-releases-empty]').count(), more: await page.locator('.releases-more').count(), spinner: await page.locator('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').count() }
+        return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: await page.locator(RESULT).count(), more: await page.locator('.releases-more').count(), spinner: await page.locator('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').count() }
       }
       const waiting = await state()
       await choose(page, 'Metric', 'Output TPS')
@@ -545,7 +584,7 @@ await run(async () => {
         await p.waitForTimeout(1200)
         const during = await p.evaluate(() => {
           const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
-          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-releases-body], [data-releases-empty]').length, more: document.querySelectorAll('.releases-more').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
+          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-view] [data-releases-result]').length, more: document.querySelectorAll('.releases-more').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
         })
         await settle(p)
         const got = JSON.stringify(drawnOf(await p.evaluate(drawnReleases)))
@@ -568,7 +607,7 @@ await run(async () => {
         await p.waitForTimeout(1200)
         const during = await p.evaluate(() => {
           const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
-          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-releases-body], [data-releases-empty]').length, more: document.querySelectorAll('.releases-more').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
+          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-view] [data-releases-result]').length, more: document.querySelectorAll('.releases-more').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
         })
         const n = held.length
         for (const r of held) await r.continue()
@@ -577,6 +616,39 @@ await run(async () => {
         const got = JSON.stringify(drawnOf(await p.evaluate(drawnReleases)))
         await p.close()
         verdict('stale from ×8 to every count with the other counts\' files held: the spinner alone, no result from the ×8 files; then the page as opened fresh', n > 0 && none(during) && got === want, { held: n, during, same: got === want })
+      }
+      // From content (Releases task 7, step B; the re-check's #7): a table drawn with rows, then a Task whose files are
+      // not yet fetched (Image + text's are other files), held. While they are held: the spinner, no result of any
+      // kind, and none of the earlier rows' keys anywhere in the panel. Each body runs this journey on its own (tasks 8
+      // and 9 add theirs).
+      {
+        const p = await open('#releases?show=all')
+        const before = await p.evaluate(() => ({ kind: document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null, keys: [...document.querySelectorAll('[data-view] [data-shown-row]')].map((e) => e.getAttribute('data-shown-row') ?? '') }))
+        /** @type {import('playwright-core').Route[]} */
+        const held = []
+        await p.route(IMAGE_FILE, (route) => void held.push(route))
+        await p.getByRole('radio', { name: 'Image + text', exact: true }).click()
+        await waitPair(p, 'task=image-text')
+        await p.waitForTimeout(1200)
+        const during = await p.evaluate((keys) => {
+          const panel = document.querySelector('.side-page-main [data-slot="card"]')
+          const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
+          const shown = [...(panel?.querySelectorAll('[data-shown-row]') ?? [])].map((e) => e.getAttribute('data-shown-row') ?? '')
+          return {
+            state: b.state,
+            result: panel?.querySelectorAll('[data-releases-result]').length ?? -1,
+            spinner: panel?.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length ?? 0,
+            earlier: keys.filter((k) => shown.includes(k) || (panel?.innerHTML ?? '').includes(`"${k}"`)),
+          }
+        }, before.keys)
+        const n = held.length
+        for (const r of held) await r.continue().catch(() => {})
+        await p.close()
+        verdict(
+          'stale from a table with rows, files held for another Task: the spinner, no result of any kind, none of the earlier rows\' keys in the panel',
+          before.kind === 'table' && before.keys.length > 0 && n > 0 && during.state === 'loading' && during.result === 0 && during.spinner > 0 && during.earlier.length === 0,
+          { from: { kind: before.kind, rows: before.keys.length }, held: n, during },
+        )
       }
     }
 
@@ -710,6 +782,11 @@ await run(async () => {
     }
 
     // ---- narrow -------------------------------------------------------------------------------------------------
+    // Releases task 7, step B (plan review Codex #1): the table is wider than 375 px and scrolls sideways in the kit
+    // table's own box. Something past the window passes only inside such a box ([data-slot="table-container"]) that is
+    // itself inside the window, named, and a tab stop while it overflows (RNGD vs GPU's checks read the same box);
+    // inside it, each row's last cell is whole once the box is scrolled to its end. Everything else is held to the
+    // window as before.
     if (parts.includes('narrow')) {
       /** @type {unknown[]} */
       const seen = []
@@ -722,14 +799,36 @@ await run(async () => {
         ['nothing ranked', '#releases?dev=2', null],
         ['featured hides every ranked row', '#releases?task=image-text', null],
         ['Users per rack, every row', '#releases?metric=rack&show=all', null],
+        ['Top 10, the step button under the table', '#releases?show=10', null],
       ]
       const measure = (/** @type {Page} */ page) =>
         page.evaluate(() => {
           const regions = ['.side-page-column', '[role="toolbar"]', '.method-note', '.side-page-main h2', '[data-releases-caption]', '[data-view]']
+          const W = window.innerWidth
+          const named = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`
+          const boxes = [...document.querySelectorAll('[data-view] [data-slot="table-container"]')]
+          // Each scroll box: inside the window; while it overflows, a named region and a tab stop; scrolled to its end,
+          // each row's last cell whole inside it.
+          const box = boxes.map((b) => {
+            const h = /** @type {HTMLElement} */ (b)
+            const r = h.getBoundingClientRect()
+            const overflows = h.scrollWidth > h.clientWidth + 0.5
+            const was = h.scrollLeft
+            h.scrollLeft = h.scrollWidth
+            const end = h.getBoundingClientRect()
+            const cut = [...h.querySelectorAll('tr')].map((tr) => tr.lastElementChild).filter((c) => {
+              const x = c?.getBoundingClientRect()
+              return !x || x.right > end.right + 0.5 || x.left < end.left - 0.5
+            }).length
+            h.scrollLeft = was
+            return { inside: r.left >= -0.5 && r.right <= W + 0.5, overflows, region: h.getAttribute('role') === 'region', name: h.getAttribute('aria-label') ?? '', tab: h.tabIndex === 0, cut }
+          })
+          const boxOk = box.every((b) => b.inside && (!b.overflows || (b.region && b.name.trim() !== '' && b.tab)) && b.cut === 0)
+          const okBoxes = boxes.filter((_, i) => boxOk && box[i]?.inside)
           const past = regions.flatMap((sel) => [...document.querySelectorAll(sel)].flatMap((r) => [r, ...r.querySelectorAll('*')]))
-            .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > window.innerWidth + 0.5)
-            .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${Math.round(e.getBoundingClientRect().right)}`)
-          return { width: document.documentElement.scrollWidth, past: [...new Set(past)].slice(0, 4), note: document.querySelector('.method-note [aria-expanded]')?.getAttribute('aria-expanded') ?? null, power: !!document.querySelector('.control-groups-card[data-group="power"] .server-power-unit') }
+            .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > W + 0.5 && !okBoxes.some((b) => b.contains(e) && b !== e))
+            .map((e) => `${named(e)} ${Math.round(e.getBoundingClientRect().right)}`)
+          return { width: document.documentElement.scrollWidth, past: [...new Set(past)].slice(0, 4), boxes: box, note: document.querySelector('.method-note [aria-expanded]')?.getAttribute('aria-expanded') ?? null, power: !!document.querySelector('.control-groups-card[data-group="power"] .server-power-unit'), step: !!document.querySelector('.releases-more') }
         })
       for (const [name, hash, act] of states) {
         const page = await open(/** @type {string} */ (hash), 375, 800)
@@ -746,8 +845,15 @@ await run(async () => {
         seen.push({ name, ...(await measure(page)) })
         await page.close()
       }
-      const opened = seen.filter((s) => /** @type {any} */ (s).note === 'true').length === 2 && seen.some((s) => /** @type {any} */ (s).power === true)
-      verdict('narrow at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or the body runs past it (default, a changed server power figure, method note open, arrows, per-batch, both empty lines, every row, loading, a failed file)', seen.every((s) => /** @type {any} */ (s).width <= 375 && !(/** @type {any} */ (s).past.length)) && opened && seen.length === 10, seen)
+      const all = /** @type {any[]} */ (seen)
+      const opened = all.filter((s) => s.note === 'true').length === 2 && all.some((s) => s.power === true)
+      const top10 = all.find((s) => s.name === 'Top 10, the step button under the table')
+      const scrolled = all.filter((s) => s.boxes.some((/** @type {any} */ b) => b.overflows)).length
+      verdict(
+        'narrow at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or the body runs past it outside a table\'s scroll box, which is inside the window, named and a tab stop while it overflows, its last cells whole at its end (11 states: default, a changed server power figure, method note open, arrows, per-batch, both empty lines, every row, Top 10 with its step button, loading, a failed file)',
+        all.every((s) => s.width <= 375 && !s.past.length && s.boxes.every((/** @type {any} */ b) => b.inside && (!b.overflows || (b.region && b.name.trim() !== '' && b.tab)) && b.cut === 0)) && opened && all.length === 11 && !!top10?.step && scrolled > 0,
+        { states: all.length, tablesScrolling: scrolled, seen: all.map((s) => ({ name: s.name, width: s.width, past: s.past, boxes: s.boxes, step: s.step })) },
+      )
     }
     // ---- models (feedback round 1 task 8, F17, F18; Codex #14, #15, #16) -----------------------------------------
     if (parts.includes('models')) {
@@ -819,16 +925,388 @@ await run(async () => {
       }
       const end = await at(e)
       const after = await read(e)
-      // Codex #15: Releases draws a count, not rows, until its table (slice 6 task 7): there is no row to take focus yet.
-      // Where focus goes after the last step is printed, not gated; the row-focus gate waits for the table.
-      const focus = await e.evaluate(() => ({ tag: document.activeElement?.tagName ?? null, row: document.activeElement?.getAttribute('data-shown-row') ?? null, rows: document.querySelectorAll('[data-shown-row]').length }))
+      // Codex #15, gated now that the table draws rows (Releases task 7): after "Show all models" focus is on the first
+      // row, the first one it showed.
+      const focus = await e.evaluate(() => ({ tag: document.activeElement?.tagName ?? null, row: document.activeElement?.getAttribute('data-shown-row') ?? null, first: document.querySelector('[data-view] [data-shown-row]')?.getAttribute('data-shown-row') ?? null, rows: document.querySelectorAll('[data-view] [data-shown-row]').length }))
       verdict(
         'models Featured hiding every ranked row: one button, "Show all models", writes show=all (replacing), the rows follow; the line said "0 featured rows of N ranked." (F17, F18; Codex #14)',
         buttons === 1 && words === 'Show all models' && holds(end.hash, 'show=all') && end.length === base.length && after.rows === after.total && after.total > 0 && after.step === 0 && line0.line === `0 featured rows of ${line0.total} ranked.`,
         { buttons, words, hash: end.hash, added: end.length - base.length, rows: after.rows, total: after.total, line: line0.line },
       )
-      console.log(`NOTE  models focus after the last step on Releases: ${JSON.stringify(focus)}; no row is drawn until the table (slice 6 task 7), so the first-new-row gate waits for it (Codex #15)`)
+      verdict('models Featured hiding every ranked row: after "Show all models", focus is on the first row it showed (Codex #15)', buttons === 1 && focus.rows > 0 && focus.row !== null && focus.row === focus.first, focus)
       await e.close()
+      // Top 10 (Releases task 7; plan review Codex #13): the keys shown noted, the step pressed until its button goes;
+      // focus is then on the first row that was not shown before.
+      {
+        const t = await open('#releases?show=10')
+        const shownBefore = await t.evaluate(() => [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? ''))
+        let presses = 0
+        while ((await t.locator('.releases-more').count()) > 0 && presses < 5) {
+          await t.locator('.releases-more').focus()
+          await t.keyboard.press('Enter')
+          presses++
+          await settle(t)
+        }
+        const after = await t.evaluate((before) => {
+          const keys = [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? '')
+          return { focused: document.activeElement?.getAttribute('data-shown-row') ?? document.activeElement?.tagName ?? null, firstNew: keys.find((k) => !before.includes(k)) ?? null, rows: keys.length, hash: location.hash }
+        }, shownBefore)
+        verdict('models Top 10: after the last step, focus is on the first row that was not shown before (plan review Codex #13)', shownBefore.length > 0 && presses > 0 && after.firstNew !== null && after.focused === after.firstNew && after.rows > shownBefore.length, { before: shownBefore.length, presses, ...after })
+        await t.close()
+      }
+    }
+    // ---- the six set's identity and witnesses (Releases task 7, step B; plan review Codex #8) ------------------------
+    if (parts.includes('identity')) {
+      // What the site serves, by its own index (site-sets.mjs): the six set's models only, and its sentinel.
+      const got = await (async () => {
+        try {
+          const r = await fetch(`${app.base}data/index.json`)
+          const runs = (await r.json()).runs ?? []
+          let which = null
+          try {
+            which = setOfIndex(runs)
+          } catch (e) {
+            which = `refused: ${/** @type {Error} */ (e).message}`
+          }
+          return { runs: runs.length, set: which, sentinel: sentinelHolds(runs) }
+        } catch (e) {
+          return { runs: 0, set: null, sentinel: false, error: String(e) }
+        }
+      })()
+      verdict('identity the site served holds the six set and its sentinel', got.set === 'six' && got.sentinel, { base: app.base, ...got })
+    }
+    if (parts.includes('witness')) {
+      const links = readReleasesLinks().filter((l) => l.set === set)
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+      page.on('pageerror', (e) => errors.push(e.message))
+      const found = { twoCounts: /** @type {string[]} */ ([]), sixReleases: /** @type {string[]} */ ([]), sixSeries: /** @type {string[]} */ ([]) }
+      for (const link of links) {
+        await page.goto('about:blank')
+        await page.goto(app.base + link.new)
+        await settle(page)
+        const b = await blob(page)
+        const rows = /** @type {{ model: string, n: number }[]} */ (b.rows ?? [])
+        if (b.body === 'table' && rows.some((r) => rows.some((o) => o.model === r.model && o.n !== r.n))) found.twoCounts.push(link.name)
+        if (b.body === 'table' && (b.heads ?? []).length === 6) found.sixReleases.push(link.name)
+        if (b.body === 'per-batch' && (b.perBatch?.series ?? []).length === 6) found.sixSeries.push(link.name)
+      }
+      await page.close()
+      const counts = { twoCounts: found.twoCounts.length, sixReleases: found.sixReleases.length, sixSeries: found.sixSeries.length }
+      verdict(
+        `witness the six set's links reach its own cases at least as often as when the pass was written: a model at two counts (${SIX_WITNESSES.twoCounts}), six releases (${SIX_WITNESSES.sixReleases}), six series (${SIX_WITNESSES.sixSeries})`,
+        links.length === RELEASES_LINK_COUNT.six && counts.twoCounts >= SIX_WITNESSES.twoCounts && counts.sixReleases >= SIX_WITNESSES.sixReleases && counts.sixSeries >= SIX_WITNESSES.sixSeries,
+        { links: links.length, counts, found },
+      )
+    }
+
+    // ---- table (Releases task 7, step C) ---------------------------------------------------------------------------
+    if (parts.includes('table')) {
+      // The helpers the in-page reads use (measure-lib.mjs), installed beside them.
+      const LIB = `window.__lib = (() => { ${[transparentColour, shadowStrokes, dividerOf].map((f) => f.toString()).join('\n')}; return { transparentColour, shadowStrokes, dividerOf } })()`
+      /** The table as drawn, against the blob's grid; its rules, colours, fills and type. @param {Page} page */
+      const readTable = async (page) => {
+        await page.evaluate(LIB)
+        return page.evaluate(() => {
+          const lib = /** @type {any} */ (window).__lib
+          const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
+          // An element's words: its text nodes, a space between each (a head's lines are spans of their own).
+          const t = (/** @type {Element | null | undefined} */ e) => {
+            if (!e) return ''
+            const words = []
+            const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) words.push(n.textContent ?? '')
+            return words.join(' ').replace(/[\u00A0\u202F]/g, ' ').replace(/\s+/g, ' ').trim()
+          }
+          // What is seen of an element (its words less the hidden ones) and what is said (the hidden words).
+          const seen = (/** @type {Element | null | undefined} */ e) => {
+            if (!e) return ''
+            const c = /** @type {Element} */ (e.cloneNode(true))
+            c.querySelectorAll('.hidden-text').forEach((x) => x.remove())
+            return t(c)
+          }
+          const said = (/** @type {Element | null | undefined} */ e) => [...(e?.querySelectorAll(':scope .hidden-text') ?? [])].map((x) => t(x)).join(' ')
+          const probe = (/** @type {string} */ css) => {
+            const e = document.createElement('span')
+            e.style.cssText = css
+            document.querySelector('[data-view]')?.appendChild(e)
+            const c = getComputedStyle(e)
+            const out = { color: c.color, font: `${c.fontSize}/${c.lineHeight} ${c.fontWeight} ${c.fontFamily}` }
+            e.remove()
+            return out
+          }
+          const fg = probe('color: var(--ui-color-foreground)').color
+          const muted = probe('color: var(--ui-color-foreground-muted)').color
+          const subtle = probe('color: var(--ui-color-foreground-subtle)').color
+          const meta = probe('font: var(--ui-text-meta)').font
+          // The kit's brand and danger colours (its tokens, read where they are defined), never drawn in this panel.
+          const rootStyle = getComputedStyle(document.documentElement)
+          const forbidden = ['--ui-color-brand', '--ui-color-brand-hover', '--ui-color-brand-active', '--ui-color-chart-brand', '--ui-color-chart-brand-second', '--ui-color-danger', '--ui-color-danger-hover', '--ui-color-danger-mark', '--ui-color-danger-subtle', '--ui-color-danger-subtle-foreground']
+            .filter((v) => rootStyle.getPropertyValue(v).trim() !== '')
+            .map((v) => probe(`color: var(${v})`).color)
+            .filter((c) => c !== fg && c !== muted && c !== subtle)
+          const reddish = (/** @type {string} */ c) => {
+            const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(c)
+            return !!m && !lib.transparentColour(c) && (forbidden.includes(c) || (Number(m[1]) > 120 && Number(m[1]) - Math.max(Number(m[2]), Number(m[3])) > 60))
+          }
+          const table = document.querySelector('[data-view] [data-releases-result="table"] table')
+          const bad = /** @type {string[]} */ ([])
+          const kind = document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null
+          if (!table) return { drawn: false, kind, bad: ['no table drawn'], rows: 0, downs: 0, rules: 0, marks: 0, colours: [], fills: [], red: [], type: null, sorted: [], glyphs: [], counts: [], body: b.body }
+          // ---- as drawn against the grid ----
+          const heads = [...table.querySelectorAll('thead th')]
+          const relHeads = heads.filter((h) => h.hasAttribute('data-release'))
+          if (JSON.stringify(relHeads.map((h) => h.getAttribute('data-release'))) !== JSON.stringify(b.heads.map((/** @type {any} */ h) => h.version))) bad.push('heads: not the blob\'s releases')
+          b.heads.forEach((/** @type {any} */ h, /** @type {number} */ i) => {
+            const d = relHeads[i]
+            const want = [h.short, h.month, ...(h.added.length ? [h.added.join(' ')] : [])].join(' ')
+            if (seen(d) !== want || said(d) !== h.version) bad.push(`head ${h.version}: "${seen(d)}" said "${said(d)}"`)
+          })
+          if (t(heads[0]) !== 'Model' || t(heads[1]) !== 'RNGD' || t(heads.at(-1)) !== 'Total') bad.push(`heads: ${heads.map((h) => t(h)).join(' | ')}`)
+          const body = [...table.querySelectorAll('tbody tr')]
+          const countsRow = body[0]
+          if (!countsRow?.hasAttribute('data-counts-row') || t(countsRow.querySelector('th')) !== 'This release vs last') bad.push('the counts row is not the first body row')
+          const countCells = [...(countsRow?.querySelectorAll('[data-counts]') ?? [])]
+          b.counts.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
+            const d = countCells[i]
+            const want = c.compared ? `▲ ${c.up} ▼ ${c.down}` : ''
+            if (seen(d) !== want || d?.getAttribute('data-counts') !== (c.compared ? `${c.up} ${c.down}` : '')) bad.push(`counts ${c.version}: "${seen(d)}"`)
+          })
+          const rows = body.slice(1)
+          if (rows.length !== b.rows.length) bad.push(`rows: ${rows.length} drawn, ${b.rows.length} in the blob`)
+          let downs = 0
+          let rules = 0
+          let marks = 0
+          const colours = /** @type {string[]} */ ([])
+          const ruled = (/** @type {Element} */ e) => lib.shadowStrokes(getComputedStyle(e).boxShadow).some((/** @type {any} */ k) => k.side === 'left' && k.width >= 2)
+          b.rows.forEach((/** @type {any} */ r, /** @type {number} */ i) => {
+            const tr = rows[i]
+            const th = tr?.querySelector('th[scope="row"]')
+            if (tr?.getAttribute('data-row') !== r.key || th?.getAttribute('data-shown-row') !== r.key || seen(th) !== r.model || said(th) !== r.said) bad.push(`row ${i}: ${tr?.getAttribute('data-row')} "${seen(th)}" said "${said(th)}"`)
+            const tds = [...(tr?.querySelectorAll('td') ?? [])]
+            if (t(tds[0]) !== `×${r.n}`) bad.push(`${r.key}: count "${t(tds[0])}"`)
+            for (const h of b.heads) {
+              const cell = r.cells.find((/** @type {any} */ c) => c.version === h.version)
+              const d = tr?.querySelector(`td[data-release="${CSS.escape(h.version)}"]`)
+              if (!d) {
+                bad.push(`${r.key} ${h.version}: no cell`)
+                continue
+              }
+              if (!cell) {
+                if (t(d) !== '—') bad.push(`${r.key} ${h.version}: "${t(d)}" where the row lacks the release`)
+                if (getComputedStyle(d).color !== subtle) colours.push(`${r.key} ${h.version} dash ${getComputedStyle(d).color}`)
+                if (ruled(d)) bad.push(`${r.key} ${h.version}: a rule on a dash`)
+                continue
+              }
+              const value = d.querySelector('.change-grid-line')
+              const mark = d.querySelector('.change-mark')
+              const wantSeen = cell.step ? `${cell.text} ${cell.step.glyph ? `${cell.step.glyph} ` : ''}${cell.step.text}` : cell.text
+              if (seen(d) !== wantSeen.replace(/[\u00A0\u202F]/g, ' ')) bad.push(`${r.key} ${h.version}: "${seen(d)}", want "${wantSeen}"`)
+              if (cell.step && (mark?.getAttribute('data-change') !== cell.step.change || said(mark) !== cell.step.said)) bad.push(`${r.key} ${h.version}: mark ${mark?.getAttribute('data-change')} said "${said(mark)}"`)
+              if (!cell.step && mark) bad.push(`${r.key} ${h.version}: a mark on the first measured release`)
+              const valueColour = value ? getComputedStyle(/** @type {Element} */ (value.firstElementChild ?? value)).color : null
+              if (valueColour !== fg) colours.push(`${r.key} ${h.version} value ${valueColour}`)
+              if (mark) {
+                marks++
+                const c = getComputedStyle(mark).color
+                if (c !== (cell.step.change === 'inside' ? muted : fg)) colours.push(`${r.key} ${h.version} ${cell.step.change} step ${c}`)
+              }
+              const down = cell.step?.change === 'down'
+              if (down) downs++
+              if (ruled(d)) {
+                rules++
+                const k = lib.shadowStrokes(getComputedStyle(d).boxShadow).find((/** @type {any} */ x) => x.side === 'left')
+                if (k?.color !== fg) colours.push(`${r.key} ${h.version} rule ${k?.color}`)
+              }
+              if (ruled(d) !== down || d.hasAttribute('data-regression') !== down) bad.push(`${r.key} ${h.version}: ${down ? 'a ▼ step without' : 'a rule without a ▼ step'}`)
+            }
+            const total = tds.at(-1)
+            const tm = total?.querySelector('.change-mark')
+            const wantTotal = `${r.total.glyph ? `${r.total.glyph} ` : ''}${r.total.text} ${r.total.span}`
+            if (seen(total) !== wantTotal || tm?.getAttribute('data-change') !== r.total.change || said(tm) !== r.total.said) bad.push(`${r.key} Total: "${seen(total)}"`)
+            if (total && ruled(total)) bad.push(`${r.key}: a rule on Total`)
+            if (tm) {
+              marks++
+              const c = getComputedStyle(tm).color
+              if (c !== (r.total.change === 'inside' ? muted : fg)) colours.push(`${r.key} Total ${r.total.change} ${c}`)
+            }
+            const span = total?.querySelector('.change-grid-sub')
+            if (span && getComputedStyle(span).color !== subtle) colours.push(`${r.key} span ${getComputedStyle(span).color}`)
+          })
+          // Counts: the text colour, a zero muted.
+          countCells.forEach((d) => {
+            for (const x of d.querySelectorAll('[aria-hidden="true"] > span')) {
+              const n = Number(/\d+/.exec(t(x))?.[0] ?? NaN)
+              const c = getComputedStyle(x).color
+              if (c !== (n === 0 ? muted : fg)) colours.push(`counts ${d.getAttribute('data-counts')} "${t(x)}" ${c}`)
+            }
+          })
+          // Every dividing line in the result: the kit table's own row and head rules, and the regression rules.
+          const panel = document.querySelector('[data-view]')
+          const lines = [...(panel?.querySelectorAll('*') ?? [])].flatMap((e) => {
+            const cs = getComputedStyle(e)
+            const r = e.getBoundingClientRect()
+            const found = lib.dividerOf({ width: r.width, height: r.height, background: cs.backgroundColor, boxShadow: cs.boxShadow, borders: ['top', 'right', 'bottom', 'left'].map((side) => ({ side, width: parseFloat(cs.getPropertyValue(`border-${side}-width`)) || 0, style: cs.getPropertyValue(`border-${side}-style`), color: cs.getPropertyValue(`border-${side}-color`) })) })
+            return found.map((/** @type {any} */ d) => ({ e, d }))
+          })
+          const kitRule = (/** @type {{ e: Element, d: any }} */ x) => x.d.kind === 'rule' && x.d.sides === 'bottom' && x.e.matches('.ui-table-row, .ui-table-head')
+          const regression = (/** @type {{ e: Element, d: any }} */ x) => x.d.kind === 'shadow' && x.d.sides === 'left' && x.e.hasAttribute('data-regression')
+          const other = lines.filter((x) => !kitRule(x) && !regression(x)).map((x) => `${x.e.tagName.toLowerCase()}.${[...x.e.classList].join('.')} ${x.d.kind} ${x.d.sides}`)
+          const regressionLines = lines.filter(regression).length
+          // No fill on the table's cells and rows; nothing red in the panel.
+          const fills = [...table.querySelectorAll('th, td, tr')].filter((e) => !lib.transparentColour(getComputedStyle(e).backgroundColor)).map((e) => `${e.tagName.toLowerCase()} ${getComputedStyle(e).backgroundColor}`)
+          const card = document.querySelector('.side-page-main [data-slot="card"]')
+          const red = [...(card?.querySelectorAll('*') ?? [])].flatMap((e) => {
+            const cs = getComputedStyle(e)
+            const shadows = lib.shadowStrokes(cs.boxShadow).map((/** @type {any} */ k) => k.color)
+            return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderRightColor, ...shadows].filter(reddish).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
+          })
+          // Type: the Model column, Total, the steps and the counts.
+          const font = (/** @type {Element | null} */ e) => {
+            if (!e) return null
+            const c = getComputedStyle(e)
+            return { size: c.fontSize, lineHeight: c.lineHeight, weight: c.fontWeight, family: c.fontFamily.split(',')[0]?.trim().replace(/^["']|["']$/g, '') ?? '', full: `${c.fontSize}/${c.lineHeight} ${c.fontWeight} ${c.fontFamily}` }
+          }
+          const root = getComputedStyle(document.documentElement)
+          const firstFamily = (/** @type {string} */ v) => v.split(',')[0]?.trim().replace(/^["']|["']$/g, '') ?? ''
+          const type = {
+            sans: firstFamily(root.getPropertyValue('--ui-font-sans')),
+            mono: firstFamily(root.getPropertyValue('--ui-font-mono')),
+            meta,
+            model: font(table.querySelector('tbody tr[data-row] th')),
+            total: font(table.querySelector('tbody tr[data-row] .change-mark.row-figure')),
+            step: font(table.querySelector('.change-grid-step')),
+            counts: font(table.querySelector('.change-grid-counts')),
+          }
+          // aria-sort: which heads say they are sorted.
+          const sorted = heads.filter((h) => h.hasAttribute('aria-sort')).map((h) => `${t(h)} ${h.getAttribute('aria-sort')}`)
+          // The glyphs drawn in each release's column, against its counts.
+          const glyphs = b.heads.map((/** @type {any} */ h) => {
+            const cells = rows.map((tr) => tr.querySelector(`td[data-release="${CSS.escape(h.version)}"] .change-mark`)).filter(Boolean)
+            return `${cells.filter((c) => c?.getAttribute('data-change') === 'up').length} ${cells.filter((c) => c?.getAttribute('data-change') === 'down').length}`
+          })
+          const counts = b.counts.map((/** @type {any} */ c) => `${c.up} ${c.down}`)
+          return { drawn: true, kind, forbidden: forbidden.length, bad, rows: rows.length, downs, rules, regressionLines, marks, colours, other, fills, red, type, sorted, glyphs, counts, sort: b.order?.sort ?? null, show: b.controls?.show?.value ?? null, body: b.body }
+        })
+      }
+      const TABLE_LINKS = set === 'six'
+        ? readReleasesLinks().filter((l) => l.set === 'six' && !l.arrows).map((l) => /** @type {[string, string]} */ ([l.name, l.new]))
+        : /** @type {[string, string][]} */ ([
+            ['default (Featured)', '#releases'],
+            ['every row', '#releases?show=all'],
+            ['Top 10', '#releases?show=10'],
+            ['sorted by the latest release, every row', '#releases?sort=latest&show=all'],
+            ['sorted by the biggest change, every row', '#releases?sort=abs&show=all'],
+            ['Users per rack, every row', '#releases?metric=rack&show=all'],
+            ['every device count, SLO 1 (bounds), every row', '#releases?slo=1&show=all'],
+            ['RNGD ×4, every row', '#releases?dev=4&show=all'],
+          ])
+      /** @type {any[]} */
+      const read = []
+      for (const [name, hash] of TABLE_LINKS) {
+        const page = await open(hash)
+        read.push({ name, hash, ...(await readTable(page)) })
+        await page.close()
+      }
+      // A table link whose selection is empty draws its empty line, not a table; a six link for a per-batch metric
+      // draws its own body (task 9), so only the links whose blob says table are held to it.
+      const tables = read.filter((r) => r.drawn)
+      const notDrawn = read.filter((r) => !r.drawn && r.body === 'table' && r.kind !== 'empty').map((r) => `${r.name}: ${r.kind}`)
+      const drawnRows = tables.reduce((n, r) => n + r.rows, 0)
+      verdict(
+        `table the drawn table equals the blob's grid: heads (name, month, flags; said as the full release), the counts row first, each row's header said with its count, every value, step, class and glyph, a dash where a release is lacking, Total and its span (${set === 'six' ? 'the six set\'s links that draw a table' : `${TABLE_LINKS.length} links`})`,
+        notDrawn.length === 0 && tables.length > 0 && drawnRows > 0 && tables.every((r) => r.bad.length === 0),
+        { links: read.length, tables: tables.length, other: read.filter((r) => !r.drawn).map((r) => `${r.name}: ${r.kind}`), rows: drawnRows, notDrawn, bad: tables.filter((r) => r.bad.length).slice(0, 3).map((r) => ({ link: r.name, bad: r.bad.slice(0, 4) })) },
+      )
+      const downs = tables.reduce((n, r) => n + r.downs, 0)
+      verdict(
+        'table a rule beside every ▼ step and nowhere else: never on Total; the only other dividing lines in the result are the kit table\'s own row and head rules',
+        tables.length > 0 && tables.every((r) => r.drawn && r.rules === r.downs && r.regressionLines === r.downs && r.other.length === 0 && !r.bad.some((/** @type {string} */ x) => /rule/.test(x))),
+        { downs, rules: tables.reduce((n, r) => n + r.rules, 0), other: tables.flatMap((r) => r.other.map((/** @type {string} */ o) => `${r.name}: ${o}`)).slice(0, 4), bad: tables.flatMap((r) => r.bad.filter((/** @type {string} */ x) => /rule/.test(x))).slice(0, 4) },
+      )
+      verdict(
+        'table each mark\'s colour is its class\'s: ▲ and ▼ the text colour, inside the band muted; values and the rule the text colour; the dash and Total\'s span subtle; counts the text colour, a zero muted',
+        tables.length > 0 && tables.every((r) => r.marks > 0 && r.colours.length === 0),
+        { marks: tables.reduce((n, r) => n + r.marks, 0), off: tables.flatMap((r) => r.colours.map((/** @type {string} */ c) => `${r.name}: ${c}`)).slice(0, 6) },
+      )
+      verdict(
+        'table no red and no fill: no cell or row has a background; nothing in the panel is a red or the brand colour',
+        tables.length > 0 && tables.every((r) => r.forbidden >= 6 && r.fills.length === 0 && r.red.length === 0),
+        { brandAndDangerColours: tables[0]?.forbidden, fills: tables.flatMap((r) => r.fills).slice(0, 4), red: tables.flatMap((r) => r.red).slice(0, 4) },
+      )
+      const showAll = tables.filter((r) => r.show === 'all')
+      verdict(
+        'table with Show on All, each release\'s counts equal the ▲ and ▼ drawn in its column',
+        showAll.length > 0 && showAll.every((r) => JSON.stringify(r.glyphs) === JSON.stringify(r.counts)),
+        showAll.filter((r) => JSON.stringify(r.glyphs) !== JSON.stringify(r.counts)).map((r) => ({ link: r.name, glyphs: r.glyphs, counts: r.counts })).slice(0, 3),
+      )
+      verdict(
+        'table only Total is marked sorted, descending, and only under the Total sort',
+        tables.length > 0 && tables.every((r) => JSON.stringify(r.sorted) === JSON.stringify(r.sort === 'total' ? ['Total descending'] : [])) && tables.some((r) => r.sort !== 'total'),
+        tables.map((r) => `${r.name}: ${r.sort} -> ${r.sorted.join(', ') || 'none'}`),
+      )
+      // Type at 1440 and 375 (F19, F29): Model 16 px medium sans; Total 16 / 20.8 px mono at 400; steps and counts the
+      // kit's meta role.
+      /** @type {any[]} */
+      const types = []
+      for (const [w, h] of [[1440, 1000], [375, 800]]) {
+        const page = await open(set === 'six' ? '#releases?show=all' : '#releases', w, h)
+        const r = await readTable(page)
+        types.push({ width: w, ...r.type })
+        await page.close()
+      }
+      const typeOk = (/** @type {any} */ x) =>
+        !!x.model && x.model.size === '16px' && x.model.weight === '500' && x.model.family === x.sans &&
+        !!x.total && x.total.size === '16px' && x.total.lineHeight === '20.8px' && x.total.weight === '400' && x.total.family === x.mono &&
+        !!x.step && x.step.full === x.meta && !!x.counts && x.counts.full === x.meta
+      verdict(
+        'table type at 1440 and 375: Model 16 px medium sans, Total 16 / 20.8 px mono at 400, steps and counts in the kit\'s meta role',
+        types.length === 2 && types.every(typeOk),
+        types.map((x) => ({ width: x.width, model: x.model?.full, total: x.total?.full, step: x.step?.full, counts: x.counts?.full, meta: x.meta })),
+      )
+
+      if (set === 'six') {
+        // D139: six releases fit at 1440, with no scroll box; at 375 the table scrolls in its own named box. The
+        // widths are printed for the report.
+        /** @type {any[]} */
+        const widths = []
+        for (const [w, h] of [[1440, 1000], [375, 800]]) {
+          const page = await open('#releases?show=all', w, h)
+          widths.push({
+            width: w,
+            ...(await page.evaluate(() => {
+              const box = /** @type {HTMLElement | null} */ (document.querySelector('[data-view] [data-releases-result="table"] [data-slot="table-container"]'))
+              const content = document.querySelector('.side-page-main [data-slot="card-content"]')
+              const cols = [...(box?.querySelectorAll('thead th') ?? [])].map((th) => `${(th.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 12)} ${Math.round(th.getBoundingClientRect().width)}`)
+              return {
+                releases: box?.querySelectorAll('thead th[data-release]').length ?? 0,
+                content: content ? Math.round(content.getBoundingClientRect().width) : null,
+                box: box ? Math.round(box.clientWidth) : null,
+                table: box ? Math.round(box.scrollWidth) : null,
+                overflows: !!box && box.scrollWidth > box.clientWidth + 0.5,
+                region: box?.getAttribute('role') ?? null,
+                name: box?.getAttribute('aria-label') ?? null,
+                tab: box ? box.tabIndex : null,
+                cols,
+              }
+            })),
+          })
+          await page.close()
+        }
+        const [wide, narrow] = widths
+        verdict(
+          'table the six-release table at 1440 has no scroll box; at 375 it scrolls in its own named box, a tab stop (D139)',
+          wide?.releases === 6 && !wide.overflows && wide.region === null && wide.tab === -1 && narrow?.overflows && narrow.region === 'region' && !!narrow.name && narrow.tab === 0,
+          widths,
+        )
+        // The two-count model's two rows, each named with its count (the re-check's New 2: "the names differ" would pass
+        // without the count, since their releases differ).
+        const page = await open('#releases?show=all')
+        const four = await page.getByRole('rowheader', { name: `${TWO_COUNTS}, RNGD ×4`, exact: true }).count()
+        const eight = await page.getByRole('rowheader', { name: `${TWO_COUNTS}, RNGD ×8`, exact: true }).count()
+        const names = await page.locator('[data-view] tbody th[data-shown-row]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-shown-row')).filter((k) => (k ?? '').startsWith('s6-two-counts')))
+        await page.close()
+        verdict(`table the two-count model's rows are named with RNGD ×4 and RNGD ×8 (${TWO_COUNTS})`, four === 1 && eight === 1, { four, eight, rows: names })
+      }
     }
   } finally {
     if (errors.length) verdict('no page error', false, errors.slice(0, 5))

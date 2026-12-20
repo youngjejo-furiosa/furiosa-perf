@@ -50,7 +50,8 @@
 //   keys    focus on the body: Page Down, Space, End, Home, Shift+Space and Page Up scroll the main area; from the bar's
 //           page tab, Page Down scrolls it and the page stays (F7; Codex #12)
 //   back    Back returns each region's scroll, measured nonzero before (F8; Codex #5): Data's main area after "Details";
-//           Explorer's column and main area after the Data tab
+//           Explorer's column and main area after the Data tab; Releases' main area, its table drawn, after the Data
+//           tab (Releases task 7)
 //   narrow  below 60rem (375 and 959 px): one vertical scroller, nothing wider than the window, and the wheel over
 //           every nested surface (the column, each scroll area) moves the document: no dead zone (Codex #4)
 //   edge    a mouse click on a Select whose trigger sits at a region's edge opens its list, and choosing an option
@@ -980,8 +981,8 @@ await run(async () => {
     await page.context().close()
 
     // F10 on RNGD vs GPU's and Releases' result panels: a Shape change with the files held 600 ms. The panel is busy
-    // (data-busy) while they load and never gets shorter than it was drawn in full. (Releases' loading line is taller
-    // than its temporary "N rows ranked." body, so its panel grows while busy; a minimum height does not stop that.)
+    // (data-busy) while they load and never gets shorter than it was drawn in full. (Re-read for Releases task 7: the
+    // panel drawn in full now holds the table, Featured's rows, not a one-line stand-in; the verdict is unchanged.)
     for (const route of ['summary', 'releases']) {
       const p2 = await open(route, 1440, 1000)
       const held2 = await holdFiles(p2)
@@ -1464,6 +1465,22 @@ await run(async () => {
       // F30: a region given back a scroll away from its top shows its top fade again.
       const fades = await page.evaluate(() => [...document.querySelectorAll('[data-region]')].map((v) => ({ region: v.getAttribute('data-region'), top: Math.round(v.scrollTop), fade: v.hasAttribute('data-fade') })))
       verdict('back #explorer -> Data -> Back: each region put back away from its top shows its top fade', fades.length === 2 && fades.every((f) => f.top > 0 && f.fade), fades)
+      await page.context().close()
+    }
+    // Releases task 7, step B: the table makes Releases' main area tall enough to scroll; Back puts it back.
+    {
+      const page = await open('releases?show=all', 1440, 800)
+      await wheel(page, 'main', 400, 3)
+      const before = await snap(page)
+      const table = await page.locator('[data-releases-result="table"] tbody tr').count()
+      await page.locator('nav[aria-label="Pages"]:visible [role="tab"]', { hasText: 'Data' }).first().click()
+      await settle(page)
+      await page.goBack()
+      await settle(page)
+      await page.waitForTimeout(600)
+      const back = await snap(page)
+      verdict('back #releases?show=all: the main area was scrolled before leaving, with the table drawn', before.main > 100 && table > 0, `main ${before.main}, ${table} table rows`)
+      verdict("back #releases?show=all -> Data -> Back: the main area's scroll is put back", near(back.main, before.main) && back.hash === before.hash, `main ${before.main} -> ${back.main}`)
       await page.context().close()
     }
     // Forward, and the same address twice in the history (Codex #9): each entry keeps its own positions.

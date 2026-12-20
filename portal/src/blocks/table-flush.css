@@ -1,0 +1,8 @@
+/* ui-kit-gap: a table whose first column lines up with its card's content edge (kit ask K52). The kit pads every
+ * cell, so a first column's words started 8 or 12 px right of the panel's title. Put on each cell of the first column
+ * (its head and every row's first cell): it drops their start padding, so the head, the first cells and the row rules
+ * all start on the title's edge. Content that keeps padding of its own (Batches' b1… buttons) keeps it. One home
+ * (Releases task 7, step A) for RNGD vs GPU's ranked rows, Explorer's Batches, Data's runs and Releases' table. */
+.table-flush {
+  padding-inline-start: 0;
+}

@@ -89,3 +89,10 @@ export function stepOf(shown: number, total: number, show: Show): { value: strin
 export function featuredLine(shown: number, total: number, unit: 'model' | 'row' = 'model'): string {
   return `${shown} featured ${unit}${shown === 1 ? '' : 's'} of ${total} ranked.`
 }
+
+// Whether the Show select is drawn on a result panel's bar (F17): not while Models is Featured. One rule, which
+// ModelsAndShow draws by, for RNGD vs GPU and Releases (feedback round 1 code review #14: it was written twice, used only
+// by tests, while the block decided on its own).
+export function showDrawn(models: { value: string } | undefined): boolean {
+  return models?.value !== 'featured'
+}

@@ -57,6 +57,8 @@ export const KIT_CLASSES = {
   'ui-stat-label': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs'],
   'ui-stat-value': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs'],
   'ui-table-container': ['scripts/browser-checks.mjs', 'scripts/explorer-drawer.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs'],
+  'ui-table-head': ['scripts/releases-checks.mjs'],
+  'ui-table-row': ['scripts/releases-checks.mjs'],
   'ui-toggle-group-item': ['src/pages/explorer/batches-panel.tsx'],
 }
 
@@ -65,8 +67,8 @@ export const KIT_CLASSES = {
 export const KIT_SLOTS = {
   alert: ['scripts/explorer-parity.mjs', 'scripts/parity.mjs', 'scripts/releases-checks.mjs', 'scripts/releases-page.mjs'],
   'bar-chart': ['scripts/explorer-image.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-s4-shots.mjs', 'scripts/kit-probes.mjs', 'scripts/summary-page.mjs'],
-  card: ['scripts/browser-checks.mjs', 'scripts/data-checks.mjs', 'scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-drawer.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-views.mjs', 'scripts/harness.mjs', 'scripts/layout-probe.mjs', 'scripts/measure.mjs', 'scripts/parity.mjs', 'scripts/scroll-checks.mjs'],
-  'card-content': ['scripts/explorer-batches.mjs', 'scripts/explorer-options.mjs', 'scripts/scroll-checks.mjs'],
+  card: ['scripts/browser-checks.mjs', 'scripts/data-checks.mjs', 'scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-drawer.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-views.mjs', 'scripts/harness.mjs', 'scripts/layout-probe.mjs', 'scripts/measure.mjs', 'scripts/parity.mjs', 'scripts/releases-checks.mjs', 'scripts/scroll-checks.mjs'],
+  'card-content': ['scripts/explorer-batches.mjs', 'scripts/explorer-options.mjs', 'scripts/releases-checks.mjs', 'scripts/scroll-checks.mjs'],
   'card-description': ['scripts/explorer-batches.mjs', 'scripts/parity.mjs'],
   'card-header': ['scripts/browser-checks.mjs', 'scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/harness.mjs', 'scripts/layout-probe.mjs', 'scripts/measure.mjs'],
   'card-title': ['scripts/explorer-chart.mjs', 'scripts/explorer-layout.mjs', 'scripts/harness.mjs', 'scripts/layout-probe.mjs'],
@@ -94,7 +96,7 @@ export const KIT_SLOTS = {
   'select-value': ['scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/parity.mjs'],
   separator: ['scripts/explorer-options.mjs'],
   spinner: ['scripts/data-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/releases-page.mjs'],
-  'table-container': ['scripts/browser-checks.mjs', 'scripts/summary-checks.mjs', 'src/pages/explorer/batches-panel.tsx'],
+  'table-container': ['scripts/browser-checks.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-checks.mjs', 'src/pages/explorer/batches-panel.tsx'],
   toast: ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/data-shots.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-parity.mjs', 'scripts/scroll-checks.mjs'],
   'toast-description': ['scripts/explorer-export.mjs'],
   'toast-title': ['scripts/data-checks.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-s4-shots.mjs'],

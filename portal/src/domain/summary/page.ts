@@ -39,7 +39,7 @@ export interface SummaryControls {
   /** Models (F17), after Metric on the bar: Featured or All, as chips; only with a featured list. Writes `show`. */
   models: SelectControl | undefined
   /** Show (D94; F17), after Models: Top 10, 20, 50 or All models; drawn while Models is All, or alone with no featured
-   *  list (showDrawn). Its value is the address's Show, `featured` included while it is not drawn. */
+   *  list (show.ts showDrawn). Its value is the address's Show, `featured` included while it is not drawn. */
   show: SelectControl
 }
 
@@ -68,11 +68,6 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
     models: s.featured.length ? { key: 'show', label: 'Models', value: listOf(s.show), options: listChoices() } : undefined,
     show: { key: 'show', label: 'Show', value: String(s.show), options: rowChoices() },
   }
-}
-
-// Whether the Show select is drawn (F17): not while Models is Featured.
-export function showDrawn(c: Pick<SummaryControls, 'models'>): boolean {
-  return c.models?.value !== 'featured'
 }
 
 // The panel's description while Models is Featured (F18): the featured models shown of every model ranked; none under

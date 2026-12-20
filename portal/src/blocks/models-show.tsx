@@ -4,6 +4,7 @@
 // after Models, so nothing before it on the bar moves. Shared by RNGD vs GPU and Releases.
 import type { ReactNode } from 'react'
 import type { SelectControl } from '../domain/controls'
+import { showDrawn } from '../domain/show'
 import { ViewBarChips, ViewBarControl } from './view-bar'
 
 export interface ModelsAndShowProps<K extends string> {
@@ -20,7 +21,7 @@ export function ModelsAndShow<K extends string>({ models, show, onChange }: Mode
       {models && (
         <ViewBarChips data-models-switch="" label={models.label} options={models.options} value={models.value} onChange={(v) => onChange(models.key, v)} />
       )}
-      {models?.value !== 'featured' && <ViewBarControl control={show} onChange={onChange} />}
+      {showDrawn(models) && <ViewBarControl control={show} onChange={onChange} />}
     </>
   )
 }

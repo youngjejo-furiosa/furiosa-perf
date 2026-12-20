@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Loadable, SiteIndex } from '../../data/types'
 import { isSameAddressPair, LINKS, OLD_WORDS, oldRow, pairOf, renameHardwareCell, renamePanelLine, renamePlatformName, renameTaskCell, renameTileLine, RUN_INDEX, RUNS, settingsOf } from '../../domain/data/data.testing'
+import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { DataView, type DataViewProps } from './data-page'
+import { RunsTable } from './runs-table'
 import { tileId } from './tile-builds'
 
 // The Data page (slice 7 task 5; D106, D107, D113, D121), in layout B2: the head "Data", one raised card under it with
@@ -16,6 +18,18 @@ const INDEX: SiteIndex = { generated: '2026-12-01T00:00:00+00:00', runs: [...RUN
 const READY: Loadable<SiteIndex> = { state: 'ready', value: INDEX }
 const draw = (address = '#data', index: Loadable<SiteIndex> = READY, more: Partial<DataViewProps> = {}) =>
   renderToStaticMarkup(<DataView index={index} settings={settingsOf(address)} at={address} {...more} />)
+// The sortable heads' buttons of a drawn element tree, in order: every element's children walked, and each head's own
+// component (SortHead, a function of the page, not the kit's) drawn to its button.
+type Props = Record<string, any>
+function sortButtons(node: ReactNode): ReactElement<Props>[] {
+  if (Array.isArray(node)) return node.flatMap(sortButtons)
+  if (!isValidElement<Props>(node)) return []
+  if (typeof node.type === 'function' && 'column' in node.props && 'onSort' in node.props) {
+    const drawn = (node.type as (p: Props) => ReactElement<Props>)(node.props)
+    return [drawn]
+  }
+  return sortButtons(node.props.children as ReactNode)
+}
 const unHtml = (x: string) => x.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const text = (html: string) => unHtml(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
 const all = (html: string, re: RegExp) => [...html.matchAll(new RegExp(re, 'g'))]
@@ -319,11 +333,11 @@ describe('DataView: the runs table (task 6; D116, D117)', () => {
   })
   it('the first column starts on the panel\'s content edge (K52, as Batches): the Kind head and cells, and the no-rows line', () => {
     const rows = rowsOf(panel)
-    expect(rows.every((r) => /class="[^"]*\bruns-first\b/.test(r.tags[0] ?? ''))).toBe(true)
-    expect(rows.every((r) => r.tags.slice(1).every((t) => !/\bruns-first\b/.test(t)))).toBe(true)
+    expect(rows.every((r) => /class="[^"]*\btable-flush\b/.test(r.tags[0] ?? ''))).toBe(true)
+    expect(rows.every((r) => r.tags.slice(1).every((t) => !/\btable-flush\b/.test(t)))).toBe(true)
     // Since round 1 task 11 the words sit in the head's sort button.
-    expect(/<thead\b[\s\S]*?<\/thead>/.exec(panel)?.[0]).toMatch(/<th\b[^>]*class="[^"]*\bruns-first\b[^"]*"[^>]*><button\b[^>]*>Kind</)
-    expect(runsPanel(draw('#data?q=zzz'))).toMatch(/<td\b[^>]*class="[^"]*\bruns-first\b[^>]*>No run matches/)
+    expect(/<thead\b[\s\S]*?<\/thead>/.exec(panel)?.[0]).toMatch(/<th\b[^>]*class="[^"]*\btable-flush\b[^"]*"[^>]*><button\b[^>]*>Kind</)
+    expect(runsPanel(draw('#data?q=zzz'))).toMatch(/<td\b[^>]*class="[^"]*\btable-flush\b[^>]*>No run matches/)
   })
   it('Points and Failed right-aligned figures; Failed dimmed at 0 only (D114); the server flags muted; hardware, date and links on one line', () => {
     const rows = rowsOf(panel)
@@ -486,12 +500,12 @@ describe('DataView: the download tiles (task 7; D115, D120)', () => {
   })
   it('the status line: drawn once the page is, read by assistive technology only, holding the words it is given', () => {
     const quiet = statusOf(html)
-    expect(quiet?.[0]).toMatch(/class="data-hidden"/)
+    expect(quiet?.[0]).toMatch(/class="hidden-text"/)
     expect(quiet?.[1]).toBe('')
     expect(statusOf(draw('#data', READY, { status: 'Preparing the CSV of bge-m3…' }))?.[1]).toBe('Preparing the CSV of bge-m3…')
     expect(statusOf(draw('#data?q=zzz'))).not.toBeNull()
     expect(statusOf(draw('#data', { state: 'loading' }))).toBeNull()
-    expect(readFileSync(new URL('./data-page.css', import.meta.url), 'utf8')).toMatch(/\.data-hidden \{[^}]*clip-path: inset\(50%\);/)
+    expect(readFileSync(new URL('../../blocks/hidden-text.css', import.meta.url), 'utf8')).toMatch(/\.hidden-text \{[^}]*clip-path: inset\(50%\);/)
   })
   // Every reference link: each panel's presence, title and line, and each tile's key, name, line and order are the old
   // page's after D125's renaming (shared hardware names, "1 run", "1 point"). The unknown-value links at the same address:
@@ -628,10 +642,17 @@ describe('DataView: the Run table\'s heads sort (F22; #20, #23)', () => {
     for (const r of rows) expect(r.tags[2]).toMatch(/^<th\b[^>]*scope="row"/)
     expect(rows).toHaveLength(212)
   })
-  it('the head\'s button calls back with its column', () => {
+  it('the head\'s button calls back with its column, when pressed (code review #14: it once asserted no call at all)', () => {
     const pressed: string[] = []
     const s = draw('#data', READY, { onRunSort: (c) => void pressed.push(c) })
     expect(s).toContain('data-sort-column="points"')
     expect(pressed).toEqual([])
+    // With no DOM here, the table's element tree is walked: each sortable head's button is drawn from its SortHead and
+    // its click handler called, as a press would.
+    const buttons = sortButtons(RunsTable({ rows: [], runHref: () => '', sort: undefined, onSort: (c) => void pressed.push(c) }))
+    expect(buttons.map((b) => b.props['data-sort-column'])).toEqual(['kind', 'task', 'model', 'hardware', 'backend', 'measured', 'points', 'failed', 'variant'])
+    buttons.find((b) => b.props['data-sort-column'] === 'points')?.props.onClick()
+    buttons.find((b) => b.props['data-sort-column'] === 'model')?.props.onClick()
+    expect(pressed).toEqual(['points', 'model'])
   })
 })

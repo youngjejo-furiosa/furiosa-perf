@@ -59,7 +59,7 @@ const draw = () =>
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const bodyRows = (html: string) => [...(/<tbody\b[\s\S]*<\/tbody>/.exec(html)?.[0] ?? '').matchAll(/<tr\b[\s\S]*?<\/tr>/g)].map((m) => m[0])
 // What is drawn for the eye: the markup with the screen-reader-only words left out.
-const seen = (html: string) => html.replace(/<span class="ranked-bars-said">[^<]*<\/span>/g, '')
+const seen = (html: string) => html.replace(/<span class="ranked-bars-said hidden-text">[^<]*<\/span>/g, '')
 // What assistive technology reads: the markup with everything aria-hidden left out.
 const read = (html: string) => html.replace(/<(\w+)[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, '')
 

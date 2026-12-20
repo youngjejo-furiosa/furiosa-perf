@@ -9,9 +9,12 @@
 // What is compared comes from the address and the index (state.ts), the rows from the run files (grid.ts), the words
 // from words.ts, the controls, what each writes, the body and the facts blob from page.ts. Every change replaces the
 // address (D130); arriving writes nothing (D129). A result is drawn only once every run file of the current selection
-// is in, so nothing worked out for other controls is ever shown (D145). Until tasks 7 to 9 the body is one line, the
-// rows ranked, with "more" under it while Show hides rows.
+// is in, so nothing worked out for other controls is ever shown (D145). The table view draws ChangeGrid (Releases task
+// 7); until tasks 8 and 9 the arrows and the per-batch body are one line, the rows ranked. "more" goes under the body
+// while Show hides rows. Whatever body is drawn carries data-releases-result (`table`, `stand-in`, `empty`; later
+// `arrows` and `per-batch`), so a check finds a drawn result by what it is, never by a stand-in's own marker.
 import { Button, Stack } from '@furiosa-ai/ui-kit/components'
+import { ChangeGrid } from '../../blocks/change-grid'
 import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { ControlSelect } from '../../blocks/control-select'
@@ -34,6 +37,8 @@ import { ControlGroups, MethodNote, OnePage, PageFailed, PageLoading, Panel, Pan
 import './releases-page.css'
 
 export const TITLE = 'Releases'
+// The table's scroll box, named while it is wider than the panel (a tab stop then).
+export const TABLE_SCROLL = 'Release table'
 
 export interface ReleasesViewProps {
   // What is compared, once the index and the featured list are in.
@@ -68,7 +73,7 @@ export function ReleasesView({
   // The rows once every run file is in; none while they load or when one failed (D145).
   const grid = s && loaded ? releaseGrid(s, loaded) : undefined
   // "more" pressed with these rows shown: once the step is drawn and its button gone, focus goes to the first row it
-  // showed (the shared hook; rows are keyed `model|n` by data-shown-row, drawn from task 7).
+  // showed (the shared hook; rows are keyed `model|n` by data-shown-row, on the table's row headers).
   const morePressed = useFocusAfterMore(panel, grid?.rows.length, !!grid?.more)
   if (!s) {
     return (
@@ -143,7 +148,7 @@ export function ReleasesView({
     empty ? (
       // No shape at the count, or nothing ranked, or featured hiding every ranked row with "Show all models" under it
       // (D143; F17).
-      <Stack align="start" gap="lg">
+      <Stack align="start" gap="lg" data-releases-result="empty">
         <p className="releases-line" data-releases-empty="">
           {words.empty}
         </p>
@@ -151,8 +156,13 @@ export function ReleasesView({
       </Stack>
     ) : runs.state === 'failed' ? (
       <PageFailed message={runs.message} />
+    ) : grid && body === 'table' ? (
+      <Stack align="start" gap="lg" data-releases-result="table">
+        <ChangeGrid grid={grid} label={words.title} scrollLabel={TABLE_SCROLL} />
+        {more}
+      </Stack>
     ) : grid ? (
-      <Stack align="start" gap="lg">
+      <Stack align="start" gap="lg" data-releases-result="stand-in">
         <p className="releases-line" data-releases-body="">
           {rowsLine(grid)}
         </p>

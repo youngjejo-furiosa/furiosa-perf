@@ -32,6 +32,7 @@ import { OnePage, PageFailed, PageLoading } from '../../shell'
 import { DownloadPanel } from './download-panel'
 import { FilterBar } from './filter-bar'
 import { createTileBuilds, type TileBuilds, type TileBuildsDeps, type TileBuildsView } from './tile-builds'
+import '../../blocks/hidden-text.css'
 import './data-page.css'
 
 export interface DataViewProps {
@@ -91,7 +92,7 @@ export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = N
       <DownloadPanel tab={shown.tab} onTab={onTab} platforms={shown.platforms} models={shown.models} rows={shown.rows} busy={busy} onPick={onTile} runHref={runHref} sorts={shown.sorts} onTileSort={onTileSort} onRunSort={onRunSort} />
       {/* What the tiles' builds are doing, for assistive technology (#17): outside the tiles, so it is heard wherever
           focus is, and drawn from the start, so a change to it is announced. */}
-      <span role="status" className="data-hidden" data-data-status="">
+      <span role="status" className="hidden-text" data-data-status="">
         {status}
       </span>
     </OnePage>

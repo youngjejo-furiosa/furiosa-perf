@@ -42,6 +42,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react'
 import type { SelectControl } from '../domain/controls'
 import { ChipRow, type ChipOption } from './chip-row'
 import { NO_CHOICE } from './control-select'
+import './hidden-text.css'
 import './view-bar.css'
 
 export interface ViewBarProps {
@@ -157,9 +158,9 @@ export function ViewBarSelect({ label, value, onValueChange, children, marker, d
         </SelectTrigger>
         <SelectContent aria-label={label}>{children}</SelectContent>
       </Select>
-      {/* ui-kit-gap: words for assistive technology only; the kit exports no visually hidden part (as data-hidden). */}
+      {/* Words for assistive technology only (the shared hidden-text class, K83). */}
       {why !== undefined && (
-        <span className="view-bar-hidden" id={why}>
+        <span className="hidden-text" id={why}>
           {reason}
         </span>
       )}

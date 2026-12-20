@@ -36,7 +36,7 @@ describe('CommandBlock', () => {
   it('one empty status for assistive technology, which says "Copied" after a copy', () => {
     const html = renderToStaticMarkup(<CommandBlock command="vllm serve m" label="Server command" />)
     expect(html.match(/role="status"/g)).toHaveLength(1)
-    expect(html).toMatch(/<span role="status" class="command-block-status"><\/span>/)
+    expect(html).toMatch(/<span role="status" class="hidden-text"><\/span>/)
   })
 
   it('the caption at the left of the head row only when given, and the Copy label when given', () => {

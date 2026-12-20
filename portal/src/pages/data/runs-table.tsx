@@ -25,6 +25,7 @@ import { RunLink } from '../../blocks/run-link'
 import { DATA_WORDS, runLinkName, type RunRow } from '../../domain/data/page'
 import { ariaSort, type RunColumn, type RunSort } from '../../domain/data/sort'
 import { PanelCaption } from '../../shell'
+import '../../blocks/table-flush.css'
 
 export interface RunsTableProps {
   rows: readonly RunRow[]
@@ -73,7 +74,7 @@ export function RunsTable({ rows, runHref, sort, onSort = NOTHING }: RunsTablePr
               const column = SORTS[i]
               const dir = column === undefined ? undefined : ariaSort(sort, column)
               return (
-                <TableHead key={i} className={NUMBER_HEADS.has(i) ? 'runs-num' : i === 0 ? 'runs-first' : undefined} aria-sort={dir} data-sort={dir}>
+                <TableHead key={i} className={NUMBER_HEADS.has(i) ? 'runs-num' : i === 0 ? 'table-flush' : undefined} aria-sort={dir} data-sort={dir}>
                   {column === undefined ? (
                     h
                   ) : (
@@ -89,14 +90,14 @@ export function RunsTable({ rows, runHref, sort, onSort = NOTHING }: RunsTablePr
         <TableBody>
           {rows.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={heads.length} className="runs-first runs-muted" data-data-no-rows="">
+              <TableCell colSpan={heads.length} className="table-flush runs-muted" data-data-no-rows="">
                 {DATA_WORDS.noRows}
               </TableCell>
             </TableRow>
           ) : (
             rows.map((r) => (
               <TableRow key={r.id} data-run-id={r.id}>
-                <TableCell className="runs-first">{r.kind}</TableCell>
+                <TableCell className="table-flush">{r.kind}</TableCell>
                 <TableCell>{r.task}</TableCell>
                 <TableHead scope="row">{r.model}</TableHead>
                 {/* The shared name holds spaces ("RTX PRO 6000 ×4"), where the raw one held none: kept on one line. */}
