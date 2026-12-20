@@ -37,6 +37,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FactRecord, saveAsked, tally } from './fact-record.mjs'
 import { failedAssertion, launch, PORTAL, printDiagnostic, run, serve } from './harness.mjs'
+import { exitWhenFlushed } from './gate-lib.mjs'
 import { runOut } from './run-out.mjs'
 import { oldSite, readReleasesLinks, readReleasesOld, RELEASES_LINK_COUNT, releasesOldPage } from './releases-old.mjs'
 import { readReleasesNew } from './releases-page.mjs'
@@ -404,6 +405,23 @@ async function compareSet(set, o) {
   return bad
 }
 
+/**
+ * What a set's pass in its own process tells the parent (tooling task 2b; the Codex review of tooling task 2, #27):
+ * nothing when it exited 0; a real red when it exited 1 on its own, no signal, and left a tally of this set whose
+ * `bad` count is the failures it found (its failed assertions printed their identities); anything else (a signal, a
+ * crash, another exit code, no tally, or a tally with nothing bad in it) is the runner's failure, a diagnostic.
+ * @param {SetName} set @param {{ status: number | null, signal: string | null }} child
+ * @param {{ set?: unknown, bad?: unknown } | null} tally the set's tally as read after the pass, or null
+ * @returns {{ name: string, line: string | null, diagnostic: boolean }}
+ */
+export function setPass(set, child, tally) {
+  const name = `the ${set} set's pass passes`
+  if (child.status === 0 && !child.signal) return { name, line: null, diagnostic: false }
+  const line = `\nDIFFERENT  ${name}\n     old: exit 0\n     new: exit ${child.status}${child.signal ? ` (${child.signal})` : ''}`
+  const completedRed = child.status === 1 && !child.signal && tally !== null && tally.set === set && typeof tally.bad === 'number' && tally.bad > 0
+  return { name, line: completedRed ? `${line}, after comparing to its end: ${tally?.bad} failures named above` : line, diagnostic: !completedRed }
+}
+
 // ---- both sets, each in a process of its own --------------------------------------------------------------------------
 /**
  * Runs both sets' passes, each in a child process with its own servers and browser, one after the other, the ports free
@@ -418,12 +436,22 @@ export function releasesParity(o = {}) {
   for (const set of /** @type {SetName[]} */ (['main', 'six'])) {
     rmSync(tallyFile(set), { force: true })
     const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--set', set, ...(o.filter ? [o.filter] : [])], { stdio: 'inherit', cwd: PORTAL })
-    const code = child.status ?? 1
-    if (code) {
-      printDiagnostic(`the ${set} set's pass passes`, '', `\nDIFFERENT  the ${set} set's pass passes\n     old: exit 0\n     new: exit ${code}${child.signal ? ` (${child.signal})` : ''}`)
+    /** @type {any} */
+    let left = null
+    try {
+      left = existsSync(tallyFile(set)) ? JSON.parse(readFileSync(tallyFile(set), 'utf8')) : null
+    } catch {
+      left = null
+    }
+    const pass = setPass(set, { status: child.status, signal: child.signal }, left)
+    if (pass.line) {
+      // A crash, a signal or a missing tally is the runner's failure (a diagnostic); a pass that compared to its end
+      // and counted its own failed assertions is a real red, already named by them (tooling 2b, Codex #27).
+      if (pass.diagnostic) printDiagnostic(pass.name, '', pass.line)
+      else console.log(pass.line)
       bad++
     }
-    if (existsSync(tallyFile(set))) tallies.push(JSON.parse(readFileSync(tallyFile(set), 'utf8')))
+    if (left) tallies.push(left)
     else {
       printDiagnostic(`the ${set} set's pass leaves its tally`, '', `DIFFERENT  the ${set} set's pass leaves its tally\n     new: none at ${tallyFile(set)}`)
       bad++
@@ -443,7 +471,12 @@ export function releasesParity(o = {}) {
   }
   const facts = tallies.reduce((n, t) => n + t.facts, 0)
   const links = tallies.reduce((n, t) => n + t.links, 0)
-  if (facts === 0) {
+  // A filter that keeps no link of either set: the reader's selection is empty, so nothing was compared and nothing
+  // could fail; that is the runner's word, not a failed coverage assertion (tooling 2b, Codex #19 of tooling 2).
+  if (o.filter && tallies.length === 2 && links === 0) {
+    printDiagnostic(`a filter that keeps at least one Releases link`, '', `DIFFERENT  Releases compares at least one fact\n     no link of either set matched "${o.filter}"`)
+    bad++
+  } else if (facts === 0) {
     console.log(`DIFFERENT  Releases compares at least one fact\n     ${o.filter ? `no link matched "${o.filter}"` : 'none compared'}`)
     failedAssertion(`Releases compares at least one fact`)
     bad++
@@ -457,7 +490,7 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2)
   const at = args.indexOf('--set')
   const set = at >= 0 ? args.splice(at, 2)[1] : undefined
-  if (set === undefined) process.exit(releasesParity({ filter: args[0] }).bad ? 1 : 0)
+  if (set === undefined) await exitWhenFlushed(releasesParity({ filter: args[0] }).bad ? 1 : 0)
   if (set !== 'main' && set !== 'six') {
     console.error(`--set is "main" or "six", not "${set}"`)
     process.exit(1)

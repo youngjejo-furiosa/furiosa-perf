@@ -871,14 +871,64 @@ await run(async () => {
   }
 
   // ---- load ----------------------------------------------------------------------------------------------------------
+  // Tooling task 2b (the round's Codex code review #3 and #9): the files are held by interception, and each file the
+  // page asks for is recorded with when it was asked for and let go, in the page's clock. The held interval is from the
+  // input to the last file let go, measured from those records, not inferred from a changed address or a few samples:
+  //   - Explorer: at least one file asked for after the input and held; the loading state seen (a busy panel); the main
+  //     area's scroll compared both ways (up or down) from just before the input to the end of the held interval, the
+  //     first 100 ms included; the sampling continuous over it (no gap over LOAD_MAX_GAP_MS);
+  //   - RNGD vs GPU and Releases: every frame from the first file asked for to the last let go shows the panel busy
+  //     (data-busy) and no shorter than it was drawn in full, not only the frames already marked busy.
   if (parts.includes('load')) {
+    const HOLD = 600
+    const LOAD_MAX_GAP_MS = 120
+    /**
+     * Holds every request the page makes for HOLD ms, and records the data files (data/…) asked for: when (the page's
+     * clock) and when let go.
+     * @param {Page} page
+     * @returns {Promise<{ files: { url: string, at: number, released: number }[], pending: () => number }>}
+     */
+    const holdFiles = async (page) => {
+      /** @type {{ url: string, at: number, released: number }[]} */
+      const files = []
+      let waiting = 0
+      const now = () => page.evaluate(() => performance.now()).catch(() => NaN)
+      await page.route('**/*', async (route) => {
+        const url = route.request().url()
+        const data = /\/data\//.test(new URL(url).pathname)
+        waiting++
+        const at = data ? await now() : NaN
+        await new Promise((done) => setTimeout(done, HOLD))
+        const released = data ? await now() : NaN
+        if (data) files.push({ url: new URL(url).pathname, at, released })
+        waiting--
+        await route.continue().catch(() => undefined)
+      })
+      return { files, pending: () => waiting }
+    }
+    /** Waits until no request is held (the page has asked for everything it will), at least `min` ms. @param {() => number} pending @param {number} min */
+    const settledAfter = async (pending, min) => {
+      const began = Date.now()
+      let quiet = 0
+      while (Date.now() - began < 10_000) {
+        await new Promise((done) => setTimeout(done, 100))
+        quiet = pending() === 0 ? quiet + 100 : 0
+        if (Date.now() - began >= min && quiet >= 300) return
+      }
+    }
+    /** The largest gap between two samples in [from, to], and whether the samples reach both ends. @param {{ t: number }[]} ss @param {number} from @param {number} to */
+    const coverage = (ss, from, to) => {
+      const inside = ss.filter((x) => x.t >= from && x.t <= to)
+      let gap = 0
+      for (let i = 1; i < inside.length; i++) gap = Math.max(gap, (inside[i]?.t ?? 0) - (inside[i - 1]?.t ?? 0))
+      const first = inside[0]?.t ?? Infinity
+      const last = inside[inside.length - 1]?.t ?? -Infinity
+      return { samples: inside.length, maxGapMs: Math.round(gap), startsMs: Math.round(first - from), endsMs: Math.round(to - last), covered: inside.length >= 5 && gap <= LOAD_MAX_GAP_MS && first - from <= LOAD_MAX_GAP_MS && to - last <= LOAD_MAX_GAP_MS }
+    }
+
     const page = await open('explorer', 1440, 1000)
     await wheel(page, 'main', 400)
-    const HOLD = 600
-    await page.route('**/*', async (route) => {
-      await new Promise((done) => setTimeout(done, HOLD))
-      await route.continue().catch(() => undefined)
-    })
+    const held = await holdFiles(page)
     await page.evaluate(() => {
       const w = /** @type {any} */ (window)
       const cards = () => {
@@ -886,38 +936,43 @@ await run(async () => {
         const chart = all.find((c) => c.querySelector('[data-basis-lines]'))
         const batches = all.find((c) => [...c.querySelectorAll('h2')].some((h) => h.textContent?.trim().startsWith('Batches')))
         const head = batches ? [...batches.querySelectorAll('h2')].find((h) => h.textContent?.trim().startsWith('Batches')) : null
-        return { chart: chart ? chart.getBoundingClientRect().height : null, batches: batches ? batches.getBoundingClientRect().height : null, head: head ? head.getBoundingClientRect().top : null }
+        // The loading state: a panel kept while its view loads (data-busy, use-kept-height.ts) or marked busy (aria-busy).
+        const busy = !!document.querySelector('main [data-busy], main [aria-busy="true"]')
+        return { chart: chart ? chart.getBoundingClientRect().height : null, batches: batches ? batches.getBoundingClientRect().height : null, head: head ? head.getBoundingClientRect().top : null, busy }
       }
       w.__cards = cards
       w.__samples = []
-      const t0 = performance.now()
-      w.__t0 = t0
       const tick = () => {
-        w.__samples.push({ t: Math.round(performance.now() - t0), ...w.__snap(), ...cards() })
-        if (performance.now() - t0 < 2600) requestAnimationFrame(tick)
+        w.__samples.push({ t: performance.now(), ...w.__snap(), ...cards() })
+        if (!w.__stop) requestAnimationFrame(tick)
       }
       tick()
     })
     await page.waitForTimeout(100)
+    // Just before the input: the place and sizes everything is compared with.
+    const before = await page.evaluate(() => ({ t: performance.now(), .../** @type {any} */ (window).__snap(), .../** @type {any} */ (window).__cards() }))
     await page.locator('[data-region="column"], .side-page-column').first().getByRole('radio', { name: 'Across releases' }).first().click()
-    const clickAt = await page.evaluate(() => Math.round(performance.now() - /** @type {any} */ (window).__t0))
-    await page.waitForTimeout(2600)
-    /** @type {(State & { chart: number | null, batches: number | null, head: number | null })[]} */
+    await settledAfter(held.pending, 1200)
+    await page.evaluate(() => { /** @type {any} */ (window).__stop = true })
+    /** @type {(State & { t: number, chart: number | null, batches: number | null, head: number | null, busy: boolean })[]} */
     const samples = await page.evaluate(() => /** @type {any} */ (window).__samples)
     await page.unroute('**/*')
-    const first = /** @type {(typeof samples)[number]} */ (samples.find((s) => (s.t ?? 0) >= 60))
-    // While held: from the click until the first held file can have arrived.
-    const held = samples.filter((s) => (s.t ?? 0) > clickAt + 100 && (s.t ?? 0) < clickAt + HOLD - 50)
+    const files = held.files.filter((f) => f.at >= before.t)
+    const end = Math.max(...files.map((f) => f.released))
+    const during = samples.filter((s) => s.t >= before.t && s.t <= end)
+    const cover = coverage(samples, before.t, end)
     const last = /** @type {(typeof samples)[number]} */ (samples[samples.length - 1])
-    const dip = Math.max(0, ...held.map((s) => first.main - s.main))
-    const chartLoss = Math.max(0, ...held.map((s) => (first.chart ?? 0) - (s.chart ?? 0)))
-    const batchesLoss = Math.max(0, ...held.map((s) => (first.batches ?? 0) - (s.batches ?? 0)))
-    const headMove = Math.max(0, ...held.map((s) => Math.abs((s.head ?? 0) - (first.head ?? 0))))
-    const loaded = last.hash !== first.hash
-    verdict('load the view switched, and the files were held while sampled', loaded && held.length > 5, { hash: last.hash, heldSamples: held.length })
-    verdict('load while the files are held, the main area keeps its scroll', dip <= 1, `main ${first.main}, lowest ${r1(first.main - dip)} while held, ${last.main} once loaded`)
-    verdict('load while the files are held, the chart card keeps its height', chartLoss <= 1, `${first.chart} -> ${r1((first.chart ?? 0) - chartLoss)} at its lowest`)
-    verdict('load while the files are held, the Batches card keeps its height', batchesLoss <= 1, `${first.batches} -> ${r1((first.batches ?? 0) - batchesLoss)} at its lowest`)
+    const dip = Math.max(0, ...during.map((s) => Math.abs(s.main - before.main)))
+    const chartLoss = Math.max(0, ...during.map((s) => (before.chart ?? 0) - (s.chart ?? 0)))
+    const batchesLoss = Math.max(0, ...during.map((s) => (before.batches ?? 0) - (s.batches ?? 0)))
+    const headMove = Math.max(0, ...during.map((s) => Math.abs((s.head ?? 0) - (before.head ?? 0))))
+    const loaded = last.hash !== before.hash
+    const busySeen = during.filter((s) => s.busy).length
+    verdict('load the view switched, and the files were held while sampled', loaded && files.length > 0 && cover.covered, { hash: last.hash, filesHeld: files.length, heldMs: files.length ? Math.round(end - before.t) : null, ...cover })
+    verdict('load while the files are held, Explorer shows it is loading (a busy panel)', busySeen > 0, { busySamples: busySeen, of: during.length })
+    verdict('load while the files are held, the main area keeps its scroll', dip <= 1, `main ${before.main}, moved ${r1(dip)} at most while held (up or down, from just before the input), ${last.main} once loaded`)
+    verdict('load while the files are held, the chart card keeps its height', chartLoss <= 1, `${before.chart} -> ${r1((before.chart ?? 0) - chartLoss)} at its lowest`)
+    verdict('load while the files are held, the Batches card keeps its height', batchesLoss <= 1, `${before.batches} -> ${r1((before.batches ?? 0) - batchesLoss)} at its lowest`)
     verdict('load while the files are held, the Batches heading stays where it was', headMove <= 1, `moved ${r1(headMove)} px at most`)
     figure('load the main area (the page) jumped up while files were held', dip, 197)
     figure('load the chart card got shorter while files were held', chartLoss, 39)
@@ -929,18 +984,14 @@ await run(async () => {
     // than its temporary "N rows ranked." body, so its panel grows while busy; a minimum height does not stop that.)
     for (const route of ['summary', 'releases']) {
       const p2 = await open(route, 1440, 1000)
-      await p2.route('**/*', async (route) => {
-        await new Promise((done) => setTimeout(done, HOLD))
-        await route.continue().catch(() => undefined)
-      })
+      const held2 = await holdFiles(p2)
       await p2.evaluate(() => {
         const w = /** @type {any} */ (window)
         w.__samples = []
-        const t0 = performance.now()
         const tick = () => {
           const c = document.querySelector('.side-page-main [data-slot="card"]')
-          w.__samples.push({ t: Math.round(performance.now() - t0), h: c ? c.getBoundingClientRect().height : null, busy: !!c && c.hasAttribute('data-busy') })
-          if (performance.now() - t0 < 2400) requestAnimationFrame(tick)
+          w.__samples.push({ t: performance.now(), h: c ? c.getBoundingClientRect().height : null, busy: !!c && c.hasAttribute('data-busy') })
+          if (!w.__stop) requestAnimationFrame(tick)
         }
         tick()
       })
@@ -949,15 +1000,23 @@ await run(async () => {
       await shape.click()
       await p2.waitForTimeout(300)
       const options = await p2.getByRole('option').allInnerTexts()
+      const asked = await p2.evaluate(() => performance.now())
       await p2.getByRole('option').nth(Math.max(0, options.findIndex((o) => !o.includes('1024/1024')))).click()
-      await p2.waitForTimeout(2300)
+      await settledAfter(held2.pending, 1200)
+      await p2.evaluate(() => { /** @type {any} */ (window).__stop = true })
       /** @type {{ t: number, h: number | null, busy: boolean }[]} */
       const ss = await p2.evaluate(() => /** @type {any} */ (window).__samples)
       await p2.unroute('**/*')
       const full = ss[0]?.h ?? 0
-      const busySeen = ss.filter((x) => x.busy)
-      const loss = Math.max(0, ...busySeen.map((x) => full - (x.h ?? 0)))
-      verdict(`load #${route}: while the files are held the result panel is busy and keeps its height`, busySeen.length > 5 && loss <= 1, { full: r1(full), busySamples: busySeen.length, lowestWhileBusy: r1(full - loss), heights: [...new Set(ss.map((x) => `${r1(x.h ?? 0)}${x.busy ? ' busy' : ''}`))] })
+      const files2 = held2.files.filter((f) => f.at >= asked)
+      // The loading interval, from the requests: the first file asked for to the last let go.
+      const from = Math.min(...files2.map((f) => f.at))
+      const to = Math.max(...files2.map((f) => f.released))
+      const during2 = ss.filter((x) => x.t >= from && x.t <= to)
+      const cover2 = coverage(ss, from, to)
+      const notBusy = during2.filter((x) => !x.busy).length
+      const loss = Math.max(0, ...during2.map((x) => full - (x.h ?? 0)))
+      verdict(`load #${route}: while the files are held the result panel is busy and keeps its height`, files2.length > 0 && cover2.covered && notBusy === 0 && loss <= 1, { full: r1(full), filesHeld: files2.length, heldMs: files2.length ? Math.round(to - from) : null, samplesWhileHeld: during2.length, notBusyWhileHeld: notBusy, lowestWhileHeld: r1(full - loss), ...cover2, heights: [...new Set(ss.map((x) => `${r1(x.h ?? 0)}${x.busy ? ' busy' : ''}`))] })
       await p2.context().close()
     }
   }
@@ -984,13 +1043,22 @@ await run(async () => {
           const r = /** @type {any} */ (window).__regions()
           const a = /** @type {HTMLElement} */ (document.activeElement)
           const b = a.getBoundingClientRect()
-          const region = r.column && r.column.contains(a) ? r.column.getBoundingClientRect() : { top: 0, bottom: innerHeight }
+          const region = r.column && r.column.contains(a) ? r.column.getBoundingClientRect() : { top: 0, bottom: innerHeight, left: 0, right: innerWidth }
           const bar = r.bar ? r.bar.getBoundingClientRect().bottom : 0
-          // Whole with its ring (the kit's 3 px focus ring; Codex #13), except the region itself, whose ring is inside it.
-          const ring = a === r.column ? 0 : 3
-          const whole = b.top - ring >= Math.max(region.top, bar) - 0.5 && b.bottom + ring <= Math.min(region.bottom, innerHeight) + 0.5
+          // Whole with its ring (the kit's 3 px focus ring; Codex #13), except the region itself, whose ring is inside it:
+          // the ring is shown (a focus shadow or an outline), and the control and its ring are inside the region and the
+          // window across as well as down (tooling task 2b; the round's Codex code review #11: it measured room above and
+          // below only, and never that a ring was there).
+          const isRegion = a === r.column
+          const ring = isRegion ? 0 : 3
+          const cs = getComputedStyle(a)
+          const ringShown = isRegion || cs.boxShadow !== 'none' || (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0)
+          const whole =
+            ringShown &&
+            b.top - ring >= Math.max(region.top, bar) - 0.5 && b.bottom + ring <= Math.min(region.bottom, innerHeight) + 0.5 &&
+            b.left - ring >= Math.max(region.left, 0) - 0.5 && b.right + ring <= Math.min(region.right, innerWidth) + 0.5
           const self = a === r.column ? ' (the column itself)' : ''
-          return { at: (a.getAttribute('aria-label') || a.textContent || a.tagName).trim().slice(0, 28) + self, inColumn: !!r.columnBox?.contains(a), doc: Math.round(scrollY), main: Math.round(r.mainIsDocument ? scrollY : r.main.scrollTop), col: r.column ? Math.round(r.column.scrollTop) : null, whole }
+          return { at: (a.getAttribute('aria-label') || a.textContent || a.tagName).trim().slice(0, 28) + self + (ringShown ? '' : ' (no ring)'), inColumn: !!r.columnBox?.contains(a), doc: Math.round(scrollY), main: Math.round(r.mainIsDocument ? scrollY : r.main.scrollTop), col: r.column ? Math.round(r.column.scrollTop) : null, whole }
         })
       let s = await read()
       steps.push(s)
@@ -1661,9 +1729,23 @@ await run(async () => {
      */
     const chooseWithMouse = async (page) => {
       // No list open (the press before failed to open it): nothing to choose, and the verdict fails without waiting.
-      const option = page.getByRole('option').nth(1)
-      const b = (await option.count()) ? await option.boundingBox() : null
-      if (!b) return { chose: false, moved: -1, focusOnTrigger: false, triggerOffset: null, cover: { covered: false } }
+      // The option chosen is one the Select does not hold already (the second, unless it is the one chosen), so that the
+      // choice can be seen to commit (tooling task 2b; the round's Codex code review #4: a list that closed without
+      // committing passed).
+      const options = page.getByRole('option')
+      const count = await options.count()
+      let pick = 1
+      if (count > 1 && (await options.nth(1).getAttribute('aria-selected')) === 'true') {
+        for (let k = 0; k < count; k++) if ((await options.nth(k).getAttribute('aria-selected')) !== 'true') {
+          pick = k
+          break
+        }
+      }
+      const option = options.nth(pick)
+      const b = count > pick ? await option.boundingBox() : null
+      if (!b) return { chose: false, committed: false, moved: -1, focusOnTrigger: false, triggerOffset: null, want: null, before: null, shown: null, hash: null, cover: { covered: false } }
+      const want = (await option.innerText()).trim()
+      const before = await page.evaluate(() => ({ hash: location.hash, shown: (document.querySelector('[data-sc-target]')?.textContent ?? '').trim() }))
       await sampleRegions(page)
       await page.mouse.click(b.x + Math.min(20, b.width / 2), b.y + b.height / 2)
       await clickDone(page)
@@ -1677,9 +1759,13 @@ await run(async () => {
           moved: Math.round(/** @type {any} */ (window).__edgeMoved * 10) / 10,
           focusOnTrigger: document.activeElement === t,
           triggerOffset: Math.round((t.getBoundingClientRect().top - region.getBoundingClientRect().top) * 10) / 10,
+          hash: location.hash,
+          shown: (t.textContent ?? '').trim(),
         }
       })
-      return { ...after, cover }
+      // Committed: the trigger now shows the option chosen, and the address changed (each of these Selects writes it).
+      const committed = after.shown !== before.shown && after.shown.includes(want) && after.hash !== before.hash
+      return { ...after, want, before, committed, cover }
     }
     /**
      * Click the marked trigger at the middle of what shows of it inside its region; read whether its list opened and
@@ -1738,6 +1824,7 @@ await run(async () => {
           verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1 && r.cover.covered, r)
           const c = await chooseWithMouse(page)
           verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1 && c.cover.covered, c)
+          verdict(`${label}: the option chosen with the mouse is the trigger's value and the address's`, c.chose && c.committed, { want: c.want, before: c.before, shown: c.shown, hash: c.hash })
         } finally {
           await page.context().close()
         }
@@ -1764,6 +1851,7 @@ await run(async () => {
             verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1 && r.cover.covered, r)
             const c = await chooseWithMouse(page)
             verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1 && c.cover.covered, c)
+            verdict(`${label}: the option chosen with the mouse is the trigger's value and the address's`, c.chose && c.committed, { want: c.want, before: c.before, shown: c.shown, hash: c.hash })
           } finally {
             await page.context().close()
           }

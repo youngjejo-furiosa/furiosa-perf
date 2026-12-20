@@ -27,15 +27,19 @@
 //
 //   node scripts/record-rename.mjs --map <map.json> <record> [--out <file>]     map: [["old name", "new name"], …]
 //   node scripts/record-rename.mjs --mask-old <fact> [--mask-old <fact>…] <record> [--out <file>]
-//   node scripts/record-rename.mjs --prove <map.json> <saved> <latest>         exit 1 and the lines that differ, or 0
+//   node scripts/record-rename.mjs --prove <map.json> <saved> <latest>         exit 1 and the lines that differ, or 0;
+//       either way one named verdict, "PASS  the saved record through the map equals the new record less its new
+//       facts, line for line (<saved file>)" or its FAIL, with its identity under CHECKS_VERDICT_IDS=1 (tooling 2b);
+//       an unreadable file or a bad call is a diagnostic (exit 2)
 //       map: { "rename": [[old, new], …], "drop": [fact, …], "new": [fact, …], "replace": [[old, new], …],
 //              "maskOld": [fact, …] }, or a bare list of renames
 // A name may hold `{n}`, which stands for a number and is kept ("run {n} link (header)"). An entry that renames no
 // line, or a new name already in the record, is an error.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { diffLines } from './fact-record.mjs'
+import { diagnosticLine, exitWhenFlushed, verdictIdLine } from './gate-lib.mjs'
 
 const escape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** @param {string} name */
@@ -224,19 +228,49 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
     else if (a !== undefined) files.push(a)
   }
   if (proveFile) {
+    // One named verdict, PASS or FAIL, with its identity under CHECKS_VERDICT_IDS=1 (as `npm run plant` runs its
+    // check), so a record-map plant is judged on it (tooling task 2b; the Releases 7–11 plan review, #3). A map that
+    // does not fit the records (an entry that matches no line, a new name already a fact) fails the proof too; a file
+    // that cannot be read, or a bad call, is the runner's failure: a diagnostic.
+    const ids = process.env['CHECKS_VERDICT_IDS'] === '1'
+    const name = `the saved record through the map equals the new record less its new facts, line for line (${files[0] ? basename(files[0]) : '?'})`
+    /** @param {string} why */
+    const diagnostic = async (why) => {
+      console.log(`FAIL  record map proof: ${why}`)
+      if (ids) console.log(diagnosticLine(`record map proof: ${why.slice(0, 120)}`))
+      await exitWhenFlushed(2)
+    }
     if (files.length !== 2) {
       console.error('usage: record-rename.mjs --prove <map.json> <saved> <latest>')
-      process.exit(2)
+      await diagnostic('usage: --prove <map.json> <saved> <latest>')
     }
-    const r = proveMap(readFileSync(/** @type {string} */ (files[0]), 'utf8'), readFileSync(/** @type {string} */ (files[1]), 'utf8'), JSON.parse(readFileSync(proveFile, 'utf8')))
-    console.error(`renamed ${JSON.stringify(r.counts.rename)} lines, dropped ${JSON.stringify(r.counts.drop)}, new ${JSON.stringify(r.counts.new)}`)
-    if (r.diff.length) {
-      console.log(`DIFFERENT: ${r.diff.length} lines differ once the map is applied`)
-      for (const d of r.diff.slice(0, 40)) console.log(d)
-      process.exit(1)
+    /** @type {[string, string, any]} */
+    let read = ['', '', null]
+    try {
+      read = [readFileSync(/** @type {string} */ (files[0]), 'utf8'), readFileSync(/** @type {string} */ (files[1]), 'utf8'), JSON.parse(readFileSync(proveFile, 'utf8'))]
+    } catch (e) {
+      await diagnostic(`could not read the map or a record: ${e instanceof Error ? e.message : e}`)
+    }
+    /** @type {string[]} */
+    let diff = []
+    try {
+      const r = proveMap(...read)
+      console.error(`renamed ${JSON.stringify(r.counts.rename)} lines, dropped ${JSON.stringify(r.counts.drop)}, new ${JSON.stringify(r.counts.new)}`)
+      diff = r.diff
+    } catch (e) {
+      diff = [`the map does not fit the records: ${e instanceof Error ? e.message : e}`]
+    }
+    if (diff.length) {
+      console.log(`DIFFERENT: ${diff.length} lines differ once the map is applied`)
+      for (const d of diff.slice(0, 40)) console.log(d)
+      console.log(`FAIL  ${name}: ${diff.length} lines differ`)
+      if (ids) console.log(verdictIdLine('FAIL', name))
+      await exitWhenFlushed(1)
     }
     console.log('EQUAL: the saved record through the map equals the new record less its new facts, line for line')
-    process.exit(0)
+    console.log(`PASS  ${name}: equal`)
+    if (ids) console.log(verdictIdLine('PASS', name))
+    await exitWhenFlushed(0)
   }
   if (files.length !== 1 || (!mapFile && !masks.length)) {
     console.error('usage: record-rename.mjs (--map <map.json> | --mask-old <fact>…) <record> [--out <file>]')

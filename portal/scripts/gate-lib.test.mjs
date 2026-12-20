@@ -1,7 +1,8 @@
 // The gate machinery's pure parts (tooling task 1; process speed plan, changes 1 to 3 and the stale-site guard).
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILD_INPUTS_FILE, buildInputs, typecheckInputs } from './build-inputs.mjs'
 import {
@@ -19,6 +20,8 @@ import {
   verdictList,
   verdictOf,
 } from './gate-lib.mjs'
+
+const PORTAL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 // ---- the stale-site guard ---------------------------------------------------------------------------------------
 
@@ -444,6 +447,8 @@ describe('typecheckInputs: everything tsc reads (tooling task 2, #5, #15)', () =
     put('scripts/gates.mjs', 'gates')
     put('vite.config.ts', 'config')
     put('package.json', '{}')
+    // typecheckInputs asks the portal's own tsc what it reads (tooling task 2b, #25): this portal's.
+    symlinkSync(join(PORTAL_ROOT, 'node_modules'), join(portal, 'node_modules'))
   })
   afterEach(() => rmSync(portal, { recursive: true, force: true }))
 

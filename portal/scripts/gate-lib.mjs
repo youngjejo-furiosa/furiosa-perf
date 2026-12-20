@@ -136,6 +136,37 @@ export const isDiagnostic = (line) => DIAGNOSTIC.test(line)
 /** Whether a line is one of the two machine lines, never shown to a reader. @param {string} line */
 export const isMachineLine = (line) => VERDICT_ID.test(line) || DIAGNOSTIC.test(line)
 
+/** Whether a line is a failed assertion's identity line. @param {string} line */
+export function isFailedId(line) {
+  const m = VERDICT_ID.exec(line.trim())
+  if (!m) return false
+  try {
+    return JSON.parse(/** @type {string} */ (m[1])).status === 'FAIL'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Ends the process with `code` once everything written to stdout and stderr has left it (tooling task 2b; the Codex
+ * review of tooling task 2, #23). process.exit() right after a large write into a pipe ends the process with the
+ * write still queued (stdout to a pipe is asynchronous on macOS): a script that printed 2 MB and then its diagnostic
+ * lost the diagnostic, and a plant read red. So the exit code is set first, the streams are waited on until nothing is
+ * queued, and only then is the process ended (the browser, servers or timers a script may leave would keep it alive).
+ * @param {number} code
+ * @returns {Promise<never>}
+ */
+export async function exitWhenFlushed(code) {
+  process.exitCode = code
+  const drained = (/** @type {NodeJS.WriteStream} */ s) =>
+    new Promise((done) => {
+      const look = () => (s.destroyed || s.writableLength === 0 ? done(undefined) : setTimeout(look, 5))
+      look()
+    })
+  await Promise.all([drained(process.stdout), drained(process.stderr)])
+  process.exit(code)
+}
+
 /**
  * @param {readonly { script: string, lines: readonly string[] }[]} groups each script's own output lines, in its order
  * @returns {string[]} one `script\tSTATUS\tname` line per verdict, and a `script\tUNNAMED\t…` line for a script that

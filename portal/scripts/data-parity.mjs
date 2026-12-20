@@ -38,7 +38,7 @@ import { join } from 'node:path'
 import { createServer } from 'vite'
 import { DATA_LINK_COUNT, dataOldPage, oldFile, oldFileBytes, readDataLinks, readDataOld, readDataOldManifest, sameIdentities } from './data-old.mjs'
 import { FactRecord, saveAsked, tally } from './fact-record.mjs'
-import { download, failedAssertion, PORTAL, recordSaves, SITE_OLD } from './harness.mjs'
+import { download, failedAssertion, PORTAL, printDiagnostic, recordSaves, SITE_OLD } from './harness.mjs'
 import { runOut } from './run-out.mjs'
 
 /** @typedef {import('./data-old.mjs').DataLink} DataLink */
@@ -852,6 +852,14 @@ export async function dataParity({ browser, oldBase, newBase, filter, tally }) {
     bad++
   }
   if (all.length !== DATA_LINK_COUNT) fail(`the link list holds ${DATA_LINK_COUNT} links`, DATA_LINK_COUNT, all.length)
+  // A filter that keeps no link: the reader's selection is empty and nothing can be compared, so no coverage assertion
+  // ("compares every link", "compares at least one fact") is asked; the runner says so as a diagnostic (tooling task
+  // 2b, the Codex review of tooling task 2, #19).
+  if (filter && !links.length) {
+    printDiagnostic('a filter that keeps at least one Data link', '', `DIFFERENT  Data compares at least one fact\n     no link matched "${filter}"`)
+    if (tally) Object.assign(tally, { links: 0, of: all.length, facts: 0 })
+    return bad + 1
+  }
   // The kept files are of this reference site (scripts/data-old.mjs writes its stamp).
   const manifest = readDataOldManifest()
   const stamp = JSON.parse(readFileSync(join(SITE_OLD, 'data', 'index.json'), 'utf8')).generated

@@ -12,6 +12,8 @@ const only = lanes ? undefined : argv[0]
 const all = scenario().checks ?? {}
 const s = all.runs?.[n] ?? all
 during(s.during)
+// Tooling task 2b: the job ended by SIGKILL before its verdict (Codex #28 of tooling 2).
+if (s.kill) process.kill(process.pid, 'SIGKILL')
 const saved = read(join(PORTAL, '.local', 'checks', 'verdicts.txt')) ?? ''
 const list = s.list !== undefined ? s.list.join('\n') + '\n' : saved
 for (const line of s.lines ?? ['PASS  1b stand-in: ok']) console.log(line)

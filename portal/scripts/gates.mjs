@@ -64,7 +64,7 @@ import { fileURLToPath } from 'node:url'
 import { BUILD_INPUTS_FILE, buildInputs, inputsChanged, typecheckInputs } from './build-inputs.mjs'
 import { CHECK_SCRIPTS } from './checks-list.mjs'
 import { EXPORTS_BASELINE, EXPORTS_PLAN, filesToClear, planProblems, readExportPlan } from './export-baseline-lib.mjs'
-import { compareVerdicts, diagnosticLine, exportsComplete, gateRefusals, isDiagnostic, isMachineLine, jobEnv, parityRecords, recordsFresh, rerunProblems, siteStaleness, verdictIdLine } from './gate-lib.mjs'
+import { compareVerdicts, diagnosticLine, exitWhenFlushed, exportsComplete, gateRefusals, isDiagnostic, isFailedId, isMachineLine, jobEnv, parityRecords, recordsFresh, rerunProblems, siteStaleness, verdictIdLine } from './gate-lib.mjs'
 import { gatesPorts } from './ports.mjs'
 import { exportsLatest, runOut } from './run-out.mjs'
 import { SETS } from './site-sets.mjs'
@@ -137,7 +137,7 @@ let plan = { count: 0, files: [] }
       if (ids) console.log(diagnosticLine(`gates refused: ${why.slice(0, 120)}`))
     }
     console.log('\nGATES FAIL: refused before anything was built or run')
-    process.exit(1)
+    await exitWhenFlushed(1)
   }
 }
 const ports = gatesPorts(process.env)
@@ -196,7 +196,7 @@ const beforeBuild = { typecheck: typecheckInputs(PORTAL), inputs: buildInputs(PO
         say(`FAIL  build: \`npm run ${script}\` exit ${r.status}; nothing was run (${rel(join(dir, 'build.log'))})`)
         diag(`build: npm run ${script} exit ${r.status}`)
         writeSummary()
-        process.exit(1)
+        await exitWhenFlushed(1)
       }
     }
   } finally {
@@ -210,7 +210,7 @@ const beforeBuild = { typecheck: typecheckInputs(PORTAL), inputs: buildInputs(PO
     for (const why of stale) say(`FAIL  build: ${why}`)
     diag('build: a stale site')
     writeSummary()
-    process.exit(1)
+    await exitWhenFlushed(1)
   }
 }
 
@@ -285,7 +285,7 @@ say(`fixed for the run: ${records.length} saved records, the verdict list, the e
 
 // ---- 3. the three jobs side by side -------------------------------------------------------------------------------
 
-/** @typedef {{ name: string, code: number | null, ms: number, lines: string[], log: string, out: string, began: number }} Job */
+/** @typedef {{ name: string, code: number | null, signal: string | null, ms: number, lines: string[], log: string, out: string, began: number }} Job */
 
 /**
  * Runs a command into a log, echoing its red lines as they come, with a PORTAL_RUN_OUT of its own. Resolves with its
@@ -317,9 +317,9 @@ function job(name, command, offset) {
     child.stdout.on('data', take)
     child.stderr.on('data', take)
     child.on('error', (e) => lines.push(`gates: could not start ${name}: ${e.message}`))
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (rest) lines.push(rest)
-      stream.end(() => done({ name, code, ms: Date.now() - t, lines, log, out, began: t }))
+      stream.end(() => done({ name, code, signal, ms: Date.now() - t, lines, log, out, began: t }))
     })
   })
 }
@@ -354,8 +354,39 @@ timings.sideBySide = Date.now() - jobsStarted
 for (const r of [parity, checks, exportsRun]) timings[r.name] = r.ms
 laneTimes = parity.lines.find((l) => l.startsWith('parity lanes, times: '))?.slice('parity lanes, times: '.length) ?? ''
 say(`side by side: ${minutes(timings.sideBySide)} (parity ${minutes(parity.ms)}${laneTimes ? ` [${laneTimes}]` : ''}, checks ${minutes(checks.ms)}, exports ${minutes(exportsRun.ms)})`)
-// A job's own runner failure (a diagnostic, printed only under CHECKS_VERDICT_IDS=1) is the gates' too (#18).
-for (const r of [parity, checks, exportsRun]) if (r.lines.some((l) => isDiagnostic(l.trim()))) diag(`${r.name} reported a runner or machine failure`)
+/**
+ * Why a job gave no verdict, or null when it gave one (tooling task 2b; the Codex review of tooling task 2, #28): it
+ * was ended by a signal or could not start (exit code null), or, under CHECKS_VERDICT_IDS=1, it ended red without one
+ * failed assertion of its own (a crash). Its guards then fail for want of what it never wrote, which no assertion saw:
+ * the gates print a diagnostic for them, not a failed guard.
+ * @param {Job} r
+ */
+const noVerdict = (r) => {
+  if (r.code === null || r.signal) return `${r.name} ended${r.signal ? ` by ${r.signal}` : ''} before its verdict (exit ${r.code})`
+  if (ids && r.code !== 0 && !r.lines.some((l) => isFailedId(l)) && !r.lines.some((l) => isDiagnostic(l.trim()))) return `${r.name} exited ${r.code} without one failed assertion`
+  return null
+}
+/**
+ * A job's own runner failure (a diagnostic, printed only under CHECKS_VERDICT_IDS=1) is the gates' too (#18), and so
+ * is a job that gave no verdict (#28); the same for a rerun alone. Returns whether the job gave its verdict cleanly.
+ * @param {Job} r @param {string} what
+ */
+const passOn = (r, what) => {
+  const none = noVerdict(r)
+  if (none) diag(`${what}: ${none}`)
+  const own = r.lines.some((l) => isDiagnostic(l.trim()))
+  if (own) diag(`${what} reported a runner or machine failure`)
+  return none === null && !own
+}
+/**
+ * Each job's verdict given cleanly (no signal, no crash, no runner failure of its own): a guard of it that failed is a
+ * failed guard; else the job's diagnostic stands for it (what it did not write, it did not write for that reason).
+ */
+const gave = Object.fromEntries([parity, checks, exportsRun].map((r) => [r.name, passOn(r, r.name)]))
+/** A guard of a job that failed: its identity when the job gave its verdict, else nothing more than the job's diagnostic. @param {string} jobName @param {string} name */
+const failedJobGuard = (jobName, name) => {
+  if (gave[jobName]) failedGuard(name)
+}
 
 // ---- 4. the guards, the same for a job side by side and for its rerun alone ----------------------------------------
 const lastLine = (/** @type {string[]} */ lines) => [...lines].reverse().find((l) => l.trim() && !isMachineLine(l.trim())) ?? ''
@@ -405,7 +436,7 @@ const reds = []
   if (!p.passed) reds.push({ job: 'parity', why: `exit ${parity.code}`, rerun: true })
   for (const r of p.recs) {
     say(`${r.ok ? 'PASS' : 'FAIL'}  record ${r.name}: ${r.why}`)
-    if (!r.ok) failedGuard(`record ${r.name}`)
+    if (!r.ok) failedJobGuard('parity', `record ${r.name}`)
   }
   // A record that differs fails parity itself, so it is rerun with it; one missing while parity passed is red outright.
   for (const r of p.recs.filter((x) => !x.ok)) reds.push({ job: 'parity', why: `record ${r.name}: ${r.why}`, rerun: p.passed === false })
@@ -433,13 +464,13 @@ const sideBySideList = checksList(checks)
     reds.push({ job: 'checks', why: 'no saved verdict list', rerun: false })
   } else if (sideBySideList === null) {
     say(`FAIL  verdict list: the checks wrote none into this run's folder (${rel(checks.out)})`)
-    failedGuard('verdict list written by this run')
+    failedJobGuard('checks', 'verdict list written by this run')
     reds.push({ job: 'checks', why: 'verdict list not written by this run', rerun: false })
   } else {
     const c = compareVerdicts(base, sideBySideList)
     const counts = Object.entries(c.counts).map(([s, n]) => `${s} ${n.PASS}/${n.FAIL}/${n.SKIP}`).join(', ')
     say(`${c.diff.length ? 'FAIL' : 'PASS'}  verdict list equals the serial run's, name for name (PASS/FAIL/SKIP: ${counts})`)
-    if (c.diff.length) failedGuard("verdict list equals the serial run's")
+    if (c.diff.length) failedJobGuard('checks', "verdict list equals the serial run's")
     for (const d of c.diff.slice(0, 10)) say(`   ${d.replace(/\n/g, '\n   ')}`)
     // Only statuses differ: the checks that failed, rerun alone with them. A name lost, added or renamed: red outright.
     if (c.diff.length) reds.push({ job: 'checks', why: `verdict list: ${c.diff.length} lines differ${c.namesDiffer ? ', names among them' : ', statuses only'}`, rerun: !c.namesDiffer && failedSelectors.length > 0 })
@@ -449,7 +480,7 @@ const sideBySideList = checksList(checks)
 {
   const e = judgeExports(exportsRun)
   say(`${e.ok ? 'PASS' : 'FAIL'}  exports: ${e.text} (${rel(args.exportsDir)}, --raw)`)
-  if (!e.ok) failedGuard('exports')
+  if (!e.ok) failedJobGuard('exports', 'exports')
   if (!e.ok) reds.push({ job: 'exports', why: e.text, rerun: true })
 }
 
@@ -463,6 +494,8 @@ if (reds.length) {
   say(settle.length ? `\n${reds.length} red side by side; each job that went red is run again alone, one at a time:` : `\n${reds.length} red side by side, none that a rerun alone could settle (a name lost, added or renamed, or a record or list not written by this run is red outright)`)
   const again = async (/** @type {string} */ what, /** @type {string[]} */ command, /** @type {number} */ offset, /** @type {(r: Job) => { ok: boolean, why: string }} */ judge) => {
     const r = await job(`rerun-${what.replace(/[^\w-]+/g, '_')}`, command, offset)
+    // A rerun's own runner failure, or a rerun that gave no verdict, is passed on as the first jobs' are (#28).
+    passOn(r, `rerun alone: ${what}`)
     const j = judge(r)
     reruns.push({ what, code: r.code, ms: r.ms, ok: j.ok })
     say(`${j.ok ? 'PASS' : 'FAIL'}  alone: ${what}: exit ${r.code}${j.why ? `; ${j.why}` : ''} (${minutes(r.ms)}; ${rel(r.log)})`)
@@ -526,13 +559,13 @@ if (reds.length) {
   if (structural.length || alone.some((ok) => !ok) || alone.length === 0) {
     say(`\nGATES FAIL (${minutes(timings.total)}): ${reds.map((r) => `${r.job}: ${r.why}`).join('; ')}`)
     writeSummary()
-    process.exit(1)
+    await exitWhenFlushed(1)
   }
   diag('false alarm: every red side by side passed alone')
   say(`\nFALSE ALARM (${minutes(timings.total)}): every red side by side passed alone, judged as the first run was: ${reds.map((r) => `${r.job}: ${r.why}`).join('; ')}. Report it for the scorecard; the side-by-side run is not passed.`)
   writeSummary()
-  process.exit(2)
+  await exitWhenFlushed(2)
 }
 say(`\nGATES PASS (${minutes(timings.total)}): parity${args.parity === 'lanes' ? ' in lanes' : ''}, the six records, the checks and their verdict list, the exports against their plan, the tree unchanged`)
 writeSummary()
-process.exit(0)
+await exitWhenFlushed(0)

@@ -188,7 +188,70 @@ const FRESH_DEFAULT = {
 // renamings it reads the old fold through (loaded from the portal's sources in explorerParity).
 export const NOTE_FACT = "the method note: the old page's folded description, whole, in the portal's names (F14)"
 /** @type {{ inPortalWords: (old: string) => string }} */
-const NOTE_WORDS = { inPortalWords: () => { throw new Error('the note\'s renamings are not loaded') } }
+/** The old viewer's default server power per family (common.js SERVER_KW, "rngd" → "3"), read from the old site once. */
+let oldServerKw = /** @type {Record<string, string> | null} */ (null)
+const OLD_SERVER_KW = () => {
+  if (oldServerKw) return oldServerKw
+  const m = /const SERVER_KW = \{([^}]*)\}/.exec(readFileSync(join(SITE_OLD, 'common.js'), 'utf8'))
+  if (!m) throw new Error(`no SERVER_KW in ${join(SITE_OLD, 'common.js')}`)
+  oldServerKw = Object.fromEntries([...(m[1] ?? '').matchAll(/(\w+): ([\d.]+)/g)].map((x) => [x[1] ?? '', String(Number(x[2]))]))
+  return oldServerKw
+}
+
+/** The note's renamings and the portal's hardware names, loaded from src/ when the comparison starts. @type {{ inPortalWords: (t: string) => string, hardwareLabel: (hw: string) => string, family: (hw: string) => string }} */
+const NOTE_WORDS = { inPortalWords: () => { throw new Error('the note\'s renamings are not loaded') }, hardwareLabel: () => { throw new Error('not loaded') }, family: () => { throw new Error('not loaded') } }
+
+/**
+ * Whether a method note whose runs drawn differ from the old page's by an accepted difference says what those runs say
+ * (tooling task 2b; the round's Codex code review #5). Expected from the runs drawn, in chart order, as the reference
+ * index has them, and the old note:
+ *   - the runs sentence (the one after "ISL/OSL."): one entry per run drawn, in order, each "<hardware> ×<count>[ <layout>]
+ *     · …" with the run's version in it;
+ *   - the server power sentence: present where the old note has one; the families of the runs drawn that have a power
+ *     (a known family; another hardware only with kw_other), each once, in run order, each with the old note's figure
+ *     for it, else the old page's own server power field for that family (`fields`, "RNGD" → "3"), or kw_other's for
+ *     another hardware;
+ *   - every other sentence word for word.
+ * `want` is the old note in the portal's words (with kw_other's hardware added); `is` the new note.
+ * @param {string} want @param {string} is @param {readonly { hw: string, n: number, layout?: string, ver: string }[]} runs
+ * @param {{ hardwareLabel: (hw: string) => string, family: (hw: string) => string }} names the portal's renamings
+ * @param {number} kwOther the address's kw_other (0 when none)
+ * @param {Record<string, string>} [fields] the old page's server power fields by family name
+ */
+export function noteFollowsRuns(want, is, runs, names, kwOther, fields = {}) {
+  const RUNS = /^(.*? ISL\/OSL\.) (.*?\.)(?= Per-device throughput| Output TPS, Total TPS| Servers per rack|$)/
+  const POWER = /(Per-device throughput scaled to 8-card server power: )([^.]*(?:\.\d[^.]*)*)\./
+  const mask = (/** @type {string} */ t) => t.replace(RUNS, '$1').replace(POWER, '$1….')
+  if (mask(want) !== mask(is)) return false
+  const sentence = RUNS.exec(is)?.[2]
+  if (sentence === undefined || !runs.length) return false
+  const entries = sentence.replace(/\.$/, '').split(', ')
+  if (entries.length !== runs.length) return false
+  const named = runs.every((r, k) => {
+    const e = entries[k] ?? ''
+    return e.startsWith(`${names.hardwareLabel(r.hw)} ×${r.n}${r.layout ? ` ${r.layout}` : ''} · `) && e.split(' · ').slice(1).some((part) => part.endsWith(` ${r.ver}`))
+  })
+  if (!named) return false
+  const pairs = (/** @type {string} */ t) => [...(POWER.exec(t)?.[2] ?? '').matchAll(/([^,]+?) ([\d.]+) kW/g)].map((m) => /** @type {[string, string]} */ ([(m[1] ?? '').trim(), m[2] ?? '']))
+  const FAMILY = /** @type {Record<string, string>} */ ({ rngd: 'RNGD', rtx: 'RTX PRO 6000', h100: 'H100', h200: 'H200' })
+  const old = new Map(pairs(want))
+  const hasPower = POWER.test(want)
+  if (!hasPower) return !POWER.test(is)
+  /** @type {[string, string][]} */
+  const expected = []
+  for (const r of runs) {
+    const f = names.family(r.hw)
+    const name = FAMILY[f] ?? (kwOther > 0 ? names.hardwareLabel(r.hw) : undefined)
+    if (name === undefined || expected.some(([n]) => n === name)) continue
+    const field = fields[name]
+    const figure = FAMILY[f] ? (old.get(name) ?? (field === undefined ? undefined : String(Number(field)))) : String(kwOther)
+    if (figure === undefined) return false
+    expected.push([name, figure])
+  }
+  const said = pairs(is)
+  // The whole sentence, so nothing unparsed can pass: "garbage." names no family and fails here.
+  return expected.length > 0 && POWER.exec(is)?.[2] === said.map(([n, v]) => `${n} ${v} kW`).join(', ') && JSON.stringify(said) === JSON.stringify(expected)
+}
 
 // ---- the accepted differences ---------------------------------------------------------------------------------
 // Each is named by an id and holds only for the exact difference its caller checks. The links each one names are those
@@ -1018,8 +1081,6 @@ function compareExplorer(old, now, ctx) {
     /** @type {Accepted | undefined} */
     let accepted
     if (!same && want !== null && is !== null) {
-      // The note without its runs sentence: the one after "ISL/OSL.", up to the next sentence the note can hold.
-      const RUNS = /^(.*? ISL\/OSL\.) .*?\.(?= Per-device throughput| Output TPS, Total TPS| Servers per rack|$)/
       const runsAccepted = found.some((x) => x.fact === 'runs drawn' && (x.accepted === A.oldDefault || x.accepted === A.remeasured))
       const kw = Number(parseAddress(ctx.newHash).settings.kw_other)
       const others = newRuns.map((id) => ctx.index.runs.find((x) => x.id === id)?.hw ?? '').filter((hw) => hw && !/RNGD|RTX|H100|H200/.test(hw))
@@ -1027,15 +1088,17 @@ function compareExplorer(old, now, ctx) {
       const withOthers = added ? want.replace(/(Per-device throughput scaled to 8-card server power: [^.]*(?:\.\d[^.]*)*)\./, `$1${added}.`) : want
       if (added && withOthers === is) accepted = A.noteKwOther
       else if (runsAccepted) {
-        // The runs sentence follows the runs drawn, and so does which families the server power sentence names (the
-        // accepted differences' own reasons); each family named on both sides has the same figure, and the rest of
-        // the note is word for word.
-        const POWER = /(Per-device throughput scaled to 8-card server power: )([^.]*(?:\.\d[^.]*)*)\./
-        const mask = (/** @type {string} */ t) => t.replace(RUNS, '$1').replace(POWER, '$1….')
-        const pairs = (/** @type {string} */ t) => new Map([...(POWER.exec(t)?.[2] ?? '').matchAll(/([^,]+?) ([\d.]+) kW/g)].map((m) => [(m[1] ?? '').trim(), m[2]]))
-        const a = pairs(withOthers), b = pairs(is)
-        const figuresAgree = [...b].every(([k, v]) => !a.has(k) || a.get(k) === v)
-        if (mask(withOthers) === mask(is) && figuresAgree) accepted = A.noteRuns
+        // The runs sentence and the server power sentence follow the runs drawn (the accepted differences' own
+        // reasons), each checked against what the runs drawn say in the reference index, not against the note itself
+        // (tooling task 2b; the round's Codex code review #5: masked whole, any words passed); the rest is word for word.
+        const drawn = /** @type {{ hw: string, n: number, layout?: string, ver: string }[]} */ (newRuns.map((id) => /** @type {any} */ (ctx.index.runs.find((x) => x.id === id))).filter((r) => r !== undefined))
+        // Each family's server power where the old note does not name it: the old page's field when it shows one, else
+        // the address's kw_<family>, else the old viewer's own default (its common.js SERVER_KW).
+        const settings = /** @type {Record<string, string>} */ (parseAddress(ctx.newHash).settings)
+        const fields = Object.fromEntries(
+          Object.entries(FAMILY_OF_KEY).map(([k, family]) => [family, /** @type {Record<string, string>} */ (old.serverPower ?? {})[k] ?? settings[k] ?? OLD_SERVER_KW()[k.slice(3)]]).filter(([, v]) => v !== undefined),
+        )
+        if (drawn.length === newRuns.length && noteFollowsRuns(withOthers, is, drawn, NOTE_WORDS, kw, fields)) accepted = A.noteRuns
       }
     }
     fact(NOTE_FACT, want, is, same, accepted)
@@ -1996,6 +2059,9 @@ export async function explorerParity({ browser, oldBase, newBase, filter, parts 
   const { candidates } = await load('/src/domain/explorer/compare.ts')
   const { generationRuns } = await load('/src/domain/versions.ts')
   NOTE_WORDS.inPortalWords = (await load('/src/domain/explorer/method-words.testing.ts')).inPortalWords
+  const platforms = await load('/src/domain/platforms.ts')
+  NOTE_WORDS.hardwareLabel = platforms.hardwareLabel
+  NOTE_WORDS.family = platforms.family
   /** @type {{ id: string, label: string }[]} */
   const metrics = METRICS.filter((/** @type {{ built: boolean }} */ m) => m.built).map((/** @type {{ id: string, label: string }} */ m) => ({ id: m.id, label: m.label }))
   const index = JSON.parse(readFileSync(join(SITE_OLD, 'data', 'index.json'), 'utf8'))

@@ -1,5 +1,5 @@
 // Stand-in for scripts/export-baseline.mjs --compare <dir> --raw: copies the baseline's files (all, or the scenario's
-// few) into its latest folder and prints the real script's tally lines and ALL PASS.
+// few) into its latest folder and prints the real script's tally lines and ALL PASS (or the scenario's lines and last).
 import { cpSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { called, during, scenario } from './common.mjs'
@@ -23,5 +23,9 @@ for (const f of files) {
   tally[kind].n++
 }
 for (const [kind, t] of Object.entries(tally)) console.log(`${kind}: ${t.n} of ${t.n} pass, ${t.n} byte-equal to the baseline`)
+// Tooling task 2b: a scenario's own lines (a failed assertion, a diagnostic, `repeat` copies of the first for a long
+// output), and `kill`: the job ended by SIGKILL before its verdict (Codex #28 of tooling 2).
+for (const [i, line] of (s.lines ?? []).entries()) console.log(i === 0 && s.repeat ? `${line}\n`.repeat(s.repeat).slice(0, -1) : line)
+if (s.kill) process.kill(process.pid, 'SIGKILL')
 console.log(s.last ?? '\nALL PASS')
-process.exit(s.exit ?? 0)
+process.exitCode = s.exit ?? 0

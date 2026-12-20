@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { createReadStream, statSync } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -93,4 +94,7 @@ export default defineConfig({
   // The fixed ports, moved by PORTAL_PORT_OFFSET for a second port set (scripts/ports.mjs; tooling task 1).
   server: { host: '127.0.0.1', port: shifted(PORTS.dev), strictPort: true },
   preview: { host: '127.0.0.1', port: shifted(PORTS.preview), strictPort: true },
+  // Unit tests in at most four worker processes (tooling task 2b): a run sized to the machine started about 17 workers of
+  // 1.5 to 2.4 GB each, which outlived the run that started them and pushed the machine into swap.
+  test: { pool: 'forks', maxWorkers: 4 },
 })

@@ -4,7 +4,7 @@
 // which do what a scenario (.local/scenario.json) asks and write where the real ones write. The wrapper under test is
 // the real file, run as `node scripts/<wrapper>.mjs` from the fake portal.
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,6 +69,10 @@ export function fakePortal(scenario = {}) {
   put('tests/exports-plan.txt', `// the fake portal's export plan\ncount ${EXPORT_FILES.length}\n${EXPORT_FILES.join('\n')}\n`)
   put(`${base}/manifest.json`, JSON.stringify({ cases: [{ name: '01-a', files: EXPORT_FILES.slice(0, 3).map((file) => ({ file })) }, { name: '02-b', files: [{ file: EXPORT_FILES[3] }] }] }))
   put('.local/scenario.json', JSON.stringify(scenario))
+  // The portal's tsc (tooling task 2b, Codex #25 of tooling 2: the typecheck snapshot asks tsc what it reads), a
+  // stand-in that lists the included files and the scenario's `tscReads`.
+  put('node_modules/.bin/tsc', `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' "$(dirname "$0")/../../scripts/fake-tsc.mjs" "$@"\n`)
+  chmodSync(join(root, 'node_modules/.bin/tsc'), 0o755)
   return root
 }
 

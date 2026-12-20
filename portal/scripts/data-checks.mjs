@@ -1460,26 +1460,49 @@ await run(async () => {
       // starts at its first press (text A to Z).
       {
         const page = await open('#data?by=run')
+        // Each column's texts, row by row, as the table shows them (tooling task 2b; the round's Codex code review #10:
+        // the orders the key presses produced are checked, not only the address they wrote).
+        const texts = (/** @type {string} */ column) =>
+          page.evaluate((column) => {
+            const heads = [...document.querySelectorAll('main table[data-data-runs] thead th')]
+            const at = heads.findIndex((th) => th.querySelector(`[data-sort-column="${column}"]`))
+            return [...document.querySelectorAll('main table[data-data-runs] tbody tr[data-run-id]')].map((tr) => (/** @type {HTMLTableRowElement} */ (tr).cells[at]?.textContent ?? '').trim())
+          }, column)
+        // English order, a blank cell last either way; Hardware by its name, then the card count as a number, then the
+        // layout (the cell is "<name> ×<n>[ <layout>]").
+        const text = (/** @type {string} */ a, /** @type {string} */ b) => a.localeCompare(b, 'en')
+        const hardware = (/** @type {string} */ a, /** @type {string} */ b) => {
+          const pa = /^(.*) ×(\d+)(?: (.*))?$/.exec(a) ?? [a, a, '0', '']
+          const pb = /^(.*) ×(\d+)(?: (.*))?$/.exec(b) ?? [b, b, '0', '']
+          return text(pa[1] ?? '', pb[1] ?? '') || Number(pa[2]) - Number(pb[2]) || text(pa[3] ?? '', pb[3] ?? '')
+        }
+        const inOrder = (/** @type {string[]} */ xs, /** @type {1 | -1} */ way, by = text) =>
+          xs.length > 0 && xs.every((x, i) => i === 0 || x === '' || ((xs[i - 1] ?? '') !== '' && way * by(xs[i - 1] ?? '', x) <= 0))
         const def = await sortState(page)
         await page.locator('main [data-sort-column="model"]').focus()
         await page.keyboard.press('Enter')
         await page.waitForTimeout(250)
         const a = await sortState(page)
+        const aModels = await texts('model')
         await page.keyboard.press('Space')
         await page.waitForTimeout(250)
         const b = await sortState(page)
+        const bModels = await texts('model')
         await page.keyboard.press('Tab')
         await page.keyboard.press('Enter')
         await page.waitForTimeout(250)
         const c = await sortState(page)
+        const cHardware = await texts('hardware')
+        const pressed = { modelAZ: inOrder(aModels, 1), modelZA: inOrder(bModels, -1), hardwareAZ: inOrder(cHardware, 1, hardware), rows: [aModels.length, bModels.length, cHardware.length] }
+        const pressedOk = pressed.modelAZ && pressed.modelZA && pressed.hardwareAZ && pressed.rows.every((n) => n === def.rows.length)
         const models = await page.evaluate(() => [...document.querySelectorAll('main table[data-data-runs] tbody tr[data-run-id]')].map((tr) => /** @type {HTMLTableRowElement} */ (tr).cells[2]?.textContent ?? ''))
         await page.evaluate(() => location.hash = '#data?by=run&rsort=model')
         await page.waitForTimeout(250)
         const az = await page.evaluate(() => [...document.querySelectorAll('main table[data-data-runs] tbody tr[data-run-id]')].map((tr) => /** @type {HTMLTableRowElement} */ (tr).cells[2]?.textContent ?? ''))
         const sortedAZ = [...az].every((m, i) => i === 0 || (az[i - 1] ?? '').localeCompare(m, 'en') <= 0)
         verdict('sort the heads by keyboard: Enter on Model sorts A to Z (rsort=model), Space reverses (-model), focus and its ring stay on the button; Tab to Hardware and Enter starts it at A to Z; the rows by the model id shown',
-          settingsOf(a.hash).rsort === 'model' && a.focus === 'model' && a.ring && settingsOf(b.hash).rsort === '-model' && b.focus === 'model' && b.ring && settingsOf(c.hash).rsort === 'hardware' && c.focus === 'hardware' && c.ring && c.length === def.length && sortedAZ && models.length === 212,
-          { a: [a.hash, a.focus, a.ring], b: [b.hash, b.focus, b.ring], c: [c.hash, c.focus, c.ring], sortedAZ })
+          settingsOf(a.hash).rsort === 'model' && a.focus === 'model' && a.ring && settingsOf(b.hash).rsort === '-model' && b.focus === 'model' && b.ring && settingsOf(c.hash).rsort === 'hardware' && c.focus === 'hardware' && c.ring && c.length === def.length && pressedOk && sortedAZ && models.length === 212,
+          { a: [a.hash, a.focus, a.ring], b: [b.hash, b.focus, b.ring], c: [c.hash, c.focus, c.ring], pressed, sortedAZ })
         await close(page)
       }
 
@@ -1656,20 +1679,30 @@ await run(async () => {
       /** @type {unknown[]} */
       const bad5 = []
       let n5 = 0
+      // The files expected, from the old page's own list per link (tooling task 2b; the round's Codex code review #12: a
+      // tile missing was skipped, and 240 of 360 passed): the runs CSV under every value, and a first tile of each kind
+      // the old page offers on that link. Each one missing is a failure, and the count must be exactly this.
+      let want5 = 0
       for (const name of five) {
         const link = /** @type {{ name: string, new: string }} */ (all.find((l) => l.name === name))
         const ref = refOf(link)
         const values = [...TILE.map((v) => ({ psort: v })), ...TILE.map((v) => ({ msort: v })), ...RUN.map((v) => ({ rsort: v }))]
+        const kinds = /** @type {const} */ (['platform', 'model']).filter((kind) => (manifest.links.find((l) => l.name === ref)?.files ?? []).some((f) => f.kind === kind))
+        want5 += values.length * (1 + kinds.length)
         for (const v of values) {
           const hash = withSort(link.new, v)
           await openDataNew(page, app.base, hash)
           const r = await download(page, () => page.locator('main [data-data-csv]').click(), { settle: 150 })
           n5++
           if (sha(r.bytes) !== oldFile(manifest, ref, 'runs', '').sha256) bad5.push({ name, v, kind: 'runs' })
-          for (const kind of /** @type {const} */ (['platform', 'model'])) {
+          for (const kind of kinds) {
             await chooseDataTab(page, kind)
-            const first = await page.locator(`main [data-data-tab-panel="${kind}"] [data-tile]`).first().getAttribute('data-tile').catch(() => null)
-            if (!first) continue
+            // Read at once, as the pass over every link does: a tile not drawn is not waited for.
+            const first = (await page.locator(`main [data-data-tab-panel="${kind}"] [data-tile]`).evaluateAll((bs) => bs.map((b) => b.getAttribute('data-tile'))))[0] ?? null
+            if (!first) {
+              bad5.push({ name, v, kind, missing: 'no tile drawn where the old page offers files' })
+              continue
+            }
             const f = await download(page, () => tile(page, kind, first).click(), { settle: 150 })
             n5++
             if (sha(f.bytes) !== oldFile(manifest, ref, kind, first).sha256) bad5.push({ name, v, kind, key: first })
@@ -1677,7 +1710,7 @@ await run(async () => {
         }
       }
       verdict('sortfiles on five links, under every value of psort, msort and rsort (24): the runs CSV and the first platform and model tile drawn, each byte-equal to the old page\'s',
-        bad5.length === 0 && n5 >= 5 * 24 * 2, bad5.length ? bad5.slice(0, 8) : `${n5} files`)
+        bad5.length === 0 && n5 === want5 && want5 >= 5 * 24 * 2, bad5.length ? bad5.slice(0, 8) : `${n5} of ${want5} files`)
       await close(page)
     }
   } catch (e) {

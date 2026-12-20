@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'vite'
 import { FactRecord, recordingModule, saveAsked, withBands } from './fact-record.mjs'
-import { failedAssertion, PORTAL, SITE_NEW } from './harness.mjs'
+import { failedAssertion, PORTAL, printDiagnostic, SITE_NEW } from './harness.mjs'
 import { runOut } from './run-out.mjs'
 import { CASES, facts5, FEATURED_DIR, readSummaryLinks, readSummaryOld, SUMMARY_LINK_COUNT, summaryOldPage } from './summary-old.mjs'
 import { drawnShow, expectedFeaturedLine, expectedShowDrawn, expectedStep, showValues } from './show-facts.mjs'
@@ -703,6 +703,12 @@ export async function summaryParity({ browser, oldBase, newBase, filter }) {
     console.log(`DIFFERENT  the link list holds ${SUMMARY_LINK_COUNT} links\n     old: ${SUMMARY_LINK_COUNT}\n     new: ${all.length}`)
     failedAssertion(`the link list holds ${SUMMARY_LINK_COUNT} links`)
     bad++
+  }
+  // A filter that keeps no link: the reader's selection is empty and nothing can be compared, so no coverage assertion
+  // is asked; the runner says so as a diagnostic (tooling task 2b, the Codex review of tooling task 2, #19).
+  if (filter && !links.length) {
+    printDiagnostic('a filter that keeps at least one RNGD vs GPU link', '', `DIFFERENT  RNGD vs GPU compares at least one fact\n     no link matched "${filter}"`)
+    return bad + 1
   }
   const vite = await createServer({
     configFile: false,

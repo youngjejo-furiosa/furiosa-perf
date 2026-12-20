@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
-import { conditionsLine, diagnosticLine, siteStaleness, verdictIdLine } from './gate-lib.mjs'
+import { conditionsLine, diagnosticLine, exitWhenFlushed, siteStaleness, verdictIdLine } from './gate-lib.mjs'
 import { PORTS, shifted } from './ports.mjs'
 import { runOut } from './run-out.mjs'
 
@@ -377,7 +377,9 @@ export async function run(main) {
   } finally {
     await stop()
   }
-  process.exit(interrupted ? 130 : code)
+  // Not a bare process.exit(): output still queued for a pipe, the diagnostic above among it, would be cut off
+  // (tooling task 2b, Codex #23 of tooling 2).
+  await exitWhenFlushed(interrupted ? 130 : code)
 }
 
 /**

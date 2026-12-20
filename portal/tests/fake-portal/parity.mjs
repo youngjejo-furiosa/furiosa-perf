@@ -10,6 +10,8 @@ const n = called('parity')
 const all = scenario().parity ?? {}
 const s = all.runs?.[n] ?? all
 during(s.during)
+// Tooling task 2b: the job ended by SIGKILL before its verdict (Codex #28 of tooling 2).
+if (s.kill) process.kill(process.pid, 'SIGKILL')
 const argv = process.argv.slice(2)
 const at = argv.indexOf('--only')
 const SUITES = ['run-details', 'explorer', 'summary', 'data', 'releases']
