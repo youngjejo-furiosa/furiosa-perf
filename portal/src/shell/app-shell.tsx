@@ -1,5 +1,5 @@
 import { FuriosaSymbol, NavBar, ScrollArea, Tabs, TabsList, TabsTrigger, ToastProvider } from '@furiosa-ai/ui-kit/components'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useHrefFor, useOpenPage, type PageId } from '../settings'
 import { NAV_PAGES } from './pages'
 import { useSelectKeepsFocus } from './select-focus'
@@ -17,23 +17,13 @@ export interface AppShellProps {
 
 // The five pages as the kit's Tabs, with no panels: selecting a tab goes to its page (a new history entry, as a link
 // did), and the current page is the selected tab. Kit Tabs have no link form, so a tab cannot be opened in a new
-// browser tab. With no panels, the selected tab's aria-controls names no element (axe: aria-valid-attr-value; the
-// kit's own catalog lists the same for its panel-less demos); a page as the panel would make the whole page a tab stop.
+// browser tab. With no panels, the kit leaves aria-controls out (K25); a page as the panel would make the whole page a
+// tab stop. With no page current (Run details), the kit gives the first tab the list's one tab stop (K23).
 // ui-kit-gap: a narrow form for page tabs in the NavBar (kit ask K6). The tabs are drawn twice, once in the bar and
 // once in a row under it; CSS (styles.css) shows one and sets the other to display: none, so only one set reaches
 // assistive technology. The row is a sideways ScrollArea: at 375px the five tabs are wider than the window.
 function PageTabs({ current, variant, row }: { current: PageId | null; variant: PageTabsVariant; row: boolean }): React.JSX.Element {
   const open = useOpenPage()
-  const navRef = useRef<HTMLElement>(null)
-  // ui-kit-gap: kit Tabs with no tab selected leave the whole list out of the tab order (each trigger gets
-  // tabIndex -1, and a trigger takes no tabIndex of ours). With no page current, the first tab takes the list's one
-  // tab stop, as in the ARIA tabs pattern; once a tab is selected, every tab gets back the kit's own value.
-  useLayoutEffect(() => {
-    const tabs = [...(navRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])]
-    tabs.forEach((tab, at) => {
-      tab.tabIndex = (current === null ? at === 0 : tab.getAttribute('aria-selected') === 'true') ? 0 : -1
-    })
-  }, [current])
   // ui-kit-gap: NavBar tabs: full-height tabs with the underline on the bar's edge. Underline only: each tab fills
   // the bar (or the row) from top to bottom edge, and the current tab's underline lies on that edge (styles.css).
   const edge = variant === 'underline'
@@ -50,7 +40,7 @@ function PageTabs({ current, variant, row }: { current: PageId | null; variant: 
     </Tabs>
   )
   return (
-    <nav aria-label="Pages" className={`${row ? 'portal-nav-row' : 'portal-nav-in-bar'}${edge ? ' portal-edge' : ''}`} ref={navRef}>
+    <nav aria-label="Pages" className={`${row ? 'portal-nav-row' : 'portal-nav-in-bar'}${edge ? ' portal-edge' : ''}`}>
       {row ? (
         <ScrollArea orientation="horizontal" label="Page tabs" className={edge ? 'portal-nav-row-scroll portal-edge-scroll' : 'portal-nav-row-scroll'}>
           {tabs}

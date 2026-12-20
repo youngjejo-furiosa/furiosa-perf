@@ -31,12 +31,12 @@
 .ranked-bars-bars-cell {
   inline-size: 45%;
 }
-/* ui-kit-gap: more room above and below a row's bars, inside the portal's own cell (kit ask K19): the kit's Table has
- * no custom property for a row's or a cell's block padding, only `size`. With the cell's own 4 px and the two lines of
- * values, a row is about 56 px (designer, 10 Dec). */
-.ranked-bars-track,
-.ranked-bars-values {
-  padding-block: var(--ui-space-2);
+/* More room above and below a row's bars and values (designer, 10 Dec: about 56 px a row), through the kit's own
+ * local (K19): 12 px on the two cells whose content sets a row's height. The name cell keeps the kit's 4 px, so a row
+ * with notes or a wrapped name is no taller than its content needs (on the whole row, those grew by 16 px). */
+.ranked-bars-bars-cell,
+.ranked-bars-values-cell {
+  --ui-table-pad-y: var(--ui-space-3);
 }
 /* The track keeps 128 px where the table is wider than a narrow window and scrolls: a crushed track would draw no
  * bar a reader could compare. */

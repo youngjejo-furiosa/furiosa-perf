@@ -49,6 +49,8 @@
 //             16 px medium in the kit's sans (rows: the shared row-title class, 16/24; tiles: the kit Item's title at
 //             the md size, 16/22.4); a row's notes stay 12 px mono, regular; at 1440 no name is cut and the table
 //             doesn't scroll sideways. Names that wrap are listed, not failed
+//   rows      kit 0.1.2 upgrade (K19): at 1440 and 375 every ranked row whose name is one line is 56 to 57 px (within
+//             0.5), none shorter, and the head row keeps the kit's height
 //   race      the stale-result race (Codex #24): a run file of comparison A held, B chosen and drawn, then A answers
 //             late (or fails late, or Back is pressed while A loads): the page ends showing B, its controls, run IDs,
 //             values, tiles and chart those of B opened fresh
@@ -68,7 +70,10 @@ import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'models', 'names', 'perbatch']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'models', 'names', 'rows', 'perbatch']
+// The ranked table's head row, as the kit draws it at its default size, by window width (measured on kit 0.1.0,
+// 17 Dec; at 375 a head wraps): `rows` holds that the room added to the body rows (K19) never reaches the head.
+const RANKED_HEAD = /** @type {Record<number, number>} */ ({ 1440: 36, 375: 39.69 })
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -952,6 +957,44 @@ await run(async () => {
           })
           await page.close()
         }
+      }
+    }
+
+    // ---- rows (kit 0.1.2 upgrade, K19) -------------------------------------------------------------------------------
+    if (parts.includes('rows')) {
+      // The ranked rows' room above and below the bars (designer, 10 Dec: about 56 px a row). A row whose name is one
+      // line is 56 to 57 px (within half a pixel: rows measured 56.19 and 57 on kit 0.1.0, 17 Dec); a row
+      // whose name wraps is taller, never shorter. The head row keeps the kit's height: the room is the body rows'.
+      for (const [w, h] of [[1440, 1000], [375, 800]]) {
+        const page = await open('#summary?show=all', w, h)
+        const r = await page.evaluate(() => {
+          const lines = (/** @type {Node} */ node) => {
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            return new Set([...range.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top))).size
+          }
+          const height = (/** @type {Element} */ e) => Math.round(e.getBoundingClientRect().height * 100) / 100
+          return {
+            head: [...document.querySelectorAll('.ranked-bars thead tr')].map(height),
+            rows: [...document.querySelectorAll('.ranked-bars tbody tr')].map((tr) => {
+              const th = tr.querySelector('th[scope="row"]')
+              const name = th ? [...th.childNodes].find((n) => n.nodeType === 3) : undefined
+              return { name: name?.textContent ?? '', height: height(tr), lines: name ? lines(name) : 0 }
+            }),
+          }
+        })
+        await page.close()
+        const one = r.rows.filter((x) => x.lines === 1)
+        const head = RANKED_HEAD[w] ?? 0
+        const fits = (/** @type {number} */ h) => h >= 55.5 && h <= 57.5
+        const ok = one.length > 0 && one.every((x) => fits(x.height)) && r.rows.every((x) => x.height >= 55.5) && r.head.length === 1 && Math.abs((r.head[0] ?? 0) - head) <= 0.5
+        verdict(`rows ranked rows at ${w}: 56 to 57 px (within 0.5) where the name is one line, none shorter; the head row ${head} px (K19)`, ok, {
+          rows: r.rows.length,
+          heights: [...new Set(r.rows.map((x) => x.height))],
+          off: r.rows.filter((x) => (x.lines === 1 && !fits(x.height)) || x.height < 55.5).slice(0, 3),
+          wrapped: r.rows.filter((x) => x.lines > 1).map((x) => `${x.name} ${x.height}`),
+          head: r.head,
+        })
       }
     }
 

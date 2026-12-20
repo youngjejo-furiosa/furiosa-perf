@@ -128,4 +128,12 @@ describe('the shell', () => {
       expect(main.includes('<p class="page-head-description">This page is not rebuilt yet.</p>')).toBe(!rebuilt)
     }
   })
+
+  it('leaves the tab stop to the kit: the shell writes no tabIndex of its own (K23, fixed in the pinned kit)', async () => {
+    // A server render can't show the stop the kit gives a list with no selected tab (it is set once the list has
+    // mounted): browser-checks.mjs `tabs-reach` and `tabs-keys` hold it, at 1440 and 375 px.
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('./app-shell.tsx', import.meta.url), 'utf8')
+    expect(src).not.toMatch(/\.tabIndex\s*=/)
+  })
 })

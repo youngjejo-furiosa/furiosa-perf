@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { fadeShows } from './edge-fade'
 
 // F30, the designer's pick of 17 Dec: option A, with the scrolling regions' content easing out at their top edge under
-// the title's strip instead of being cut hard there. ui-kit-gap: kit 0.1.0's ScrollArea has no edge fade (kit ask
+// the title's strip instead of being cut hard there. ui-kit-gap: the pinned kit's ScrollArea has no edge fade (kit ask
 // candidate K75). The fade is a mask on each region's viewport, shown only while the region is scrolled away from its
 // top, so the first screen is unchanged.
 

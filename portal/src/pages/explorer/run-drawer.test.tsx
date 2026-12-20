@@ -226,3 +226,13 @@ describe('RunDrawer: the method and the link (D46 items 4 and 5)', () => {
     expect(tag).not.toContain('data-variant="inline"')
   })
 })
+
+describe('RunDrawer: one dialog for every opening (K37, fixed in the pinned kit)', () => {
+  it('the sheet takes no key: the kit ignores the late close notice of a close it made, so no new dialog per opening', async () => {
+    // A server render can't show a late close notice: explorer-drawer.mjs `forward` holds it in the browser.
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('./run-drawer.tsx', import.meta.url), 'utf8')
+    expect(src).not.toMatch(/<Sheet\b[^>]*\bkey=/)
+    expect(src).not.toMatch(/openings/)
+  })
+})

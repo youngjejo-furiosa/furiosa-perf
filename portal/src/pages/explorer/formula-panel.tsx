@@ -202,9 +202,9 @@ function Names({ names }: { names: readonly string[] }) {
 // One parameter's field. The address's text is shown as written ("1e3" stays "1e3"); what is typed is read by the old
 // field's grammar, scientific notation included (Codex 5): a number is written as itself, an emptied field removes the
 // key, and text that is no number writes nothing and the field shows the address's value again.
-// ui-kit-gap: the kit's NumberField (0.1.0) drops every character but digits, "." and "-" before it reads what is
-// typed, so "1e3" becomes 13 and "1e-3" is refused (Codex 5). The kit's plain Input, with the portal's own reading
-// (custom-y.ts paramTyped), stands in until the NumberField takes scientific notation (kit ask candidate K41).
+// A portal choice, not a kit gap: the kit's NumberField reads scientific notation since K41 was fixed, but it shows a
+// figure as a number ("1,000"), and this field shows the address's text as written (a link holding "1e3" shows "1e3").
+// So the kit's plain Input stays, with the portal's own reading (custom-y.ts paramTyped).
 function ParamField({ value, at, label, paramKey, onParam }: { value: string; at: string; label: string; paramKey: string; onParam: FormulaPanelProps['onParam'] }) {
   return (
     <TextField

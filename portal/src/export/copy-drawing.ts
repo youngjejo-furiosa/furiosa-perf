@@ -1,14 +1,14 @@
 // ui-kit-gap: chart export (K3). The kit's charts have no export, so the picture is made from a copy of the kit's own
 // drawing (D73; slice 4 task 11): its `svg` element, cloned, with every computed paint, stroke and type property written
 // into the copy, so the copy draws as the page does with none of the page's stylesheets and no `var()` left. The copy
-// relies on the drawing's shape in kit 0.1.0, named here once: a chart's `svg` by its kit class, and the marks that say
+// relies on the drawing's shape in the pinned kit (on scripts/kit-markup.mjs's list), named here once: a chart's `svg` by its kit class, and the marks that say
 // something is drawn. findDrawing fails when the drawing is not found or has no mark where one is expected; the
 // browser check (scripts/explorer-export.mjs) goes red then. Interactive attributes (the tab stop, the role and the
 // name the page gives it) are left out of the copy: a file has no focus.
 import type { Placed } from './compose'
 import type { UsedFont } from './fonts'
 
-// The kit's drawings as the copy reads them (kit 0.1.0).
+// The kit's drawings as the copy reads them (the pinned kit; scripts/kit-markup.mjs lists the names).
 export const DRAWING = {
   curve: { svg: 'svg.ui-pareto-chart-svg', mark: '.ui-pareto-chart-curve' },
   bars: { svg: 'svg.ui-bar-chart-svg', mark: '.ui-bar-chart-bar' },

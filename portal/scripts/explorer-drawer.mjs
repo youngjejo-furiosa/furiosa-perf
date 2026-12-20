@@ -448,8 +448,8 @@ await run(async () => {
       await page.evaluate(() => {
         const held = /** @type {Event[]} */ ([])
         Object.assign(window, { __held: held })
-        // On the dialog itself: once Forward has put a new element in its place, the old one is detached and its event
-        // no longer reaches the window.
+        // On the dialog itself, which is the same element through Back and Forward since the drawer no longer takes a
+        // new one per opening (K37, fixed in the pinned kit).
         const d = /** @type {HTMLDialogElement} */ (document.querySelector('dialog.run-drawer'))
         d.addEventListener(
           'close',

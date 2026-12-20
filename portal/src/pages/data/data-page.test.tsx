@@ -148,7 +148,11 @@ describe('DataView: "Download by", three tabs (F20, F21)', () => {
       for (const t of tabs) {
         const tag = panelTag(tabPanel(h, t.value))
         expect(tag).toMatch(/role="tabpanel"/)
-        expect(tag).toContain(`id="${t.controls}"`)
+        // The kit's Tabs (K25, fixed in the pinned kit) names a panel in `aria-controls` only once the panel has
+        // mounted, which a server render never reaches: the markup here has none. In the browser each tab controls its
+        // panel: data-checks.mjs `tabs` ("one panel reached, named by its tab", `paired`) holds that.
+        expect(t.controls).toBe('')
+        expect(tag).toMatch(/\sid="[^"]+"/)
         expect(tag).toContain(`aria-labelledby="${t.id}"`)
         expect(/\shidden=""/.test(tag)).toBe(t.value !== shown)
       }

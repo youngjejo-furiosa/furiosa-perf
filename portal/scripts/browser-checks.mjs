@@ -118,6 +118,11 @@
 //               under overlay and classic scroll bars). Every part is red-or-green on its own with --only; on the build
 //               before the round the parts that measure a reported fault go red
 //
+// The pinned kit (kit 0.1.2 upgrade, U0), on the same assembled site:
+//   kit-probes        scripts/kit-probes.mjs: seven reader-facing faults of kit 0.1.0 that 0.1.2 fixed (K41 and K55 in
+//               the number fields, K40 legend names and K42 empty words at 375, K34 the drawer's ring, K25 aria-controls,
+//               K26 a resting pointer in a Select), each red on 0.1.0
+//
 //   npm run checks                         every check
 //   npm run checks -- 1c                   only the checks whose name starts with "1c"
 //   npm run checks -- explorer-layout --only views   one Explorer script, with its own arguments

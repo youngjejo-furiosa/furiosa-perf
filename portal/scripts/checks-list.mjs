@@ -18,6 +18,7 @@ export const CHECK_SCRIPTS = [
   ['data-checks', 'data-checks.mjs', []],
   ['releases-checks', 'releases-checks.mjs', []],
   ['scroll-checks', 'scroll-checks.mjs', ['--gated']],
+  ['kit-probes', 'kit-probes.mjs', []],
 ]
 
 /**
@@ -26,13 +27,13 @@ export const CHECK_SCRIPTS = [
  * note's 150 ms hover rest (explorer-chart's `note`, summary-checks, releases-checks) have lanes of their own, as the
  * plan asks. The rest are balanced by the seconds each took in a serial run on 16 Dec at c78d202 (tooling-1 report):
  * scroll 338; summary 155 + chart 46; releases 168; layout 56 + options 73 + drawer 71 + batches 34 + resolved 16;
- * data 89 + export 54 + views 33 + image 22.
+ * data 89 + export 54 + views 33 + image 22. The kit probes (kit 0.1.2 upgrade, a few seconds) follow Releases.
  * @type {readonly (readonly string[])[]}
  */
 export const LANES = [
   ['scroll-checks'],
   ['summary-checks', 'explorer-chart'],
-  ['releases-checks'],
+  ['releases-checks', 'kit-probes'],
   ['explorer-layout', 'explorer-options', 'explorer-drawer', 'explorer-batches', 'explorer-resolved'],
   ['data-checks', 'explorer-export', 'explorer-views', 'explorer-image'],
 ]

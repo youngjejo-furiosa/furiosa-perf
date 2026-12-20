@@ -120,10 +120,20 @@ describe('RankedBars', () => {
       'RNGD ×4: 0 RTX PRO 6000 ×4: 512',
     ])
   })
-  it('the kit gaps are marked in the source (K14 bars and key, K19 row padding)', async () => {
+  it('the kit gaps are marked in the source (K14 bars and key)', async () => {
     const { readFileSync } = await import('node:fs')
     const css = readFileSync(new URL('./ranked-bars.css', import.meta.url), 'utf8')
     expect(css).toMatch(/ui-kit-gap:[^*]*K14/)
-    expect(css).toMatch(/ui-kit-gap:[^*]*K19/)
+  })
+  it('the rows\' room comes from the kit\'s --ui-table-pad-y on the bars and values cells, none of our own inside them (K19)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync(new URL('./ranked-bars.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => ({ selector: (m[1] ?? '').replace(/\s+/g, ' ').trim(), body: m[2] ?? '' }))
+    // On the two cells whose content sets a row's height: the name cell keeps the kit's own padding, so a row with
+    // notes, or a wrapped name, is no taller than before (measured both ways, kit 0.1.2 upgrade U2).
+    expect(rules.filter((r) => /--ui-table-pad-y/.test(r.body)).map((r) => [r.selector, /--ui-table-pad-y:\s*var\(--ui-space-3\)/.test(r.body)])).toEqual([
+      ['.ranked-bars-bars-cell, .ranked-bars-values-cell', true],
+    ])
+    expect(rules.filter((r) => /ranked-bars-(track|values)\b/.test(r.selector) && /padding/.test(r.body))).toEqual([])
   })
 })

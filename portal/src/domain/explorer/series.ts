@@ -204,7 +204,7 @@ export interface SeriesOptions {
 // lead's run. A text-only line takes its run's colour in the second shade (the kit has no dash on this chart: K2), its
 // run's name with "text only" and the shape, and an ID of its own keyed by its run (Codex 2: two image runs can share
 // one Text run, and the kit refuses two series of one ID). Its curve is read from the Text run's points.
-// ui-kit-gap: a dash for a line (K2). ParetoChart 0.1.0 has no dash or other style for a line that is a variant of
+// ui-kit-gap: a dash for a line (K2). The pinned kit's ParetoChart has no dash or other style for a line that is a variant of
 // another, so a text-only line is told from its run by the second shade alone.
 export function buildSeries(
   shown: readonly { run: RunSummary; points: readonly Point[] }[],
@@ -246,8 +246,8 @@ function andList(xs: readonly string[]): string {
   return xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 }
 
-// The line under the chart when two or more lines end up in one colour (D39): the kit has two shades for each hardware
-// at 0.1.0 (K2). Each colour shared is named by the lines' own names, in chart order; undefined when none is. A
+// The line under the chart when two or more lines end up in one colour (D39): the pinned kit has two shades for each
+// hardware (K2). Each colour shared is named by the lines' own names, in chart order; undefined when none is. A
 // text-only line (D69) is not in Batches, so where one shares a colour the last sentence says Batches names the runs.
 // In an exported file (task 13) the last sentence is left out: the file holds neither the read-out nor Batches.
 export function colourNote(series: readonly ExplorerSeries[], where: 'page' | 'file' = 'page'): string | undefined {
@@ -279,7 +279,7 @@ export function toParetoSeries(series: readonly ExplorerSeries[]): ParetoChartSe
 }
 
 // ui-kit-gap: series key (K1). The colour ParetoChart gives a line under palette="coloured", copied from the kit at
-// 0.1.0 (utils/chart/colour.js shadeColor): the brand red or its second shade; a hue slot 1-5 or its second shade;
+// 0.1.0 and unchanged in 0.1.2 (utils/chart/colour.js shadeColor): the brand red or its second shade; a hue slot 1-5 or its second shade;
 // past the fifth, a grey. A browser check compares these with the chart's strokes, so a change in the kit shows.
 export function swatchColor(identity: SeriesIdentity): string {
   if (identity.brand) return identity.shade === 2 ? 'var(--ui-color-chart-brand-second)' : 'var(--ui-color-chart-brand)'
@@ -355,7 +355,7 @@ export function viewCallout(
 // SLO as the kit draws them. It leaves a short arrow out and keeps the number (SLO 76 and 81.4), so the arrow does not
 // decide it. But on a log axis the kit leaves off every value of zero or less, and where that leaves the brand curve
 // (the kit's baseline: the first brand series) or the one read against without a value on each side of the SLO, it
-// draws no number (B2 task 9, Codex code review #1: a custom Y of 4 − n). This follows the kit at 0.1.0
+// draws no number (B2 task 9, Codex code review #1: a custom Y of 4 − n). This follows the pinned kit
 // (utils/pareto-chart-layout.js: the points kept, then a callout only where both curves have a value at its x). The
 // caption writes the figure exactly when this is false; the browser checks compare it with the drawn chart on every link.
 export function figureOnChart(c: ChartCallout, slo: number, drawn: { series: readonly ExplorerSeries[]; yScale: YScale }): boolean {

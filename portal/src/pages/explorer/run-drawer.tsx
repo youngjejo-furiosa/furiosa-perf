@@ -67,19 +67,13 @@ export function RunDrawer({ model, runs, detailsHref, onRun, onBatch, onClose, o
     if (wasOpen.current && !open && last.current) onClosed?.(last.current.model.run.id)
     wasOpen.current = open
   }, [open, onClosed])
-  // ui-kit-gap: a late close notice (kit ask candidate K37). Each opening gets a new dialog element. The kit reports
-  // the dialog's native `close` event as a close whatever the dialog's state when it arrives, and Chrome
-  // queues that event as a task: after a Back, a quick Forward can open the dialog again before the event arrives, and
-  // the kit then reported it as a close of the drawer Forward opened (slice 3 task 10; explorer-drawer.mjs `forward`).
-  // With a new element, the old one and its listener are gone by then. The sheet still stays mounted while it slides out.
-  const openings = useRef(0)
-  const wasOpenDrawn = useRef(false)
-  if (open && !wasOpenDrawn.current) openings.current += 1
-  wasOpenDrawn.current = open
+  // One dialog for every opening: the kit ignores the late close notice of a close it made itself, so a quick Forward
+  // after a Back keeps the drawer it opened (K37; explorer-drawer.mjs `forward`). The sheet stays mounted while it
+  // slides out.
   const shown = last.current
   if (!shown) return null
   return (
-    <Sheet key={openings.current} open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
+    <Sheet open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       {/* ui-kit-gap: a sheet beside a usable page, below the NavBar (kit ask K17). The kit's Sheet is modal, dims the
           page and covers the full height. Its scrim is made transparent through this class (--ui-color-scrim, read
           by the sheet's ::backdrop; decision of 10 Dec), and the class sets the sheet's top edge on the bar's bottom

@@ -62,7 +62,7 @@
 //             Scale, the text-only run, rack power; then Name, Formula and a parameter): no Back step for any; after a
 //             reload each is shown as set and is in the address
 //   allnarrow (task 12) at 375 px with the rack chart on, the formula panel shown and the Export menu open, all at
-//             once: nothing wider than the window
+//             once: nothing wider than the window, the text the kit draws inside its charts included (K40)
 //   keyorder  (task 12; the chart bar, 14 Dec) Tab from the text-only run's Select reaches, in this order and each with
 //             a visible ring: that Select, rack power, the bar's Y axis · metric, X axis, Y scale, Rack chart, "More"
 //             and Export (Scale, inside "More", is no Tab stop), the formula's Name, Formula and parameter fields, then
@@ -1034,8 +1034,8 @@ await run(async () => {
 
     // ---- task 12 ---------------------------------------------------------------------------------------------------
     /** Elements wider than the window, outside the kit's own sideways scroll areas. */
-    // With svg false, the page's own boxes; with svg true, also what the kit draws inside its charts (a legend name that
-    // runs past the right edge at 375 is the kit's, K40: reported, not failed).
+    // With svg false, the page's own boxes; with svg true, what the kit draws inside its charts (since the pinned kit
+    // wraps a long legend name, K40, chart text past the window fails `allnarrow`).
     const tooWide = (/** @type {Page} */ page, svg = false) =>
       page.evaluate((inSvg) => ({
         width: document.documentElement.scrollWidth,
@@ -1127,10 +1127,10 @@ await run(async () => {
       await exportButton.click()
       await page.getByRole('menu', { name: 'Export' }).waitFor({ state: 'visible' })
       await settle(page)
-      const seen = { ...(await tooWide(page, false)), cutInChart: (await tooWide(page, true)).wide.filter((x) => /legend|name/.test(x)), bar: (await bar(page).count()) === 1, rack: (await page.locator('[data-rack]').count()) === 1, panel: (await page.locator('[data-formula-panel]').count()) === 1, menu: await page.getByRole('menu', { name: 'Export' }).isVisible() }
+      const seen = { ...(await tooWide(page, false)), textInChart: (await tooWide(page, true)).wide.filter((x) => /^(text|tspan)\./.test(x)), bar: (await bar(page).count()) === 1, rack: (await page.locator('[data-rack]').count()) === 1, panel: (await page.locator('[data-formula-panel]').count()) === 1, menu: await page.getByRole('menu', { name: 'Export' }).isVisible() }
       if (shots) await fullShot(page, { path: join(shots, 'all-open-375.png') })
       await page.close()
-      verdict('allnarrow at 375 px with the rack chart on, the formula panel shown and the Export menu open: nothing wider than the window (a legend name the kit runs past the edge inside its chart is K40, listed)', seen.bar && seen.rack && seen.panel && seen.menu && seen.width <= 375 && seen.wide.length === 0, seen)
+      verdict('allnarrow at 375 px with the rack chart on, the formula panel shown and the Export menu open: nothing wider than the window, chart text included (K40)', seen.bar && seen.rack && seen.panel && seen.menu && seen.width <= 375 && seen.wide.length === 0 && seen.textInChart.length === 0, seen)
     }
 
     if (parts.includes('keyorder')) {
