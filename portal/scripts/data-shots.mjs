@@ -32,6 +32,12 @@ import { explorerApp, fullShot, launch, run, wholeHeight } from './harness.mjs'
 const BGE = (/** @type {string} */ url) => url.includes('--bge-m3--')
 // The tallest full-page capture taken in one piece (Chrome's limit is 16,384 px).
 const PART = 12000
+// The runs table's head brought into the window (feedback round 1 task 11).
+const toHeads = async (/** @type {Page} */ page) => {
+  // The sorted head where there is one, so at 375 the table's box scrolls sideways to it.
+  await page.evaluate(() => (document.querySelector('main [data-data-runs] thead th[data-sort]') ?? document.querySelector('main [data-data-runs] thead'))?.scrollIntoView({ block: 'center', inline: 'center' }))
+  await page.waitForTimeout(300)
+}
 const tileOf = (/** @type {Page} */ page) => page.locator('main [data-data-tab-panel="model"] [data-data-tiles="model"] [data-tile="bge-m3"]')
 
 /** @type {State[]} */
@@ -54,6 +60,33 @@ const STATES = [
       await page.keyboard.press('Tab')
       await page.keyboard.press('ArrowRight')
       await page.waitForFunction(() => document.querySelector('main [data-data-tab-panel="model"]')?.checkVisibility() === true, null, { timeout: 5000 })
+      await page.waitForTimeout(300)
+    },
+  },
+  // Feedback round 1 task 11 (F22): each tab's order. The old page has no sort, so none has an old picture.
+  { name: 'sort-platform-runs', hash: '#data?psort=runs', shows: 'The Platform tab sorted by Most runs: "Sort by" reads Most runs; the 81-run RNGD tile first', old: false },
+  { name: 'sort-model-points', hash: '#data?by=model&msort=points', shows: 'The Model tab sorted by Most points: "Sort by" reads Most points', old: false },
+  { name: 'sort-model-newest', hash: '#data?by=model&msort=newest', shows: 'The Model tab sorted by Newest run', old: false },
+  {
+    name: 'sort-list-open', hash: '#data?by=model', shows: 'The Model tab\'s "Sort by" list open, by pointer: Name ticked, then Most runs, Most points, Newest run', window: true, old: false,
+    act: async (page) => {
+      await page.locator('main [data-data-sort="model"] [role="combobox"]').click()
+      await page.getByRole('listbox', { name: 'Sort by', exact: true }).waitFor({ state: 'visible' })
+      await page.waitForTimeout(400)
+    },
+  },
+  { name: 'run-heads', hash: '#data?by=run', shows: 'The Run tab at the default order: every sortable head with its two-way mark, none marked', window: true, old: false, act: toHeads },
+  { name: 'run-points-desc', hash: '#data?by=run&rsort=-points', shows: 'The table sorted by Points, largest first (one press): the Points head in the text colour with a down arrow', window: true, old: false, act: toHeads },
+  { name: 'run-points-asc', hash: '#data?by=run&rsort=points', shows: 'The table sorted by Points, smallest first (two presses): the up arrow', window: true, old: false, act: toHeads },
+  { name: 'run-model-asc', hash: '#data?by=run&rsort=model', shows: 'The table sorted by Model, A to Z (one press): the up arrow after the words', window: true, old: false, act: toHeads },
+  { name: 'run-measured-desc', hash: '#data?by=run&rsort=-measured', shows: 'The table sorted by Measured, newest first (one press)', window: true, old: false, act: toHeads },
+  {
+    name: 'run-head-focus', hash: '#data?by=run', shows: 'Failed\'s head pressed by keyboard (focused, Enter): the table sorted by Failed, largest first; focus and its ring stay on the head', window: true, old: false,
+    act: async (page) => {
+      await toHeads(page)
+      await page.locator('main [data-sort-column="failed"]').focus()
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => location.hash.includes('rsort=-failed'), null, { timeout: 5000 })
       await page.waitForTimeout(300)
     },
   },

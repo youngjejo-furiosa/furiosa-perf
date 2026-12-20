@@ -10,13 +10,19 @@
 // keeps every panel in the document and hides the two not shown (`hidden`), so a tile's build keeps going while its tab
 // is not shown, and a reader must read the shown panel only (#19).
 //
-// Pure drawing: the words come from domain/data; the page says which tab is shown and which tiles are busy.
+// Feedback round 1 task 11 (F22): each tile tab has its "Sort by" (TileSortBar) above its line, the Run tab's heads sort;
+// the page says each tab's order (readSorts) and writes a choice.
+//
+// Pure drawing: the words come from domain/data; the page says which tab is shown, each tab's order and which tiles are
+// busy.
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@furiosa-ai/ui-kit/components'
 import { DATA_TABS, type DataTab } from '../../domain/data/filters'
 import { DATA_WORDS, type RunRow, type Tile } from '../../domain/data/page'
+import type { DataSorts, RunColumn, TileSort } from '../../domain/data/sort'
 import { Panel } from '../../shell'
 import { DownloadTiles } from './download-tiles'
 import { RunsTable } from './runs-table'
+import { TileSortBar } from './tile-sort-bar'
 
 export interface DownloadPanelProps {
   tab: DataTab
@@ -28,11 +34,15 @@ export interface DownloadPanelProps {
   busy: ReadonlySet<string>
   onPick(tile: Tile): void
   runHref(id: string): string
+  // Each tab's order (F22), a tile tab's Sort by chosen, and a press on a head of the table.
+  sorts: DataSorts
+  onTileSort(kind: 'platform' | 'model', sort: TileSort): void
+  onRunSort(column: RunColumn): void
 }
 
 const isTab = (v: string): v is DataTab => (DATA_TABS as readonly string[]).includes(v)
 
-export function DownloadPanel({ tab, onTab, platforms, models, rows, busy, onPick, runHref }: DownloadPanelProps): React.JSX.Element {
+export function DownloadPanel({ tab, onTab, platforms, models, rows, busy, onPick, runHref, sorts, onTileSort, onRunSort }: DownloadPanelProps): React.JSX.Element {
   return (
     <Panel title={DATA_WORDS.downloadBy} raised>
       <Tabs value={tab} onValueChange={(v) => isTab(v) && onTab(v)} data-data-tabs="">
@@ -44,13 +54,13 @@ export function DownloadPanel({ tab, onTab, platforms, models, rows, busy, onPic
           ))}
         </TabsList>
         <TabsContent value="platform" data-data-tab-panel="platform">
-          <DownloadTiles kind="platform" tiles={platforms} busy={busy} onPick={onPick} />
+          <DownloadTiles kind="platform" tiles={platforms} busy={busy} onPick={onPick} bar={<TileSortBar kind="platform" sort={sorts.platform} onSort={(s) => onTileSort('platform', s)} />} />
         </TabsContent>
         <TabsContent value="model" data-data-tab-panel="model">
-          <DownloadTiles kind="model" tiles={models} busy={busy} onPick={onPick} />
+          <DownloadTiles kind="model" tiles={models} busy={busy} onPick={onPick} bar={<TileSortBar kind="model" sort={sorts.model} onSort={(s) => onTileSort('model', s)} />} />
         </TabsContent>
         <TabsContent value="run" data-data-tab-panel="run">
-          <RunsTable rows={rows} runHref={runHref} />
+          <RunsTable rows={rows} runHref={runHref} sort={sorts.run} onSort={onRunSort} />
         </TabsContent>
       </Tabs>
     </Panel>

@@ -28,6 +28,10 @@
 // the tile files are clicked the same way, tab by tab (the round plan's Codex review, #19). The panel, its tabs and the
 // arrival are facts of their own, under two listed differences ("Download by tabs", "no rows on each tab"); D125 (7)
 // went. The record follows through a proved map (the task's report).
+// Feedback round 1 task 11 (F22, F23): each tile tab has a "Sort by" above its line and the Run tab's heads sort; with no
+// key every order is the old page's, which the comparisons above already hold link by link. Each tab's sort control on
+// arrival is a fact of its own, under the listed difference "Data sorting"; the tile tabs' lines say "on the Run tab"
+// where the old ones said "shown below" ("Run tab wording"). The record follows through a proved map.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -66,6 +70,9 @@ export const DIFFERENCES = [
   // Feedback round 1 task 10 (F20, F21; Q9): on from the round's first run, after the slice's last task (8).
   { id: 'Download by tabs', from: 8, decided: 'F20, F21; the designer\'s answer to question 9, 15 Dec; feedback round 1 task 10', shown: 'link', reason: 'the tiles and the table are one raised panel titled "Download by" with three tabs, Platform, Model and Run (its tab list named "Download by"), where the old page drew "Download by platform", "Download by model" and the table one under another; each tab\'s name stands for its old panel\'s title, the tile groups and the table keep their names, and the old lines head the tile tabs. One tab is shown at a time: the one the address names (`by`), Platform on every old link, so the model tiles and the table are one press away' },
   { id: 'no rows on each tab', from: 8, decided: 'F20; feedback round 1 task 10', shown: 'link', reason: 'with no rows the panel and its tabs stay, and the Platform and Model tabs say "No run matches these filters." under their line, as the Run tab says it under the table\'s head; the old page drew no tile panel' },
+  // Feedback round 1 task 11 (F22; portal-orch's call, 17 Dec, on the wording): on from the round's first run.
+  { id: 'Data sorting', from: 8, decided: 'F22, F23; the designer\'s words, 15 Dec ("a good sorting system per tab"); Q11 taken; feedback round 1 task 11', shown: 'link', reason: 'each tile tab has a "Sort by" above its line (a bar named "Platform order" or "Model order"; Hardware or Name, Most runs, Most points, Newest run), and the Run tab\'s heads Kind to Variant (not Server flags) are buttons that sort; the old page had no sort. With no psort, msort or rsort in the address, which no old link holds, Sort by reads the default, no head says aria-sort, and every order is the old page\'s' },
+  { id: 'Run tab wording', from: 8, decided: 'portal-orch\'s call, 17 Dec (decisions.md, task 10); feedback round 1 task 11', shown: 'link', reason: 'the tile tabs\' lines say a tile\'s file holds every point of its runs "on the Run tab", where the old panels said "shown below": since task 10 the runs are on the Run tab, not below. The rest of each line is the old page\'s' },
   { id: 'filter card', from: 5, decided: 'D107, plan question 14', shown: 'link', reason: 'the filters sit on one raised card under the head, its bar named "Filters", not beside the title; "Download CSV" is an outline button at the row\'s end, not filled with the accent red' },
   { id: 'capitals', from: 8, decided: 'D113, D116 ("the kit sets them in capitals")', shown: 'link', reason: 'the totals\' labels and the table\'s heads are set in the kit\'s capitals (the Stat\'s label, the Table\'s head); the words are the old page\'s, which set them in sentence case' },
   { id: 'en locale', from: 5, decided: 'slice 7 plan, Codex review #18 (portal-orch: keep \'en\', list it)', held: [{ file: 'src/domain/data/filters.test.ts', has: "it('Äther before Zulu, on a browser whose language sorts it after'" }], reason: 'names are ordered as English orders them (localeCompare with \'en\') on every browser, in the table, the tiles and the Hardware list; the old page used the reader\'s own language. On the reference the two orders are the same' },
@@ -208,10 +215,26 @@ const READ_TAB = (/** @type {string} */ value) => {
     // The download tiles (task 7): the tab's line (the old panel's), the group's name, each tile's raw key, name, line
     // and whether it is busy, in order; the line for no rows.
     const g = panel.querySelector('[data-data-tiles]')
+    // Its Sort by (round 1 task 11): the bar's name, the select's label, the words shown, the orders offered and chosen.
+    const bar = panel.querySelector('[data-data-sort]')
+    const trig = bar?.querySelector('[role="combobox"]')
+    const list = trig ? document.getElementById(trig.getAttribute('aria-controls') ?? '') : null
+    const opts = [...(list?.querySelectorAll('[role="option"]') ?? [])]
     return {
       value,
       shown: true,
       line: t(panel.querySelector('.data-tab-line:not([data-data-no-rows])')),
+      sort: bar
+        ? {
+            kind: bar.getAttribute('data-data-sort'),
+            bar: bar.querySelector('[role="toolbar"]')?.getAttribute('aria-label') ?? null,
+            label: trig ? t(document.querySelector(`label[for="${CSS.escape(trig.id)}"]`)) : null,
+            shown: t(trig),
+            options: opts.map((o) => t(o)),
+            chosen: opts.filter((o) => o.getAttribute('aria-selected') === 'true').map((o) => t(o)),
+            before: !!(bar.compareDocumentPosition(panel.querySelector('.data-tab-line') ?? bar) & Node.DOCUMENT_POSITION_FOLLOWING),
+          }
+        : null,
       noRows,
       tiles: g
         ? {
@@ -252,6 +275,8 @@ const READ_TAB = (/** @type {string} */ value) => {
           name: table.getAttribute('aria-label'),
           heads: [...table.querySelectorAll('thead th')].map((th) => th.textContent),
           headCase: [...table.querySelectorAll('thead th')].map((th) => getComputedStyle(th).textTransform),
+          // Round 1 task 11: each head's sort button (its column), what it says to assistive technology and its mark.
+          sorts: [...table.querySelectorAll('thead th')].map((th) => ({ button: th.querySelector('button[data-sort-column]')?.getAttribute('data-sort-column') ?? null, aria: th.getAttribute('aria-sort'), mark: th.getAttribute('data-sort') })),
           rows: [...table.querySelectorAll('tbody tr[data-run-id]')].map((tr) => {
             const cells = /** @type {HTMLTableRowElement} */ (tr).cells
             return {
@@ -474,6 +499,15 @@ export const COMPARISONS = [
           ? { fact: 'the heads\' case', old: old.shown.headCase, new: runs.headCase }
           : accept({ fact: 'the heads\' case', old: 'none', new: 'uppercase' }, A.capitals),
       )
+      // Round 1 task 11 (F22): nine heads sort, Server flags and the links' head do not; with no rsort none is marked.
+      const named = ctx.lib.readSorts(Object.fromEntries(new URLSearchParams(link.new.split('?').slice(1).join('?'))))
+      const wantSorts = ['kind', 'task', 'model', 'hardware', 'backend', 'measured', 'points', 'failed', null, 'variant', null].map((button) => ({ button, aria: null, mark: null }))
+      t.count(
+        'the heads on arrival: Kind to Variant each a sort button (not Server flags), none sorted (no rsort)',
+        'no sort',
+        runs.sorts,
+        named.run !== undefined || JSON.stringify(runs.sorts) !== JSON.stringify(wantSorts) ? { fact: 'the heads on arrival: Kind to Variant each a sort button (not Server flags), none sorted (no rsort)', old: wantSorts, new: runs.sorts } : accept({ fact: 'the heads sort', old: 'no sort', new: 'nine sort buttons, none sorted' }, A['Data sorting']),
+      )
       same('the caption', old.shown.caption, runs.caption)
       // The rows: the old page's at this address, or at the fallback for an unknown value (D110).
       const pair = ctx.pairOf(link)
@@ -657,6 +691,17 @@ export const COMPARISONS = [
             noRows !== 'No run matches these filters.' ? { fact: `${kind}: no tiles: the tab says "No run matches these filters."`, old: null, new: noRows } : accept({ fact: `${kind}: no tiles: the tab says so`, old: 'no panel', new: noRows }, A['no rows on each tab']),
           )
         else same(`${kind}: tiles: no line for no rows`, null, noRows)
+        // Round 1 task 11 (F22): its Sort by, above its line, on the default (no psort or msort on any link).
+        const sorts = ctx.lib.readSorts(Object.fromEntries(new URLSearchParams(link.new.split('?').slice(1).join('?'))))
+        const orders = kind === 'platform' ? ['Hardware', 'Most runs', 'Most points', 'Newest run'] : ['Name', 'Most runs', 'Most points', 'Newest run']
+        const wantSort = { kind, bar: kind === 'platform' ? 'Platform order' : 'Model order', label: 'Sort by', shown: orders[0], options: orders, chosen: [orders[0]], before: true }
+        const gotSort = tab?.read?.sort ?? null
+        t.count(
+          `${kind}: Sort by on arrival: above the tab's line, on its bar, the default chosen, four orders`,
+          'no sort',
+          gotSort,
+          sorts[kind] !== 'default' || JSON.stringify(gotSort) !== JSON.stringify(wantSort) ? { fact: `${kind}: Sort by on arrival: above the tab's line, on its bar, the default chosen, four orders`, old: wantSort, new: gotSort } : accept({ fact: `${kind}: Sort by`, old: 'no sort', new: `${orders[0]} of four` }, A['Data sorting']),
+        )
       }
       // A renamed fact: the new page must show the renamed words; equal to them and not to the old ones, it is accepted.
       const renamed = (/** @type {string} */ fact, /** @type {unknown} */ o, /** @type {unknown} */ wanted, /** @type {unknown} */ n, /** @type {string} */ id) =>
@@ -674,7 +719,9 @@ export const COMPARISONS = [
           tabName,
           tabName !== wantName || wantName === null ? { fact: `${kind}: the tab's name, for the old panel's title (${JSON.stringify(wantName)})`, old: o.title, new: tabName } : accept({ fact: `${kind}: the tab's name`, old: o.title, new: tabName }, A['Download by tabs']),
         )
-        same(`${kind}: the tab's line, the old panel's`, o.line, n.line)
+        // Round 1 task 11: the old line, its runs "on the Run tab" for "shown below" (portal-orch's call, 17 Dec).
+        const wantLine = typeof o.line === 'string' && o.line.split(' shown below').length === 2 ? o.line.replace(' shown below', ' on the Run tab') : null
+        renamed(`${kind}: the tab's line, the old panel's, "on the Run tab" for "shown below"`, o.line, wantLine, n.line, A['Run tab wording'])
         same(`${kind}: the tiles are named by the old panel's title`, o.title, n.group)
         same(`${kind}: the tiles' raw keys, in order`, o.tiles.map((/** @type {any} */ x) => x.key), n.tiles.map((/** @type {any} */ x) => x.key))
         for (const ot of o.tiles) {
@@ -829,7 +876,7 @@ export async function dataParity({ browser, oldBase, newBase, filter, tally }) {
   const empty = new Map()
   try {
     const load = (/** @type {string} */ path) => vite.ssrLoadModule(path)
-    const lib = { ...(await load('/src/domain/platforms.ts')), ...(await load('/src/domain/scenario.ts')), ...(await load('/src/domain/data/filters.ts')) }
+    const lib = { ...(await load('/src/domain/platforms.ts')), ...(await load('/src/domain/scenario.ts')), ...(await load('/src/domain/data/filters.ts')), ...(await load('/src/domain/data/sort.ts')) }
     /** @type {Map<string, Promise<Record<string, any>>>} */
     const olds = new Map()
     /** @type {Context} */

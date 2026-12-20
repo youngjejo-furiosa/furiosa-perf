@@ -126,6 +126,12 @@ export function renamePlatformName(name: string, key: string): string {
   return `${hardwareLabel(hw)} · ${backendLabel(backend)} ${ver}`
 }
 export const renameTaskCell = (cell: string) => taskName(cell)
+// Feedback round 1 task 11 (portal-orch's call, 17 Dec; listed as 'Run tab wording'): a tile tab's line says its runs
+// are "on the Run tab", where the old panel said "shown below". Exactly one occurrence, or the old line is not the one.
+export function renamePanelLine(line: string): string {
+  if (line.split(' shown below').length !== 2) throw new Error(`the line "${line}" does not say "shown below" once`)
+  return line.replace(' shown below', ' on the Run tab')
+}
 export const renameTileLine = (line: string) => line.replace(/^1 runs · /, '1 run · ').replace(/ · 1 points · /, ' · 1 point · ')
 
 // Task 4: a CSV as the data form writes it, read back into cells (RFC 4180 with LF line ends; a CR is a cell's own

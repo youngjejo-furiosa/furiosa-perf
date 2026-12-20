@@ -5,7 +5,8 @@
 // 999 points · CSV"), marked with its raw key. A click asks the page to build and save the tile's file. With no tile,
 // the line for no rows in place of the grid, as the Run tab says it under the table's head.
 //
-// `bar` is the tab's own row of controls, above the line (task 11's "Sort by"); none is drawn yet.
+// `bar` is the tab's own row of controls, above the line: its "Sort by" (round 1 task 11, TileSortBar). The tiles come
+// in the order asked (sortTiles); this draws them as given.
 //
 // A tile whose file is being built is busy (D120): aria-busy, its line "Preparing…". It is never disabled, so it keeps
 // focus while the reader waits (the plan's Codex review, #17), and aria-disabled says a click does nothing; the page's
@@ -23,7 +24,7 @@ export interface DownloadTilesProps {
   // The tiles whose files are being built, by tileId.
   busy: ReadonlySet<string>
   onPick(tile: Tile): void
-  // The tab's controls, above its line (task 11).
+  // The tab's controls, above its line (task 11's Sort by).
   bar?: ReactNode
 }
 

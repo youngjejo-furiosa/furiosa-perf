@@ -3,7 +3,9 @@
 // feedback round 1 task 10, F20), one raised panel with three tabs: Platform and Model hold the download tiles
 // (DownloadTiles, D115), Run the runs table with the old caption (RunsTable, D116). Task 5 drew the head, the filters,
 // the totals and the states (D121); task 6 the table; task 7 the tiles and their builds (D120). The tab shown is the
-// address's (`by`, readTab, F21); choosing one replaces the address, and the tab already shown writes nothing.
+// address's (`by`, readTab, F21); choosing one replaces the address, and the tab already shown writes nothing. Each tab
+// is drawn in its order (round 1 task 11, F22: `psort`, `msort`, `rsort`, readSorts); a Sort by choice or a head press
+// replaces the address with that key alone. The files are built from the index and the filters only (F23).
 //
 // What is asked comes from the address (readData), what is applied and offered from the index (resolveData: an unknown
 // value reads as All, D110), the rows from filterRuns, the totals from totals(), the words from DATA_WORDS. Every
@@ -23,6 +25,7 @@ import { useIndex, useLoadRuns, type Loadable, type SiteIndex } from '../../data
 import { runsFile } from '../../domain/data/csv'
 import { filterPatch, filterRuns, readData, readTab, resolveData, searchPatch, sortRuns, tabPatch, type DataTab, type FilterKey } from '../../domain/data/filters'
 import { DATA_WORDS, modelTiles, platformTiles, runRows, totals, type DataTotals, type Tile } from '../../domain/data/page'
+import { nextRunSort, readSorts, runSortPatch, sortRows, sortTiles, tileSortPatch, type RunColumn, type TileSort } from '../../domain/data/sort'
 import { save } from '../../export/files'
 import { hashCodec, useHrefFor, useHrefWith, useRoute, useRouteNow, useSetSettings, type RawSettings } from '../../settings'
 import { OnePage, PageFailed, PageLoading } from '../../shell'
@@ -41,6 +44,9 @@ export interface DataViewProps {
   onDownload?(): void
   // A tab of "Download by" chosen (F21).
   onTab?(tab: DataTab): void
+  // A tile tab's Sort by chosen, and a press on a head of the runs table (F22).
+  onTileSort?(kind: 'platform' | 'model', sort: TileSort): void
+  onRunSort?(column: RunColumn): void
   // A tile clicked: the page builds and saves its file (D120).
   onTile?(tile: Tile): void
   // The tiles whose files are being built (tileId), and the status line's words.
@@ -54,13 +60,24 @@ const NOTHING = () => {}
 const NONE: ReadonlySet<string> = new Set()
 const RUN_PAGE = (id: string) => hashCodec.write({ page: 'run', settings: { id } })
 
-export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = NOTHING, onDownload = NOTHING, onTab = NOTHING, onTile = NOTHING, busy = NONE, status = '', runHref = RUN_PAGE }: DataViewProps): React.JSX.Element {
+export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = NOTHING, onDownload = NOTHING, onTab = NOTHING, onTileSort = NOTHING, onRunSort = NOTHING, onTile = NOTHING, busy = NONE, status = '', runHref = RUN_PAGE }: DataViewProps): React.JSX.Element {
   const shown = useMemo(() => {
     if (index.state !== 'ready') return undefined
     const asked = readData(settings)
     const { applied, controls } = resolveData(index.value.runs, asked)
     const filtered = filterRuns(index.value.runs, applied)
-    return { asked, tab: readTab(settings), controls, totals: totals(filtered), platforms: platformTiles(filtered), models: modelTiles(filtered), rows: runRows(sortRuns(filtered)) }
+    // F22, F23: each tab drawn in the order the address asks; the files never see it (csv.ts takes the index).
+    const sorts = readSorts(settings)
+    return {
+      asked,
+      tab: readTab(settings),
+      sorts,
+      controls,
+      totals: totals(filtered),
+      platforms: sortTiles(platformTiles(filtered), filtered, sorts.platform),
+      models: sortTiles(modelTiles(filtered), filtered, sorts.model),
+      rows: runRows(sortRows(sortRuns(filtered), sorts.run)),
+    }
   }, [index, settings])
   if (shown === undefined) {
     return (
@@ -71,7 +88,7 @@ export function DataView({ index, settings, at, onFilter = NOTHING, onSearch = N
     <OnePage title={DATA_WORDS.title}>
       <FilterBar controls={shown.controls} search={shown.asked.q} at={at} onFilter={onFilter} onSearch={onSearch} onDownload={onDownload} />
       <Totals totals={shown.totals} />
-      <DownloadPanel tab={shown.tab} onTab={onTab} platforms={shown.platforms} models={shown.models} rows={shown.rows} busy={busy} onPick={onTile} runHref={runHref} />
+      <DownloadPanel tab={shown.tab} onTab={onTab} platforms={shown.platforms} models={shown.models} rows={shown.rows} busy={busy} onPick={onTile} runHref={runHref} sorts={shown.sorts} onTileSort={onTileSort} onRunSort={onRunSort} />
       {/* What the tiles' builds are doing, for assistive technology (#17): outside the tiles, so it is heard wherever
           focus is, and drawn from the start, so a change to it is announced. */}
       <span role="status" className="data-hidden" data-data-status="">
@@ -157,6 +174,14 @@ export function DataPage(): React.JSX.Element {
         const patch = tabPatch(tab, readTab(routeNow().settings))
         if (patch !== undefined) setSettings(patch)
       }}
+      // F22: a tile tab's order, only its own key, replacing the address; the order already shown writes nothing, so an
+      // unknown value stays (as `by`).
+      onTileSort={(kind, sort) => {
+        const patch = tileSortPatch(kind, sort, readSorts(routeNow().settings)[kind])
+        if (patch !== undefined) setSettings(patch)
+      }}
+      // F22: a head pressed: the next order from the address's now, replacing it.
+      onRunSort={(column) => setSettings(runSortPatch(nextRunSort(readSorts(routeNow().settings).run, column)))}
       // The tile's file, from the filters at the click (#3); a click on a busy tile does nothing (#2).
       onTile={(tile) => {
         if (index.state !== 'ready') return

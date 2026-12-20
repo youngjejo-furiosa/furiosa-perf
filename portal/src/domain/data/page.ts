@@ -7,7 +7,9 @@ import { taskName } from '../scenario'
 import { cmpVer } from '../versions'
 import { byName, compareHardware, sortRuns } from './filters'
 
-// The old page's words, word for word (data.js:57-72), and the two this page adds (D116).
+// The old page's words, word for word (data.js:57-72), and the two this page adds (D116). One change (feedback round 1
+// task 11; portal-orch's call, 17 Dec; a listed difference, 'Run tab wording'): the tile tabs' lines said the runs were
+// "shown below"; since task 10 they are on the Run tab, so the lines say so.
 export const DATA_WORDS = {
   title: 'Data',
   search: { label: 'Model or version', placeholder: 'e.g. Qwen3 or 2026.4' },
@@ -16,9 +18,9 @@ export const DATA_WORDS = {
   panels: {
     platform: {
       title: 'Download by platform',
-      line: 'One CSV per device and serving framework version: every point of its runs shown below (all models and device counts), the run it came from first',
+      line: 'One CSV per device and serving framework version: every point of its runs on the Run tab (all models and device counts), the run it came from first',
     },
-    model: { title: 'Download by model', line: 'One CSV per model: every point of its runs shown below, the run it came from first' },
+    model: { title: 'Download by model', line: 'One CSV per model: every point of its runs on the Run tab, the run it came from first' },
   },
   heads: ['Kind', 'Task', 'Model', 'Hardware', 'Backend', 'Measured', 'Points', 'Failed', 'Server flags', 'Variant', ''],
   caption:
@@ -38,6 +40,14 @@ export const DATA_WORDS = {
   // name, and its three tabs, Platform first. The old panels' titles above still name the tile groups.
   downloadBy: 'Download by',
   tabs: { platform: 'Platform', model: 'Model', run: 'Run' },
+  // Feedback round 1 task 11 (F22): each tile tab's "Sort by", its bar's name for assistive technology, and its four
+  // orders, the default first.
+  sortBy: 'Sort by',
+  sortBars: { platform: 'Platform order', model: 'Model order' },
+  tileSorts: {
+    platform: { default: 'Hardware', runs: 'Most runs', points: 'Most points', newest: 'Newest run' },
+    model: { default: 'Name', runs: 'Most runs', points: 'Most points', newest: 'Newest run' },
+  },
 } as const
 // A row link's accessible name: its words, then the run id, so two rows' links are told apart (#16).
 export const runLinkName = (words: string, id: string) => `${words}, ${id}`

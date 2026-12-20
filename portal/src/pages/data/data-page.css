@@ -34,6 +34,48 @@
   padding-inline-start: 0;
 }
 
+/* ui-kit-gap: a sortable table head (kit ask K66; feedback round 1 task 11, F22). The kit's TableHead has no sort control,
+ * so each sortable head holds a plain button that takes the head's own type (the kit's mono capitals, its subtle grey)
+ * and adds nothing to its height: no padding, no border, no background. The sorted head's words and arrow are in the
+ * text colour; the others' mark (both ways) in the head's own grey, so it is there to be found without hover. The ring is
+ * the kit's, from the keyboard only, as a kit link draws it. */
+.runs-sort {
+  /* A flex box of its own width, not an inline one: an inline box would sit on the line's baseline, which for a head
+   * whose mark comes first is the icon's foot, so those heads rode 3 px higher than the rest. */
+  display: flex;
+  inline-size: fit-content;
+  align-items: center;
+  gap: var(--ui-space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-inner);
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.runs-sort:hover,
+[data-sort] > .runs-sort {
+  color: var(--ui-color-foreground);
+}
+.runs-sort:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--ui-shadow-focus-ring);
+}
+/* A figure head's button at the cell's end edge, as its words were (the cell's text-align no longer places a flex box). */
+.runs-num > .runs-sort {
+  margin-inline-start: auto;
+}
+/* The mark: a 16 px icon, no taller than the head's line, so the head row keeps its height. */
+.runs-sort-mark {
+  display: inline-flex;
+  flex: none;
+}
+
 /* "Download by" (feedback round 1 task 10, F20): each tab's body, inside the kit's tab panel (never on it: a display
  * rule there would undo the kit's `hidden` on the panels not shown). Its controls (task 11), the old panel's line, then
  * the tiles, 16 px apart, as the card spaced its head and content. The Run tab holds the table and its caption as the

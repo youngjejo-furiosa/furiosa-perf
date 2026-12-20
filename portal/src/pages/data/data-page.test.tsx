@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Loadable, SiteIndex } from '../../data/types'
-import { isSameAddressPair, LINKS, OLD_WORDS, oldRow, pairOf, renameHardwareCell, renamePlatformName, renameTaskCell, renameTileLine, RUN_INDEX, RUNS, settingsOf } from '../../domain/data/data.testing'
+import { isSameAddressPair, LINKS, OLD_WORDS, oldRow, pairOf, renameHardwareCell, renamePanelLine, renamePlatformName, renameTaskCell, renameTileLine, RUN_INDEX, RUNS, settingsOf } from '../../domain/data/data.testing'
 import { DataView, type DataViewProps } from './data-page'
 import { tileId } from './tile-builds'
 
@@ -168,10 +168,10 @@ describe('DataView: "Download by", three tabs (F20, F21)', () => {
     expect(onPanel.filter((r) => /\bdisplay\s*:/.test(r.body))).toEqual([])
     expect(rules.find((r) => r.selector === '.data-tab-body')?.body).toMatch(/display: flex/)
   })
-  it('each tile tab: the old line, word for word, above its tiles (the old panel\'s description)', () => {
+  it('each tile tab: the old line above its tiles, its runs "on the Run tab" for "shown below" (round 1 task 11, listed)', () => {
     for (const kind of ['platform', 'model'] as const) {
       const panel = tabPanel(html, kind)
-      expect(text(/<p\b[^>]*class="data-tab-line"[^>]*>([\s\S]*?)<\/p>/.exec(panel)?.[1] ?? '')).toBe(OLD_WORDS.panels[kind].line)
+      expect(text(/<p\b[^>]*class="data-tab-line"[^>]*>([\s\S]*?)<\/p>/.exec(panel)?.[1] ?? '')).toBe(renamePanelLine(OLD_WORDS.panels[kind].line))
       expect(panel.indexOf('data-tab-line')).toBeLessThan(panel.indexOf('data-data-tiles'))
     }
   })
@@ -321,7 +321,8 @@ describe('DataView: the runs table (task 6; D116, D117)', () => {
     const rows = rowsOf(panel)
     expect(rows.every((r) => /class="[^"]*\bruns-first\b/.test(r.tags[0] ?? ''))).toBe(true)
     expect(rows.every((r) => r.tags.slice(1).every((t) => !/\bruns-first\b/.test(t)))).toBe(true)
-    expect(/<thead\b[\s\S]*?<\/thead>/.exec(panel)?.[0]).toMatch(/<th\b[^>]*class="[^"]*\bruns-first\b[^"]*"[^>]*>Kind</)
+    // Since round 1 task 11 the words sit in the head's sort button.
+    expect(/<thead\b[\s\S]*?<\/thead>/.exec(panel)?.[0]).toMatch(/<th\b[^>]*class="[^"]*\bruns-first\b[^"]*"[^>]*><button\b[^>]*>Kind</)
     expect(runsPanel(draw('#data?q=zzz'))).toMatch(/<td\b[^>]*class="[^"]*\bruns-first\b[^>]*>No run matches/)
   })
   it('Points and Failed right-aligned figures; Failed dimmed at 0 only (D114); the server flags muted; hardware, date and links on one line', () => {
@@ -339,7 +340,8 @@ describe('DataView: the runs table (task 6; D116, D117)', () => {
     expect(zero.tags[7]).toMatch(/\bruns-dim\b/)
     expect(above.tags[7]).not.toMatch(/\bruns-dim\b/)
     expect(headsOf(panel).length).toBe(11)
-    expect(/<thead\b[\s\S]*?<\/thead>/.exec(panel)?.[0]).toMatch(/<th\b[^>]*class="[^"]*\bruns-num\b[^"]*"[^>]*>Points</)
+    // The figure heads' sort mark before their words (round 1 task 11), so the words keep the figures' edge.
+    expect(/<thead\b[\s\S]*?<\/thead>/.exec(panel)?.[0]).toMatch(/<th\b[^>]*class="[^"]*\bruns-num\b[^"]*"[^>]*><button\b[^>]*><span\b[^>]*data-sort-mark[\s\S]*?<\/span>Points</)
   })
   it('the old caption under the table, word for word, as the panel\'s caption', () => {
     const caption = /<div\b[^>]*data-data-caption=""[^>]*>([\s\S]*?)<\/div>/.exec(panel)
@@ -428,10 +430,10 @@ describe('DataView: the download tiles (task 7; D115, D120)', () => {
     expect(at('data-data-tiles="model"')).toBeLessThan(at('data-data-runs'))
     for (const p of panels) expect(panelTag(p.card)).toMatch(/role="tabpanel"/)
   })
-  it('the old titles name the tile groups and the old lines head the tabs, word for word', () => {
+  it('the old titles name the tile groups and the old lines head the tabs ("on the Run tab" for "shown below", task 11)', () => {
     expect(panels.map((p) => [p.title, p.line])).toEqual([
-      [OLD_WORDS.panels.platform.title, OLD_WORDS.panels.platform.line],
-      [OLD_WORDS.panels.model.title, OLD_WORDS.panels.model.line],
+      [OLD_WORDS.panels.platform.title, renamePanelLine(OLD_WORDS.panels.platform.line)],
+      [OLD_WORDS.panels.model.title, renamePanelLine(OLD_WORDS.panels.model.line)],
     ])
   })
   it('each tab\'s tiles: a kit Grid named by the old panel\'s title, at least 210 px a column; no rule in the tab (B2)', () => {
@@ -502,10 +504,134 @@ describe('DataView: the download tiles (task 7; D115, D120)', () => {
         want.panels.map((p) => ({
           kind: p.kind,
           title: OLD_WORDS.panels[p.kind].title,
-          line: OLD_WORDS.panels[p.kind].line,
+          line: renamePanelLine(OLD_WORDS.panels[p.kind].line),
           tiles: p.tiles.map(([k, n, l]) => [k, p.kind === 'platform' ? renamePlatformName(n, k) : n, renameTileLine(l)]),
         })),
       )
     })
   }
+})
+
+// Feedback round 1 task 11 (F22; the round plan's Codex review, #20, #23): each tile tab has a "Sort by" on a bar of its
+// own above its line; the Run tab's heads sort. With no key every order is the old page's (held above, on every link).
+// A tile tab's sort bar: from its box to the tab's line under it.
+const sortBar = (html: string, kind: string) => {
+  const panel = tabPanel(html, kind)
+  const start = panel.search(/<div\b[^>]*data-data-sort="/)
+  return start < 0 ? '' : panel.slice(start, panel.indexOf('class="data-tab-line"', start))
+}
+const sortOptions = (bar: string) => all(bar, /role="option" aria-selected="(true|false)"[^>]*>([^<]*)</).map((o) => [o[2], o[1] === 'true'] as const)
+const tileKeys = (html: string, kind: string) => all(tabPanel(html, kind), /data-tile="([^"]*)"/).map((m) => unHtml(m[1] ?? ''))
+const headTags = (html: string) => all(/<thead\b[\s\S]*?<\/thead>/.exec(runsPanel(html))?.[0] ?? '', /(<th\b[^>]*>)([\s\S]*?)<\/th>/).map((m) => ({ tag: m[1] ?? '', inner: m[2] ?? '' }))
+const attrOf = (tag: string, n: string) => new RegExp(`\\s${n}="([^"]*)"`).exec(tag)?.[1]
+
+describe('DataView: Sort by on the tile tabs (F22)', () => {
+  const html = draw()
+  it('each tile tab: a bar named for its order, above the tab\'s line, holding one select labelled "Sort by"', () => {
+    for (const [kind, name] of [['platform', 'Platform order'], ['model', 'Model order']] as const) {
+      const panel = tabPanel(html, kind)
+      const bar = sortBar(html, kind)
+      expect(bar).toMatch(new RegExp(`data-data-sort="${kind}"`))
+      expect(bar).toMatch(/role="toolbar"/)
+      expect(bar).toMatch(new RegExp(`aria-label="${name}"`))
+      expect(labels(bar)).toEqual(['Sort by'])
+      expect(panel.indexOf('data-data-sort=')).toBeLessThan(panel.indexOf('data-tab-line'))
+    }
+  })
+  it('the four orders, the default chosen with no key: Hardware, or Name', () => {
+    expect(sortOptions(sortBar(html, 'platform'))).toEqual([['Hardware', true], ['Most runs', false], ['Most points', false], ['Newest run', false]])
+    expect(sortOptions(sortBar(html, 'model'))).toEqual([['Name', true], ['Most runs', false], ['Most points', false], ['Newest run', false]])
+  })
+  it('the address\'s order chosen; an unknown value shows the default', () => {
+    const s = draw('#data?psort=points&msort=newest')
+    expect(sortOptions(sortBar(s, 'platform')).filter((o) => o[1]).map((o) => o[0])).toEqual(['Most points'])
+    expect(sortOptions(sortBar(s, 'model')).filter((o) => o[1]).map((o) => o[0])).toEqual(['Newest run'])
+    const odd = draw('#data?psort=Runs&msort=')
+    expect(sortOptions(sortBar(odd, 'platform')).filter((o) => o[1]).map((o) => o[0])).toEqual(['Hardware'])
+    expect(sortOptions(sortBar(odd, 'model')).filter((o) => o[1]).map((o) => o[0])).toEqual(['Name'])
+  })
+  it('the tiles drawn in the order asked; each key sorts its own tab only', () => {
+    const def = { platform: tileKeys(html, 'platform'), model: tileKeys(html, 'model') }
+    const s = draw('#data?psort=runs')
+    expect(tileKeys(s, 'model')).toEqual(def.model)
+    expect(tileKeys(s, 'platform')).not.toEqual(def.platform)
+    expect([...tileKeys(s, 'platform')].sort()).toEqual([...def.platform].sort())
+    // The largest platform first: 81 runs (the reference's RNGD 2026.4.0).
+    expect(tileKeys(s, 'platform')[0]).toBe('RNGD|furiosa-llm|2026.4.0')
+    const m = draw('#data?msort=points')
+    expect(tileKeys(m, 'platform')).toEqual(def.platform)
+    expect(tileKeys(m, 'model')).not.toEqual(def.model)
+  })
+  it('no rows: the bar stays on each tile tab, with the line for no rows', () => {
+    const none = draw('#data?q=zzz')
+    for (const kind of ['platform', 'model']) {
+      expect(sortBar(none, kind)).toMatch(/role="toolbar"/)
+      expect(text(tabPanel(none, kind))).toContain('No run matches these filters.')
+    }
+  })
+  it('the Run tab has no Sort by: its heads sort', () => {
+    expect(runsPanel(html)).not.toContain('data-data-sort=')
+  })
+})
+
+describe('DataView: the Run table\'s heads sort (F22; #20, #23)', () => {
+  const html = draw()
+  it('the heads\' words are as built; nine hold a button, Server flags and the links\' head none', () => {
+    expect(headsOf(runsPanel(html))).toEqual(['Kind', 'Task', 'Model', 'Hardware', 'Backend', 'Measured', 'Points', 'Failed', 'Server flags', 'Variant', ''])
+    const heads = headTags(html)
+    const withButton = heads.map((h) => /<button\b[^>]*type="button"/.test(h.inner))
+    expect(withButton).toEqual([true, true, true, true, true, true, true, true, false, true, false])
+    for (const h of heads.filter((x) => /<button/.test(x.inner))) expect(h.inner).toMatch(/data-sort-column="[a-z]+"/)
+  })
+  it('at the default no head says aria-sort and none is marked', () => {
+    for (const h of headTags(html)) {
+      expect(attrOf(h.tag, 'aria-sort')).toBeUndefined()
+      expect(attrOf(h.tag, 'data-sort')).toBeUndefined()
+    }
+  })
+  it('rsort=-points: Points alone says descending and is marked; the rows largest first, ties in the default order', () => {
+    const s = draw('#data?rsort=-points')
+    const sorted = headTags(s).filter((h) => attrOf(h.tag, 'aria-sort') !== undefined)
+    expect(sorted).toHaveLength(1)
+    expect(text(sorted[0]!.inner)).toBe('Points')
+    expect(attrOf(sorted[0]!.tag, 'aria-sort')).toBe('descending')
+    expect(attrOf(sorted[0]!.tag, 'data-sort')).toBe('descending')
+    const points = rowsOf(runsPanel(s)).map((r) => Number(r.cells[6]))
+    expect(points).toEqual([...points].sort((a, b) => b - a))
+    const def = rowsOf(runsPanel(html)).map((r) => r.id)
+    const ids = rowsOf(runsPanel(s)).map((r) => r.id)
+    // Ties keep the default order: among rows of equal points, their order is the default's.
+    const pointsOf = new Map(rowsOf(runsPanel(html)).map((r) => [r.id, r.cells[6]]))
+    for (const p of new Set(pointsOf.values())) expect(ids.filter((id) => pointsOf.get(id) === p)).toEqual(def.filter((id) => pointsOf.get(id) === p))
+  })
+  it('rsort=model: Model says ascending, the rows by the model id shown', () => {
+    const s = draw('#data?rsort=model')
+    const m = headTags(s).find((h) => text(h.inner) === 'Model')!
+    expect(attrOf(m.tag, 'aria-sort')).toBe('ascending')
+    const models = rowsOf(runsPanel(s)).map((r) => r.cells[2] ?? '')
+    expect(models).toEqual([...models].sort((a, b) => a.localeCompare(b, 'en')))
+  })
+  it('the direction is shown in place: an arrow on the sorted head only, which way it points', () => {
+    const down = headTags(draw('#data?rsort=-points')).find((h) => text(h.inner) === 'Points')!
+    const up = headTags(draw('#data?rsort=points')).find((h) => text(h.inner) === 'Points')!
+    expect(down.inner).toMatch(/data-sort-mark="descending"/)
+    expect(up.inner).toMatch(/data-sort-mark="ascending"/)
+    for (const h of headTags(draw('#data?rsort=points')).filter((x) => text(x.inner) !== 'Points')) expect(h.inner).not.toMatch(/data-sort-mark="(a|de)scending"/)
+  })
+  it('an unknown rsort shows the default: no head marked, the old order', () => {
+    const s = draw('#data?rsort=flags')
+    expect(headTags(s).filter((h) => attrOf(h.tag, 'aria-sort') !== undefined)).toEqual([])
+    expect(rowsOf(runsPanel(s)).map((r) => r.id)).toEqual(LINKS[0]!.sorted)
+  })
+  it('the row header and the links are kept under a sort (#16)', () => {
+    const rows = rowsOf(runsPanel(draw('#data?rsort=-measured')))
+    for (const r of rows) expect(r.tags[2]).toMatch(/^<th\b[^>]*scope="row"/)
+    expect(rows).toHaveLength(212)
+  })
+  it('the head\'s button calls back with its column', () => {
+    const pressed: string[] = []
+    const s = draw('#data', READY, { onRunSort: (c) => void pressed.push(c) })
+    expect(s).toContain('data-sort-column="points"')
+    expect(pressed).toEqual([])
+  })
 })

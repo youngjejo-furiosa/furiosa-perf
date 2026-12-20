@@ -31,6 +31,9 @@ describe('listProblems', () => {
     expect(ids).not.toContain('D125 (7) Runs title')
     for (const id of ['Download by tabs', 'no rows on each tab']) expect(DIFFERENCES.find((d) => d.id === id)?.shown).toBe('link')
   })
+  it('round 1 task 11: "Data sorting" and "Run tab wording", each shown by a link', () => {
+    for (const id of ['Data sorting', 'Run tab wording']) expect(DIFFERENCES.find((d) => d.id === id)?.shown).toBe('link')
+  })
   it('a held entry whose test is in its file is fine; one whose test is not, or whose file is not, is named', () => {
     expect(listProblems([entry({ held: [{ file: 'a.test.ts', has: "it('holds the thing')" }] })], 5, undefined, read)).toEqual([])
     const missing = listProblems([entry({ id: 'gone', held: [{ file: 'a.test.ts', has: "it('another thing')" }] })], 5, undefined, read)

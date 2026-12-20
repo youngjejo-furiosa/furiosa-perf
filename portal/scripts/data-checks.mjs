@@ -69,6 +69,12 @@
 //             `by` alone (Platform removes it), survives a reload and adds no Back step; an unknown, empty or other-case
 //             `by`, and every reference link, open on Platform and stay as written, through a filter change and a press on
 //             Platform; Back and Forward around tab changes; with no rows each tab says so
+//   sort      (feedback round 1 task 11; F22; the round plan's Codex review, #20-#23) each tile tab's Sort by by pointer
+//             (every order as its rule says on the reference, ties in the default order) and by keyboard; the Run
+//             tab's heads by pointer (three presses, one head marked, ties kept) and by keyboard (focus and ring kept);
+//             the head row's height; old links and odd values (#22); Back and Forward; a file being built across a sort
+//   sortfiles (round 1 task 11; F23, #21) every file on every reference link with all three keys set, and on five links
+//             under every value of every key, byte-equal to the old page's
 //
 // Since round 1 task 10 the tiles and the table are on the tabs of "Download by", and the two panels not shown are in the
 // document, hidden: each check that reads or presses a tile or the table opens or chooses the tab that shows it, and
@@ -86,7 +92,7 @@ import { download, downloads, explorerApp, launch, printVerdict, recordSaves, ru
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {import('playwright-core').BrowserContext} BrowserContext */
 
-const PARTS = ['selects', 'address', 'back', 'focus', 'typing', 'clear', 'draft', 'download', 'arrival', 'cold', 'keyboard', 'order', 'narrow', 'regions', 'table', 'tone', 'details', 'json', 'names', 'fetch', 'held', 'refused', 'leave', 'race', 'tabs']
+const PARTS = ['selects', 'address', 'back', 'focus', 'typing', 'clear', 'draft', 'download', 'arrival', 'cold', 'keyboard', 'order', 'narrow', 'regions', 'table', 'tone', 'details', 'json', 'names', 'fetch', 'held', 'refused', 'leave', 'race', 'tabs', 'sort', 'sortfiles']
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -586,8 +592,11 @@ await run(async () => {
               'button Download CSV',
               `tab ${tab}`,
               `panel ${tab}`,
+              // Round 1 task 11: a tile tab's Sort by, before its tiles; the Run tab's nine sort heads, in the table's box.
+              ...(tab === 'run' ? [] : [`sort ${tab}`]),
               ...[...panel.querySelectorAll('[data-data-tiles] [data-tile]')].map((t) => `tile ${t.closest('[data-data-tiles]')?.getAttribute('data-data-tiles')} ${t.getAttribute('data-tile')}`),
               ...(box && box.tabIndex === 0 ? ['box Runs'] : []),
+              ...[...panel.querySelectorAll('thead [data-sort-column]')].map((b) => `head ${b.getAttribute('data-sort-column')}`),
               ...links,
             ]
           }, tab)
@@ -608,7 +617,11 @@ await run(async () => {
                 const el = /** @type {HTMLElement} */ (document.activeElement)
                 const c = getComputedStyle(el)
                 const ring = el.matches(':focus-visible') && ((c.boxShadow !== 'none' && c.boxShadow !== '' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow)) || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && c.outlineColor !== 'rgba(0, 0, 0, 0)'))
-                const what = el.dataset.control
+                const what = el.closest('[data-data-sort]')
+                  ? `sort ${el.closest('[data-data-sort]')?.getAttribute('data-data-sort')}`
+                  : el.hasAttribute('data-sort-column')
+                    ? `head ${el.getAttribute('data-sort-column')}`
+                  : el.dataset.control
                   ? `control ${el.dataset.control}`
                   : el.hasAttribute('data-data-csv')
                     ? `button ${el.textContent?.trim()}`
@@ -631,9 +644,9 @@ await run(async () => {
           const wrong = got.findIndex((w, i) => w !== want[i])
           const noRing = stops.filter((x) => !x.ring).map((x) => x.what)
           const tiles = want.filter((w) => w.startsWith('tile')).length
-          const least = tab === 'run' ? 5 + 2 + 6 : 5 + 2 + (tab === 'platform' ? 12 : 48)
+          const least = tab === 'run' ? 5 + 2 + 9 + 6 : 5 + 2 + 1 + (tab === 'platform' ? 12 : 48)
           verdict(
-            `order at ${width}, the ${tab} tab: Tab from the title reaches the four filters, "Download CSV", the tab, its panel, ${tab === 'run' ? `${want.includes('box Runs') ? 'the table\'s box, ' : ''}the first three rows' Details and JSON` : `all ${tiles} tiles in order`}; each with a ring`,
+            `order at ${width}, the ${tab} tab: Tab from the title reaches the four filters, "Download CSV", the tab, its panel, ${tab === 'run' ? `${want.includes('box Runs') ? 'the table\'s box, ' : ''}the nine sort heads, the first three rows' Details and JSON` : `its Sort by, all ${tiles} tiles in order`}; each with a ring`,
             wrong < 0 && noRing.length === 0 && want.length >= least,
             wrong < 0 ? { stops: got.length, noRing } : { at: wrong, want: want[wrong], got: got[wrong], noRing },
           )
@@ -901,13 +914,13 @@ await run(async () => {
       const stop = () =>
         kb.evaluate(() => {
           const a = /** @type {HTMLElement} */ (document.activeElement)
-          const what = a.getAttribute('role') === 'tab' ? `tab:${a.getAttribute('data-data-tab')}` : a.getAttribute('role') === 'tabpanel' ? `panel:${a.getAttribute('data-data-tab-panel')}` : `${a.closest('[data-data-tiles]')?.getAttribute('data-data-tiles') ?? null}:${a.getAttribute('data-tile')}`
+          const what = a.closest('[data-data-sort]') ? `sort:${a.closest('[data-data-sort]')?.getAttribute('data-data-sort')}` : a.getAttribute('role') === 'tab' ? `tab:${a.getAttribute('data-data-tab')}` : a.getAttribute('role') === 'tabpanel' ? `panel:${a.getAttribute('data-data-tab-panel')}` : `${a.closest('[data-data-tiles]')?.getAttribute('data-data-tiles') ?? null}:${a.getAttribute('data-tile')}`
           return { what, ring: a.matches(':focus-visible') && getComputedStyle(a).boxShadow !== 'none' }
         })
       await kb.locator('main [data-data-csv]').focus()
       /** @type {{ what: string, ring: boolean }[]} */
       const stops = []
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 15; i++) {
         await kb.keyboard.press('Tab')
         await kb.waitForTimeout(120)
         stops.push(await stop())
@@ -919,15 +932,15 @@ await run(async () => {
       await kb.waitForFunction(() => document.querySelector('main [data-data-tab-panel="model"]')?.checkVisibility() === true, null, { timeout: 5000 })
       /** @type {{ what: string, ring: boolean }[]} */
       const onModel = [await stop()]
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 5; i++) {
         await kb.keyboard.press('Tab')
         await kb.waitForTimeout(120)
         onModel.push(await stop())
       }
       const models = await kb.locator('main [data-data-tab-panel="model"] [data-tile]').evaluateAll((bs) => bs.slice(0, 3).map((b) => `model:${b.getAttribute('data-tile')}`))
-      const want = ['tab:platform', 'panel:platform', ...platforms]
-      const wantModel = ['tab:model', 'panel:model', ...models]
-      verdict('names Tab from "Download CSV" reaches the Platform tab, its panel and the 12 platform tiles in order; on the Model tab, its panel and the model tiles in order; each with a ring',
+      const want = ['tab:platform', 'panel:platform', 'sort:platform', ...platforms]
+      const wantModel = ['tab:model', 'panel:model', 'sort:model', ...models]
+      verdict('names Tab from "Download CSV" reaches the Platform tab, its panel, its Sort by and the 12 platform tiles in order; on the Model tab, its panel, its Sort by and the model tiles in order; each with a ring',
         JSON.stringify(stops.map((x) => x.what)) === JSON.stringify(want) && platforms.length === 12 && JSON.stringify(onModel.map((x) => x.what)) === JSON.stringify(wantModel) && [...stops, ...onModel].every((x) => x.ring),
         { platform: stops.map((x) => `${x.what}${x.ring ? '' : ' (no ring)'}`), model: onModel.map((x) => `${x.what}${x.ring ? '' : ' (no ring)'}`) })
       await close(kb)
@@ -1161,7 +1174,7 @@ await run(async () => {
             shown: shown.map((p) => p.getAttribute('data-data-tab-panel')),
             // The panel shown is the one the selected tab controls, and is labelled by it.
             paired: !!panel && !(/** @type {HTMLElement} */ (panel).hidden) && tabs.some((t) => t.getAttribute('aria-selected') === 'true' && t.getAttribute('aria-controls') === panel.id && panel.getAttribute('aria-labelledby') === t.id),
-            focus: a?.getAttribute('role') === 'tab' ? `tab ${a.getAttribute('data-data-tab')}` : a?.getAttribute('role') === 'tabpanel' ? `panel ${a.getAttribute('data-data-tab-panel')}` : a?.hasAttribute('data-tile') ? `tile ${a.getAttribute('data-tile')}` : a?.tagName === 'A' ? `link ${a.getAttribute('aria-label')}` : a ? `${a.tagName.toLowerCase()} ${a.getAttribute('aria-label') ?? ''}`.trim() : null,
+            focus: a?.closest('[data-data-sort]') ? `sort ${a.closest('[data-data-sort]')?.getAttribute('data-data-sort')}` : a?.getAttribute('role') === 'tab' ? `tab ${a.getAttribute('data-data-tab')}` : a?.getAttribute('role') === 'tabpanel' ? `panel ${a.getAttribute('data-data-tab-panel')}` : a?.hasAttribute('data-tile') ? `tile ${a.getAttribute('data-tile')}` : a?.tagName === 'A' ? `link ${a.getAttribute('aria-label')}` : a ? `${a.tagName.toLowerCase()} ${a.getAttribute('aria-label') ?? ''}`.trim() : null,
             ring: !!a && !!c && a.matches(':focus-visible') && c.boxShadow !== 'none' && c.boxShadow !== '',
           }
         })
@@ -1205,15 +1218,15 @@ await run(async () => {
         }
         verdict('tabs by keyboard: Tab from "Download CSV" reaches the selected tab; the arrows (wrapping), Home and End move the focus and choose, the ring on the tab; each choice writes only `by` (Platform removes it), replacing the address',
           first.focus === 'tab platform' && first.ring && steps.every((x) => x.ok), { first: { focus: first.focus, ring: first.ring }, steps: steps.map((x) => ({ key: x.key, want: x.want, ok: x.ok, hash: x.x.hash, focus: x.x.focus, ring: x.x.ring, shown: x.x.shown, added: x.x.length - start.length })) })
-        // Tab from the tab enters its panel, then its first control: on Model, the first model tile.
+        // Tab from the tab enters its panel, then its first control: on Model, its Sort by (round 1 task 11; the tiles
+        // after it, held by `order`).
         await page.keyboard.press('Tab')
         await page.waitForTimeout(150)
         const inPanel = await state(page)
         await page.keyboard.press('Tab')
         await page.waitForTimeout(150)
         const firstControl = await state(page)
-        const firstTile = await page.locator('main [data-data-tab-panel="model"] [data-tile]').first().getAttribute('data-tile')
-        verdict('tabs Tab from the chosen tab enters its panel (a stop, with a ring), then its first control', inPanel.focus === 'panel model' && inPanel.ring && firstControl.focus === `tile ${firstTile}` && firstControl.ring, { inPanel: { focus: inPanel.focus, ring: inPanel.ring }, firstControl: { focus: firstControl.focus, ring: firstControl.ring } })
+        verdict('tabs Tab from the chosen tab enters its panel (a stop, with a ring), then its first control', inPanel.focus === 'panel model' && inPanel.ring && firstControl.focus === 'sort model' && firstControl.ring, { inPanel: { focus: inPanel.focus, ring: inPanel.ring }, firstControl: { focus: firstControl.focus, ring: firstControl.ring } })
         await close(page)
       }
 
@@ -1319,6 +1332,353 @@ await run(async () => {
         verdict('tabs with no rows, each tab says "No run matches these filters.", seen', DATA_TABS.every((t) => said[t] === 'No run matches these filters.'), said)
         await close(page)
       }
+    }
+
+    // ---- sort (feedback round 1 task 11; F22; the round plan's Codex review, #20, #22, #23) --------------------------
+    if (parts.includes('sort')) {
+      /** Each tile tab's keys as drawn, Sort by's words, and every head's sort state. @param {Page} page */
+      const sortState = (page) =>
+        page.evaluate(() => {
+          const main = /** @type {HTMLElement} */ (document.querySelector('main'))
+          const keys = (/** @type {string} */ k) => [...main.querySelectorAll(`[data-data-tab-panel="${k}"] [data-tile]`)].map((b) => b.getAttribute('data-tile') ?? '')
+          const trig = (/** @type {string} */ k) => (main.querySelector(`[data-data-sort="${k}"] [role="combobox"]`)?.textContent ?? '').trim()
+          const heads = [...main.querySelectorAll('table[data-data-runs] thead th')]
+          const a = /** @type {HTMLElement | null} */ (document.activeElement)
+          return {
+            hash: location.hash,
+            length: history.length,
+            platform: keys('platform'),
+            model: keys('model'),
+            shown: { platform: trig('platform'), model: trig('model') },
+            rows: [...main.querySelectorAll('table[data-data-runs] tbody tr[data-run-id]')].map((tr) => /** @type {HTMLElement} */ (tr).dataset.runId),
+            points: [...main.querySelectorAll('table[data-data-runs] tbody tr[data-run-id]')].map((tr) => Number(/** @type {HTMLTableRowElement} */ (tr).cells[6]?.textContent)),
+            aria: heads.map((th) => th.getAttribute('aria-sort')).filter((x) => x !== null),
+            marked: heads.filter((th) => th.hasAttribute('data-sort')).map((th) => `${th.querySelector('[data-sort-column]')?.getAttribute('data-sort-column')} ${th.getAttribute('data-sort')} ${th.getAttribute('aria-sort')} ${th.querySelector('[data-sort-mark]')?.getAttribute('data-sort-mark')}`),
+            focus: a?.getAttribute('data-sort-column') ?? (a?.closest('[data-data-sort]') ? `sort ${a.closest('[data-data-sort]')?.getAttribute('data-data-sort')}` : a?.tagName ?? null),
+            ring: !!a && a.matches(':focus-visible') && getComputedStyle(a).boxShadow !== 'none',
+          }
+        })
+      /** The runs and points of each tile, from the index the site serves. @param {'platform' | 'model'} kind @param {string} key */
+      const countOf = (kind, key) => {
+        const ids = new Set(runsOf(kind, key))
+        const rs = /** @type {any[]} */ (index.runs).filter((r) => ids.has(r.id))
+        const dates = rs.map((r) => r.date).filter((d) => !!d).sort()
+        return { runs: rs.length, points: rs.reduce((n, r) => n + r.num_points, 0), newest: dates.at(-1) ?? '' }
+      }
+      /** The expected order: the default order sorted largest first on the count, ties kept (a stable sort). */
+      const expect = (/** @type {'platform' | 'model'} */ kind, /** @type {string[]} */ def, /** @type {'runs' | 'points' | 'newest'} */ by) =>
+        [...def].sort((a, b) => {
+          const x = countOf(kind, a)[by]
+          const y = countOf(kind, b)[by]
+          return by === 'newest' ? (x === y ? 0 : x === '' ? 1 : y === '' ? -1 : x < y ? 1 : -1) : /** @type {number} */ (y) - /** @type {number} */ (x)
+        })
+
+      // A tile tab's Sort by, by pointer: each order writes its key alone, replacing the address; the tiles follow; the
+      // other tab's order and the filters stay; the default removes the key.
+      {
+        const page = await open('#data?kw_rngd=5&foo=bar')
+        const start = await sortState(page)
+        /** @type {unknown[]} */
+        const bad = []
+        for (const [kind, words] of /** @type {const} */ ([['platform', ['Hardware', 'Most runs', 'Most points', 'Newest run']], ['model', ['Name', 'Most runs', 'Most points', 'Newest run']]])) {
+          await chooseDataTab(page, kind)
+          const key = kind === 'platform' ? 'psort' : 'msort'
+          for (const [i, by] of /** @type {const} */ ([[1, 'runs'], [2, 'points'], [3, 'newest'], [0, 'default']])) {
+            await page.locator(`main [data-data-sort="${kind}"] [role="combobox"]`).click()
+            await page.getByRole('option', { name: words[i], exact: true }).click()
+            await page.waitForFunction(([k, v]) => (new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? 'default') === v, [key, by], { timeout: 5000 }).catch(() => null)
+            await page.waitForTimeout(150)
+            const x = await sortState(page)
+            const s = settingsOf(x.hash)
+            const want = by === 'default' ? start[kind] : expect(kind, start[kind], by)
+            const wantSettings = { kw_rngd: '5', foo: 'bar', ...(kind === 'model' ? { by: 'model' } : {}), ...(by === 'default' ? {} : { [key]: by }) }
+            const other = kind === 'platform' ? 'model' : 'platform'
+            const ok = JSON.stringify(x[kind]) === JSON.stringify(want) && JSON.stringify(x[other]) === JSON.stringify(start[other]) && x.shown[kind] === words[i] && x.length === start.length && JSON.stringify(Object.entries(s).sort()) === JSON.stringify(Object.entries(wantSettings).sort()) && x.focus === `sort ${kind}`
+            if (!ok) bad.push({ kind, by, hash: x.hash, first: x[kind].slice(0, 3), want: want.slice(0, 3), shown: x.shown[kind], focus: x.focus, added: x.length - start.length })
+          }
+        }
+        verdict('sort Sort by on each tile tab, by pointer: Most runs, Most points, Newest run and the default each write only its key (psort or msort; the default removes it), replacing the address; the tiles in that order, ties in the default order; the other tab and the filters as they were; focus back on the select',
+          bad.length === 0 && start.platform.length === 12 && start.model.length === 48, bad.length ? bad : 'every order as its rule says')
+        await close(page)
+      }
+
+      // Sort by by keyboard: Space opens the list, the arrows move, Enter chooses; focus returns to the select, with its
+      // ring; a reload keeps the order.
+      {
+        const page = await open('#data?by=model')
+        await page.locator('main [data-data-sort="model"] [role="combobox"]').focus()
+        await page.keyboard.press('Space')
+        await page.getByRole('listbox', { name: 'Sort by', exact: true }).waitFor({ state: 'visible' })
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('Enter')
+        await page.waitForFunction(() => location.hash.includes('msort='), null, { timeout: 5000 }).catch(() => null)
+        await page.waitForTimeout(250)
+        const x = await sortState(page)
+        await page.reload()
+        await page.waitForSelector('main [data-tile]', { state: 'attached' })
+        await page.waitForTimeout(200)
+        const r = await sortState(page)
+        verdict('sort Sort by by keyboard (Space, the arrows, Enter) chooses Most points: msort=points, focus back on the select with its ring; a reload keeps it',
+          x.hash === '#data?by=model&msort=points' && x.focus === 'sort model' && x.ring && x.shown.model === 'Most points' && r.hash === x.hash && r.shown.model === 'Most points' && JSON.stringify(r.model) === JSON.stringify(x.model),
+          { hash: x.hash, focus: x.focus, ring: x.ring, shown: x.shown.model, reload: { hash: r.hash, shown: r.shown.model } })
+        await close(page)
+      }
+
+      // The heads, by pointer (#20, #23): three presses on Points; exactly one head marked at a time; rows in order.
+      {
+        const page = await open('#data?by=run&kw_rngd=5')
+        const def = await sortState(page)
+        /** @type {Awaited<ReturnType<typeof sortState>>[]} */
+        const steps = []
+        for (let i = 0; i < 3; i++) {
+          await page.locator('main [data-sort-column="points"]').click()
+          await page.waitForTimeout(250)
+          steps.push(await sortState(page))
+        }
+        const [one, two, three] = /** @type {Awaited<ReturnType<typeof sortState>>[]} */ (steps)
+        const desc = (/** @type {number[]} */ p) => p.every((v, i) => i === 0 || (p[i - 1] ?? 0) >= v)
+        const asc = (/** @type {number[]} */ p) => p.every((v, i) => i === 0 || (p[i - 1] ?? 0) <= v)
+        // Ties keep the default order, in both directions.
+        const tiesKept = (/** @type {Awaited<ReturnType<typeof sortState>>} */ x) => {
+          const pts = new Map(def.rows.map((id, i) => [id, def.points[i]]))
+          return [...new Set(def.points)].every((p) => JSON.stringify(x.rows.filter((id) => pts.get(id) === p)) === JSON.stringify(def.rows.filter((id) => pts.get(id) === p)))
+        }
+        const s = (/** @type {string} */ h) => settingsOf(h)
+        const ok =
+          def.aria.length === 0 && def.marked.length === 0 &&
+          s(one.hash).rsort === '-points' && JSON.stringify(one.marked) === JSON.stringify(['points descending descending descending']) && one.aria.length === 1 && desc(one.points) && tiesKept(one) &&
+          s(two.hash).rsort === 'points' && JSON.stringify(two.marked) === JSON.stringify(['points ascending ascending ascending']) && two.aria.length === 1 && asc(two.points) && tiesKept(two) &&
+          !('rsort' in s(three.hash)) && three.aria.length === 0 && three.marked.length === 0 && JSON.stringify(three.rows) === JSON.stringify(def.rows) &&
+          steps.every((x) => x.length === def.length && s(x.hash).kw_rngd === '5' && s(x.hash).by === 'run')
+        verdict('sort the heads by pointer: three presses on Points give rsort=-points (largest first), points (smallest first), then no key and the old order; only the sorted head says aria-sort and shows its arrow, none at the default; ties in the default order both ways; each press replaces the address',
+          ok, { def: { aria: def.aria, marked: def.marked }, steps: steps.map((x) => ({ hash: x.hash, marked: x.marked, aria: x.aria, first: x.points.slice(0, 4), added: x.length - def.length })) })
+        await close(page)
+      }
+
+      // The heads by keyboard (#20): Enter and Space press; focus stays on the head's button with its ring; another head
+      // starts at its first press (text A to Z).
+      {
+        const page = await open('#data?by=run')
+        const def = await sortState(page)
+        await page.locator('main [data-sort-column="model"]').focus()
+        await page.keyboard.press('Enter')
+        await page.waitForTimeout(250)
+        const a = await sortState(page)
+        await page.keyboard.press('Space')
+        await page.waitForTimeout(250)
+        const b = await sortState(page)
+        await page.keyboard.press('Tab')
+        await page.keyboard.press('Enter')
+        await page.waitForTimeout(250)
+        const c = await sortState(page)
+        const models = await page.evaluate(() => [...document.querySelectorAll('main table[data-data-runs] tbody tr[data-run-id]')].map((tr) => /** @type {HTMLTableRowElement} */ (tr).cells[2]?.textContent ?? ''))
+        await page.evaluate(() => location.hash = '#data?by=run&rsort=model')
+        await page.waitForTimeout(250)
+        const az = await page.evaluate(() => [...document.querySelectorAll('main table[data-data-runs] tbody tr[data-run-id]')].map((tr) => /** @type {HTMLTableRowElement} */ (tr).cells[2]?.textContent ?? ''))
+        const sortedAZ = [...az].every((m, i) => i === 0 || (az[i - 1] ?? '').localeCompare(m, 'en') <= 0)
+        verdict('sort the heads by keyboard: Enter on Model sorts A to Z (rsort=model), Space reverses (-model), focus and its ring stay on the button; Tab to Hardware and Enter starts it at A to Z; the rows by the model id shown',
+          settingsOf(a.hash).rsort === 'model' && a.focus === 'model' && a.ring && settingsOf(b.hash).rsort === '-model' && b.focus === 'model' && b.ring && settingsOf(c.hash).rsort === 'hardware' && c.focus === 'hardware' && c.ring && c.length === def.length && sortedAZ && models.length === 212,
+          { a: [a.hash, a.focus, a.ring], b: [b.hash, b.focus, b.ring], c: [c.hash, c.focus, c.ring], sortedAZ })
+        await close(page)
+      }
+
+      // The heads add nothing to the head row's height: the same with and without a sort, and the kit's row size.
+      {
+        /** @type {Record<string, unknown>} */
+        const seen = {}
+        let ok = true
+        for (const width of [1440, 375])
+          for (const hash of ['#data?by=run', '#data?by=run&rsort=-points', '#data?by=run&rsort=model']) {
+            const page = await open(hash, width)
+            const m = await page.evaluate(() => {
+              const tr = /** @type {HTMLElement} */ (document.querySelector('main table[data-data-runs] thead tr'))
+              const th = /** @type {HTMLElement} */ (tr.querySelector('th'))
+              // The kit's row size, resolved to pixels by a probe in the table's own context (it is written in rem).
+              const probe = document.createElement('div')
+              probe.style.cssText = 'position: absolute; block-size: var(--ui-table-row-size)'
+              th.appendChild(probe)
+              const rowSize = probe.getBoundingClientRect().height || null
+              probe.remove()
+              const tops = [...tr.querySelectorAll('[data-sort-column]')].map((b) => Math.round(b.getBoundingClientRect().top * 10) / 10)
+              return { row: tr.getBoundingClientRect().height, th: th.getBoundingClientRect().height, rowSize, tops: [...new Set(tops)] }
+            })
+            seen[`${width} ${hash}`] = m
+            if (m.row !== m.rowSize || m.tops.length !== 1) ok = false
+            await close(page)
+          }
+        verdict('sort the head row keeps the kit\'s row height (36 px) with the sort buttons, sorted or not, at 1440 and 375; every head\'s button on one line', ok, seen)
+      }
+
+      // Old links and other values (#22): every reference link opens on the defaults (Sort by reads Hardware and Name, no
+      // head marked); unknown values open on the defaults and stay as written through a filter change and a tab change;
+      // the default chosen writes nothing; a known value is replaced by the next choice.
+      {
+        /** @type {unknown[]} */
+        const bad = []
+        const page = await fresh()
+        for (const link of readDataLinks()) {
+          await openDataNew(page, app.base, link.new)
+          await page.waitForTimeout(80)
+          const x = await sortState(page)
+          if (x.hash !== link.new || x.shown.platform !== 'Hardware' || x.shown.model !== 'Name' || x.aria.length || x.marked.length) bad.push({ link: link.name, hash: x.hash, shown: x.shown, marked: x.marked })
+        }
+        for (const odd of ['#data?psort=&msort=&rsort=', '#data?psort=Runs&msort=NAME&rsort=Points', '#data?psort=hardware&msort=name&rsort=-flags', '#data?psort=%20runs&rsort=--points&foo=psort', '#data?rsort=points%20&msort=newest%20']) {
+          await openDataNew(page, app.base, odd)
+          await page.waitForTimeout(80)
+          const x = await sortState(page)
+          if (x.hash !== odd || x.shown.platform !== 'Hardware' || x.shown.model !== 'Name' || x.aria.length || x.marked.length) bad.push({ odd, hash: x.hash, shown: x.shown, marked: x.marked })
+        }
+        await close(page)
+        verdict('sort old links keep their meaning (#22): the 37 reference links and five addresses with empty, other-case, default-named or unknown psort, msort and rsort open on Hardware and Name with no head sorted, not rewritten',
+          bad.length === 0, bad.length ? bad : '42 addresses')
+        // Through a filter change and a tab change, unknown values stay; the default chosen writes nothing; another
+        // choice and a head press replace them.
+        const p2 = await open('#data?psort=Runs&rsort=flags&kw_rngd=5')
+        await choose(p2, 'Kind', 'baseline')
+        await waitSettings(p2, (s) => s.kind === 'baseline')
+        await chooseDataTab(p2, 'run')
+        await p2.waitForTimeout(150)
+        const kept = settingsOf((await at(p2)).hash)
+        await chooseDataTab(p2, 'platform')
+        await p2.locator('main [data-data-sort="platform"] [role="combobox"]').click()
+        await p2.getByRole('option', { name: 'Hardware', exact: true }).click()
+        await p2.waitForTimeout(250)
+        const afterDefault = settingsOf((await at(p2)).hash)
+        await chooseDataTab(p2, 'run')
+        await p2.locator('main [data-sort-column="failed"]').click()
+        await p2.waitForTimeout(250)
+        const afterHead = settingsOf((await at(p2)).hash)
+        verdict('sort unknown values stay through a filter change and a tab change, and through the default chosen; a head press replaces rsort with its first press',
+          JSON.stringify(kept) === JSON.stringify({ psort: 'Runs', rsort: 'flags', kw_rngd: '5', kind: 'baseline', by: 'run' }) &&
+            JSON.stringify(afterDefault) === JSON.stringify({ psort: 'Runs', rsort: 'flags', kw_rngd: '5', kind: 'baseline' }) &&
+            JSON.stringify(afterHead) === JSON.stringify({ psort: 'Runs', rsort: '-failed', kw_rngd: '5', kind: 'baseline', by: 'run' }),
+          { kept, afterDefault, afterHead })
+        await close(p2)
+      }
+
+      // Back and Forward: from RNGD vs GPU by the bar's Data tab, a sort choice and two head presses add no step; Back
+      // leaves Data; Forward returns with the orders drawn.
+      {
+        const page = await fresh()
+        await page.goto(app.base + '#summary')
+        await page.waitForSelector('main h1')
+        await page.getByRole('tab', { name: 'Data' }).first().click().catch(async () => page.getByRole('tab', { name: 'Data' }).last().click())
+        await page.waitForSelector('main [data-tile]', { state: 'attached' })
+        const start = await sortState(page)
+        await page.locator('main [data-data-sort="platform"] [role="combobox"]').click()
+        await page.getByRole('option', { name: 'Most points', exact: true }).click()
+        await chooseDataTab(page, 'run')
+        await page.locator('main [data-sort-column="measured"]').click()
+        await page.waitForTimeout(250)
+        const sorted = await sortState(page)
+        await page.goBack()
+        await page.waitForFunction(() => location.hash.startsWith('#summary'), null, { timeout: 5000 }).catch(() => null)
+        const back = (await at(page)).hash
+        await page.goForward()
+        await page.waitForSelector('main [data-tile]', { state: 'attached' })
+        await page.waitForTimeout(300)
+        const fwd = await sortState(page)
+        verdict('sort Back and Forward: Sort by and a head press add no Back step; one Back leaves Data; Forward returns to the orders chosen, drawn',
+          sorted.length === start.length && back.startsWith('#summary') && fwd.hash === sorted.hash && JSON.stringify(fwd.rows) === JSON.stringify(sorted.rows) && JSON.stringify(fwd.platform) === JSON.stringify(sorted.platform) && fwd.marked.join() === 'measured descending descending descending' && settingsOf(fwd.hash).psort === 'points',
+          { sorted: sorted.hash, added: sorted.length - start.length, back, fwd: fwd.hash, marked: fwd.marked })
+        await close(page)
+      }
+
+      // A file being built when the order changes (#21): the build keeps going and saves the old page's bytes.
+      {
+        const page = await fresh()
+        const runs = runsOf('model', 'bge-m3')
+        const release = await holdRun(page, /** @type {string} */ (runs[1]))
+        await openDataNew(page, app.base, '#data?by=model')
+        await page.waitForTimeout(150)
+        await tile(page, 'model', 'bge-m3').click()
+        await page.waitForTimeout(300)
+        await page.locator('main [data-data-sort="model"] [role="combobox"]').click()
+        await page.getByRole('option', { name: 'Most runs', exact: true }).click()
+        await chooseDataTab(page, 'run')
+        await page.locator('main [data-sort-column="points"]').click()
+        await page.waitForTimeout(200)
+        const busy = (await tileState(page, 'model', 'bge-m3')).busy
+        const late = await download(page, async () => release())
+        verdict('sort a tile\'s file being built when the tile order and the table order change: still busy, then saved once, the old page\'s bytes',
+          busy === 'true' && late.name === 'furiosa-perf_bge-m3.csv' && late.bytes.equals(refBytes('default', 'model', 'bge-m3')), { busy, name: late.name, hash: (await at(page)).hash })
+        await close(page)
+      }
+    }
+
+    // ---- sortfiles (feedback round 1 task 11; F23; the round plan's Codex review, #21) ------------------------------
+    // No order reaches a file. On every reference link, with every key set to an order other than the default (the
+    // values turn round from link to link so each is used), "Download CSV" and every tile on both tabs are pressed and
+    // each file is compared byte for byte with the old page's, by kind and raw key (at the fallback for an unknown value,
+    // D110). On five links, every value of every key: the runs CSV and the first platform and model tiles drawn.
+    if (parts.includes('sortfiles')) {
+      const manifest = readDataOldManifest()
+      const all = readDataLinks()
+      const refOf = (/** @type {{ name: string }} */ link) => {
+        if (!link.name.endsWith('(same address)')) return link.name
+        const stem = link.name.replace(' (same address)', '')
+        return /** @type {{ name: string }} */ (all.find((l) => l.name !== link.name && l.name.startsWith(`${stem}, against `))).name
+      }
+      const TILE = ['runs', 'points', 'newest']
+      const RUN = ['kind', 'task', 'model', 'hardware', 'backend', 'measured', 'points', 'failed', 'variant'].flatMap((c) => [c, `-${c}`])
+      const withSort = (/** @type {string} */ hash, /** @type {Record<string, string>} */ s) => `${hash}${hash.includes('?') ? '&' : '?'}${new URLSearchParams(s).toString()}`
+      /** @type {unknown[]} */
+      const bad = []
+      let files = 0
+      const page = await fresh()
+      for (const [i, link] of all.entries()) {
+        const ref = refOf(link)
+        const hash = withSort(link.new, { psort: /** @type {string} */ (TILE[i % 3]), msort: /** @type {string} */ (TILE[(i + 1) % 3]), rsort: /** @type {string} */ (RUN[i % RUN.length]) })
+        await openDataNew(page, app.base, hash)
+        const runsCsv = await download(page, () => page.locator('main [data-data-csv]').click(), { settle: 150 })
+        const want = oldFile(manifest, ref, 'runs', '')
+        files++
+        if (sha(runsCsv.bytes) !== want.sha256 || runsCsv.name !== want.name) bad.push({ link: link.name, hash, kind: 'runs' })
+        for (const kind of /** @type {const} */ (['platform', 'model'])) {
+          await chooseDataTab(page, kind)
+          const keys = await page.locator(`main [data-data-tab-panel="${kind}"] [data-tile]`).evaluateAll((bs) => bs.map((b) => /** @type {string} */ (b.getAttribute('data-tile'))))
+          const offered = manifest.links.find((l) => l.name === ref)?.files.filter((f) => f.kind === kind).map((f) => f.key) ?? []
+          if (JSON.stringify([...keys].sort()) !== JSON.stringify([...offered].sort())) bad.push({ link: link.name, kind, keys: keys.length, offered: offered.length })
+          for (const key of keys) {
+            const f = await download(page, () => tile(page, kind, key).click(), { settle: 150 })
+            const w = oldFile(manifest, ref, kind, key)
+            files++
+            if (sha(f.bytes) !== w.sha256 || f.name !== w.name) bad.push({ link: link.name, hash, kind, key })
+          }
+        }
+        // Back to Platform for the next link's "Download CSV" (the filter card is on every tab; this only resets).
+      }
+      verdict('sortfiles every file on every reference link, with psort, msort and rsort set: the runs CSV and every tile\'s file byte-equal to the old page\'s, by kind and raw key (F23, #21)',
+        bad.length === 0 && files > 37, bad.length ? bad.slice(0, 8) : `${files} files on ${all.length} links`)
+      // Five links, every value of every key.
+      const five = ['default', 'hw=RNGD', 'q=QWEN3', 'all four filters', 'an unknown value beside a known one (same address)']
+      /** @type {unknown[]} */
+      const bad5 = []
+      let n5 = 0
+      for (const name of five) {
+        const link = /** @type {{ name: string, new: string }} */ (all.find((l) => l.name === name))
+        const ref = refOf(link)
+        const values = [...TILE.map((v) => ({ psort: v })), ...TILE.map((v) => ({ msort: v })), ...RUN.map((v) => ({ rsort: v }))]
+        for (const v of values) {
+          const hash = withSort(link.new, v)
+          await openDataNew(page, app.base, hash)
+          const r = await download(page, () => page.locator('main [data-data-csv]').click(), { settle: 150 })
+          n5++
+          if (sha(r.bytes) !== oldFile(manifest, ref, 'runs', '').sha256) bad5.push({ name, v, kind: 'runs' })
+          for (const kind of /** @type {const} */ (['platform', 'model'])) {
+            await chooseDataTab(page, kind)
+            const first = await page.locator(`main [data-data-tab-panel="${kind}"] [data-tile]`).first().getAttribute('data-tile').catch(() => null)
+            if (!first) continue
+            const f = await download(page, () => tile(page, kind, first).click(), { settle: 150 })
+            n5++
+            if (sha(f.bytes) !== oldFile(manifest, ref, kind, first).sha256) bad5.push({ name, v, kind, key: first })
+          }
+        }
+      }
+      verdict('sortfiles on five links, under every value of psort, msort and rsort (24): the runs CSV and the first platform and model tile drawn, each byte-equal to the old page\'s',
+        bad5.length === 0 && n5 >= 5 * 24 * 2, bad5.length ? bad5.slice(0, 8) : `${n5} files`)
+      await close(page)
     }
   } catch (e) {
     verdict('the checks ran to their end', false, e instanceof Error ? e.message : String(e))

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../../data/types'
 import { oldData, type OldDataPage } from '../old-viewer.testing'
-import { asRun, idsOf, isSameAddressPair, LINKS, OLD_WORDS, oldRow, pairOf, RENAMED, renameHardwareCell, renamePlatformName, renameTaskCell, renameTileLine, RUN_INDEX, RUNS, settingsOf } from './data.testing'
+import { asRun, idsOf, isSameAddressPair, LINKS, OLD_WORDS, oldRow, pairOf, RENAMED, renameHardwareCell, renamePanelLine, renamePlatformName, renameTaskCell, renameTileLine, RUN_INDEX, RUNS, settingsOf } from './data.testing'
 import { filterRuns, readData, resolveData, sortRuns } from './filters'
 import { buildFailed, countText, DATA_WORDS, modelTiles, platformTiles, preparingStatus, runRows, savedStatus, tileLine, totals, type Tile } from './page'
 
@@ -24,9 +24,21 @@ describe('the page\'s words are the old page\'s, word for word', () => {
     expect(DATA_WORDS.search).toEqual(OLD_WORDS.search)
     expect(DATA_WORDS.button).toBe(OLD_WORDS.button)
     expect(DATA_WORDS.totals).toEqual(OLD_WORDS.totals)
-    expect(DATA_WORDS.panels).toEqual(OLD_WORDS.panels)
+    expect(DATA_WORDS.panels.platform.title).toBe(OLD_WORDS.panels.platform.title)
+    expect(DATA_WORDS.panels.model.title).toBe(OLD_WORDS.panels.model.title)
     expect(DATA_WORDS.heads).toEqual(OLD_WORDS.heads)
     expect(DATA_WORDS.caption).toBe(OLD_WORDS.caption)
+  })
+  it('the tile tabs\' lines: the old ones, the runs "on the Run tab" for "shown below" (round 1 task 11, listed)', () => {
+    expect(DATA_WORDS.panels.platform.line).toBe(renamePanelLine(OLD_WORDS.panels.platform.line))
+    expect(DATA_WORDS.panels.model.line).toBe(renamePanelLine(OLD_WORDS.panels.model.line))
+    expect(DATA_WORDS.panels.platform.line).toBe('One CSV per device and serving framework version: every point of its runs on the Run tab (all models and device counts), the run it came from first')
+    expect(DATA_WORDS.panels.model.line).toBe('One CSV per model: every point of its runs on the Run tab, the run it came from first')
+  })
+  it('the sort words (round 1 task 11, F22): Sort by, and four orders per tile tab, the default first', () => {
+    expect(DATA_WORDS.sortBy).toBe('Sort by')
+    expect(Object.values(DATA_WORDS.tileSorts.platform)).toEqual(['Hardware', 'Most runs', 'Most points', 'Newest run'])
+    expect(Object.values(DATA_WORDS.tileSorts.model)).toEqual(['Name', 'Most runs', 'Most points', 'Newest run'])
   })
   it('the new words: the table panel\'s title and the no-rows line (D116)', () => {
     expect(DATA_WORDS.runs).toBe('Runs')
