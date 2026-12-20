@@ -3,14 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SelectItem } from '@furiosa-ai/ui-kit/components'
 import type { SelectControl } from '../domain/controls'
-import { ViewBar, ViewBarChips, ViewBarControl, ViewBarMenu, ViewBarSelect, type ViewBarMenuGroup } from './view-bar'
+import { ViewBar, ViewBarChips, ViewBarControl, ViewBarMenu, ViewBarSelect, ViewBarSwitch, type ViewBarMenuGroup } from './view-bar'
 
 // The view bar (chart controls placement, option A; 14 Dec): the kit's Toolbar pattern on a result panel. One row
 // named as a toolbar, its controls in the order given and its actions at the far end; each control labelled beside
 // it; "More" a kit menu of radio groups, a group that does not apply disabled with its reason describing each item.
 // A choice is made by calling what the kit's control was given.
 
-const kit = vi.hoisted(() => ({ toggles: [] as ((v: string) => void)[], selects: [] as ((v: string) => void)[], radios: [] as ((v: string) => void)[] }))
+const kit = vi.hoisted(() => ({ toggles: [] as ((v: string) => void)[], selects: [] as ((v: string) => void)[], radios: [] as ((v: string) => void)[], switches: [] as ((v: boolean) => void)[] }))
 vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
   const real = await importOriginal<typeof import('@furiosa-ai/ui-kit/components')>()
   return {
@@ -28,12 +28,17 @@ vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
       if (props.onValueChange) kit.radios.push(props.onValueChange)
       return createElement(real.DropdownMenuRadioGroup, props)
     },
+    Switch: (props: Parameters<typeof real.Switch>[0]) => {
+      if (props.onCheckedChange) kit.switches.push(props.onCheckedChange)
+      return createElement(real.Switch, props)
+    },
   }
 })
 beforeEach(() => {
   kit.toggles = []
   kit.selects = []
   kit.radios = []
+  kit.switches = []
 })
 
 const SCALE: ViewBarMenuGroup = {
@@ -103,6 +108,53 @@ describe('ViewBarChips', () => {
     expect([...h.matchAll(/role="radio"[^>]*/g)].every((m) => /\sdisabled=""/.test(m[0]))).toBe(true)
     kit.toggles[0]!('a')
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+// ViewBarSwitch (feedback round 1, F27): an on/off choice on a bar is the kit's Switch at its default size, its label
+// above it as every label on the bar, tied with htmlFor, so the label names it and a press on the words flips it. No
+// "Off" or "On" is written: the switch's role says which. It sits at the start of a box as tall as the bar's other
+// controls (view-bar-switch, view-bar.css), centred in that height.
+describe('ViewBarSwitch', () => {
+  const draw = (props: Partial<Parameters<typeof ViewBarSwitch>[0]> = {}) =>
+    renderToStaticMarkup(<ViewBarSwitch label="Rack chart" checked={false} onCheckedChange={() => {}} {...props} />)
+  const switchTag = (h: string) => /<button [^>]*role="switch"[^>]*>/.exec(h)?.[0] ?? ''
+
+  it('a labelled Field: the label above, tied by htmlFor to the kit Switch, in a box of its own', () => {
+    const h = draw()
+    expect(h).toMatch(/^<div data-slot="field" class="ui-field view-bar-item" data-orientation="vertical"><label [^>]*>Rack chart<\/label><div class="view-bar-switch"><button /)
+    const id = /<label [^>]*for="([^"]+)"[^>]*>Rack chart<\/label>/.exec(h)?.[1]
+    expect(id).toBeTruthy()
+    expect(switchTag(h)).toMatch(new RegExp(`\\sid="${id}"`))
+    expect(switchTag(h)).toMatch(/class="ui-switch"/)
+    // The kit's default size (30 × 16 px), not sm.
+    expect(switchTag(h)).toMatch(/data-size="default"/)
+    // One switch, and no chips or radios.
+    expect(h.match(/role="switch"/g)?.length).toBe(1)
+    expect(h).not.toMatch(/role="radio|radiogroup/)
+  })
+  it('its state in aria-checked, and no "Off" or "On" written', () => {
+    expect(switchTag(draw())).toMatch(/aria-checked="false"/)
+    expect(switchTag(draw({ checked: true }))).toMatch(/aria-checked="true"/)
+    for (const h of [draw(), draw({ checked: true })]) expect(h.replace(/<[^>]+>/g, '')).toBe('Rack chart')
+  })
+  it('a flip reports the next state, as the kit gives it', () => {
+    const onCheckedChange = vi.fn()
+    draw({ onCheckedChange })
+    kit.switches[0]!(true)
+    kit.switches[0]!(false)
+    expect(onCheckedChange.mock.calls).toEqual([[true], [false]])
+  })
+  it('disabled with a reason: the switch disabled, its state kept, the reason under it describing it; a flip reports nothing', () => {
+    const onCheckedChange = vi.fn()
+    const h = draw({ checked: true, disabled: true, reason: 'Not here', onCheckedChange })
+    const note = /<p [^>]*id="([^"]+)"[^>]*>Not here<\/p>/.exec(h)?.[1]
+    expect(note).toBeTruthy()
+    expect(switchTag(h)).toMatch(new RegExp(`aria-describedby="${note}"`))
+    expect(switchTag(h)).toMatch(/\sdisabled=""/)
+    expect(switchTag(h)).toMatch(/aria-checked="true"/)
+    kit.switches[0]!(false)
+    expect(onCheckedChange).not.toHaveBeenCalled()
   })
 })
 

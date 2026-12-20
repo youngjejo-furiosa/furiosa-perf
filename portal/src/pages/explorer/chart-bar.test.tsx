@@ -15,7 +15,7 @@ import { ChartBar, barRows } from './chart-bar'
 // end. Scale, where it does not apply, is disabled with its reason describing it (D55, as the Chart options fold did).
 // A choice is made by calling what the kit's control was given.
 
-const kit = vi.hoisted(() => ({ select: [] as ((v: string) => void)[], toggles: [] as ((v: string) => void)[], radios: [] as ((v: string) => void)[] }))
+const kit = vi.hoisted(() => ({ select: [] as ((v: string) => void)[], toggles: [] as ((v: string) => void)[], radios: [] as ((v: string) => void)[], switches: [] as ((v: boolean) => void)[] }))
 vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
   const real = await importOriginal<typeof import('@furiosa-ai/ui-kit/components')>()
   return {
@@ -33,12 +33,17 @@ vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
       if (props.onValueChange) kit.radios.push(props.onValueChange)
       return createElement(real.DropdownMenuRadioGroup, props)
     },
+    Switch: (props: Parameters<typeof real.Switch>[0]) => {
+      if (props.onCheckedChange) kit.switches.push(props.onCheckedChange)
+      return createElement(real.Switch, props)
+    },
   }
 })
 beforeEach(() => {
   kit.select = []
   kit.toggles = []
   kit.radios = []
+  kit.switches = []
 })
 
 const INDEX = sample.index as unknown as SiteIndex
@@ -134,11 +139,29 @@ describe('ChartBar', () => {
     expect(h).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?Cost \\(TCO\\) or custom…`))
   })
 
-  it('X axis, Y scale and Rack chart: chips, the value shown pressed, none disabled', () => {
+  it('X axis and Y scale: chips, the value shown pressed, none disabled', () => {
     const h = draw({ x: 'conc', yscale: 'log', rackview: 'show', y: 'ttft50' })
     expect(chipsOf(h, 'X axis')).toEqual([['TPS / User', false, false], ['Concurrency', true, false]])
     expect(chipsOf(h, 'Y scale')).toEqual([['Linear', false, false], ['Log', true, false]])
-    expect(chipsOf(h, 'Rack chart')).toEqual([['Off', false, false], ['On', true, false]])
+  })
+
+  // F27 (designer, 16 Dec: "a toggle switch UI instead of text"): the rack chart is the kit's Switch, named by its label
+  // "Rack chart" above it; no chips and no radio group of that name. On is rackview=show; anything else, the default,
+  // rackview=hide and an unknown value, is off.
+  const rackSwitch = (h: string) => {
+    const id = labelFor(h, 'Rack chart')
+    const tag = id === undefined ? undefined : new RegExp(`<button [^>]*id="${id}"[^>]*>`).exec(h)?.[0]
+    return tag === undefined ? undefined : { role: /role="([^"]+)"/.exec(tag)?.[1], checked: /aria-checked="true"/.test(tag), disabled: /\sdisabled=""/.test(tag) }
+  }
+  it('Rack chart: the kit Switch, its label tied to it, on where the address says show and off otherwise; no chips of that name (F27)', () => {
+    expect(rackSwitch(draw({ rackview: 'show' }))).toEqual({ role: 'switch', checked: true, disabled: false })
+    for (const rackview of [undefined, 'hide', 'nonsense']) {
+      const h = draw(rackview === undefined ? {} : { rackview })
+      expect(rackSwitch(h), String(rackview)).toEqual({ role: 'switch', checked: false, disabled: false })
+      expect(chipsOf(h, 'Rack chart'), String(rackview)).toEqual([])
+      expect(h, String(rackview)).not.toMatch(/>(Off|On)</)
+    }
+    expect(draw().match(/role="switch"/g)?.length).toBe(1)
   })
 
   it('"More" holds Scale; where Scale applies its value is checked and live', () => {
@@ -169,14 +192,22 @@ describe('ChartBar', () => {
     kit.select[0]!('ttft50')
     kit.select[0]!('custom')
     kit.select[0]!('nope')
-    const [xChips, yScale, rack] = kit.toggles
+    const [xChips, yScale] = kit.toggles
+    expect(kit.toggles).toHaveLength(2)
     xChips!('conc')
     xChips!('')
     yScale!('log')
-    rack!('show')
+    kit.switches[0]!(true)
     kit.radios[0]!('8card')
     expect(onY.mock.calls).toEqual([['ttft50'], ['custom']])
     expect(onX.mock.calls).toEqual([['conc']])
     expect(onOption.mock.calls).toEqual([['yscale', 'log'], ['rackview', 'show'], ['scale', '8card']])
+  })
+
+  it('the switch flipped off reports the default, which removes the key (options.ts): rackview hide', () => {
+    const onOption = vi.fn()
+    draw({ rackview: 'show' }, { onOption })
+    kit.switches[0]!(false)
+    expect(onOption.mock.calls).toEqual([['rackview', 'hide']])
   })
 })

@@ -123,6 +123,9 @@ describe('the shell', () => {
       const h1 = all(main, /<h1\b([^>]*)>([^<]*)<\/h1>/)
       expect(h1.map((m) => m[2])).toEqual([title])
       expect(h1[0]?.[1]).toContain('data-uppercase="true"')
+      // Task 11b: the title takes focus from a script, never from Tab (tabindex -1), so the run drawer's fallback
+      // (drawerFocusTarget, `main h1`) can move focus to it. Without it an h1 takes no focus at all (task 11a, 6).
+      expect(h1[0]?.[1]).toContain('tabindex="-1"')
       // Run details (slice 1), Explorer (slice 2), RNGD vs GPU (slice 5), Releases (slice 6) and Data (slice 7) are rebuilt:
       // no placeholder line.
       expect(main.includes('<p class="page-head-description">This page is not rebuilt yet.</p>')).toBe(!rebuilt)

@@ -12,6 +12,15 @@
 .view-bar-select {
   inline-size: calc(var(--ui-space-48) + var(--ui-space-4));
 }
+/* ui-kit-gap: a Switch that takes a control's height in a row of labelled controls (kit ask candidate, task 11b).
+ * An on/off choice's box (ViewBarSwitch, F27): as tall as the bar's other controls, the kit's Switch at its start and
+ * centred in that height, so its label sits level with the others' and its middle with theirs. The Switch keeps its own
+ * size (the kit's flex: none). */
+.view-bar-switch {
+  display: flex;
+  align-items: center;
+  block-size: var(--ui-control-size-md);
+}
 /* The actions at the far end: pushed there even when the row has wrapped and they start a line of their own. */
 .view-bar-end {
   margin-inline-start: auto;

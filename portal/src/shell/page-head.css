@@ -18,3 +18,11 @@
   max-inline-size: none;
   overflow-wrap: anywhere;
 }
+
+/* The title takes focus from a script only (tabIndex -1, task 11b: the run drawer's focus fallback). The kit draws no
+   ring on a heading; the browser's own ring, which Chrome draws when the focus follows a key (Esc closing the drawer),
+   is left off, so the title looks as it does unfocused. It is no control: nothing is pressed or typed there. Not in
+   the kit's pattern. */
+.page-head-title:focus-visible {
+  outline: none;
+}

@@ -28,6 +28,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Field,
+  FieldDescription,
   FieldLabel,
   Select,
   SelectContent,
@@ -35,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
   Stack,
+  Switch,
 } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import type { SelectControl } from '../domain/controls'
@@ -45,8 +47,8 @@ import './view-bar.css'
 export interface ViewBarProps {
   // The toolbar's name, read by assistive technology ("Chart controls").
   label: string
-  // The view controls, in order: ViewBarControl, ViewBarSelect, ViewBarChips, ViewBarMenu, or any control of the same
-  // height.
+  // The view controls, in order: ViewBarControl, ViewBarSelect, ViewBarChips, ViewBarSwitch, ViewBarMenu, or any control
+  // of the same height.
   children: ReactNode
   // The actions at the far end (Explorer's Export menu); none on a panel that has none.
   end?: ReactNode
@@ -84,6 +86,44 @@ export function ViewBarChips({ label, options, value, onChange, disabled = false
     <div className="view-bar-item" {...data}>
       <ChipRow label={label} options={options} value={value} disabled={disabled} note={reason} scrollLabel={scrollLabel} onChange={onChange} />
     </div>
+  )
+}
+
+export interface ViewBarSwitchProps {
+  label: string
+  checked: boolean
+  onCheckedChange(checked: boolean): void
+  // The switch disabled: the choice does not apply here. Its state still shows; `reason` says why, on a line under it
+  // that describes it (as ViewBarChips).
+  disabled?: boolean
+  reason?: string
+}
+
+// An on/off choice (feedback round 1, F27: Explorer's "Rack chart"; designer, 16 Dec, "a toggle switch UI instead of
+// text"): the kit's Switch at its default size (30 × 16 px), its label above it as every label on the bar, tied by
+// htmlFor, so the label names it and a press on the words flips it. No "Off" or "On" is written: the kit's switch is
+// hollow when off and filled when on, and its role says which. Space and Enter flip it (a button), and focus stays on
+// it. It sits at the start of a box as tall as the bar's other controls, centred in that height (view-bar.css), so its
+// label is level with theirs and its middle with theirs.
+export function ViewBarSwitch({ label, checked, onCheckedChange, disabled = false, reason }: ViewBarSwitchProps): React.JSX.Element {
+  const id = useId()
+  const why = reason === undefined ? undefined : `${id}-why`
+  return (
+    <Field className="view-bar-item">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="view-bar-switch">
+        <Switch
+          aria-describedby={why}
+          checked={checked}
+          disabled={disabled || undefined}
+          id={id}
+          onCheckedChange={(next) => {
+            if (!disabled) onCheckedChange(next)
+          }}
+        />
+      </div>
+      {why !== undefined && <FieldDescription id={why}>{reason}</FieldDescription>}
+    </Field>
   )
 }
 

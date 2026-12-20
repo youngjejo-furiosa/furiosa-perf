@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 // Chart options in the browser (slice 4, plan tasks 3 and 5; D53-D62), and since 14 Dec the chart bar that holds them
-// (chart controls placement, option A): Y scale and the rack chart as chips on the bar, Scale in its "More" menu, the
+// (chart controls placement, option A): Y scale as chips and the rack chart as a switch (feedback round 1, F27) on the
+// bar, Scale in its "More" menu, the
 // text-only run in Compare on Image + text; the rack chart on the page and rack power as a working field. Run by
 // `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
 // explorerApp). Exit 1 on any FAIL.
@@ -32,11 +33,19 @@
 //             multiple, the header's line 2 and the arrow's number equal the linear chart's; a point at zero is left
 //             off and the kit's note says how many
 //   narrow    at 375 px with "More" open, nothing is wider than the window
-//   rack      (task 5) one click on "On" switches the rack chart on with no Back step, and it survives a reload; the
+//   switch    (feedback round 1, task 11b, F27) the rack chart is a switch named "Rack chart" (its label, tied to it) and
+//             no radio group of that name; a click, Space, Enter and a press on the label each flip it; on writes
+//             rackview=show and off removes the key, each replacing the address (no Back step), and each is kept on a
+//             reload; rackview=hide and an unknown value open off and stay as written; after a flip by keyboard focus
+//             stays on the switch with its ring (Codex #12: the ring is required after keyboard activation only); Tab
+//             along the bar goes Y scale, Rack chart, then "More" or Export (Codex #7, by accessible name); at 1440 the
+//             label's top equals "Y scale"'s and the switch's middle the chips' middle, to 0.5 px, and no bar control
+//             moves when it flips; at 375 the item is whole and nothing is wider than the window
+//   rack      (task 5) one click on the switch turns the rack chart on with no Back step, and it survives a reload; the
 //             rack column beside the curve at 1440, its bars in the blob; changing the SLO and typing a rack power each
 //             change the bars and add no Back step, and the typed rack power shows in its field with "kW" (F11);
 //             with X as Concurrency the rack column stays and the curve has no guide; on TPS / User with a latency the
-//             guide is drawn (D59); the rack row and the rack power field reached and used by keyboard, with a ring
+//             guide is drawn (D59); the rack switch and the rack power field reached and used by keyboard, with a ring
 //   names     (task 5) at 1440, on every rack link of tests/links/explorer.txt (Image + text's two from task 9), no bar's
 //             name is cut short
 //   racknarrow (task 5) at 375 px with the rack chart on: the rack column under the curve, nothing wider than the window
@@ -91,7 +100,7 @@ await run(async () => {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'panels', 'fit', 'address', 'more', 'disabled', 'keep', 'log', 'narrow', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'panels', 'fit', 'address', 'more', 'disabled', 'keep', 'log', 'narrow', 'switch', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -141,7 +150,8 @@ await run(async () => {
     await closeMore(page)
   }
   /**
-   * What the chart's options show, wherever they are drawn: the bar's chip rows (Y scale, Rack chart), the groups of
+   * What the chart's options show, wherever they are drawn: the bar's chip rows (Y scale) and switches (Rack chart, F27,
+   * read as the chips were: "On" when checked, else "Off"), the groups of
    * its "More" menu (Scale; read whether the menu is open or not), and the text-only run's Select in Compare. Each with
    * its label, place, pressed or chosen value, whether it is disabled, and its reason.
    */
@@ -153,6 +163,18 @@ await run(async () => {
       const rows = []
       for (const f of toolbar?.querySelectorAll('[data-slot="field"]') ?? []) {
         const label = f.querySelector(':scope > label')?.textContent ?? ''
+        const sw = /** @type {HTMLButtonElement | null} */ (f.querySelector('[role="switch"]'))
+        if (sw) {
+          rows.push({
+            label,
+            place: 'bar',
+            kind: 'switch',
+            value: sw.getAttribute('aria-checked') === 'true' ? 'On' : 'Off',
+            disabled: sw.disabled,
+            note: f.querySelector('[data-slot="field-description"]')?.textContent ?? null,
+          })
+          continue
+        }
         const radios = [...f.querySelectorAll('[role="radio"]')]
         if (!radios.length || label === 'X axis') continue
         rows.push({
@@ -314,7 +336,7 @@ await run(async () => {
           const t = /** @type {HTMLElement} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"]'))
           const items = [...t.children].filter((e) => !e.matches('[role="menu"]'))
           const bottoms = items.map((e) => Math.round(e.getBoundingClientRect().bottom))
-          const cut = [...t.querySelectorAll('[data-slot="toggle-group"], [data-slot="select-trigger"], [data-slot="dropdown-menu-trigger"], [role="radio"], label')]
+          const cut = [...t.querySelectorAll('[data-slot="toggle-group"], [data-slot="select-trigger"], [data-slot="dropdown-menu-trigger"], [role="radio"], [role="switch"], label')]
             .filter((e) => e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > t.getBoundingClientRect().right + 0.5)
             .map((e) => e.textContent)
           return { rows: new Set(bottoms).size, bottoms, height: Math.round(t.getBoundingClientRect().height), cut }
@@ -405,7 +427,7 @@ await run(async () => {
         if (y === 'out' || y === 'tps_kw')
           places[y] = await bar(page).evaluate((t) =>
             // Export is found by its words, wherever it is drawn.
-            [...t.querySelectorAll('[data-slot="select-trigger"], [role="radiogroup"], label'), ...[...t.querySelectorAll('[data-slot="dropdown-menu-trigger"]')].filter((e) => e.textContent === 'Export')].map((e) => {
+            [...t.querySelectorAll('[data-slot="select-trigger"], [role="radiogroup"], [role="switch"], label'), ...[...t.querySelectorAll('[data-slot="dropdown-menu-trigger"]')].filter((e) => e.textContent === 'Export')].map((e) => {
               const r = e.getBoundingClientRect()
               // Named by its part, not its words (the Y trigger shows the metric, which differs on purpose).
               return { what: e.matches('label') ? `label ${e.textContent}` : `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`, box: [r.left, r.top, r.width, r.height] }
@@ -435,7 +457,7 @@ await run(async () => {
       const q0 = await query(page)
       const shown = await page.evaluate((why) => ({ more: [...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] [data-slot="dropdown-menu-trigger"]')].some((b) => b.textContent === 'More'), menu: !!document.querySelector('[role="menu"][aria-label="More"]'), reason: (document.body.textContent ?? '').includes(why) }), SCALE_REASON)
       const asked = await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').options?.scale)
-      // Tab along the bar: Y scale, Rack chart, Export.
+      // Tab along the bar: Y scale, Rack chart (a switch named by its label, F27), Export.
       await page.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
       /** @type {string[]} */
       const tabs = []
@@ -443,6 +465,7 @@ await run(async () => {
         await page.keyboard.press('Tab')
         tabs.push(await page.evaluate(() => {
           const a = document.activeElement
+          if (a?.getAttribute('role') === 'switch') return `switch ${(a.id && document.querySelector(`label[for="${a.id}"]`)?.textContent) || ''}`
           const group = a?.closest('[role="radiogroup"]')
           const name = group ? document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? '' : ''
           return `${name ? `${name}: ` : ''}${a?.textContent?.trim() ?? ''}`
@@ -451,7 +474,7 @@ await run(async () => {
       const q1 = await query(page)
       await page.close()
       verdict('Scale where it does not apply (TPS per kW, scale=8card): no "More", no Scale row and no reason drawn; scale=8card kept in the address and the page\'s facts; Tab along the bar goes Rack chart, Export (F15)',
-        !shown.more && !shown.menu && !shown.reason && !rows.some((r) => r.label === 'Scale') && q0.scale === '8card' && q1.scale === '8card' && asked === '8card' && tabs.join(' | ') === 'Rack chart: Off | Export',
+        !shown.more && !shown.menu && !shown.reason && !rows.some((r) => r.label === 'Scale') && q0.scale === '8card' && q1.scale === '8card' && asked === '8card' && tabs.join(' | ') === 'switch Rack chart | Export',
         { shown, rows: rows.map((r) => r.label), q: [q0.scale, q1.scale], asked, tabs })
       verdict('the text-only run on Text: not drawn anywhere, its asked value kept in the address',
         !rows.some((r) => r.label === 'Text-only run') && q0.overlay === 'text' && q1.overlay === 'text', { rows: rows.map((r) => r.label), overlay: q1.overlay })
@@ -590,12 +613,224 @@ await run(async () => {
     const waitRack = (/** @type {Page} */ page) =>
       page.waitForFunction(() => !!document.querySelector('[data-rack]:not([aria-busy]) [data-slot="bar-chart"] svg, [data-rack] [data-rack-empty]'), null, { timeout: 15000 })
     const barsOf = (/** @type {any} */ r) => JSON.stringify((r.facts?.bars ?? []).map((/** @type {any} */ b) => [b.run, b.users, b.servers, b.perServer, b.ge]))
+    // ---- switch (feedback round 1, task 11b, F27) -----------------------------------------------------------------
+    // The rack chart's on/off is the kit's Switch, named by its label. Read by role and accessible name, as a reader
+    // meets it (the driver's getByRole computes the name), never by the kit's classes.
+    if (parts.includes('switch')) {
+      const sw = (/** @type {Page} */ page) => page.getByRole('switch', { name: 'Rack chart', exact: true })
+      const isFocused = (/** @type {import('playwright-core').Locator} */ l) => l.evaluate((e) => e === document.activeElement).catch(() => false)
+      // The switch as it stands: checked, focused, its keyboard ring (the kit's focus shadow, read once its transition
+      // has run), and the address and history.
+      const look = async (/** @type {Page} */ page) => {
+        await page.waitForTimeout(400)
+        const el = await sw(page).evaluate((e) => {
+          const cs = getComputedStyle(e)
+          return {
+            checked: e.getAttribute('aria-checked'),
+            focused: e === document.activeElement,
+            visible: e.matches(':focus-visible'),
+            ring: cs.boxShadow !== 'none' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(cs.boxShadow),
+          }
+        })
+        return { ...el, q: await query(page), h: await historyLength(page), rack: (await page.locator('[data-rack]').count()) === 1 }
+      }
+      const isOn = (/** @type {Awaited<ReturnType<typeof look>>} */ x) => x.checked === 'true' && x.q.rackview === 'show' && x.rack
+      const isOff = (/** @type {Awaited<ReturnType<typeof look>>} */ x) => x.checked === 'false' && !('rackview' in x.q) && !x.rack
+
+      // Role and name: one switch named "Rack chart", no radio group of that name, no "Off" or "On" on the bar.
+      try {
+        const page = await open('#explorer')
+        const seen = {
+          switches: await sw(page).count(),
+          inBar: await bar(page).getByRole('switch').count(),
+          radioGroup: await page.getByRole('radiogroup', { name: 'Rack chart' }).count(),
+          words: await bar(page).evaluate((t) => [...t.querySelectorAll('*')].filter((e) => e.children.length === 0 && /^(On|Off)$/.test((e.textContent ?? '').trim())).length),
+          // The label is the switch's own: a <label for> pointing at it (read in the bar, so an untied label reads false
+          // and does not wait for a switch of that name).
+          tied: await bar(page).evaluate((t) => {
+            const l = [...t.querySelectorAll('label')].find((x) => x.textContent === 'Rack chart')
+            const target = l?.htmlFor ? document.getElementById(l.htmlFor) : null
+            return target?.getAttribute('role') === 'switch'
+          }),
+        }
+        await page.close()
+        verdict('switch the rack chart is one switch on the bar named "Rack chart" by its label, with no radio group of that name and no "Off" or "On" written (F27)',
+          seen.switches === 1 && seen.inBar === 1 && seen.radioGroup === 0 && seen.words === 0 && seen.tied, seen)
+      } catch (e) {
+        verdict('switch role and name', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
+      }
+
+      // Each way to flip it, one after another on one page: a click, a press on the label, Space, Enter. On writes
+      // rackview=show and off removes the key, each a replace (no Back step); after a flip by keyboard focus stays on
+      // the switch with its ring (Codex #12: the ring is asked after keyboard activation only, so it is not read after
+      // a pointer press). Each state is kept on a reload.
+      try {
+        const page = await open('#explorer')
+        const s0 = await look(page)
+        await sw(page).click()
+        const byClick = await look(page)
+        await page.locator('[role="toolbar"][aria-label="Chart controls"] label', { hasText: /^Rack chart$/ }).click()
+        const byLabel = await look(page)
+        await sw(page).focus()
+        await page.keyboard.press('Space')
+        const bySpace = await look(page)
+        await page.reload()
+        await drawn(page)
+        const reloadedOn = await look(page)
+        await sw(page).focus()
+        await page.keyboard.press('Enter')
+        const byEnter = await look(page)
+        await page.reload()
+        await drawn(page)
+        const reloadedOff = await look(page)
+        await page.close()
+        const h = s0.h
+        const flips = isOff(s0) && isOn(byClick) && isOff(byLabel) && isOn(bySpace) && isOff(byEnter) && [byClick, byLabel, bySpace, byEnter].every((x) => x.h === h)
+        verdict('switch a click, a press on its label, Space and Enter each flip it: on writes rackview=show and draws the rack chart, off removes the key and the chart, each with no Back step',
+          flips, { s0, byClick, byLabel, bySpace, byEnter })
+        verdict('switch after a flip by Space or Enter, focus stays on the switch with its keyboard ring (Codex #12)',
+          [bySpace, byEnter].every((x) => x.focused && x.visible && x.ring), { bySpace, byEnter })
+        verdict('switch on and off are each kept on a reload', isOn(reloadedOn) && reloadedOn.h === h && isOff(reloadedOff), { reloadedOn, reloadedOff })
+      } catch (e) {
+        verdict('switch the four ways to flip it', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
+      }
+
+      // rackview=hide and an unknown value: off, and the address stays as written (nothing rewrites it).
+      try {
+        /** @type {Record<string, unknown>} */
+        const seen = {}
+        let ok = true
+        for (const v of ['hide', 'sideways']) {
+          const page = await open(`#explorer?rackview=${v}`)
+          await page.waitForTimeout(800)
+          const x = await look(page)
+          await page.close()
+          seen[v] = x
+          ok &&= x.checked === 'false' && x.q.rackview === v && !x.rack
+        }
+        verdict('switch rackview=hide and an unknown value open off and stay as written in the address', ok, seen)
+      } catch (e) {
+        verdict('switch rackview=hide and an unknown value', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
+      }
+
+      // Tab along the bar (Codex #7, by accessible name): Y scale's chips, Rack chart, then Export on TPS per kW and
+      // "More" on Output TPS.
+      try {
+        /** @type {Record<string, unknown>} */
+        const seen = {}
+        let ok = true
+        for (const [y, next] of /** @type {const} */ ([['tps_kw', 'Export'], ['out', 'More']])) {
+          const page = await open(`#explorer?y=${y}`)
+          await page.getByRole('radiogroup', { name: 'Y scale', exact: true }).getByRole('radio', { name: 'Linear', exact: true }).focus()
+          await page.keyboard.press('Tab')
+          const one = await isFocused(sw(page))
+          await page.keyboard.press('Tab')
+          const two = await isFocused(bar(page).getByRole('button', { name: next, exact: true }))
+          await page.keyboard.press('Shift+Tab')
+          const back = await isFocused(sw(page))
+          await page.keyboard.press('Shift+Tab')
+          const yScale = await isFocused(page.getByRole('radiogroup', { name: 'Y scale', exact: true }).getByRole('radio', { checked: true }))
+          await page.close()
+          seen[y] = { rackChart: one, [next]: two, backToSwitch: back, backToYScale: yScale }
+          ok &&= one && two && back && yScale
+        }
+        verdict('switch Tab along the bar goes Y scale, Rack chart, then Export (TPS per kW) or More (Output TPS), and Shift+Tab back, each found by its accessible name (Codex #7)', ok, seen)
+      } catch (e) {
+        verdict('switch Tab along the bar', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
+      }
+
+      // Where it sits, at 1440: its label level with "Y scale"'s, its middle with the chips' middle (0.5 px); and no
+      // control on the bar moves when it flips (0.01 px), on TPS per kW and on Output TPS (with "More").
+      try {
+        const boxes = (/** @type {Page} */ page) =>
+          bar(page).evaluate((t) => {
+            const labelOf = (/** @type {string} */ w) => [...t.querySelectorAll('label')].find((l) => l.textContent === w)
+            const r = (/** @type {Element | null | undefined} */ e) => {
+              const b = e?.getBoundingClientRect()
+              return b ? { top: b.top, mid: b.top + b.height / 2, box: [b.left, b.top, b.width, b.height] } : null
+            }
+            const yScaleLabel = labelOf('Y scale')
+            const chips = t.querySelector(`[role="radiogroup"][aria-labelledby="${yScaleLabel?.id}"]`)
+            const sw = t.querySelector('[role="switch"]')
+            const all = [...t.querySelectorAll('[data-slot="select-trigger"], [role="radiogroup"], [role="switch"], label, [data-slot="dropdown-menu-trigger"]')].map((e) => ({
+              what: e.matches('label') ? `label ${e.textContent}` : `${e.getAttribute('role') ?? e.getAttribute('data-slot')} ${e.getAttribute('aria-label') ?? (e.matches('[data-slot="dropdown-menu-trigger"]') ? e.textContent : '')}`,
+              box: r(e)?.box,
+            }))
+            return { yScaleLabel: r(yScaleLabel), rackLabel: r(labelOf('Rack chart')), chips: r(chips), sw: r(sw), all }
+          })
+        /** @type {Record<string, unknown>} */
+        const seen = {}
+        let ok = true
+        for (const y of ['tps_kw', 'out']) {
+          const page = await open(`#explorer?y=${y}`)
+          const off = await boxes(page)
+          await sw(page).click()
+          await waitRack(page)
+          await page.waitForTimeout(400)
+          const on = await boxes(page)
+          await page.close()
+          const level = !!off.yScaleLabel && !!off.rackLabel && Math.abs(off.yScaleLabel.top - off.rackLabel.top) <= 0.5
+          const middle = !!off.chips && !!off.sw && Math.abs(off.chips.mid - off.sw.mid) <= 0.5
+          const still = off.all.length > 0 && off.all.length === on.all.length && off.all.every((x, i) => x.what === on.all[i]?.what && (x.box ?? []).every((v, k) => Math.abs(v - (on.all[i]?.box?.[k] ?? NaN)) <= 0.01))
+          seen[y] = { labelTops: [off.yScaleLabel?.top, off.rackLabel?.top], middles: [off.chips?.mid, off.sw?.mid], switchBox: off.sw?.box, still, controls: off.all.length }
+          ok &&= level && middle && still
+        }
+        verdict('switch at 1440 its label\'s top equals "Y scale"\'s and its middle the chips\' middle (0.5 px); no bar control moves when it flips (0.01 px), on TPS per kW and Output TPS', ok, seen)
+      } catch (e) {
+        verdict('switch at 1440', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
+      }
+
+      // At 375: the item (label and switch) whole, inside the window and the bar, and nothing wider than the window,
+      // off and on.
+      try {
+        /** @type {Record<string, unknown>} */
+        const seen = {}
+        let ok = true
+        for (const hash of ['#explorer', '#explorer?y=out&rackview=show']) {
+          const page = await open(hash, 375, 800)
+          if (hash.includes('rackview=show')) await waitRack(page)
+          await bar(page).scrollIntoViewIfNeeded()
+          const m = await page.evaluate(() => {
+            const t = /** @type {HTMLElement} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"]'))
+            const s = /** @type {HTMLElement} */ (t.querySelector('[role="switch"]'))
+            const item = /** @type {HTMLElement} */ (s.closest('[data-slot="field"]'))
+            const label = item.querySelector(':scope > label')
+            const tb = t.getBoundingClientRect()
+            const inside = (/** @type {Element | null} */ e) => {
+              const b = e?.getBoundingClientRect()
+              return !!b && b.width > 0 && b.left >= Math.max(0, tb.left) - 0.5 && b.right <= Math.min(innerWidth, tb.right) + 0.5
+            }
+            return {
+              whole: inside(item) && inside(s) && inside(label) && item.scrollWidth <= item.clientWidth + 0.5,
+              oneItem: !!label && label.getAttribute('for') === s.id,
+              // The label above the switch, in the same item: the item wraps as one.
+              stacked: !!label && label.getBoundingClientRect().bottom <= s.getBoundingClientRect().top + 0.5,
+              width: document.documentElement.scrollWidth,
+              wide: [...document.querySelectorAll('body *')]
+                .filter((e) => {
+                  const b = e.getBoundingClientRect()
+                  return b.width > 0 && (b.right > innerWidth + 0.5 || b.left < -0.5) && getComputedStyle(e).visibility !== 'hidden' &&
+                    !e.parentElement?.closest('.ui-scroll-area[data-orientation="horizontal"], .ui-table-container')
+                })
+                .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`),
+            }
+          })
+          await page.close()
+          seen[hash] = m
+          ok &&= m.whole && m.oneItem && m.stacked && m.width <= 375 && m.wide.length === 0
+        }
+        verdict('switch at 375 the Rack chart item (label above switch) is whole inside the bar and the window, and nothing is wider than the window, off and on', ok, seen)
+      } catch (e) {
+        verdict('switch at 375', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
+      }
+    }
+
     if (parts.includes('rack')) {
       // One click switches it on, with no Back step; it survives a reload.
       const page = await open('#explorer')
       const off = await rackOf(page)
       const h0 = await historyLength(page)
-      await page.getByRole('radiogroup', { name: 'Rack chart' }).getByRole('radio', { name: 'On', exact: true }).click()
+      await page.getByRole('switch', { name: 'Rack chart', exact: true }).click()
       await waitRack(page)
       await settle(page)
       const on = { q: await query(page), h: await historyLength(page), rack: await rackOf(page) }
@@ -603,7 +838,7 @@ await run(async () => {
       await drawn(page)
       await waitRack(page)
       const reloaded = { q: await query(page), rack: await rackOf(page) }
-      verdict('the rack chart: one click on "On" switches it on (rackview=show, no Back step), beside the curve at 1440 with its bars; it survives a reload',
+      verdict('the rack chart: one click on its switch turns it on (rackview=show, no Back step), beside the curve at 1440 with its bars; it survives a reload',
         !off.on && on.q.rackview === 'show' && on.h === h0 && on.rack.on && on.rack.beside && on.rack.bars > 0 && (on.rack.facts?.bars ?? []).length === on.rack.bars &&
           on.rack.heading === 'Users per rack at 20 tok/s per user' && reloaded.q.rackview === 'show' && reloaded.rack.on && barsOf(reloaded.rack) === barsOf(on.rack),
         { off: off.on, q: on.q, history: [h0, on.h], beside: on.rack.beside, bars: on.rack.bars, heading: on.rack.heading, lines: on.rack.lines, reloaded: reloaded.q })
@@ -668,7 +903,7 @@ await run(async () => {
       verdict('with X as Concurrency the rack column stays and the curve has no guide; on TPS / User the guide is drawn with a latency while the rack chart is on (D59), and not with it off',
         c.on && c.bars > 0 && c.guides === 0 && l.on && l.guides > 0 && lo.guides === 0, { conc: { on: c.on, bars: c.bars, guides: c.guides }, latency: l.guides, latencyOff: lo.guides })
 
-      // Keyboard: Tab from Y scale reaches the rack row with a ring; the arrow and Space switch it on. In Power and cost,
+      // Keyboard: Tab from Y scale reaches the rack switch with a ring; Space turns it on (F27). In Power and cost,
       // Tab reaches rack power after the four server power fields; typing and Enter writes it.
       const kb = await open('#explorer')
       await kb.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
@@ -685,7 +920,6 @@ await run(async () => {
         return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${label}`, ring: ring(el) || ring(el.closest('.ui-input-group') ?? el.parentElement), visible: el.matches(':focus-visible') }
       }))
       const rowStop = await ringOn()
-      await kb.keyboard.press('ArrowRight')
       await kb.keyboard.press('Space')
       await waitRack(kb).catch(() => {})
       await settle(kb)
@@ -699,8 +933,8 @@ await run(async () => {
       await kb.waitForFunction(() => location.hash.includes('rack=13'), null, { timeout: 5000 }).catch(() => {})
       const kq2 = await query(kb)
       await kb.close()
-      verdict('keyboard: Tab reaches the rack row with a visible ring and the arrow and Space switch it on; Tab from H200 reaches rack power with a ring, and typing and Enter writes it',
-        rowStop.what === 'radio Off' && rowStop.ring && rowStop.visible && kq.rackview === 'show' && fieldStop.what === 'spinbutton Rack power' && fieldStop.ring && kq2.rack === '13',
+      verdict('keyboard: Tab reaches the rack switch with a visible ring and Space turns it on; Tab from H200 reaches rack power with a ring, and typing and Enter writes it',
+        rowStop.what === 'switch Rack chart' && rowStop.ring && rowStop.visible && kq.rackview === 'show' && fieldStop.what === 'spinbutton Rack power' && fieldStop.ring && kq2.rack === '13',
         { rowStop, q: kq, fieldStop, q2: kq2 })
     }
 
@@ -1056,7 +1290,7 @@ await run(async () => {
       const h0 = await historyLength(page)
       await chip(page, 'Y scale', 'Log').click()
       await settle(page)
-      await chip(page, 'Rack chart', 'On').click()
+      await page.getByRole('switch', { name: 'Rack chart', exact: true }).click()
       await settle(page)
       await pickScale(page, 'Per 8-card server')
       // The kit's Select closes on a scroll that moves its trigger (K27): scrolled into view first, opened again if shut.
@@ -1162,7 +1396,7 @@ await run(async () => {
       await page.close()
       // In this order, each with a ring.
       // A custom Y: Scale does not apply, so the chart bar has no "More" (feedback round 1, F15).
-      const want = [/^combobox Text-only run/, /Rack power$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^radio (Rack chart: )?On$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
+      const want = [/^combobox Text-only run/, /Rack power$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^switch Rack chart$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
         // The Batches bar (B2 task 8, L15; Codex #21): the table follows the custom Y, so no chip is pressed and the
         // first chip takes the group's stop; "More" names the custom metric; then "Export CSV" at the bar's end.
         /^radio Metric: TPS per kW$/, /^button (Metric: )?Tokens per dollar$/, /^button Export CSV$/]

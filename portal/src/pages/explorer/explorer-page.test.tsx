@@ -11,6 +11,9 @@ import type { RunFile } from '../../data/types'
 import runsSample from '../../data/samples/explorer-runs.sample.json'
 import { createFakeWindow } from '../../settings/fake-window'
 import { createSettingsStore } from '../../settings/store'
+import { SettingsProvider } from '../../settings'
+import { AppShell } from '../../shell/app-shell'
+import { SidePage } from '../../shell/side-page'
 import { CHANGES, DRAWER, DRAWER_MARK, drawerFocusTarget, drawerOf, explorerLoads, ExplorerView, GROUPS, isPlainClick, metricContext, POWER, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
 import { createDataSource } from '../../data/source'
 import { I_INDEX, IMAGE_LINKS, imageCtx, imageLink, imageLoaded, imageRun, imageRunFile, imageScenario } from '../../domain/explorer-image.testing'
@@ -1203,6 +1206,22 @@ describe('drawerFocusTarget: the drawer\'s focus fallback, in order (Codex 17; C
   })
   it('a head with no link falls to the title too', () => {
     expect(target(root([head('r1', null)], title), 'r1')).toBe(title)
+  })
+  // Task 11b: the fallback works only if the title can take focus. An h1 takes it from a script with tabindex -1, and
+  // stays out of the Tab order (the browser's side: explorer-drawer.mjs, `close`'s title verdict).
+  it('the title it falls to, on Explorer\'s page, can take focus from a script and is no Tab stop: tabindex -1', () => {
+    const store = createSettingsStore({ window: createFakeWindow('#explorer') })
+    const html = renderToStaticMarkup(
+      <SettingsProvider store={store}>
+        <AppShell current="explorer">
+          <SidePage title="Explorer" controls={<p>c</p>}>
+            <p>m</p>
+          </SidePage>
+        </AppShell>
+      </SettingsProvider>,
+    )
+    const main = html.slice(html.indexOf('<main'))
+    expect(/<h1\b([^>]*)>Explorer<\/h1>/.exec(main)?.[1]).toMatch(/\stabindex="-1"/)
   })
 })
 

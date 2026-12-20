@@ -8,6 +8,8 @@
  * the page puts its own content after the head, in a `Stack gap="xl"` with the head, as the pattern does.
  * Added: `data`, for lines that are data rather than a sentence (Run details: the model ID and the run line),
  * which then run the page's width instead of the pattern's 60ch measure, as the old viewer's run line does.
+ * Added (feedback round 1, task 11b): `tabIndex={-1}` on the title, so a script can focus it (the run drawer's focus
+ * fallback) while Tab passes it by, and its class `page-head-title`, which keeps it drawn as unfocused (page-head.css).
  *
  * What makes it right (the pattern's own notes):
  *   - The title is `Heading level={1}` with NO `size`: level 1 gives the tool-page size (28px, regular weight).
@@ -34,7 +36,9 @@ export function PageHead({ title, children, actions, data = false }: PageHeadPro
   return (
     <Stack align="start" direction="row" gap="lg" justify="between" wrap>
       <Stack gap="sm">
-        <Heading level={1} uppercase>
+        {/* Task 11b: takes focus from a script, never from Tab, so the run drawer's focus fallback (`main h1`,
+            drawerFocusTarget) can move focus here, drawn as it is unfocused (page-head.css). Not in the kit's pattern. */}
+        <Heading className="page-head-title" level={1} tabIndex={-1} uppercase>
           {title}
         </Heading>
         {children !== undefined && (

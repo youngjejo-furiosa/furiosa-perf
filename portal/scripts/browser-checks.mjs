@@ -801,9 +801,12 @@ await run(async () => {
       // The pressed chip is the table's metric, and can be used (Codex #21: never a disabled current choice).
       const chipUsable = await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).evaluate((e) => !e.hasAttribute('disabled') && e.getAttribute('aria-disabled') !== 'true')
       const want = await page.evaluate((pressed) => {
-        const name = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
-        // The bar's stops: the Y list's button, each chip row's pressed chip, "More", and Export at its end.
-        const bar = [...(document.querySelector('[role="toolbar"][aria-label="Chart controls"]')?.querySelectorAll('[data-slot="select-trigger"], [role="radio"][aria-checked="true"], [data-slot="dropdown-menu-trigger"]') ?? [])].map(name)
+        // A switch (the rack chart, F27) by its label, its accessible name (Codex #7); anything else by its words.
+        const name = (/** @type {Element} */ e) =>
+          e.getAttribute('role') === 'switch' ? `switch "${(e.id && document.querySelector(`label[for="${e.id}"]`)?.textContent) || ''}"` : `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
+        // The bar's stops: the Y list's button, each chip row's pressed chip, the rack chart's switch, "More", and Export
+        // at its end.
+        const bar = [...(document.querySelector('[role="toolbar"][aria-label="Chart controls"]')?.querySelectorAll('[data-slot="select-trigger"], [role="radio"][aria-checked="true"], [role="switch"], [data-slot="dropdown-menu-trigger"]') ?? [])].map(name)
         // The method note's trigger under line 1 (feedback round 1 task 6, F14), written out here: the chart's head.
         const note = ['button "How this is calculated"']
         // The run names in the caption under the chart (B2 task 7, L11): after the chart in document order.
@@ -829,7 +832,8 @@ await run(async () => {
           if (!e) return null
           const cs = getComputedStyle(e)
           const ring = e.matches(':focus-visible') && ((cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow !== 'none' && !/^rgba\(0, 0, 0, 0\)/.test(cs.boxShadow)))
-          return { name: `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`, ring, inChart: !!e.closest('[data-facts]') }
+          const name = e.getAttribute('role') === 'switch' ? `switch "${(e.id && document.querySelector(`label[for="${e.id}"]`)?.textContent) || ''}"` : `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
+          return { name, ring, inChart: !!e.closest('[data-facts]') }
         })
         if (f && !f.inChart) reached.push({ name: f.name, ring: f.ring })
         if (f?.name === want.at(-1)) break

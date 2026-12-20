@@ -34,6 +34,12 @@
 //   copy      Copy works inside the modal sheet: the server command and the batch's command (Q3)
 //   newtab    a click with Cmd or Ctrl held opens this view with the drawer in a new tab, and leaves this tab as it was
 //             (Q13)
+//   title     (feedback round 1, task 11b) the fallback's last step: a drawer from a pasted link whose run has no Batches
+//             head to go back to (the head taken out of the fallback's reach in the page: its data-run renamed, which
+//             React leaves alone) closes by Esc, the close button and (at 1440) a click outside, at 1440 and 375, and focus is on
+//             the page title, `main h1`; the title is no Tab stop (tabindex -1; a Tab walk from the page's tab to the
+//             chart bar never lands on it); and the title looks exactly as it does unfocused (its box and 8 px around,
+//             pixel for pixel), since the kit draws no ring on it
 //   absent    a drawer key naming a run that is not on the chart opens nothing (D45)
 //   swatch    each switcher option's swatch has its run's colour in the Batches head, matched by run ID (Codex 16)
 //   links     B2 task 6: every run link (the chart card, the Batches heads, the drawer) is a RunLink, the kit's default
@@ -72,7 +78,7 @@ await run(async () => {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['journey', 'close', 'back', 'forward', 'outside', 'switcher', 'placement', 'undimmed', 'keys', 'copy', 'newtab', 'absent', 'swatch', 'links']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['journey', 'close', 'title', 'back', 'forward', 'outside', 'switcher', 'placement', 'undimmed', 'keys', 'copy', 'newtab', 'absent', 'swatch', 'links']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -623,6 +629,82 @@ await run(async () => {
       const ok = scrim === 'rgba(0, 0, 0, 0)' && diff.most <= 16 && Math.abs(diff.meanBefore - diff.meanAfter) < 0.1
       verdict('the page left of the open drawer is drawn as without it (no pixel changed by more than anti-aliasing, the same mean brightness); the scrim is transparent', ok, { scrim, ...diff, identical: before.equals(after) })
       await page.context().close()
+    }
+
+    // ---- title: the fallback's last step, the page title (task 11b; Codex #5 of the addendum) ------------------------
+    // drawerFocusTarget (explorer-page.tsx) goes to the run's Batches head, else to `main h1`. Every run on the chart has
+    // a head, so the head is taken out of the fallback's reach here, in the page: its data-run renamed, an attribute
+    // React set once and leaves alone. Then the drawer is closed as a reader closes it. Before task 11b the title had no
+    // tabindex and took no focus, so focus stayed where it was (task 11a's report, 6).
+    if (parts.includes('title')) {
+      /** @type {unknown[]} */
+      const seen = []
+      let ok = true
+      for (const width of [1440, 375])
+        for (const [how, close] of Object.entries(CLOSE)) {
+          // At 375 the sheet takes the whole window: there is no outside to click.
+          if (how === 'outside' && width < 560) continue
+          const probe = await fresh(DEFAULT, width)
+          const [a] = await heads(probe)
+          await probe.context().close()
+          const page = await fresh(with_(DEFAULT, { drawer: /** @type {string} */ (a) }), width)
+          await waitOpen(page)
+          await page.waitForTimeout(500)
+          await page.evaluate((run) => {
+            const th = /** @type {HTMLElement | null} */ (document.querySelector(`th[data-run="${CSS.escape(run)}"]`))
+            if (th) th.dataset.run = 'no-head-for-this-run'
+          }, /** @type {string} */ (a))
+          await close(page)
+          await waitOpen(page, false)
+          await page.waitForTimeout(700)
+          const focus = await page.evaluate(() => {
+            const el = document.activeElement
+            const h1 = document.querySelector('main h1')
+            const cs = h1 ? getComputedStyle(h1) : null
+            return {
+              onTitle: !!h1 && el === h1,
+              what: `${el?.tagName.toLowerCase()} ${(el?.textContent ?? '').trim().slice(0, 30)}`,
+              // The attribute, not the property: an h1 with none also reads tabIndex -1.
+              tabIndex: h1?.getAttribute('tabindex') ?? null,
+              focusVisible: !!h1?.matches(':focus-visible'),
+              outline: cs ? `${cs.outlineStyle} ${cs.outlineWidth}` : null,
+              shadow: cs?.boxShadow ?? null,
+            }
+          })
+          // The title's box and 8 px around it, focused and then not: the same pixels.
+          const box = await page.locator('main h1').boundingBox()
+          const clip = box ? { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: box.width + 16, height: box.height + 16 } : undefined
+          const focused = clip ? await page.screenshot({ clip }) : null
+          if (shots && how !== 'outside') await page.screenshot({ path: join(shots, `title-focus-after-${how}-${width}.png`), clip: { x: 0, y: 0, width, height: Math.min(400, (box?.y ?? 0) + (box?.height ?? 0) + 120) } })
+          await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.blur())
+          await page.waitForTimeout(300)
+          const unfocused = clip ? await page.screenshot({ clip }) : null
+          const same = !!focused && !!unfocused && focused.equals(unfocused)
+          ok &&= focus.onTitle && focus.tabIndex === '-1' && same
+          seen.push({ width, how, ...focus, samePixels: same })
+          await page.context().close()
+        }
+      // No Tab stop: from the page's tab, Tab through the column to the chart bar's first control never lands on it.
+      const page = await fresh(DEFAULT)
+      await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
+      /** @type {string[]} */
+      const walk = []
+      let reachedBar = false
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('Tab')
+        const at = await page.evaluate(() => {
+          const el = document.activeElement
+          return { h1: el?.tagName === 'H1', what: `${el?.getAttribute('role') ?? el?.tagName.toLowerCase()} ${el?.getAttribute('aria-label') ?? (el?.textContent ?? '').trim().slice(0, 24)}`, bar: !!el?.closest('[role="toolbar"][aria-label="Chart controls"]') }
+        })
+        walk.push(at.what)
+        reachedBar = at.bar
+        if (at.h1 || at.bar) break
+      }
+      await page.context().close()
+      const neverTitle = reachedBar && !walk.some((w) => /^h1 /.test(w))
+      verdict('title a drawer from a pasted link whose run has no Batches head, closed by Esc, the close button or (at 1440) a click outside, at 1440 and 375: focus on the page title (main h1), which is no Tab stop (tabindex -1) and looks as it does unfocused, pixel for pixel (task 11b)',
+        ok, seen)
+      verdict('title the page title is no Tab stop: Tab from the page\'s tab to the chart bar never lands on it', neverTitle, walk)
     }
 
     // ---- keys: from the keyboard, focus kept in the drawer ------------------------------------------------------------

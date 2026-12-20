@@ -371,7 +371,7 @@ await run(async () => {
       const order = want.map((w) => inColumn.findIndex((s) => is(s.what, w)))
       const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart|Power and cost)$/.test(s.what))
       // ("Rack chart", the bar's; Power and cost's rack power field is the column's, always open since F11.)
-      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack chart|^radio (On|Off)$|^button More|^button Export/.test(s.what))
+      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack chart|^radio (On|Off)$|^switch |^button More|^button Export/.test(s.what))
       // Nothing folds (F11): rack power, Power and cost's last field, is the column's last stop.
       const lastIsRack = inColumn.at(-1)?.what === 'spinbutton Rack power'
       // The view switch is one stop, its chosen row (L8): Tab enters it once and leaves it.
@@ -379,9 +379,10 @@ await run(async () => {
       verdict('Tab reaches every control of the column in order, each with a visible ring; the view switch one stop; no stop on a group title (Power and cost\'s too: nothing folds, F11); no chart control in the column; rack power the last stop',
         reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && viewStops.length === 1 && titleStops.length === 0 && chartStops.length === 0 && lastIsRack,
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
-      // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words). No "More" on
-      // TPS per kW, where Scale does not apply (feedback round 1, F15).
-      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'radio Off', 'button Export']
+      // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words; the rack chart's
+      // switch is named by its label, F27, Codex #7). No "More" on TPS per kW, where Scale does not apply (feedback
+      // round 1, F15).
+      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'switch Rack chart', 'button Export']
       const outside = stops.filter((s) => !s.inColumn && !s.region)
       const mainStop = stops.filter((s) => !s.inColumn && s.region)
       verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, Export (no More on TPS per kW, F15), in order, each with a visible ring',

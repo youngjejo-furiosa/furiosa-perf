@@ -1727,10 +1727,17 @@ async function readOptionsAndFile(page, base, hash) {
     const OLD = /** @type {Record<string, string>} */ ({ 'Y scale': 'Y scale', 'Rack chart': 'Rack capacity chart' })
     /** @type {{ label: string, value: string, disabled: boolean }[]} */
     const out = []
-    // The bar's chip rows, in the order the bar draws them; Y axis · metric and X axis are not chart options. A row
-    // the fold had not is kept under its own name, so the order fact then differs.
+    // The bar's chip rows and switches, in the order the bar draws them; Y axis · metric and X axis are not chart
+    // options. A row the fold had not is kept under its own name, so the order fact then differs. A switch (the rack
+    // chart since feedback round 1 task 11b, F27) is read as the chips it replaced: "On" when aria-checked is true,
+    // "Off" otherwise, disabled from the button, so the facts are unchanged.
     for (const field of bar.querySelectorAll('[data-slot="field"]')) {
       const label = field.querySelector(':scope > label')?.textContent ?? ''
+      const sw = /** @type {HTMLButtonElement | null} */ (field.querySelector('[role="switch"]'))
+      if (sw) {
+        out.push({ label: OLD[label] ?? label, value: sw.getAttribute('aria-checked') === 'true' ? 'On' : 'Off', disabled: sw.disabled })
+        continue
+      }
       const radios = [...field.querySelectorAll('[role="radio"]')]
       if (!radios.length || label === 'X axis') continue
       out.push({
