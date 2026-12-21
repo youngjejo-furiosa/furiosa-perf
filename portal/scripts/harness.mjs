@@ -1036,7 +1036,9 @@ export async function openNote(page, how = 'press') {
  * - 375: the panel is inside the window and no wider than the window less 32 px; a note made to scroll in a short
  *   window scrolls by keyboard from the panel, and Esc then puts focus on the trigger;
  * - never in the address.
- * @param {{ browser: import('playwright-core').Browser, base: string, ready: () => boolean, hash: string, scrollHash: string, shortHash?: string, tabsOnward?: number, escHeight?: number, field: string, lines: (page: import('playwright-core').Page) => Promise<string[]>, verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[] }} o
+ * @param {{ prefix?: string, fieldRole?: 'radio' | 'combobox', browser: import('playwright-core').Browser, base: string, ready: () => boolean, hash: string, scrollHash: string, shortHash?: string, tabsOnward?: number, escHeight?: number, field: string, lines: (page: import('playwright-core').Page) => Promise<string[]>, verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[] }} o
+ *   prefix (Releases task 10): put after "note " in every verdict's name, e.g. "note arrows: …"; none keeps the names;
+ *   fieldRole (Releases task 10): the field's role where the page has no number field (it is focused, not clicked);
  *   hash: the page to check; scrollHash: one whose main area scrolls at 1440x1000; field: the name of a number field
  *   (spinbutton) on the page; lines: the method lines the page's facts hold; shortHash (feedback round 1 task 6): one
  *   whose note is taller than a 375x170 window, where the hash's isn't (Explorer's default note fits); tabsOnward
@@ -1046,7 +1048,11 @@ export async function openNote(page, how = 'press') {
  *   1000 px, so that Tab onto it would scroll the region and close the note by design (RNGD vs GPU's step at Top 10)
  */
 export async function noteChecks(o) {
-  const { browser, base, verdict } = o
+  const { browser, base } = o
+  // Releases task 10 (plan §7): a prefix, so the checks can run once per body without a name appearing twice. With
+  // none the names are as before ("note …"), so RNGD vs GPU's and Explorer's saved verdicts keep theirs.
+  /** @type {(name: string, ok: boolean, saw: unknown) => void} */
+  const verdict = o.prefix ? (name, ok, saw) => o.verdict(name.replace(/^note /, `note ${o.prefix}: `), ok, saw) : o.verdict
   /** @param {string} hash @param {{ width?: number, height?: number, touch?: boolean }} [at] */
   const open = async (hash, at = {}) => {
     const context = await browser.newContext({ viewport: { width: at.width ?? 1440, height: at.height ?? 1000 }, hasTouch: !!at.touch })
@@ -1227,8 +1233,11 @@ export async function noteChecks(o) {
   // ---- Esc with focus elsewhere (Codex #11) -----------------------------------------------------------------------
   {
     const page = await open(o.hash, { height: o.escHeight })
-    const field = page.getByRole('spinbutton', { name: o.field, exact: true })
-    await field.click()
+    // A number field by default; where a body draws none (Releases' per-batch metrics), another named control, focused
+    // (Releases task 10, plan §7).
+    const field = page.getByRole(o.fieldRole ?? 'spinbutton', { name: o.field, exact: true })
+    if (o.fieldRole) await field.focus()
+    else await field.click()
     const before = await note(page)
     const t = await centre(page)
     await page.mouse.move(t.x, t.y)
@@ -1248,7 +1257,7 @@ export async function noteChecks(o) {
     await page.waitForTimeout(300)
     const escaped2 = await note(page)
     verdict(
-      'note Esc with focus outside the note closes it and leaves focus where it is: in a number field with the note open by hover (the address unchanged), and on the control after a pinned note\'s panel',
+      `note Esc with focus outside the note closes it and leaves focus where it is: in a ${o.fieldRole ? `${o.fieldRole} (${o.field})` : 'number field'} with the note open by hover (the address unchanged), and on the control after a pinned note's panel`,
       !['body', 'trigger', 'panel'].includes(before.focus) && !before.inNote && hovered.shown && hovered.focus === before.focus && !escaped.shown && escaped.focus === before.focus && escaped.hash === before.hash &&
         onward.shown && !onward.inNote && onward.focus !== 'body' && !escaped2.shown && escaped2.focus === onward.focus,
       { field: before.focus, hovered: hovered.shown, afterEsc: { shown: escaped.shown, focus: escaped.focus, hashSame: escaped.hash === before.hash }, tabbedOnTo: onward.focus, afterEsc2: { shown: escaped2.shown, focus: escaped2.focus } },

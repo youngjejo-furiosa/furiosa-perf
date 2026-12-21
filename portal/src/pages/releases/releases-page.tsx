@@ -18,6 +18,7 @@ import { Button, Stack } from '@furiosa-ai/ui-kit/components'
 import { ArrowRows } from '../../blocks/arrow-rows'
 import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ChangeGrid } from '../../blocks/change-grid'
+import { withGlyphs } from '../../blocks/change-mark'
 import { ModelTiles } from '../../blocks/model-tiles'
 import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
@@ -200,7 +201,7 @@ export function ReleasesView({
             s.noResults ? undefined : (
               <MethodNote>
                 {words.method.map((line, i) => (
-                  <span key={i}>{joinUnits(line)}</span>
+                  <span key={i}>{withGlyphs(joinUnits(line))}</span>
                 ))}
               </MethodNote>
             )
@@ -209,7 +210,7 @@ export function ReleasesView({
           busy={busy}
         >
           <div data-view={body}>{result}</div>
-          {!s.noResults && words.caption.length > 0 && <PanelCaption data-releases-caption="">{words.caption.map((line) => joinUnits(line))}</PanelCaption>}
+          {!s.noResults && words.caption.length > 0 && <PanelCaption data-releases-caption="">{words.caption.map((line) => withGlyphs(joinUnits(line)))}</PanelCaption>}
         </Panel>
       </SidePage>
     </div>

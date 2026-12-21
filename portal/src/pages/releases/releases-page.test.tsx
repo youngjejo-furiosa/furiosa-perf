@@ -89,6 +89,20 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect(words.caption.length).toBe(2)
     expect(caption(html)).toContain('3 kW')
   })
+  it('the caption\'s key and the method note: every ▲ and ▼ is drawn as its own glyph, ▲ up and ▼ down, the words around them plain (Releases task 10; the designer\'s rule of 21 Dec)', () => {
+    // The glyph spans the cells use (ChangeGlyph), so the key takes the same colours as the marks it explains.
+    const glyphs = (h: string) => [...h.matchAll(/<span class="change-mark-glyph" data-glyph="(up|down)">([▲▼])<\/span>/g)].map((m) => `${m[1]} ${m[2]}`)
+    // Glyphs not inside a glyph span: what is left once the spans are taken out.
+    const bare = (h: string) => (h.replace(/<span class="change-mark-glyph" data-glyph="(up|down)">[▲▼]<\/span>/g, '').match(/[▲▼]/g) ?? []).length
+    expect(glyphs(caption(html))).toEqual(['up ▲', 'down ▼'])
+    expect(bare(caption(html))).toBe(0)
+    const note = /<div class="method-note-body"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
+    expect(note).not.toBe('')
+    expect(glyphs(note)).toEqual(['up ▲', 'down ▼', 'up ▲', 'down ▼', 'up ▲', 'down ▼'])
+    expect(bare(note)).toBe(0)
+    // The words read as before: the glyph spans change what is drawn, not what is said or compared.
+    expect(captionLines(html)).toEqual(words.caption.map((l) => text(joinUnits(l))))
+  })
   it('the table view draws the table (task 7), marked as the result; no stand-in line; no step under Featured (F17)', () => {
     expect(main(html)).toMatch(/data-view="table"/)
     expect([...main(html).matchAll(/data-releases-result="([^"]+)"/g)].map((m) => m[1])).toEqual(['table'])

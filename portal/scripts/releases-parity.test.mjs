@@ -2,7 +2,7 @@
 // Equal pages compare equal; each listed difference is accepted only in the exact form its entry names, and a further
 // change to the same fact fails; every reason a comparison writes is on the list.
 import { describe, expect, it } from 'vitest'
-import { compareReleasesPage, DIFFERENCES, REASONS } from './releases-parity.mjs'
+import { addedMethod, compareReleasesPage, coverageCount, DIFFERENCES, FACT, factIdentities, REASONS } from './releases-parity.mjs'
 
 const BOUNDS = 'A figure between two ≥ values compares the two lower bounds.'
 const H = { bounds: BOUNDS, sortFixed: 'The arrows are always ordered by Total.' }
@@ -52,8 +52,31 @@ function oldDefault() {
     },
     more: { text: 'Show all 13 · 8 more', value: 'all' },
     empty: undefined,
+    // Releases task 10: one row on two releases, as the old reader gives it (rows after Show; ranked before Show).
+    heads: [
+      { version: '2026.2.0', short: '2.0', text: '2.0', month: '2026-07', addedLabels: [] },
+      { version: '2026.4.0', short: '4.0', text: '4.0', month: '2026-11', addedLabels: ['+npu-sampling'] },
+    ],
+    order: { before: ['m|4'], after: ['m|4'] },
+    rows: [
+      {
+        key: 'm|4',
+        model: 'm',
+        n: 4,
+        nText: '×4',
+        measured: ['2026.2.0', '2026.4.0'],
+        cells: [
+          { version: '2026.2.0', run: 'r-2.0', v: 100, ge: false, text: '100', step: null },
+          { version: '2026.4.0', run: 'r-4.0', v: 150, ge: false, text: '150', step: { value: 1.5, previous: '2026.2.0', previousShort: '2.0', text: '1.50×', class: 'up' } },
+        ],
+        total: { value: 1.5, text: '1.50×', first: '2026.2.0', last: '2026.4.0', span: '2.0 → 4.0' },
+      },
+    ],
+    ranked: [{ key: 'm|4', steps: [{ version: '2026.4.0', value: 1.5 }] }],
   }
 }
+const CAPTION_KEY = '▲ better, ▼ worse than the previous release that measured the model. furiosa-llm releases 2026.2.0, 2026.4.0.'
+const TABLE_METHOD = addedMethod({ settings: { point: false } }, false)[0]
 const opts = (/** @type {string} */ key) => /** @type {string[][]} */ (OPTIONS[/** @type {keyof typeof OPTIONS} */ (key)]).map(([value, label]) => ({ value, label }))
 /** The new page as drawn for the default link. @returns {any} */
 function newDefault() {
@@ -72,11 +95,43 @@ function newDefault() {
       show: { key: 'show', value: 'featured', options: opts('show').filter((o) => o.value !== 'featured') },
       view: { key: 'view', value: 'table', options: [{ value: 'table', label: 'Table' }, { value: 'arrows', label: 'Arrows' }] },
     },
-    words: { caption: ['Text, 1024/1024 ISL/OSL. Every RNGD device count. ≥ = lower bound.', '▲ better, ▼ worse than the previous release that measured the model.'], method: [`${HOW} ${BOUNDS}`, 'A figure within ±2% …'] },
+    words: { caption: ['Text, 1024/1024 ISL/OSL. Every RNGD device count. ≥ = lower bound.', CAPTION_KEY], method: [`${HOW} ${BOUNDS}`, TABLE_METHOD] },
     // F17: no step under Featured. F18: the Featured line, counting rows.
     more: null,
     featured: '5 featured rows of 13 ranked.',
     total: 13,
+    order: { sort: 'total', column: 'total', before: ['m|4'], after: ['m|4'] },
+    rows: [
+      {
+        key: 'm|4',
+        cells: [
+          { version: '2026.2.0', run: 'r-2.0', v: 100, ge: false, step: null },
+          { version: '2026.4.0', run: 'r-4.0', v: 150, ge: false, step: { k: 1.5, previous: '2026.2.0' } },
+        ],
+        total: { k: 1.5, first: '2026.2.0', last: '2026.4.0' },
+      },
+    ],
+    arrows: { rows: [{ key: 'm|4', ticks: [] }] },
+  }
+  const table = {
+    heads: [
+      { version: '2026.2.0', seen: '2.0 2026-07', said: '2026.2.0' },
+      { version: '2026.4.0', seen: '4.0 2026-11 +npu-sampling', said: '2026.4.0' },
+    ],
+    counts: ['', '1 0'],
+    rows: [
+      {
+        key: 'm|4',
+        said: 'm, RNGD ×4',
+        count: '×4',
+        cells: [
+          { version: '2026.2.0', value: '100', step: null, regression: false },
+          { version: '2026.4.0', value: '150', step: { change: 'up', glyph: '▲', text: '1.50×', said: '1.50×, better than 2.0' }, regression: false },
+        ],
+        total: { change: 'up', glyph: '▲', text: '1.50×', said: '1.50×, better than 2.0', span: '2.0 → 4.0' },
+        releases: null,
+      },
+    ],
   }
   return {
     blob,
@@ -95,7 +150,7 @@ function newDefault() {
       { label: 'Models', key: null, shown: 'Featured', kind: 'chips', options: ['Featured', 'All'] },
     ],
     view: { label: 'View', options: ['Table', 'Arrows'], pressed: ['Table'] },
-    panel: { title: 'TPS by furiosa-llm release', description: '5 featured rows of 13 ranked.', method: [`${HOW} ${BOUNDS}`, 'A figure within ±2% …'], caption: blob.words.caption, body: '13 rows ranked.', empty: null, view: 'table', failed: null, spinner: false },
+    panel: { title: 'TPS by furiosa-llm release', description: '5 featured rows of 13 ranked.', method: [`${HOW} ${BOUNDS}`, TABLE_METHOD], caption: blob.words.caption, body: null, empty: null, view: 'table', failed: null, spinner: false, result: { kind: 'table', rows: [], text: '', table, tiles: [] } },
     more: null,
     failed: null,
   }
@@ -106,11 +161,11 @@ const unexpected = (/** @type {{ found: any[] }} */ r) => r.found.filter((f) => 
 const acceptedIds = (/** @type {{ found: any[] }} */ r) => [...new Set(r.found.filter((f) => f.accepted).map((f) => DIFFERENCES.find((d) => d.reason === f.accepted)?.id))].sort()
 
 describe('compareReleasesPage', () => {
-  it('the default: equal but for the listed differences (B2, shared names, the view switch, new sentences, the body line)', () => {
+  it('the default: equal but for the listed differences (B2, shared names, the view switch, new sentences)', () => {
     const r = run(oldDefault(), newDefault())
     expect(unexpected(r)).toEqual([])
     expect(r.counted).toBeGreaterThan(30)
-    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'F11 always open', 'T6 body line', 'F17 Models and Show', 'F17 no step under Featured', 'F18 the Featured line'].sort())
+    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'F11 always open', 'F17 Models and Show', 'F17 no step under Featured', 'F18 the Featured line'].sort())
   })
   // Feedback round 1 task 8: the old page's way fails, and so does any other change to the three.
   for (const [name, change] of /** @type {[string, (n: any) => void][]} */ ([
@@ -165,7 +220,8 @@ describe('compareReleasesPage', () => {
     ['an old method sentence dropped', (n) => { n.panel.method = ['Output tokens/s per kW.', n.panel.method[1]] }],
     ['the bounds sentence missing on an SLO metric', (n) => { n.panel.method = [HOW, n.panel.method[1]] }],
     ['the "more" words', (n) => { n.more = 'Show all 12 · 7 more' }],
-    ['the body line counting the rows shown', (n) => { n.panel.body = '5 rows ranked.' }],
+    ['the caption\'s key written without the old heads\' releases', (n) => { n.panel.caption = [n.panel.caption[0], '▲ better, ▼ worse than the previous release that measured the model.'] }],
+    ['the method\'s added line in other words', (n) => { n.panel.method = [n.panel.method[0], 'A figure within ±2% …'] }],
     ['a second title', (n) => { n.h1 = ['Releases', 'Releases'] }],
     ['the view switch pressed on Arrows at a table address', (n) => { n.view.pressed = ['Arrows'] }],
     ['Sort by disabled in the table', (n) => { n.bar[1].disabled = true }],
@@ -202,8 +258,9 @@ describe('compareReleasesPage', () => {
     now.view.pressed = ['Arrows']
     now.panel.view = 'arrows'
     const parts = oldDefault().words.parts
-    now.panel.method = [`${parts.metricHow} Total = first measured → latest.${parts.bound} ${BOUNDS}`, 'Each arrow runs …']
+    now.panel.method = [`${parts.metricHow} Total = first measured → latest.${parts.bound} ${BOUNDS}`, addedMethod({ settings: { point: false } }, true)[0]]
     now.blob.words.method = now.panel.method
+    now.panel.caption = [now.panel.caption[0], 'Each arrow runs from the first release that measured the model to the newest. furiosa-llm releases 2026.2.0, 2026.4.0.']
     const link = { ...LINK, name: 'arrows {arrows}', new: '#releases?view=arrows', arrows: true }
     expect(unexpected(run(oldDefault(), now, link))).toEqual([])
     // Without its reason, or not fixed, it fails.
@@ -229,9 +286,12 @@ describe('compareReleasesPage', () => {
     now.blob.controls.metric.value = 'tps'
     now.blob.view = { asked: undefined, applied: undefined, offered: false }
     now.bar[0].shown = 'Output TPS'
-    now.panel.method = [old.words.how, 'Tiles follow Sort by; …']
+    now.panel.method = [old.words.how, addedMethod(old, false)[0]]
     now.blob.words.method = now.panel.method
     now.panel.view = 'per-batch'
+    // No per-batch body in the old capture (no tile, no series): no caption's second line, no tile drawn.
+    now.panel.caption = [now.panel.caption[0]]
+    now.panel.result = { kind: 'per-batch', rows: [], text: '', table: null, tiles: [] }
     const r = run(old, now)
     expect(unexpected(r)).toEqual([])
     const switched = structuredClone(now)
@@ -242,8 +302,11 @@ describe('compareReleasesPage', () => {
     const old = oldDefault()
     old.shownCount = 0
     old.empty = 'No RNGD model was measured on two or more releases for this selection.'
+    old.rows = []
+    old.order.after = []
     const now = newDefault()
-    now.panel.body = null
+    now.panel.result = { kind: 'empty', rows: [], text: '', table: null, tiles: [] }
+    now.blob.rows = []
     now.panel.empty = 'No featured model was measured on two or more releases for this selection.'
     now.panel.caption = [now.panel.caption[0]]
     now.blob.words.caption = now.panel.caption
@@ -275,5 +338,79 @@ describe('compareReleasesPage', () => {
     const reasons = DIFFERENCES.map((d) => d.reason)
     for (const r of Object.values(REASONS)) expect(reasons).toContain(r)
     expect(new Set(DIFFERENCES.map((d) => d.id)).size).toBe(DIFFERENCES.length)
+  })
+})
+
+// Releases task 10: the body against the old page, the fact-level identities, and the coverage facts.
+describe('the body against the old page (Releases task 10)', () => {
+  const failedFacts = (/** @type {any} */ now, old = oldDefault(), link = LINK) => unexpected(run(old, now, link)).map((f) => f.fact)
+  it('a table drawn as the old page worked it out compares equal, and carries its coverage fact', () => {
+    const r = run(oldDefault(), newDefault())
+    expect(unexpected(r)).toEqual([])
+    const cov = r.facts.find((f) => f.fact === FACT.coverage.table)
+    expect(cov?.old).toEqual({ rows: 1, cells: 2, steps: 1, heads: 2, counts: 2 })
+    expect(cov?.new).toEqual(cov?.old)
+  })
+  // Each fault fails the fact that names it (and the table's coverage is untouched by a fault in the page).
+  for (const [name, fact, change] of /** @type {[string, string, (n: any) => void][]} */ ([
+    ['a cell filled by another run', "the table: each cell's run, by exact id (a dash where the row lacks the release)", (n) => { n.blob.rows[0].cells[1].run = 'r-4.0-first' }],
+    ['a value off in its last digits', "the table: each cell's unrounded value and its bound flag (12 significant digits)", (n) => { n.blob.rows[0].cells[1].v = 150.0001 }],
+    ['a step taken against the column before', "the table: each step's unrounded multiple and the previous release it is taken against (12 significant digits)", (n) => { n.blob.rows[0].cells[1].step.previous = '2026.3.0' }],
+    ['a step drawn inside the band (the band\'s edge moved)', 'the table: each step as drawn: its text, its class from the old unrounded step against 0.98 and 1.02, its glyph and its rule', (n) => { n.panel.result.table.rows[0].cells[1].step = { change: 'inside', glyph: '', text: '1.50×', said: '1.50×, about the same as 2.0' } }],
+    ['the spoken words naming another release', "the table: each step's spoken words, naming the previous release that measured the row", (n) => { n.panel.result.table.rows[0].cells[1].step.said = '1.50×, better than 3.0' }],
+    ['Total against the column before the newest', 'the table: Total, unrounded, with its first and last release (12 significant digits)', (n) => { n.blob.rows[0].total = { k: 1.2, first: '2026.3.0', last: '2026.4.0' } }],
+    ['a head\'s flag missing', 'the table: the heads: name, month and flags added; said as the full release', (n) => { n.panel.result.table.heads[1].seen = '4.0 2026-11' }],
+    ['the counts made from the rows shown', "the table: each release's ▲ and ▼ counts, counted here from the old rows before Show", (n) => { n.panel.result.table.counts = ['', '0 0'] }],
+    ['two rows swapped', 'the table: the rows before Show, in order (by key)', (n) => { n.blob.order.before = ['x|4', 'm|4'] }],
+    ['a row said without its count', 'the table: each row header, said with its count', (n) => { n.panel.result.table.rows[0].said = 'm' }],
+  ])) {
+    it(`fails on ${name}, under that fact`, () => {
+      const now = newDefault()
+      change(now)
+      expect(failedFacts(now)).toContain(fact)
+    })
+  }
+  it('two different facts on one link: two identities beside the link\'s own, each named for its fact', () => {
+    const now = newDefault()
+    now.blob.rows[0].cells[1].run = 'r-other'
+    now.panel.result.table.heads[1].seen = '4.0 2026-11'
+    const ids = factIdentities('main', 'default', unexpected(run(oldDefault(), now)))
+    expect(ids).toEqual([
+      'Releases main: default',
+      "Releases main: default: the table: each cell's run, by exact id (a dash where the row lacks the release)",
+      'Releases main: default: the table: the heads: name, month and flags added; said as the full release',
+    ])
+    expect(factIdentities('main', 'default', [])).toEqual([])
+  })
+  it('coverage: each link carries one body\'s coverage fact; one with none or two is named; {old-fails} links are not counted', () => {
+    expect(
+      coverageCount([
+        { link: 'a', covered: [FACT.coverage.table], oldFails: false },
+        { link: 'b', covered: [FACT.coverage.arrows], oldFails: false },
+        { link: 'c', covered: [], oldFails: false },
+        { link: 'd', covered: [FACT.coverage.table, FACT.coverage['per-batch']], oldFails: false },
+        { link: 'e', covered: [], oldFails: true },
+      ]),
+    ).toEqual({ table: 1, arrows: 1, 'per-batch': 0, twice: ['d'], none: ['c'] })
+  })
+  it('the arrows: the old Total order and each tick\'s multiple over the first, from the old values', () => {
+    const old = oldDefault()
+    old.rows[0].measured = ['2026.2.0', '2026.3.0', '2026.4.0']
+    old.rows[0].cells.splice(1, 0, { version: '2026.3.0', run: 'r-3.0', v: 120, ge: false, text: '120', step: null })
+    const now = newDefault()
+    now.bar[1].disabled = true
+    now.bar[1].described = H.sortFixed
+    now.blob.view = { asked: 'arrows', applied: 'arrows', offered: true }
+    now.view.pressed = ['Arrows']
+    now.panel.view = 'arrows'
+    const parts = oldDefault().words.parts
+    now.panel.method = [`${parts.metricHow} Total = first measured → latest.${parts.bound} ${BOUNDS}`, addedMethod({ settings: { point: false } }, true)[0]]
+    now.panel.caption = [now.panel.caption[0], 'Each arrow runs from the first release that measured the model to the newest. furiosa-llm releases 2026.2.0, 2026.4.0.']
+    now.blob.arrows.rows[0].ticks = [{ version: '2026.3.0', k: 1.2 }]
+    const link = { ...LINK, name: 'arrows {arrows}', new: '#releases?view=arrows', arrows: true }
+    expect(failedFacts(now, old, link)).toEqual([])
+    const shifted = structuredClone(now)
+    shifted.blob.arrows.rows[0].ticks = [{ version: '2026.4.0', k: 1.5 }]
+    expect(failedFacts(shifted, old, link)).toEqual(["the arrows: each tick's release and its multiple over the first release, from the old values (12 significant digits)"])
   })
 })

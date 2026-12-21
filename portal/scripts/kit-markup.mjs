@@ -83,7 +83,7 @@ export const KIT_SLOTS = {
   'field-description': ['scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs'],
   'field-error': ['scripts/explorer-layout.mjs'],
   'item-description': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/explorer-layout.mjs', 'scripts/summary-checks.mjs', 'scripts/summary-page.mjs'],
-  'item-title': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-checks.mjs', 'scripts/summary-page.mjs'],
+  'item-title': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/releases-page.mjs', 'scripts/summary-checks.mjs', 'scripts/summary-page.mjs'],
   'metadata-list': ['scripts/explorer-parity.mjs', 'scripts/parity.mjs'],
   'metadata-list-item': ['scripts/explorer-parity.mjs', 'scripts/parity.mjs'],
   navbar: ['scripts/explorer-drawer.mjs', 'scripts/harness.mjs', 'scripts/measure.mjs', 'scripts/scroll-checks.mjs'],

@@ -13,6 +13,14 @@
 // every select and holds the drawn lists to the blob.
 
 /** @typedef {{ label: string, key: string | null, shown: string, kind: 'select' | 'chips' | 'number', options?: string[], disabled?: boolean, described?: string | null }} DrawnControl */
+/** @typedef {{ change: string | null, glyph: string, text: string, said: string } | null} DrawnMark */
+/**
+ * @typedef {{
+ *   kind: string | null, rows: string[], text: string,
+ *   table: { heads: { version: string | null, seen: string, said: string }[], counts: (string | null)[], rows: { key: string | null, said: string, count: string, cells: { version: string | null, value: string, step: DrawnMark, regression: boolean }[], total: { change?: string | null, glyph?: string, text?: string, said?: string, span: string } | null, releases: string | null }[] } | null,
+ *   tiles: { id: string | null, title: string, line: string, figure: string | null, pressed: boolean }[],
+ * }} DrawnResult
+ */
 /**
  * @typedef {{
  *   blob: Record<string, any>,
@@ -22,7 +30,7 @@
  *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
  *   bar: DrawnControl[],
  *   view: { label: string, options: string[], pressed: string[] } | null,
- *   panel: { title: string, description: string | null, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean, result: { kind: string | null, rows: string[], text: string } | null } | null,
+ *   panel: { title: string, description: string | null, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean, result: DrawnResult | null } | null,
  *   more: string | null,
  *   failed: string | null,
  * }} DrawnReleases
@@ -148,7 +156,58 @@ export function drawnReleases() {
         // hidden words included), and its words. None while loading or failed.
         result: (() => {
           const r = body?.querySelector('[data-releases-result]')
-          return r ? { kind: r.getAttribute('data-releases-result'), rows: [...r.querySelectorAll('tr')].map((tr) => t(tr)), text: t(r) } : null
+          if (!r) return null
+          // Releases task 10: the body read as drawn, for parity to hold to the old page. What is seen (the words less
+          // the hidden ones and a tooltip's) and what is said (the hidden words) are read apart.
+          const seen = (/** @type {Element | null | undefined} */ e) => {
+            if (!e) return ''
+            const c = /** @type {Element} */ (e.cloneNode(true))
+            c.querySelectorAll('.hidden-text, [role="tooltip"]').forEach((x) => x.remove())
+            return t(c)
+          }
+          const said = (/** @type {Element | null | undefined} */ e) => [...(e?.querySelectorAll('.hidden-text') ?? [])].map((x) => t(x)).join(' ')
+          /** A step or Total: its class, its glyph, its multiple as seen without the glyph, and its words. @param {Element | null | undefined} m */
+          const mark = (m) =>
+            m
+              ? {
+                  change: m.getAttribute('data-change'),
+                  glyph: t(m.querySelector('.change-mark-glyph')),
+                  text: t(m.querySelector(':scope > [aria-hidden="true"]')).replace(/^[▲▼]\s*/, ''),
+                  said: said(m),
+                }
+              : null
+          const table = r.querySelector('table')
+          const drawnTable = table
+            ? {
+                heads: [...table.querySelectorAll('thead th[data-release]')].map((h) => ({ version: h.getAttribute('data-release'), seen: [...h.querySelectorAll('.change-grid-line')].map((l) => t(l)).join(' '), said: said(h) })),
+                counts: [...table.querySelectorAll('[data-counts]')].map((d) => d.getAttribute('data-counts')),
+                rows: [...table.querySelectorAll('tbody tr[data-row]')].map((tr) => {
+                  const total = tr.querySelector('td.change-grid-total')
+                  return {
+                    key: tr.getAttribute('data-row'),
+                    said: said(tr.querySelector('th[scope="row"]')),
+                    count: t(tr.querySelector('td.change-grid-count')),
+                    cells: [...tr.querySelectorAll('td[data-release]')].map((d) => ({
+                      version: d.getAttribute('data-release'),
+                      value: d.querySelector('.change-grid-line') ? seen(d.querySelector('.change-grid-line')) : t(d),
+                      step: mark(d.querySelector('.change-mark')),
+                      regression: d.hasAttribute('data-regression'),
+                    })),
+                    total: total ? { ...mark(total.querySelector('.change-mark')), span: t(total.querySelector('.change-grid-sub')) } : null,
+                    // The arrows: the row's releases said as text (Codex #18).
+                    releases: tr.querySelector('.arrow-rows-track-cell') ? said(tr.querySelector('.arrow-rows-track-cell')) : null,
+                  }
+                }),
+              }
+            : null
+          const tiles = [...r.querySelectorAll('.model-tiles-tile')].map((b) => ({
+            id: b.getAttribute('data-shown-row'),
+            title: t(b.querySelector('[data-slot="item-title"]')),
+            line: t(b.querySelector('.model-tiles-line')),
+            figure: b.querySelector('.model-tiles-figure') ? t(b.querySelector('.model-tiles-figure')) : null,
+            pressed: b.getAttribute('aria-pressed') === 'true',
+          }))
+          return { kind: r.getAttribute('data-releases-result'), rows: [...r.querySelectorAll('tr')].map((tr) => t(tr)), text: t(r), table: drawnTable, tiles }
         })(),
       }
     : null

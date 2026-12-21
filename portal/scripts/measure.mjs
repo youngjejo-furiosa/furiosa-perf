@@ -28,6 +28,12 @@
 //   totals   the four total cards ([data-data-totals])
 //   tiles    both download panels ([data-data-tiles]), the first's top to the last's bottom
 //   runs     the Runs panel: its head and first six rows, or the whole panel, caption included, with eight rows or fewer
+//   Releases (slice 6, Releases task 10; named in --regions, with --ready '[data-releases-result]'): column, bar, head
+//   and caption as above (the caption is [data-releases-caption]), and
+//   table    the table body ([data-releases-result="table"]): the kit table and the step under it
+//   arrows   the arrows body ([data-releases-result="arrows"])
+//   tiles    on Releases, the per-batch body's tiles (its "Models" group); on Data, the download panels
+//   chart    the per-batch body's chart, under the tiles
 //
 // Options:
 //   --height <px>          window height (default 1000 at 1280 px and wider, 900 below)
@@ -66,6 +72,9 @@ const LABELS = /** @type {Record<string, string>} */ ({
   totals: 'Data: the four totals',
   tiles: 'Data: the download panels',
   runs: 'Data: the Runs panel',
+  table: 'Releases: the table',
+  arrows: 'Releases: the arrows',
+  chart: 'Releases: the per-batch chart',
 })
 const READY = '[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'
 // Room around a crop, so its edges show what is next to it.
@@ -114,6 +123,20 @@ function install() {
       const r = /** @type {DOMRect} */ (box(el))
       return { root: el, top: r.top, bottom: r.bottom }
     }
+    // Releases (Releases task 10): the bodies by their marker; the per-batch body's tiles and chart.
+    if (name === 'table' || name === 'arrows') {
+      const el = document.querySelector(`main [data-releases-result="${name}"]`)
+      if (!el) return null
+      const r = /** @type {DOMRect} */ (box(el))
+      return { root: el, top: r.top, bottom: r.bottom }
+    }
+    if (name === 'chart' || (name === 'tiles' && document.querySelector('main [data-releases-result="per-batch"]'))) {
+      const body = document.querySelector('main [data-releases-result="per-batch"]')
+      const el = name === 'tiles' ? body?.querySelector('[role="group"][aria-label="Models"]') : body?.children[1]
+      if (!el) return null
+      const r = /** @type {DOMRect} */ (box(el))
+      return { root: el, top: r.top, bottom: r.bottom }
+    }
     if (name === 'tiles') {
       const panels = [...document.querySelectorAll('main [data-data-tiles]')].map((g) => g.closest('[data-slot="card"]')).filter((c) => !!c)
       const first = panels[0]
@@ -157,7 +180,7 @@ function install() {
     if (name === 'caption') {
       // From the first note or caption under the chart to the last, in the chart's card.
       const card = chart ?? cards().find((c) => c.querySelector('[data-facts]'))
-      const under = card ? [...card.querySelectorAll('[data-chart-note], [data-chart-caption], [data-summary-caption]')].filter((el) => !el.closest('[data-export-stage]')) : []
+      const under = card ? [...card.querySelectorAll('[data-chart-note], [data-chart-caption], [data-summary-caption], [data-releases-caption]')].filter((el) => !el.closest('[data-export-stage]')) : []
       const first = under[0]
       const last = under.at(-1)
       if (!card || !first || !last) return null

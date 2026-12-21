@@ -99,7 +99,7 @@ import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table', 'arrows', 'perbatch']
+const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table', 'arrows', 'perbatch']
 // The six set's pass (--set six): its own parts, on its own site.
 const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
@@ -326,9 +326,24 @@ await run(async () => {
       /** @type {unknown[]} */
       const bad = []
       let changed = 0
+      // Releases task 10 (plan §7): each link opens on its body, worked out from its address alone: a per-batch metric
+      // draws the tiles and chart, else `view=arrows` the arrows, else the table (an unknown metric is TPS per kW's);
+      // drawn as that body, or as the empty line where nothing is ranked. The {old-fails} link draws the table.
+      const PER_BATCH = ['tps', 'total', 'out', 'tpw', 'tpu', 'tpot', 'ttft']
+      /** @type {unknown[]} */
+      const offBody = []
+      /** @type {Record<string, number>} */
+      const bodies = {}
       for (const link of links) {
         await go(link.new)
         const arrived = await at(page)
+        {
+          const want = PER_BATCH.includes(valueIn(link.new, 'metric') ?? '') ? 'per-batch' : valueIn(link.new, 'view') === 'arrows' ? 'arrows' : 'table'
+          const b0 = await blob(page)
+          const drawn = await page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-releases-result') ?? null, RESULT)
+          bodies[`${want} as ${drawn}`] = (bodies[`${want} as ${drawn}`] ?? 0) + 1
+          if (b0.body !== want || (drawn !== want && drawn !== 'empty')) offBody.push({ link: link.name, want, body: b0.body, drawn })
+        }
         const mine = JSON.stringify((await blob(page)).controls)
         // A Metric change: every other key of the link stays, with its value, and no Back step is added.
         const b = await blob(page)
@@ -352,6 +367,11 @@ await run(async () => {
         `oldlinks every main-set link (${links.length}): arriving rewrites nothing; a Metric change keeps every other key and value (no Back step)`,
         links.length === RELEASES_LINK_COUNT.main && changed === links.length && bad.length === 0,
         { links: links.length, changed, bad: bad.slice(0, 8), more: Math.max(0, bad.length - 8) },
+      )
+      verdict(
+        `oldlinks every main-set link (${links.length}) opens on its body, worked out from its address: a per-batch metric's tiles and chart, else the arrows for view=arrows, else the table; drawn as that body or its empty line (Releases task 10)`,
+        links.length === RELEASES_LINK_COUNT.main && offBody.length === 0 && Object.keys(bodies).some((k) => k.startsWith('per-batch as per-batch')) && Object.keys(bodies).some((k) => k.startsWith('arrows as arrows')) && Object.keys(bodies).some((k) => k.startsWith('table as table')),
+        { bodies, off: offBody },
       )
     }
 
@@ -840,6 +860,122 @@ await run(async () => {
       verdict(`keyboard ${hash}: Tab reaches the column's controls, then Metric, Sort by, ${tail.join(', ').replace(/(radio|combobox|button) /g, '')}, in order, each with a ring (F17)`, JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want) && got.every((s) => s.ring) && (tail.includes('step') || !/^button Show /.test(panelAfter ?? '')), stops)
       await page.close()
       }
+      // Releases task 10 (plan §7): the other two bodies under Top 10. The arrows: no Sort by stop (disabled there, with
+      // its reason), the view switch, the note, the step. A per-batch metric: no number field in the column, no view
+      // switch; after the note each tile in the tiles' order, the chart (one stop, read by keyboard), then the step.
+      for (const [hash, body] of /** @type {[string, 'arrows' | 'per-batch'][]} */ ([
+        ['#releases?show=10&view=arrows', 'arrows'],
+        ['#releases?metric=tps&show=10', 'per-batch'],
+      ])) {
+        const page = await open(hash)
+        const b = await blob(page)
+        await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
+        /** @type {{ what: string, ring: boolean, region: boolean }[]} */
+        const all = []
+        for (let i = 0; i < 26; i++) {
+          await page.keyboard.press('Tab')
+          await page.waitForTimeout(150)
+          all.push(
+            await page.evaluate(() => {
+              const el = /** @type {HTMLElement} */ (document.activeElement)
+              const ringOf = (/** @type {Element | null} */ e) => {
+                if (!e) return false
+                const c = getComputedStyle(e)
+                return (c.boxShadow !== 'none' && c.boxShadow !== '' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow)) || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && c.outlineColor !== 'rgba(0, 0, 0, 0)')
+              }
+              const ring = ringOf(el) || ringOf(el.closest('.ui-input-group'))
+              const byIds = (el.getAttribute('aria-labelledby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent ?? '').join(' ').trim()
+              const tile = el.getAttribute('data-shown-row')
+              const role = el.getAttribute('role') ?? el.tagName.toLowerCase()
+              const name = tile ?? ((el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || byIds || el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || '')
+              return { what: tile ? `tile ${tile}` : role === 'img' ? 'chart' : `${role} ${name}`.trim(), ring, region: el.hasAttribute('data-region') }
+            }),
+          )
+        }
+        const stops = all.filter((x) => !x.region)
+        const more = b.more?.text
+        const want =
+          body === 'arrows'
+            ? ['combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user', 'spinbutton RNGD', 'combobox Metric', 'radio All', 'combobox Show', 'radio Arrows', 'button How this is calculated', `button ${more}`]
+            : ['combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'combobox Metric', 'combobox Sort by', 'radio All', 'combobox Show', 'button How this is calculated', ...(b.perBatch?.tiles ?? []).map((/** @type {any} */ t) => `tile ${t.id}`), 'chart', `button ${more}`]
+        const got = stops.slice(0, want.length)
+        verdict(
+          `keyboard ${hash}: on the ${body === 'arrows' ? 'arrows' : 'per-batch body'}, Tab reaches the column's controls, then ${body === 'arrows' ? 'Metric, Models, Show, View (no Sort by: disabled), the note and the step' : 'Metric, Sort by, Models, Show, the note, each tile in order, the chart and the step'}, each with a ring (Releases task 10)`,
+          !!more && b.body === body && JSON.stringify(got.map((x) => x.what)) === JSON.stringify(want) && got.every((x) => x.ring),
+          { body: b.body, want, got },
+        )
+        await page.close()
+      }
+    }
+
+    // ---- each control on each body (Releases task 10, plan §7) ---------------------------------------------------
+    // From Explorer, one entry onto a body; then each control the body draws replaces the address with exactly its key
+    // and raw value, the body stays, and a reload keeps the controls, the state, the body and its pick; one Back then
+    // leaves for Explorer. The table's own run is `address` (from the Releases tab).
+    if (parts.includes('bodies')) {
+      /** @type {unknown[]} */
+      const seen = []
+      for (const [hash, body] of /** @type {[string, 'arrows' | 'per-batch'][]} */ ([
+        ['#releases?view=arrows', 'arrows'],
+        ['#releases?metric=tps', 'per-batch'],
+      ])) {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+        page.on('pageerror', (e) => errors.push(e.message))
+        await page.goto(`${app.base}#explorer`)
+        await page.waitForSelector('[data-resolved] .side-page', { timeout: 20000 })
+        await page.evaluate((h) => { location.hash = h }, hash)
+        await settle(page)
+        const start = await at(page)
+        const kept = (/** @type {Record<string, any>} */ b) => JSON.stringify([b.controls, b.state, b.total, b.more, b.body, b.perBatch?.pick ?? null])
+        /** @type {{ step: string, added: number, wrote: boolean, body: unknown, reloaded: boolean }[]} */
+        const steps = []
+        const step = async (/** @type {string} */ name, /** @type {string} */ pair, /** @type {() => Promise<void>} */ act) => {
+          const before = await at(page)
+          await act()
+          await waitPair(page, pair).catch(() => {})
+          await settle(page)
+          const now = await at(page)
+          const b = await blob(page)
+          const was = kept(b)
+          await page.reload()
+          await settle(page)
+          const again = await at(page)
+          const others = [...new URLSearchParams(before.hash.split('?').slice(1).join('?'))].filter(([k]) => k !== pair.slice(0, pair.indexOf('=')))
+          const wrote = holds(now.hash, pair) && others.every(([k, v]) => valueIn(now.hash, k) === v)
+          steps.push({ step: name, added: now.length - start.length, wrote, body: b.body, reloaded: again.hash === now.hash && kept(await blob(page)) === was })
+        }
+        if (body === 'arrows') {
+          await step('Models: All', 'show=all', () => chip(page, 'All'))
+          await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
+          await step('"more"', 'show=all', () => page.locator('.releases-more').click())
+          await step('Metric', 'metric=rack', () => choose(page, 'Metric', 'Users per rack at SLO'))
+          await step('SLO', 'slo=15', () => type(page, 'SLO · tok/s per user', '15'))
+          await step('server power, RNGD', 'kw_rngd=4', () => type(page, 'RNGD', '4'))
+          await step('Devices', 'dev=4', () => choose(page, 'Devices', 'RNGD ×4'))
+          await step('Shape', 'scen=128/128', () => choose(page, 'Shape · ISL / OSL', '128/128'))
+        } else {
+          const tile = page.locator('[data-view] [role="group"][aria-label="Models"] [data-shown-row]').nth(1)
+          const id = (await tile.getAttribute('data-shown-row')) ?? ''
+          await step('a tile', `pick=${id}`, () => tile.click())
+          await step('Sort by', 'sort=latest', () => choose(page, 'Sort by', 'Latest release'))
+          await step('Models: All', 'show=all', () => chip(page, 'All'))
+          await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
+          await step('"more"', 'show=all', () => page.locator('.releases-more').click())
+          await step('Metric', 'metric=out', () => choose(page, 'Metric', 'Output TPS · per 8-card server'))
+          await step('Devices', 'dev=4', () => choose(page, 'Devices', 'RNGD ×4'))
+          await step('Shape', 'scen=128/128', () => choose(page, 'Shape · ISL / OSL', '128/128'))
+        }
+        await page.goBack()
+        await page.waitForTimeout(800)
+        const back = await at(page)
+        seen.push({ body, ok: steps.length === 8 && steps.every((x) => x.added === 0 && x.wrote && x.body === body && x.reloaded) && back.hash.startsWith('#explorer'), steps: steps.map((x) => `${x.step}: ${x.added === 0 ? 'replace' : `+${x.added}`}, ${x.wrote ? 'its key alone' : 'NOT its key alone'}, body ${x.body}, ${x.reloaded ? 'kept on reload' : 'NOT kept on reload'}`), back: back.hash })
+        await page.close()
+      }
+      verdict(
+        'bodies on the arrows and on a per-batch metric, each control the body draws replaces the address (no Back step) with exactly its key and raw value, the body stays, and a reload keeps it; one Back then leaves for Explorer',
+        seen.every((x) => /** @type {any} */ (x).ok) && seen.length === 2,
+        seen,
+      )
     }
 
     // ---- the method note (feedback round 1 task 5, F13; Codex #11): the shared checks in harness.mjs ------------------
@@ -858,6 +994,15 @@ await run(async () => {
         verdict,
         errors,
       })
+      // Releases task 10 (plan §7): the same checks on the arrows and on a per-batch metric, each under its prefix (the
+      // table's keep their names). The arrows under Top 10 keep the step after the note and the SLO field.
+      for (const [prefix, hash, field, fieldRole] of /** @type {[string, string, string, 'radio' | undefined][]} */ ([
+        ['arrows', '#releases?show=10&view=arrows', 'SLO · tok/s per user', undefined],
+        // A per-batch metric draws no number field (no SLO, no Server power): the Models chip under Top 10 instead.
+        ['per-batch', '#releases?metric=tps&show=10', 'All', 'radio'],
+      ])) {
+        await noteChecks({ prefix, fieldRole, browser, base: app.base, ready: NEW_READY, hash, scrollHash: hash, field, lines: async (page) => (await blob(page)).words?.method ?? [], verdict, errors })
+      }
     }
 
     // ---- narrow -------------------------------------------------------------------------------------------------
@@ -1179,6 +1324,21 @@ await run(async () => {
             glyphs: [...(labelTh?.querySelectorAll('.change-mark-glyph') ?? [])].map((g) => `${g.textContent} ${getComputedStyle(g).color}`),
             words: labelSeen ? getComputedStyle(labelSeen).color : null,
           }
+          // The key under the table and in the method note (Releases task 10; the designer's rule, 21 Dec): each ▲ and ▼
+          // drawn as a glyph in its mark colour, none left bare, and the words around them in their line's own colour.
+          const keyOf = (/** @type {Element[]} */ lines) => ({
+            glyphs: lines.flatMap((l) => [...l.querySelectorAll('.change-mark-glyph')].map((g) => `${g.textContent} ${getComputedStyle(g).color}`)),
+            bare: lines.reduce((n, l) => {
+              const c = /** @type {Element} */ (l.cloneNode(true))
+              c.querySelectorAll('.change-mark-glyph').forEach((g) => g.remove())
+              return n + ((c.textContent ?? '').match(/[▲▼]/g) ?? []).length
+            }, 0),
+            words: [...new Set(lines.map((l) => getComputedStyle(l).color))],
+          })
+          const key = {
+            caption: keyOf([...document.querySelectorAll('[data-releases-caption] p')].filter((p) => /[▲▼]/.test(p.textContent ?? ''))),
+            note: keyOf([...document.querySelectorAll('.side-page-main [data-slot="card"] .method-note-body > *')].filter((p) => /[▲▼]/.test(p.textContent ?? ''))),
+          }
           const countCells = [...(countsRow?.querySelectorAll('[data-counts]') ?? [])]
           b.counts.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
             const d = countCells[i]
@@ -1322,7 +1482,7 @@ await run(async () => {
             return `${cells.filter((c) => c?.getAttribute('data-change') === 'up').length} ${cells.filter((c) => c?.getAttribute('data-change') === 'down').length}`
           })
           const counts = b.counts.map((/** @type {any} */ c) => `${c.up} ${c.down}`)
-          return { drawn: true, kind, forbidden: forbidden.length, bad, rows: rows.length, downs, rules, regressionLines, marks, colours, other, fills, red, type, sorted, glyphs, counts, paint, label, pc, sort: b.order?.sort ?? null, show: b.controls?.show?.value ?? null, body: b.body }
+          return { drawn: true, kind, forbidden: forbidden.length, bad, rows: rows.length, downs, rules, regressionLines, marks, colours, other, fills, red, type, sorted, glyphs, counts, paint, label, key, pc, sort: b.order?.sort ?? null, show: b.controls?.show?.value ?? null, body: b.body }
         })
       }
       const TABLE_LINKS = set === 'six'
@@ -1385,6 +1545,17 @@ await run(async () => {
           return !!l && l.seen === COUNTS_LABEL && l.said === COUNTS_SAID && l.lines >= 1 && l.lines <= 2 && l.words === pc.fg && JSON.stringify(l.glyphs) === JSON.stringify([`▲ ${pc.up}`, `▼ ${pc.down}`])
         }),
         { lines1440: [...new Set(tables.map((r) => r.label?.lines))], off: tables.filter((r) => r.label?.seen !== COUNTS_LABEL || r.label?.said !== COUNTS_SAID || !(r.label?.lines <= 2) || r.label?.words !== r.pc.fg || JSON.stringify(r.label?.glyphs) !== JSON.stringify([`▲ ${r.pc.up}`, `▼ ${r.pc.down}`])).map((r) => ({ link: r.name, ...r.label })).slice(0, 3) },
+      )
+      // Releases task 10 (the designer's rule, 21 Dec): the key's glyphs as the marks', in the caption and the note.
+      const keyOk = (/** @type {any} */ r) => {
+        const k = r.key
+        const pair = [`▲ ${r.pc.up}`, `▼ ${r.pc.down}`]
+        return !!k && JSON.stringify(k.caption.glyphs) === JSON.stringify(pair) && k.caption.bare === 0 && k.note.glyphs.length === 6 && k.note.glyphs.every((/** @type {string} */ g, /** @type {number} */ i) => g === pair[i % 2]) && k.note.bare === 0 && [...k.caption.words, ...k.note.words].every((c) => c !== r.pc.up && c !== r.pc.down)
+      }
+      verdict(
+        'table the key under the table and the method note\'s lines draw each ▲ in the kit\'s success mark and each ▼ in its danger mark, none left bare, the words around them in their line\'s own colour (Releases task 10)',
+        tables.length > 0 && tables.every(keyOk),
+        { met: tables.map((r) => `${r.name}: caption ${r.key?.caption.glyphs.length}, note ${r.key?.note.glyphs.length}`).slice(0, 3), off: tables.filter((r) => !keyOk(r)).map((r) => ({ link: r.name, ...r.key })).slice(0, 2) },
       )
       verdict(
         'table no red and no fill: no cell or row has a background; nothing in the panel is a red or the brand colour, but for the ▼ glyphs in the kit\'s danger mark (Releases task 9b)',

@@ -26,6 +26,15 @@ export function ChangeGlyph({ glyph }: { glyph: '▲' | '▼' }): React.JSX.Elem
   )
 }
 
+// A line of prose that names the marks, the caption's key and the method note (Releases task 10; the designer's rule of
+// 21 Dec, applied by 9b's builder's note): each ▲ and ▼ in it drawn through ChangeGlyph, so the key takes the colours of
+// the marks it explains; the words around them, and the text as read, unchanged.
+export function withGlyphs(text: string): React.ReactNode {
+  const parts = text.split(/([▲▼])/)
+  if (parts.length === 1) return text
+  return parts.map((p, i) => (p === '▲' || p === '▼' ? <ChangeGlyph key={i} glyph={p} /> : p))
+}
+
 export function ChangeMark({ multiple, className }: ChangeMarkProps): React.JSX.Element {
   return (
     <span className={className ? `change-mark ${className}` : 'change-mark'} data-change={multiple.change}>

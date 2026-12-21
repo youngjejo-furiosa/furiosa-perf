@@ -18,7 +18,16 @@
 //     describes it; the Task chips; the number fields' figures; the server power card's title, that it is open (F11),
 //     the old closed line's figure in its field with "kW", and the field; the view switch;
 //   - the panel's title, the caption's first line, the old method sentences, and the lines the portal adds after them;
-//   - the empty lines (D143), the "more" button and the Show it writes, and the body's one line until tasks 7 to 9.
+//   - the empty lines (D143), the "more" button and the Show it writes.
+// Task 10 compares the body against the old page, fact by fact, each fact its own verdict ("Releases <set>: <link>:
+// <fact>", under CHECKS_VERDICT_IDS=1): the table (rows before and after Show by key, each cell's run by exact id, the
+// unrounded values, bounds, steps and Total at 12 significant digits, each step's class from the old unrounded step
+// against the band, its glyph, rule and spoken words, the heads, the counts from the old rows before Show), the
+// arrows (the old Total order, Total, each tick's release and multiple over the first) and the per-batch body (the
+// tiles, their lines and Total, the pick, the heading, the series by run newest first, every batch's readings and
+// multiple). The caption's and method's added lines are written here from the old capture, in this script's own
+// copy of the portal's wording. Each link carries one coverage fact, the count of what its body's facts were given
+// against what the old capture holds, and a full run holds the links per body to the old capture's counts.
 // Tags (task 1): a {fallback} link holds the new page at the asked address to the old page at the fallback; an
 // {old-fails} link's old page failed, and the new page falls back (D149 (14)); an {arrows} link holds the arrows view
 // to the old page at the address without `view` and `sort`.
@@ -61,7 +70,9 @@ export const REASONS = {
   b2: 'D128, D149 (12): layout B2: the column holds what is compared (RNGD, Scenario); the old View group\'s Metric, Sort by and Show sit on the result panel\'s bar',
   sentences: 'D144, D149 (13): the portal\'s added sentences: the caption\'s second line; in the method note, after the old "≥" sentence on an SLO metric, "A figure between two ≥ values compares the two lower bounds.", and each body\'s own lines after the old ones; in the arrows view the old table sentences give way to "Total = first measured → latest." and the arrows\' own',
   inherited: 'D129, D149 (14): an inherited name falls back: at metric=constructor the old page failed ("M.f is not a function"); the new page shows TPS per kW, as the old page at the fallback address does',
-  body: 'Plan task 6: until tasks 7 to 9 draw the table, the arrows and the tiles, the body is one line, the rows ranked before Show ("13 rows ranked.")',
+  tile: 'D142, D149 (9): each tile shows Total as its figure, on a line of its own in the row figure, under the line "RNGD ×4 · 2.0, 3.0, 4.0"; the old tile showed the model and that line only (common.js pickTiles)',
+  sortGlyph: 'D149 (5): no sort glyph in the heads; under Latest release the old page marked the newest head "4.0 ▼", and the order is said in the table\'s description instead (Codex #17)',
+  chart: 'D142, D149 (10): the per-batch chart draws the newest release first (the brand series, the older ones grey, the legend as the key), and the method note says the multiple is in each batch\'s label, where the old one said "above each batch" (portal-orch\'s call, 15 Dec; Releases task 9)',
   models: 'F17 (feedback round 1 task 8; the designer, 15 Dec): two questions, two controls: "Models" as chips (Featured, All) with a featured list, and "Show" (Top 10, Top 20, Top 50, All models) only while Models is All; the old page had one Show select whose "Featured models" sat among the counts. The values written are the old ones',
   step: 'F17 (feedback round 1 task 8): no step button under Featured, since "Show all 13 · 8 more" led from the hand-picked list to another list; where Featured hides every ranked row, the line keeps one button, "Show all models", writing show=all (Codex #14). Under Top N the step is as before',
   line: 'F18 (feedback round 1 task 8; question 4): while Models is Featured the panel\'s description counts what Featured holds in rows, a model at each device count, "5 featured rows of 13 ranked." (Codex #16); the old page said nothing of it',
@@ -83,7 +94,9 @@ export const DIFFERENCES = [
   { id: 'D149 (12) B2', reason: REASONS.b2, decided: 'D128; decisions.md 14 Dec (layout B2, option A)' },
   { id: 'D149 (13) sentences', reason: REASONS.sentences, decided: 'D144' },
   { id: 'D149 (14) inherited names', reason: REASONS.inherited, decided: 'D129; plan review Codex #12' },
-  { id: 'T6 body line', reason: REASONS.body, decided: 'plan task 6 ("the body, for now, a count of rows")' },
+  { id: 'D149 (5) no sort glyph', reason: REASONS.sortGlyph, decided: 'D149 (5); plan review Codex #8 and #17 (only Total is marked sorted)' },
+  { id: 'D149 (9) tile Total', reason: REASONS.tile, decided: 'D142, D149 (9); portal-orch\'s Q1, 21 Dec (Releases task 9)' },
+  { id: 'D149 (10) per-batch chart', reason: REASONS.chart, decided: 'D142, D149 (10); portal-orch\'s call, 15 Dec (the multiple in the batch label)' },
   { id: 'F11 always open', reason: REASONS.open, decided: 'F11; the designer\'s answer to question 3, 15 Dec; feedback round 1 task 3 (the closed line\'s "kW" was D149 (11)\'s)' },
   { id: 'F17 Models and Show', reason: REASONS.models, decided: 'F17; question 5 (Show not drawn under Featured), taken by portal-orch; feedback round 1 task 8' },
   { id: 'F17 no step under Featured', reason: REASONS.step, decided: 'F17; plan review Codex #14 (the empty line keeps "Show all models"); feedback round 1 task 8' },
@@ -222,18 +235,21 @@ export function compareReleasesPage(old, now, link, h) {
   } else {
     fact('the title', words.title, panel ? norm(panel.title) : null)
     fact("the caption's first line", words.caption, panel?.caption[0] ?? null, dev04 ? { to: words.caption.replace(/RNGD ×[^ ]+\./, `RNGD ×${dev04}.`), reason: REASONS.dev04 } : undefined)
-    const added = (/** @type {string[] | undefined} */ lines) => (lines ?? []).slice(1).map(norm)
-    const captionAdded = added(blob.words?.caption)
-    fact("the caption's lines after the first (D144)", [], (panel?.caption ?? []).slice(1), captionAdded.length ? { to: captionAdded, reason: REASONS.sentences } : undefined)
+    // Releases task 10 (plan review Codex #9): the lines the portal adds are written here, from the old capture (its
+    // heads, its series, the metric's direction) and this comparator's own copy of the wording, never from the blob.
+    const captionAdded = addedCaption(old, arrows).map(norm)
+    fact(FACT.caption, [], (panel?.caption ?? []).slice(1), captionAdded.length ? { to: captionAdded, reason: REASONS.sentences } : undefined)
     // The old sentences, word for word: the metric's, the table's or per-batch's, the "≥" one; the portal's bounds
-    // sentence after it on an SLO metric; in the arrows view the table's give way to the arrows' (D144).
+    // sentence after it on an SLO metric; in the arrows view the table's give way to the arrows' (D144); on a per-batch
+    // metric "the multiple above each batch" is "in each batch's label" (D149 (10); Releases task 9).
     const slo = !!settings.uses?.slo
     const bounds = slo ? ` ${h.bounds}` : ''
     const p = words.parts ?? {}
     const first = arrows ? `${p.metricHow} Total = first measured → latest.${p.bound}${bounds}` : `${words.how}${bounds}`
-    fact('the method\'s first line: the old sentences', words.how, panel?.method[0] ?? null, first !== words.how ? { to: first, reason: REASONS.sentences } : undefined)
-    const methodAdded = added(blob.words?.method)
-    fact("the method's lines after the first (D144)", [], (panel?.method ?? []).slice(1), methodAdded.length ? { to: methodAdded, reason: REASONS.sentences } : undefined)
+    const reworded = settings.point ? first.replace(OLD_PER_BATCH_PHRASE, NEW_PER_BATCH_PHRASE) : first
+    fact(FACT.method, words.how, panel?.method[0] ?? null, reworded !== words.how ? { to: reworded, reason: reworded !== first ? REASONS.chart : REASONS.sentences } : undefined)
+    const methodAdded = addedMethod(old, arrows).map(norm)
+    fact(FACT.methodAdded, [], (panel?.method ?? []).slice(1), methodAdded.length ? { to: methodAdded, reason: REASONS.sentences } : undefined)
   }
 
   // ---- the empty lines, "more", the body line ----------------------------------------------------------------------
@@ -249,9 +265,286 @@ export function compareReleasesPage(old, now, link, h) {
   fact(SHOW_FACTS.writes, old.more?.value ?? null, blob.more?.value ?? null, stepChange('value'))
   const line = expectedFeaturedLine(featured, old.shownCount ?? 0, old.total ?? null, 'row')
   fact(SHOW_FACTS.line, null, panel?.description ?? null, line === null ? undefined : { to: line, reason: REASONS.line })
-  const ranked = oldEmpty === null ? `${old.total} ${old.total === 1 ? 'row' : 'rows'} ranked.` : null
-  fact('the body line until tasks 7 to 9: the rows ranked, before Show', null, panel?.body ?? null, ranked ? { to: ranked, reason: REASONS.body } : undefined)
+  // The body, against the old page (Releases task 10, which takes the parity parts of tasks 7 to 9): the table, the
+  // arrows or the per-batch body, with the one coverage fact of the body this link asks for.
+  const kind = settings.point ? 'per-batch' : arrows ? 'arrows' : 'table'
+  if (kind === 'table') compareTable(old, now, fact)
+  else if (kind === 'arrows') compareArrows(old, now, fact)
+  else comparePerBatch(old, now, fact)
   return t.done()
+}
+
+// ---- the body (Releases task 10) ---------------------------------------------------------------------------------------
+// The facts' names, shared by the comparisons and the record's map (.local/s6/t10/*.map.json).
+export const FACT = {
+  caption: "the caption's lines after the first (D144), written from the old capture",
+  method: "the method's first line: the old sentences, the per-batch multiple's place reworded (D149 (10))",
+  methodAdded: "the method's lines after the first (D144), written from this comparator's own wording",
+  coverage: { table: 'the table compared on this link', arrows: 'the arrows compared on this link', 'per-batch': 'the per-batch body compared on this link' },
+}
+// The fact each body's coverage fact stands for, by name: one on every link but an {old-fails} one.
+export const COVERAGE_FACTS = Object.values(FACT.coverage)
+// The bodies each set's links draw, worked out from the old capture (plan §1, recounted at task 10): a run of every
+// link must meet each body's coverage fact exactly this often.
+export const BODY_COUNT = /** @type {const} */ ({ main: { table: 56, arrows: 5, 'per-batch': 23 }, six: { table: 14, arrows: 5, 'per-batch': 12 } })
+const OLD_PER_BATCH_PHRASE = 'the multiple above each batch is'
+const NEW_PER_BATCH_PHRASE = "the multiple in each batch's label is"
+// The band (D134) and how a step reads (D135), this comparator's own copy: the class from the old unrounded step,
+// held straight against the band's edges.
+const BAND = { low: 0.98, high: 1.02 }
+const classOf = (/** @type {number} */ k) => (k > BAND.high ? 'up' : k < BAND.low ? 'down' : 'inside')
+const GLYPH = /** @type {Record<string, string>} */ ({ up: '▲', down: '▼', inside: '' })
+const WORD = /** @type {Record<string, string>} */ ({ up: 'better than', down: 'worse than', inside: 'about the same as' })
+// Where a per-batch metric reads a run with no batch both releases measured (run-metrics.ts' `read`, copied).
+const READ_AT = /** @type {Record<string, string>} */ ({ tps: 'the peak', total: 'the peak', out: 'the peak', tpw: 'the peak', tpu: 'batch 1', tpot: 'batch 1', ttft: 'batch 1' })
+/** A number as recorded: 12 significant digits, so a last-digit wobble cannot change a digest (plan §3). */
+const r12 = (/** @type {number | null | undefined} */ x) => (typeof x === 'number' && Number.isFinite(x) ? Number(x.toPrecision(12)) : (x ?? null))
+
+/**
+ * The caption's lines after the first, as the portal must write them, from the old capture: the table's key with the
+ * old heads' releases, the arrows' line, the per-batch body's multiple from the old series (newest over oldest), and
+ * "Lower is better." for a lower-is-better metric (D144, D149 (6), (10)). None where no row is shown.
+ * @param {Record<string, any>} old @param {boolean} arrows @returns {string[]}
+ */
+export function addedCaption(old, arrows) {
+  const s = old.settings ?? {}
+  const releases = (old.heads ?? []).length ? ` furiosa-llm releases ${old.heads.map((/** @type {any} */ h) => h.version).join(', ')}.` : ''
+  if (s.point) {
+    const series = old.perBatch?.series ?? []
+    if (!series.length) return []
+    return [`Each batch's multiple is ${series.at(-1).version} over ${series[0].version}.${s.higher ? '' : ' Lower is better.'}`]
+  }
+  if (!(old.rows ?? []).length) return []
+  return [arrows ? `Each arrow runs from the first release that measured the model to the newest.${releases}` : `▲ better, ▼ worse than the previous release that measured the model.${releases}`]
+}
+
+/**
+ * The method's lines after the first, as the portal must write them: this comparator's own copy of each body's words.
+ * @param {Record<string, any>} old @param {boolean} arrows @returns {string[]}
+ */
+export function addedMethod(old, arrows) {
+  const s = old.settings ?? {}
+  if (s.point) {
+    return [
+      `Tiles follow Sort by; the figure on each tile is the newest release over the first, the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${READ_AT[s.metric] ?? '?'} where there is no such batch.`,
+    ]
+  }
+  if (arrows) {
+    return [
+      'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
+        'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
+        'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is shared by the rows shown. ' +
+        'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
+        'Rows are ordered by Total, highest first, whatever Sort by says; Sort by orders the table.',
+    ]
+  }
+  return [
+    'A figure within ±2% of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ' +
+      'The 2% is a convention, not a measured noise level. ' +
+      '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.',
+  ]
+}
+
+/** @typedef {(name: string, was: unknown, is: unknown, changed?: { to: unknown, reason: string }) => void} FactFn */
+
+/** A row's name as said: the model with its count ("Qwen, RNGD ×4"; plan review Codex #17). @param {any} r */
+const saidRow = (r) => `${r.model}, RNGD ×${r.n}`
+/** A head's name as the old page wrote it. @param {any[]} heads */
+const headName = (heads) => (/** @type {string} */ v) => heads.find((h) => h.version === v)?.short ?? v
+
+/**
+ * The table against the old page, on a table link (plan §4 step C's gate, task 10): rows, cells, steps, Total, heads
+ * and counts; numbers within 1e-9 (recorded to 12 significant digits) and as drawn; the class worked out from the old
+ * unrounded step, never read from the old tint; and its coverage.
+ * @param {Record<string, any>} old @param {import('./releases-page.mjs').DrawnReleases} now @param {FactFn} fact
+ */
+export function compareTable(old, now, fact) {
+  const blob = now.blob ?? {}
+  const drawn = now.panel?.result?.table ?? null
+  const oldRows = /** @type {any[]} */ (old.rows ?? [])
+  // Where the old page shows an empty line, no table is drawn: no heads and no counts row either.
+  const heads = oldRows.length ? /** @type {any[]} */ (old.heads ?? []) : []
+  const blobRows = /** @type {any[]} */ (blob.rows ?? [])
+  const drawnRows = drawn?.rows ?? []
+  const name = headName(heads)
+  const n = { rows: 0, cells: 0, steps: 0, heads: 0, counts: 0 }
+  fact('the table: the rows before Show, in order (by key)', old.order?.before ?? [], blob.order?.before ?? [])
+  fact('the table: the rows drawn after Show, in order (by key)', oldRows.map((r) => r.key), drawnRows.map((r) => r.key))
+  const rowFacts = oldRows.map((r, i) => {
+    const b = blobRows[i] ?? {}
+    const d = drawnRows[i] ?? /** @type {any} */ ({ cells: [] })
+    const cells = heads.map((h) => {
+      const o = r.cells.find((/** @type {any} */ c) => c.version === h.version) ?? {}
+      const bc = (b.cells ?? []).find((/** @type {any} */ c) => c.version === h.version) ?? null
+      const dc = (d.cells ?? []).find((/** @type {any} */ c) => c.version === h.version) ?? null
+      const step = o.step ?? null
+      const cls = step ? classOf(step.value) : null
+      return {
+        run: [o.run ?? null, bc?.run ?? null],
+        value: [o.run ? [r12(o.v), !!o.ge] : null, bc ? [r12(bc.v), !!bc.ge] : null],
+        text: [o.text ?? '—', dc?.value ?? null],
+        step: [step ? [r12(step.value), step.previous] : null, bc?.step ? [r12(bc.step.k), bc.step.previous] : null],
+        drawn: [step ? { text: step.text, change: cls, glyph: GLYPH[cls ?? 'inside'], rule: cls === 'down' } : null, dc?.step ? { text: dc.step.text, change: dc.step.change, glyph: dc.step.glyph, rule: dc.regression } : null],
+        said: [step ? `${step.text}, ${WORD[cls ?? 'inside']} ${name(step.previous)}` : null, dc?.step?.said ?? null],
+      }
+    })
+    const tcls = classOf(r.total.value)
+    return {
+      said: [saidRow(r), d.said ?? null],
+      count: [r.nText, d.count ?? null],
+      cells,
+      total: [[r12(r.total.value), r.total.first, r.total.last], b.total ? [r12(b.total.k), b.total.first, b.total.last] : null],
+      totalDrawn: [{ change: tcls, glyph: GLYPH[tcls], text: r.total.text, span: r.total.span }, d.total ? { change: d.total.change, glyph: d.total.glyph, text: d.total.text, span: d.total.span } : null],
+    }
+  })
+  /** @param {(r: any) => [unknown, unknown]} pick */
+  const pair = (pick) => /** @type {[unknown[], unknown[]]} */ ([rowFacts.map((r) => pick(r)[0]), rowFacts.map((r) => pick(r)[1])])
+  /** @param {string} k */
+  const cellPair = (k) => /** @type {[unknown[], unknown[]]} */ ([rowFacts.map((r) => r.cells.map((/** @type {any} */ c) => c[k][0])), rowFacts.map((r) => r.cells.map((/** @type {any} */ c) => c[k][1]))])
+  // The coverage counts what each family's fact was given, where it is given (Codex #6): a fact left out, or given
+  // fewer items, shows in the link's coverage fact.
+  n.rows += rowFacts.length
+  fact('the table: each row header, said with its count', ...pair((r) => r.said))
+  fact('the table: the count beside each row', ...pair((r) => r.count))
+  const runs = cellPair('run')
+  n.cells += runs[0].flat().filter(Boolean).length
+  fact("the table: each cell's run, by exact id (a dash where the row lacks the release)", ...runs)
+  fact("the table: each cell's unrounded value and its bound flag (12 significant digits)", ...cellPair('value'))
+  fact("the table: each cell's value as drawn", ...cellPair('text'))
+  const steps = cellPair('step')
+  n.steps += steps[0].flat().filter(Boolean).length
+  fact("the table: each step's unrounded multiple and the previous release it is taken against (12 significant digits)", ...steps)
+  fact("the table: each step as drawn: its text, its class from the old unrounded step against 0.98 and 1.02, its glyph and its rule", ...cellPair('drawn'))
+  fact("the table: each step's spoken words, naming the previous release that measured the row", ...cellPair('said'))
+  fact('the table: Total, unrounded, with its first and last release (12 significant digits)', ...pair((r) => r.total))
+  fact('the table: Total as drawn: its class, glyph, text and span', ...pair((r) => r.totalDrawn))
+  const dHeads = drawn?.heads ?? []
+  const headOf = (/** @type {any} */ h, /** @type {string} */ name) => ({ seen: [name, h.month, ...(h.addedLabels?.length ? [h.addedLabels.join(' ')] : [])].join(' '), said: h.version })
+  const oldHeads = heads.map((h) => headOf(h, h.text))
+  n.heads += oldHeads.length
+  const unmarked = heads.map((h) => headOf(h, h.short))
+  fact('the table: the heads: name, month and flags added; said as the full release', oldHeads, dHeads.map((h) => ({ seen: h.seen, said: h.said })), JSON.stringify(unmarked) !== JSON.stringify(oldHeads) ? { to: unmarked, reason: REASONS.sortGlyph } : undefined)
+  // The counts row (D137): each release's ▲ and ▼ over every row before Show, each step against its own previous
+  // release, counted here from the old rows.
+  const ranked = /** @type {any[]} */ (old.ranked ?? [])
+  const counted = heads.map((h) => {
+    const steps = ranked.flatMap((r) => (r.steps ?? []).filter((/** @type {any} */ x) => x.version === h.version))
+    return steps.length ? `${steps.filter((x) => classOf(x.value) === 'up').length} ${steps.filter((x) => classOf(x.value) === 'down').length}` : ''
+  })
+  n.counts += counted.length
+  fact("the table: each release's ▲ and ▼ counts, counted here from the old rows before Show", counted, drawn?.counts ?? [])
+  coverage(fact, 'table', old, n)
+}
+
+/**
+ * The arrows against the old page at the address without `view` and `sort` (plan §5's gate, task 10): the rows in the
+ * old Total order, Total, and each tick's release and multiple over the first, from the old values.
+ * @param {Record<string, any>} old @param {import('./releases-page.mjs').DrawnReleases} now @param {FactFn} fact
+ */
+export function compareArrows(old, now, fact) {
+  const blob = now.blob ?? {}
+  const drawnRows = now.panel?.result?.table?.rows ?? []
+  const oldRows = /** @type {any[]} */ (old.rows ?? [])
+  const blobRows = /** @type {any[]} */ (blob.rows ?? [])
+  const arrowRows = /** @type {any[]} */ (blob.arrows?.rows ?? [])
+  const higher = old.settings?.higher !== false
+  const n = { rows: 0, ticks: 0 }
+  fact('the arrows: the rows drawn after Show, in the old Total order (by key)', oldRows.map((r) => r.key), drawnRows.map((r) => r.key))
+  const rows = oldRows.map((r, i) => {
+    const v = (/** @type {string} */ x) => r.cells.find((/** @type {any} */ c) => c.version === x)?.v
+    const first = r.measured[0]
+    const ticks = r.measured.slice(1, -1).map((/** @type {string} */ x) => [x, r12(higher ? v(x) / v(first) : v(first) / v(x))])
+    const b = blobRows[i]
+    const a = arrowRows[i]
+    const d = drawnRows[i]
+    const tcls = classOf(r.total.value)
+    return {
+      said: [saidRow(r), d?.said ?? null],
+      total: [[r12(r.total.value), r.total.first, r.total.last], b?.total ? [r12(b.total.k), b.total.first, b.total.last] : null],
+      totalDrawn: [{ change: tcls, glyph: GLYPH[tcls], text: r.total.text, span: r.total.span }, d?.total ? { change: d.total.change, glyph: d.total.glyph, text: d.total.text, span: d.total.span } : null],
+      ticks: [ticks, a ? a.ticks.map((/** @type {any} */ x) => [x.version, r12(x.k)]) : null],
+    }
+  })
+  /** @param {string} k */
+  const pair = (k) => /** @type {[unknown[], unknown[]]} */ ([rows.map((r) => /** @type {any} */ (r)[k][0]), rows.map((r) => /** @type {any} */ (r)[k][1])])
+  n.rows += rows.length
+  fact('the arrows: each row header, said with its count', ...pair('said'))
+  fact('the arrows: Total, unrounded, with its first and last release (12 significant digits)', ...pair('total'))
+  fact('the arrows: Total as drawn: its class, glyph, text and span', ...pair('totalDrawn'))
+  const ticks = pair('ticks')
+  n.ticks += ticks[0].flat().length
+  fact("the arrows: each tick's release and its multiple over the first release, from the old values (12 significant digits)", ...ticks)
+  coverage(fact, 'arrows', old, n)
+}
+
+/**
+ * The per-batch body against the old page (plan §6's gate, task 10): the tiles (id, title, order, line and figure),
+ * the pick and its heading, the series newest first with each run by exact id, and every batch's readings and
+ * multiple, unrounded and as the old fmt writes them.
+ * @param {Record<string, any>} old @param {import('./releases-page.mjs').DrawnReleases} now @param {FactFn} fact
+ */
+export function comparePerBatch(old, now, fact) {
+  const blob = now.blob ?? {}
+  const o = old.perBatch ?? null
+  const b = blob.perBatch ?? null
+  const tiles = /** @type {any[]} */ (o?.tiles ?? [])
+  const drawn = now.panel?.result?.tiles ?? []
+  const n = { tiles: 0, series: 0, batches: 0 }
+  n.tiles += tiles.length
+  fact('the per-batch body: the tiles, in order: id and title', tiles.map((x) => [x.key, x.model]), drawn.map((x) => [x.id, x.title]))
+  fact(
+    "the per-batch body: each tile's line, and Total as its figure (D149 (9); the old tile drew no Total, common.js pickTiles)",
+    tiles.map((x) => ({ line: x.line, figure: null })),
+    drawn.map((x) => ({ line: x.line, figure: x.figure })),
+    tiles.length ? { to: tiles.map((x) => ({ line: x.line, figure: x.totalText })), reason: REASONS.tile } : undefined,
+  )
+  fact('the per-batch body: the tile picked, drawn pressed, and charted', { pressed: o?.pick ?? null, charted: o?.pick ?? null }, { pressed: drawn.filter((x) => x.pressed).map((x) => x.id).join(' ') || null, charted: b?.pick ?? null })
+  fact('the per-batch body: the picked heading, its model and line', o ? [o.heading.name, o.heading.sub] : null, b ? [b.heading.model, b.heading.comparison] : null)
+  const series = /** @type {any[]} */ (o?.series ?? [])
+  n.series += series.length
+  fact(
+    'the per-batch body: the series, each release with its run by exact id, newest first (D149 (10))',
+    series.map((x) => [x.version, x.run]),
+    (b?.series ?? []).map((/** @type {any} */ x) => [x.id, x.run]),
+    series.length ? { to: [...series].reverse().map((x) => [x.version, x.run]), reason: REASONS.chart } : undefined,
+  )
+  const groups = /** @type {any[]} */ (o?.groups ?? [])
+  const bGroups = /** @type {any[]} */ (b?.groups ?? [])
+  const pairs = groups.map((g, i) => {
+    const x = bGroups[i]
+    return {
+      values: [[g.conc, [...g.values].reverse().map(r12)], x ? [x.conc, x.values.map(r12)] : null],
+      texts: [[g.conc, [...g.texts].reverse()], x ? [x.conc, x.texts] : null],
+      multiple: [[g.conc, r12(g.ratio), g.multiple ?? null], x ? [x.conc, r12(x.ratio), x.multiple ?? null] : null],
+    }
+  })
+  /** @param {'values' | 'texts' | 'multiple'} k */
+  const pair = (k) => /** @type {[unknown[], unknown[]]} */ ([pairs.map((p) => p[k][0]), [...pairs.map((p) => p[k][1]), ...bGroups.slice(pairs.length).map((x) => [x.conc])]])
+  const values = pair('values')
+  n.batches += values[0].length
+  fact("the per-batch body: each batch's readings, newest first, unrounded (12 significant digits)", ...values)
+  fact("the per-batch body: each batch's readings as the old fmt writes them, newest first", ...pair('texts'))
+  fact("the per-batch body: each batch's multiple, the newest over the oldest, unrounded and as written", ...pair('multiple'))
+  coverage(fact, 'per-batch', old, n)
+}
+
+/**
+ * A body's coverage fact (plan §4 step B, Codex #6): how many of each family this comparator compared on the link,
+ * against the numbers worked out from the old capture alone. An empty selection expects none.
+ * @param {FactFn} fact @param {'table' | 'arrows' | 'per-batch'} kind @param {Record<string, any>} old @param {Record<string, number>} compared
+ */
+function coverage(fact, kind, old, compared) {
+  const rows = /** @type {any[]} */ (old.rows ?? [])
+  const heads = rows.length ? /** @type {any[]} */ (old.heads ?? []) : []
+  const cells = rows.flatMap((r) => r.cells ?? [])
+  const pb = old.perBatch ?? null
+  const expected =
+    kind === 'table'
+      ? { rows: rows.length, cells: cells.filter((c) => c.run).length, steps: cells.filter((c) => c.step).length, heads: heads.length, counts: heads.length }
+      : kind === 'arrows'
+        ? { rows: rows.length, ticks: rows.reduce((k, r) => k + Math.max(0, r.measured.length - 2), 0) }
+        : { tiles: pb?.tiles.length ?? 0, series: pb?.series.length ?? 0, batches: pb?.groups.length ?? 0 }
+  fact(FACT.coverage[kind], expected, compared)
 }
 
 // ---- one set, in this process ----------------------------------------------------------------------------------------
@@ -316,6 +609,8 @@ async function compareSet(set, o) {
   let linksCompared = 0
   /** @type {Record<string, { facts: number, links: string[] }>} by id */
   const seen = {}
+  /** @type {{ link: string, covered: string[], oldFails: boolean }[]} */
+  const coverageSeen = []
   try {
     const { BOUNDS_COMPARED } = await vite.ssrLoadModule('/src/domain/releases/words.ts')
     const { SORT_FIXED } = await vite.ssrLoadModule('/src/domain/releases/page.ts')
@@ -343,7 +638,11 @@ async function compareSet(set, o) {
       const offList = found.filter((f) => f.accepted && !reasons.includes(f.accepted))
       const unexpected = found.filter((f) => !f.accepted || offList.includes(f))
       console.log(`${unexpected.length || failedChecks.length || !counted ? 'DIFFERENT' : 'same     '}  ${link.name}  (${counted} facts${found.length > unexpected.length ? `, ${found.length - unexpected.length} accepted` : ''})`)
-      if (unexpected.length) failedAssertion(`Releases ${set}: ${link.name}`)
+      // Releases task 10 (plan §4 step B): the link's own identity is the wrapper; each unexpected fact has its own,
+      // so a plant is judged on the fact it names, not on any difference on the same link.
+      for (const id of factIdentities(set, link.name, unexpected)) failedAssertion(id)
+      const covered = result.facts.filter((f) => COVERAGE_FACTS.includes(f.fact)).map((f) => f.fact)
+      coverageSeen.push({ link: link.name, covered, oldFails: link.oldFails })
       for (const f of found) {
         const id = f.accepted ? idOf.get(f.accepted) : undefined
         console.log(`   ${id ? `accepted [${id}]: ` : f.accepted ? 'DIFFERENT, accepted with a reason not on the list: ' : ''}${f.fact}\n     old: ${JSON.stringify(f.old)?.slice(0, 500)}\n     new: ${JSON.stringify(f.new)?.slice(0, 500)}`)
@@ -394,6 +693,18 @@ async function compareSet(set, o) {
     failedAssertion(`a run of every link compares every ${set} link`)
     bad++
   }
+  // Releases task 10 (plan §4 step B, Codex #6): on a run of every link, each link but an {old-fails} one carries
+  // exactly one body's coverage fact, and the set meets each body as often as the old capture says.
+  if (!o.filter) {
+    const c = coverageCount(coverageSeen)
+    const name = `Releases ${set}: every link carries exactly one body's coverage fact, the bodies as the old capture counts them`
+    const want = { ...BODY_COUNT[set], twice: [], none: [] }
+    if (JSON.stringify(c) !== JSON.stringify(want)) {
+      console.log(`DIFFERENT  ${name}\n     old: ${JSON.stringify(want)}\n     new: ${JSON.stringify(c)}`)
+      failedAssertion(name)
+      bad++
+    } else console.log(`same       ${name}: ${JSON.stringify(c)}`)
+  }
   if (compared === 0) {
     console.log(`DIFFERENT  the ${set} set compares at least one fact`)
     failedAssertion(`the ${set} set compares at least one fact`)
@@ -403,6 +714,41 @@ async function compareSet(set, o) {
   writeFileSync(tallyFile(set), JSON.stringify({ set, filter: o.filter ?? null, links: linksCompared, facts: compared, bad, seen }, null, 1))
   console.log(`\nReleases, the ${set} set: ${compared} facts compared on ${linksCompared} links${bad ? `; ${bad} unexpected differences, failed checks or wrong counts` : ''}`)
   return bad
+}
+
+/**
+ * The identities a link's unexpected differences fail under (Releases task 10; plan §4 step B): the link's own line,
+ * the wrapper, then one per fact, `Releases <set>: <link>: <fact>`, each once. None when nothing is unexpected.
+ * @param {string} set @param {string} link @param {readonly { fact: string }[]} unexpected @returns {string[]}
+ */
+export function factIdentities(set, link, unexpected) {
+  if (!unexpected.length) return []
+  return [`Releases ${set}: ${link}`, ...new Set(unexpected.map((f) => `Releases ${set}: ${link}: ${f.fact}`))]
+}
+
+/**
+ * How many links carried each body's coverage fact, and the links with none or more than one ({old-fails} links
+ * carry none and are not counted).
+ * @param {readonly { link: string, covered: readonly string[], oldFails: boolean }[]} seen
+ */
+export function coverageCount(seen) {
+  /** @type {Record<string, number>} */
+  const by = { table: 0, arrows: 0, 'per-batch': 0 }
+  const kinds = /** @type {[string, string][]} */ (Object.entries(FACT.coverage))
+  /** @type {string[]} */
+  const twice = []
+  /** @type {string[]} */
+  const none = []
+  for (const s of seen) {
+    if (s.oldFails) continue
+    if (s.covered.length === 0) none.push(s.link)
+    else if (s.covered.length > 1) twice.push(s.link)
+    else {
+      const k = kinds.find(([, f]) => f === s.covered[0])?.[0]
+      if (k) by[k] = (by[k] ?? 0) + 1
+    }
+  }
+  return { ...by, twice, none }
 }
 
 /**
