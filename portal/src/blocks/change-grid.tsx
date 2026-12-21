@@ -14,7 +14,7 @@
 // Every word and number comes from the grid (domain/releases/grid.ts); this block works nothing out.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
-import type { ReleaseGrid } from '../domain/releases/grid'
+import type { ReleaseGrid, ReleaseRow, ReleaseTotal } from '../domain/releases/grid'
 import { ChangeMark } from './change-mark'
 import './change-grid.css'
 import './hidden-text.css'
@@ -23,6 +23,47 @@ import './row-title.css'
 import './table-flush.css'
 
 export const COUNTS_HEAD = 'This release vs last'
+
+// The parts the arrows view draws as the table does (Releases task 8, D141): the Model and RNGD heads, Total's head, a
+// row's header, its count and its Total. One home each, so both views name and draw a row alike.
+export function ModelHead(): React.JSX.Element {
+  return <TableHead className="table-flush change-grid-model-head">Model</TableHead>
+}
+export function CountHead(): React.JSX.Element {
+  return <TableHead className="change-grid-count">RNGD</TableHead>
+}
+// Only Total is ever marked sorted, and only under the Total sort (the arrows are always ordered by it).
+export function TotalHead({ sorted }: { sorted: boolean }): React.JSX.Element {
+  return (
+    <TableHead className="change-grid-total" aria-sort={sorted ? 'descending' : undefined}>
+      Total
+    </TableHead>
+  )
+}
+// The row's header: the model, said with its count ("Qwen, RNGD ×4"), in the shared row title, flush with the panel
+// title; tabIndex -1 and data-shown-row: the page sends focus here when a last "more" step shows this row first.
+export function RowHead({ row }: { row: Pick<ReleaseRow, 'key' | 'model' | 'said'> }): React.JSX.Element {
+  return (
+    <TableHead scope="row" className="table-flush row-title change-grid-model" tabIndex={-1} data-shown-row={row.key}>
+      <span aria-hidden="true">{row.model}</span>
+      <span className="hidden-text">{row.said}</span>
+    </TableHead>
+  )
+}
+export function CountCell({ n }: { n: number }): React.JSX.Element {
+  return <TableCell className="change-grid-count">{`×${n}`}</TableCell>
+}
+// Total: ChangeMark in the shared row figure (F29), the span under it. No rule on Total (D136).
+export function TotalCell({ total }: { total: ReleaseTotal }): React.JSX.Element {
+  return (
+    <TableCell className="change-grid-total">
+      <span className="change-grid-line" data-total="">
+        <ChangeMark multiple={total} className="row-figure" />
+      </span>
+      <span className="change-grid-line change-grid-sub">{total.span}</span>
+    </TableCell>
+  )
+}
 
 export interface ChangeGridProps {
   grid: Pick<ReleaseGrid, 'heads' | 'rows' | 'counts' | 'order'>
@@ -39,8 +80,8 @@ export function ChangeGrid({ grid, label, scrollLabel }: ChangeGridProps): React
       <Table aria-label={label} aria-describedby={orderId} className="change-grid" scrollLabel={scrollLabel}>
         <TableHeader>
           <TableRow>
-            <TableHead className="table-flush change-grid-model-head">Model</TableHead>
-            <TableHead className="change-grid-count">RNGD</TableHead>
+            <ModelHead />
+            <CountHead />
             {grid.heads.map((h) => (
               // ui-kit-gap: a Table head that keeps its case (kit ask K63): the release's name, month and flags.
               <TableHead key={h.version} className="change-grid-release" data-release={h.version}>
@@ -52,9 +93,7 @@ export function ChangeGrid({ grid, label, scrollLabel }: ChangeGridProps): React
                 <span className="hidden-text">{h.version}</span>
               </TableHead>
             ))}
-            <TableHead className="change-grid-total" aria-sort={sorted ? 'descending' : undefined}>
-              Total
-            </TableHead>
+            <TotalHead sorted={sorted} />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -86,12 +125,8 @@ export function ChangeGrid({ grid, label, scrollLabel }: ChangeGridProps): React
           </TableRow>
           {grid.rows.map((r) => (
             <TableRow key={r.key} data-row={r.key}>
-              {/* tabIndex -1 and data-shown-row: the page sends focus here when a last "more" step shows this row first. */}
-              <TableHead scope="row" className="table-flush row-title change-grid-model" tabIndex={-1} data-shown-row={r.key}>
-                <span aria-hidden="true">{r.model}</span>
-                <span className="hidden-text">{r.said}</span>
-              </TableHead>
-              <TableCell className="change-grid-count">{`×${r.n}`}</TableCell>
+              <RowHead row={r} />
+              <CountCell n={r.n} />
               {grid.heads.map((h) => {
                 const c = r.cells.get(h.version)
                 if (!c) {
@@ -120,12 +155,7 @@ export function ChangeGrid({ grid, label, scrollLabel }: ChangeGridProps): React
                   </TableCell>
                 )
               })}
-              <TableCell className="change-grid-total">
-                <span className="change-grid-line" data-total="">
-                  <ChangeMark multiple={r.total} className="row-figure" />
-                </span>
-                <span className="change-grid-line change-grid-sub">{r.total.span}</span>
-              </TableCell>
+              <TotalCell total={r.total} />
             </TableRow>
           ))}
         </TableBody>

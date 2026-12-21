@@ -6,7 +6,7 @@
 // no part, as for the steps (D133). Pure.
 import { comparisonMultipleText } from '../multiple'
 import { CHANGE_BAND, changeOf, type Change } from './band'
-import type { ReleaseGrid } from './grid'
+import type { ReleaseGrid, ReleaseRow } from './grid'
 
 /** A release between the first and the newest: its multiple over the first, its place, and how it reads ("1.53×"). */
 export interface ArrowTick {
@@ -99,4 +99,25 @@ export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'heads'>, higher: boo
     }
   })
   return { axis, rows }
+}
+
+/** A row of the arrows view: the grid's row (its model, count, words and Total) and its places (Codex #14). */
+export interface ArrowPair {
+  row: ReleaseRow
+  arrow: ArrowRow
+}
+
+// The rows joined by key (Releases task 8; plan review Codex #14): an arrow row holds places and the releases'
+// description, the grid's row the model, the count and Total. In the rows' order; a key on one side without its pair on
+// the other throws, so no row is ever drawn half.
+export function arrowPairs(rows: readonly ReleaseRow[], arrows: readonly ArrowRow[]): ArrowPair[] {
+  const byKey = new Map(arrows.map((a) => [a.key, a]))
+  const keys = new Set(rows.map((r) => r.key))
+  const loose = arrows.find((a) => !keys.has(a.key))
+  if (loose) throw new Error(`an arrow with no row: ${loose.key}`)
+  return rows.map((row) => {
+    const arrow = byKey.get(row.key)
+    if (!arrow) throw new Error(`a row with no arrow: ${row.key}`)
+    return { row, arrow }
+  })
 }

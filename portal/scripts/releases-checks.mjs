@@ -27,9 +27,11 @@
 //             column); run files loading (the column, the panel's bar and head, the kit's spinner, no result); a run file
 //             refused (the failure line in the panel, the column usable)
 //   stale     a run file held back: the column works (Metric, Task) and no result worked out for other controls is drawn;
-//             a run file answering 2.5 s late: the spinner alone until it lands, then the page as opened fresh
+//             a run file answering 2.5 s late: the spinner alone until it lands, then the page as opened fresh; from a
+//             table and from arrows with rows, files held for another Task: no result of any kind, no earlier row
 //   race      the late-file race (slice 5's, pointed here): a run file of selection A held, B chosen and drawn, then A
-//             answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time
+//             answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time;
+//             with the table drawn, and again with the arrows (Releases task 8)
 //   keyboard  Tab reaches Devices, the Task chips, Shape, SLO, RNGD's server power, Metric, Sort by, Models (and Show and the
 //             step at Top 10; F17), the view switch, "How this is calculated", in order, each with a visible ring
 //   note      the method note as a hover-and-press panel (feedback round 1 task 5, F13; Codex #11), by pointer, keyboard
@@ -39,7 +41,7 @@
 //             Featured (Codex #16: a model at two counts is two rows; the main set has none, so page.test.ts and the six
 //             pass hold that case); "Show all models" on the line where Featured hides every row writes show=all (Codex
 //             #14), focus then on the first row; under Top 10, focus after the last step is on the first row that was
-//             not shown before (Releases task 7; plan review Codex #13)
+//             not shown before (Releases task 7; plan review Codex #13), in the table and in the arrows (task 8)
 //   narrow    at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or
 //             the body runs past it, except inside a kit table's scroll box that is itself inside the window, named and
 //             a tab stop while it overflows, whose last cell is whole once it is scrolled to its end (Releases task 7;
@@ -50,6 +52,14 @@
 //             beside every ▼ step and nowhere else, each mark's colour its class's, no red and no fill, the type of
 //             Model, Total, steps and counts at 1440 and 375, the counts equal to the glyphs under Show on All, only
 //             Total marked sorted and only under the Total sort
+//   arrows    Releases task 8 (D141; plan review Codex #4, #9, #14, #18), on the {arrows} links that draw arrows, five on
+//             each set: the rows are the old page's in its Total order whatever Sort by says, with Total and each tick's
+//             release and multiple; every mark (the dot, each tick, each head's tip, the axis labels) within 1 px of the
+//             place the oracle works out on its own from the old page's values (arrow-oracle.testing.ts, the sample of
+//             task 1's reader) on the track's measured box; the strip from 0.98× to 1.02×; the head the way Total moved,
+//             none at equal endpoints; the releases said as text with the track hidden and the kit Tooltip holding the
+//             same words on hover, no tab stop added; row headers said with their count; colours by Total's class; no
+//             red; type at 1440 and 375; the track inside its cell at 1440 and at least 192 px at 375 in a named scroll box
 //
 // The six set (Releases task 7, step B; plan review Codex #8), with --set six on the six set's site (browser-checks.mjs
 // serves it beside the main site): every verdict's name starts "six: ", so the verdict list holds each name once.
@@ -59,6 +69,9 @@
 //   table     as on main, on the six set's table links; and the six-release table at 1440 has no scroll box, at 375 it
 //             scrolls in its own named box (the measured widths are printed); the two-count model's rows are named with
 //             "RNGD ×4" and "RNGD ×8", each asserted
+//   arrows    as on main, on the six set's {arrows} links; and the geometry cases by name (a tick past its head, equal
+//             endpoints, two ticks at one place, a regression), and the two-count model's arrow rows named with "RNGD ×4"
+//             and "RNGD ×8", each asserted
 //
 //   node scripts/releases-checks.mjs                       every check, on the dev server
 //   node scripts/releases-checks.mjs --base <url>          against an app already served there
@@ -72,9 +85,9 @@ import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table']
+const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table', 'arrows']
 // The six set's pass (--set six): its own parts, on its own site.
-const SIX_PARTS = ['identity', 'witness', 'table']
+const SIX_PARTS = ['identity', 'witness', 'table', 'arrows']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
 const TEXT_FILE = /RNGD_[^/]*--text--[^/]*\.json$/
 const IMAGE_FILE = /RNGD_[^/]*--image-text--[^/]*\.json$/
@@ -617,12 +630,12 @@ await run(async () => {
         await p.close()
         verdict('stale from ×8 to every count with the other counts\' files held: the spinner alone, no result from the ×8 files; then the page as opened fresh', n > 0 && none(during) && got === want, { held: n, during, same: got === want })
       }
-      // From content (Releases task 7, step B; the re-check's #7): a table drawn with rows, then a Task whose files are
+      // From content (Releases task 7, step B; the re-check's #7): a body drawn with rows, then a Task whose files are
       // not yet fetched (Image + text's are other files), held. While they are held: the spinner, no result of any
-      // kind, and none of the earlier rows' keys anywhere in the panel. Each body runs this journey on its own (tasks 8
-      // and 9 add theirs).
-      {
-        const p = await open('#releases?show=all')
+      // kind, and none of the earlier rows' keys anywhere in the panel. Each body runs this journey on its own: the
+      // table (task 7), the arrows (task 8); task 9 adds the per-batch body's.
+      const fromContent = async (/** @type {string} */ hash) => {
+        const p = await open(hash)
         const before = await p.evaluate(() => ({ kind: document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null, keys: [...document.querySelectorAll('[data-view] [data-shown-row]')].map((e) => e.getAttribute('data-shown-row') ?? '') }))
         /** @type {import('playwright-core').Route[]} */
         const held = []
@@ -644,78 +657,96 @@ await run(async () => {
         const n = held.length
         for (const r of held) await r.continue().catch(() => {})
         await p.close()
-        verdict(
-          'stale from a table with rows, files held for another Task: the spinner, no result of any kind, none of the earlier rows\' keys in the panel',
-          before.kind === 'table' && before.keys.length > 0 && n > 0 && during.state === 'loading' && during.result === 0 && during.spinner > 0 && during.earlier.length === 0,
-          { from: { kind: before.kind, rows: before.keys.length }, held: n, during },
-        )
+        return { before, n, during }
       }
+      const held = (/** @type {Awaited<ReturnType<typeof fromContent>>} */ x, /** @type {string} */ kind) =>
+        x.before.kind === kind && x.before.keys.length > 0 && x.n > 0 && x.during.state === 'loading' && x.during.result === 0 && x.during.spinner > 0 && x.during.earlier.length === 0
+      const table = await fromContent('#releases?show=all')
+      verdict(
+        'stale from a table with rows, files held for another Task: the spinner, no result of any kind, none of the earlier rows\' keys in the panel',
+        held(table, 'table'),
+        { from: { kind: table.before.kind, rows: table.before.keys.length }, held: table.n, during: table.during },
+      )
+      const arrows = await fromContent('#releases?show=all&view=arrows')
+      verdict(
+        'stale from arrows with rows, files held for another Task: the spinner, no result of any kind, none of the earlier rows\' keys in the panel (Releases task 8)',
+        held(arrows, 'arrows'),
+        { from: { kind: arrows.before.kind, rows: arrows.before.keys.length }, held: arrows.n, during: arrows.during },
+      )
     }
 
     // ---- race ---------------------------------------------------------------------------------------------------
     if (parts.includes('race')) {
-      const B = '#releases?task=image-text&show=all'
       const shown = async (/** @type {Page} */ page) => drawnOf(await page.evaluate(drawnReleases))
-      const fresh = await open(B)
-      const want = await shown(fresh)
-      await fresh.close()
-      /** @param {'answers' | 'fails' | 'back'} how */
-      const race = async (how) => {
-        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
-        page.on('pageerror', (e) => errors.push(e.message))
-        /** @type {import('playwright-core').Route[]} */
-        const held = []
-        await page.route(TEXT_FILE, (route) => void held.push(route))
-        if (how === 'back') {
-          await page.goto(app.base + B)
-          await settle(page)
-          await page.evaluate(() => { location.hash = '#releases?show=all' })
-          await page.waitForTimeout(800)
-          await page.goBack()
-          await settle(page)
-        } else {
-          await page.goto(`${app.base}#releases?show=all`)
-          await page.waitForSelector('[data-releases]')
-          await page.waitForTimeout(800)
-          await page.getByRole('radio', { name: 'Image + text', exact: true }).click()
-          await waitPair(page, 'task=image-text')
-          await settle(page)
-        }
-        const before = held.length
-        await page.evaluate(() => {
-          const w = /** @type {any} */ (window)
-          w.__factsSeen = new Set()
-          const look = () => {
-            const f = document.querySelector('[data-releases][data-facts]')?.getAttribute('data-facts')
-            if (f) w.__factsSeen.add(f)
+      // The journey on a body: A is Text, B Image + text, both drawing `view` (the table, or the arrows: Releases task 8).
+      /** @param {string} view */
+      const races = async (view) => {
+        const B = `#releases?task=image-text&show=all${view}`
+        const fresh = await open(B)
+        const want = await shown(fresh)
+        await fresh.close()
+        /** @param {'answers' | 'fails' | 'back'} how */
+        const race = async (how) => {
+          const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+          page.on('pageerror', (e) => errors.push(e.message))
+          /** @type {import('playwright-core').Route[]} */
+          const held = []
+          await page.route(TEXT_FILE, (route) => void held.push(route))
+          if (how === 'back') {
+            await page.goto(app.base + B)
+            await settle(page)
+            await page.evaluate((v) => { location.hash = `#releases?show=all${v}` }, view)
+            await page.waitForTimeout(800)
+            await page.goBack()
+            await settle(page)
+          } else {
+            await page.goto(`${app.base}#releases?show=all${view}`)
+            await page.waitForSelector('[data-releases]')
+            await page.waitForTimeout(800)
+            await page.getByRole('radio', { name: 'Image + text', exact: true }).click()
+            await waitPair(page, 'task=image-text')
+            await settle(page)
           }
-          look()
-          new MutationObserver(look).observe(document.body, { subtree: true, attributes: true, childList: true, characterData: true })
-        })
-        /** @param {import('playwright-core').Request} req */
-        const ended = (req) =>
-          new Promise((done) => {
-            const on = (/** @type {import('playwright-core').Request} */ x) => {
-              if (x !== req) return
-              page.off('requestfinished', on)
-              page.off('requestfailed', on)
-              done(true)
+          const before = held.length
+          await page.evaluate(() => {
+            const w = /** @type {any} */ (window)
+            w.__factsSeen = new Set()
+            const look = () => {
+              const f = document.querySelector('[data-releases][data-facts]')?.getAttribute('data-facts')
+              if (f) w.__factsSeen.add(f)
             }
-            page.on('requestfinished', on)
-            page.on('requestfailed', on)
-            setTimeout(() => done(false), 10000)
+            look()
+            new MutationObserver(look).observe(document.body, { subtree: true, attributes: true, childList: true, characterData: true })
           })
-        const answered = held.map((r) => ended(r.request()))
-        for (const r of held) await (how === 'fails' ? r.abort() : r.continue())
-        const finished = (await Promise.all(answered)).every(Boolean)
-        await page.waitForTimeout(2500)
-        const states = await page.evaluate(() => /** @type {any} */ (window).__factsSeen.size)
-        const got = await shown(page)
-        await page.close()
-        return { how, held: before, finished, states, same: JSON.stringify(got) === JSON.stringify(want), got: { state: got.state, task: got.controls?.task?.value, total: got.total } }
+          /** @param {import('playwright-core').Request} req */
+          const ended = (req) =>
+            new Promise((done) => {
+              const on = (/** @type {import('playwright-core').Request} */ x) => {
+                if (x !== req) return
+                page.off('requestfinished', on)
+                page.off('requestfailed', on)
+                done(true)
+              }
+              page.on('requestfinished', on)
+              page.on('requestfailed', on)
+              setTimeout(() => done(false), 10000)
+            })
+          const answered = held.map((r) => ended(r.request()))
+          for (const r of held) await (how === 'fails' ? r.abort() : r.continue())
+          const finished = (await Promise.all(answered)).every(Boolean)
+          await page.waitForTimeout(2500)
+          const states = await page.evaluate(() => /** @type {any} */ (window).__factsSeen.size)
+          const got = await shown(page)
+          await page.close()
+          return { how, held: before, finished, states, same: JSON.stringify(got) === JSON.stringify(want), got: { state: got.state, task: got.controls?.task?.value, total: got.total } }
+        }
+        const seen = [await race('answers'), await race('fails'), await race('back')]
+        return { seen, ready: want.state === 'ready', kind: want.panel?.result?.kind ?? null }
       }
-      const seen = [await race('answers'), await race('fails'), await race('back')]
-      verdict('race A held, B drawn, then A answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time (one state, 2.5 s watched)', seen.every((x) => x.held > 0 && x.finished && x.states === 1 && x.same) && want.state === 'ready', seen)
+      const table = await races('')
+      verdict('race A held, B drawn, then A answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time (one state, 2.5 s watched)', table.seen.every((x) => x.held > 0 && x.finished && x.states === 1 && x.same) && table.ready, table.seen)
+      const arrows = await races('&view=arrows')
+      verdict('race with the arrows drawn: A held, B drawn, then A answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time (Releases task 8)', arrows.kind === 'arrows' && arrows.seen.every((x) => x.held > 0 && x.finished && x.states === 1 && x.same) && arrows.ready, { kind: arrows.kind, seen: arrows.seen })
     }
 
     // ---- keyboard -----------------------------------------------------------------------------------------------
@@ -937,8 +968,8 @@ await run(async () => {
       await e.close()
       // Top 10 (Releases task 7; plan review Codex #13): the keys shown noted, the step pressed until its button goes;
       // focus is then on the first row that was not shown before.
-      {
-        const t = await open('#releases?show=10')
+      const topTen = async (/** @type {string} */ hash) => {
+        const t = await open(hash)
         const shownBefore = await t.evaluate(() => [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? ''))
         let presses = 0
         while ((await t.locator('.releases-more').count()) > 0 && presses < 5) {
@@ -951,9 +982,13 @@ await run(async () => {
           const keys = [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? '')
           return { focused: document.activeElement?.getAttribute('data-shown-row') ?? document.activeElement?.tagName ?? null, firstNew: keys.find((k) => !before.includes(k)) ?? null, rows: keys.length, hash: location.hash }
         }, shownBefore)
-        verdict('models Top 10: after the last step, focus is on the first row that was not shown before (plan review Codex #13)', shownBefore.length > 0 && presses > 0 && after.firstNew !== null && after.focused === after.firstNew && after.rows > shownBefore.length, { before: shownBefore.length, presses, ...after })
         await t.close()
+        return { ok: shownBefore.length > 0 && presses > 0 && after.firstNew !== null && after.focused === after.firstNew && after.rows > shownBefore.length, saw: { before: shownBefore.length, presses, ...after } }
       }
+      const rows = await topTen('#releases?show=10')
+      verdict('models Top 10: after the last step, focus is on the first row that was not shown before (plan review Codex #13)', rows.ok, rows.saw)
+      const arrows = await topTen('#releases?show=10&view=arrows')
+      verdict('models Top 10 in the arrows view: after the last step, focus is on the first row that was not shown before (Releases task 8)', arrows.ok && /view=arrows/.test(String(arrows.saw.hash)), arrows.saw)
     }
     // ---- the six set's identity and witnesses (Releases task 7, step B; plan review Codex #8) ------------------------
     if (parts.includes('identity')) {
@@ -1306,6 +1341,369 @@ await run(async () => {
         const names = await page.locator('[data-view] tbody th[data-shown-row]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-shown-row')).filter((k) => (k ?? '').startsWith('s6-two-counts')))
         await page.close()
         verdict(`table the two-count model's rows are named with RNGD ×4 and RNGD ×8 (${TWO_COUNTS})`, four === 1 && eight === 1, { four, eight, rows: names })
+      }
+    }
+
+    // ---- arrows (Releases task 8; D141, plan review Codex #4, #9, #14, #18) -----------------------------------------
+    if (parts.includes('arrows')) {
+      // The old page's values for the {arrows} links (task 1's reader, src/data/samples/releases.sample.json) and the
+      // oracle that places every mark from them on its own (arrow-oracle.testing.ts, Codex #9): nothing here is read from
+      // the blob that fed the renderer, except where a verdict says it compares with the blob.
+      const { LINKS } = await app.load('/src/domain/releases/releases.testing.ts')
+      const { oraclePlaces } = await app.load('/src/domain/releases/arrow-oracle.testing.ts')
+      const { comparisonMultipleText } = await app.load('/src/domain/multiple.ts')
+      /** @type {any[]} */
+      const arrowLinks = LINKS.filter((/** @type {any} */ l) => l.set === set && l.tags.arrows && !l.facts.settings.point)
+      /** The arrows as drawn: every mark's box, the words seen and said, colours and type. @param {Page} page */
+      const readArrows = (page) =>
+        page.evaluate(() => {
+          const t = (/** @type {Element | null | undefined} */ e) => {
+            if (!e) return ''
+            const words = []
+            const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) words.push(n.textContent ?? '')
+            return words.join(' ').replace(/[\u00A0\u202F]/g, ' ').replace(/\s+/g, ' ').trim()
+          }
+          const without = (/** @type {Element | null | undefined} */ e, /** @type {string} */ sel) => {
+            if (!e) return ''
+            const c = /** @type {Element} */ (e.cloneNode(true))
+            c.querySelectorAll(sel).forEach((x) => x.remove())
+            return t(c)
+          }
+          // What is seen (less the words for assistive technology only), and what assistive technology gets (less what
+          // is hidden from it).
+          const seen = (/** @type {Element | null | undefined} */ e) => without(e, '.hidden-text, [role="tooltip"]')
+          const said = (/** @type {Element | null | undefined} */ e) => without(e, '[aria-hidden="true"]')
+          const probe = (/** @type {string} */ css) => {
+            const e = document.createElement('span')
+            e.style.cssText = css
+            document.querySelector('[data-view]')?.appendChild(e)
+            const c = getComputedStyle(e)
+            const out = { color: c.color, font: `${c.fontSize}/${c.lineHeight} ${c.fontWeight} ${c.fontFamily}` }
+            e.remove()
+            return out
+          }
+          const box = (/** @type {Element | null | undefined} */ e) => {
+            if (!e) return null
+            const r = e.getBoundingClientRect()
+            return { l: r.left, r: r.right, t: r.top, b: r.bottom, cx: (r.left + r.right) / 2 }
+          }
+          const font = (/** @type {Element | null | undefined} */ e) => {
+            if (!e) return null
+            const c = getComputedStyle(e)
+            return { size: c.fontSize, lineHeight: c.lineHeight, weight: c.fontWeight, family: c.fontFamily.split(',')[0]?.trim().replace(/^["']|["']$/g, '') ?? '' }
+          }
+          const root = getComputedStyle(document.documentElement)
+          const first = (/** @type {string} */ v) => v.split(',')[0]?.trim().replace(/^["']|["']$/g, '') ?? ''
+          const kind = document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null
+          const table = document.querySelector('[data-view] [data-releases-result="arrows"] table')
+          if (!table) return { drawn: false, kind }
+          const fg = probe('color: var(--ui-color-foreground)').color
+          const muted = probe('color: var(--ui-color-foreground-muted)').color
+          const heads = [...table.querySelectorAll('thead th')]
+          const axis = heads[2]
+          const axisBox = box(axis?.querySelector('.arrow-rows-axis'))
+          const rows = [...table.querySelectorAll('tbody tr')].map((tr) => {
+            const th = tr.querySelector('th[scope="row"]')
+            const tds = [...tr.querySelectorAll('td')]
+            const cell = tds[1]
+            const svg = cell?.querySelector('svg.arrow-rows-track')
+            const marks = [...(svg?.querySelectorAll('.arrow-rows-dot, .arrow-rows-shaft, .arrow-rows-tick, .arrow-rows-head polygon, .arrow-rows-strip') ?? [])]
+            const cellBox = box(cell)
+            const polygon = svg?.querySelector('.arrow-rows-head polygon')
+            const total = tds[2]
+            const mark = total?.querySelector('.change-mark')
+            const paint = (/** @type {Element | null | undefined} */ e, /** @type {'fill' | 'stroke'} */ p) => (e ? getComputedStyle(e)[p] : null)
+            return {
+              key: tr.getAttribute('data-row'),
+              header: { seen: seen(th), said: said(th), key: th?.getAttribute('data-shown-row') ?? null, tab: th instanceof HTMLElement ? th.tabIndex : null, rowTitle: !!th?.classList.contains('row-title') },
+              count: t(tds[0]),
+              hidden: cell?.querySelector('.arrow-rows-tip')?.getAttribute('aria-hidden') ?? null,
+              said: said(cell),
+              bubble: t(cell?.querySelector('[role="tooltip"]')),
+              track: box(svg),
+              cell: cellBox,
+              inside: marks.every((m) => {
+                const b = m.getBoundingClientRect()
+                return !!cellBox && b.left >= cellBox.l - 0.5 && b.right <= cellBox.r + 0.5
+              }),
+              dot: box(svg?.querySelector('.arrow-rows-dot')),
+              strip: box(svg?.querySelector('.arrow-rows-strip')),
+              ticks: [...(svg?.querySelectorAll('.arrow-rows-tick') ?? [])].map((x) => ({ release: x.getAttribute('data-release'), ...box(x) })),
+              head: polygon ? box(polygon) : null,
+              shaft: box(svg?.querySelector('.arrow-rows-shaft')),
+              paints: {
+                dot: paint(svg?.querySelector('.arrow-rows-dot'), 'fill'),
+                shaft: paint(svg?.querySelector('.arrow-rows-shaft'), 'fill'),
+                head: paint(polygon, 'fill'),
+                ticks: [...(svg?.querySelectorAll('.arrow-rows-tick') ?? [])].map((x) => getComputedStyle(x).stroke),
+              },
+              total: { seen: seen(total), said: said(total), change: mark?.getAttribute('data-change') ?? null, colour: mark ? getComputedStyle(mark).color : null, font: font(mark), figure: !!mark?.classList.contains('row-figure') },
+              model: font(th),
+            }
+          })
+          // Anything in the panel painted a red or the brand colour, fills and strokes included.
+          const forbidden = ['--ui-color-brand', '--ui-color-brand-hover', '--ui-color-brand-active', '--ui-color-chart-brand', '--ui-color-chart-brand-second', '--ui-color-danger', '--ui-color-danger-hover', '--ui-color-danger-mark', '--ui-color-danger-subtle', '--ui-color-danger-subtle-foreground']
+            .filter((v) => root.getPropertyValue(v).trim() !== '')
+            .map((v) => probe(`color: var(${v})`).color)
+            .filter((c) => c !== fg && c !== muted)
+          const reddish = (/** @type {string} */ c) => {
+            const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c)
+            if (!m || m[4] === '0') return false
+            return forbidden.includes(c) || (Number(m[1]) > 120 && Number(m[1]) - Math.max(Number(m[2]), Number(m[3])) > 60)
+          }
+          const card = document.querySelector('.side-page-main [data-slot="card"]')
+          const red = [...(card?.querySelectorAll('*') ?? [])].flatMap((e) => {
+            const cs = getComputedStyle(e)
+            return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderRightColor, cs.fill, cs.stroke, cs.boxShadow].filter((c) => typeof c === 'string' && reddish(c)).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
+          })
+          const container = /** @type {HTMLElement | null} */ (table.closest('[data-slot="table-container"]'))
+          return {
+            drawn: true,
+            kind,
+            fg,
+            muted,
+            sans: first(root.getPropertyValue('--ui-font-sans')),
+            mono: first(root.getPropertyValue('--ui-font-mono')),
+            heads: heads.map((h) => ({ seen: seen(h), said: said(h), sort: h.getAttribute('aria-sort') })),
+            axis: axisBox,
+            labels: [...(axis?.querySelectorAll('.arrow-rows-label') ?? [])].map((l) => ({ text: t(l), ...box(l) })),
+            rows,
+            stops: [...table.querySelectorAll('*')].filter((e) => /** @type {HTMLElement} */ (e).tabIndex >= 0).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`),
+            forbidden: forbidden.length,
+            red: red.slice(0, 6),
+            inset: rows.length ? Math.min(...[...table.querySelectorAll('tbody .arrow-rows-inset')].map((e) => e.getBoundingClientRect().width)) : null,
+            scroll: container ? { overflows: container.scrollWidth > container.clientWidth + 0.5, region: container.getAttribute('role'), name: container.getAttribute('aria-label'), tab: container.tabIndex } : null,
+          }
+        })
+      /** @type {any[]} */
+      const read = []
+      for (const link of arrowLinks) {
+        const page = await open(link.new)
+        read.push({ link, d: await readArrows(page), b: await blob(page) })
+        await page.close()
+      }
+      const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
+      const changeOf = (/** @type {number} */ k) => (k > 1.02 ? 'up' : k < 0.98 ? 'down' : 'inside')
+      // Per link: the old rows in the old page's Total order after Show, the oracle's places, and what was drawn.
+      const off = /** @type {string[]} */ ([])
+      const order = /** @type {string[]} */ ([])
+      const strip = /** @type {string[]} */ ([])
+      const heads = /** @type {string[]} */ ([])
+      const words = /** @type {string[]} */ ([])
+      const headers = /** @type {string[]} */ ([])
+      const colours = /** @type {string[]} */ ([])
+      const overflow = /** @type {string[]} */ ([])
+      let marks = 0
+      let rowsSeen = 0
+      // The rows seen in each class, so the colour verdict cannot pass on a class it never met: the main set's {arrows}
+      // links have no row inside the band (Releases task 8's plant left them green), the six set's have (s6-round-trip).
+      const classes = { up: 0, down: 0, inside: 0 }
+      /** @type {Record<string, string[]>} */
+      const cases = { 'a tick past its head': [], 'equal endpoints, no head': [], 'two ticks at one place': [], 'a regression, pointing left': [] }
+      for (const { link, d, b } of read) {
+        const name = link.name
+        if (!d.drawn) {
+          off.push(`${name}: no arrows drawn (${d.kind})`)
+          continue
+        }
+        const g = link.facts.grid
+        const higher = link.facts.settings.higher
+        const old = g.order.after.map((/** @type {string} */ key) => {
+          const r = g.ranked.find((/** @type {any} */ x) => x.key === key)
+          return { key, measured: r.measured, values: Object.fromEntries(r.cells.map((/** @type {any} */ c) => [c.version, c.v])), total: r.total, model: r.model, n: r.n }
+        })
+        const o = oraclePlaces(old, higher)
+        const short = (/** @type {string} */ v) => g.heads.find((/** @type {any} */ h) => h.version === v)?.short ?? v
+        // The order, Total and each tick's release and multiple, against the old page (the blob's unrounded figures).
+        const keys = d.rows.map((/** @type {any} */ r) => r.key)
+        if (JSON.stringify(keys) !== JSON.stringify(g.order.after)) order.push(`${name}: drawn ${keys.join(', ')}; old ${g.order.after.join(', ')}`)
+        old.forEach((/** @type {any} */ r, /** @type {number} */ i) => {
+          const br = (b.rows ?? [])[i]
+          const ba = (b.arrows?.rows ?? [])[i]
+          if (!br || !near(br.total.k, r.total.value)) order.push(`${name} ${r.key}: Total ${br?.total.k} against the old ${r.total.value}`)
+          const between = o.rows[i]?.between ?? []
+          if (!ba || JSON.stringify(ba.ticks.map((/** @type {any} */ x) => x.version)) !== JSON.stringify(between.map((/** @type {any} */ x) => x.version)) || !ba.ticks.every((/** @type {any} */ x, /** @type {number} */ j) => near(x.k, between[j]?.k ?? NaN))) order.push(`${name} ${r.key}: ticks ${JSON.stringify(ba?.ticks.map((/** @type {any} */ x) => [x.version, x.k]))} against ${JSON.stringify(between.map((/** @type {any} */ x) => [x.version, x.k]))}`)
+        })
+        // The axis labels, each at its multiple's place. A label below 1× is written rounded ("0.67×" for 1/1.5): it is the
+        // mirror of the label above 1×, so its place is taken from that one.
+        const above = d.labels.map((/** @type {any} */ l) => Number(String(l.text).replace('×', ''))).filter((/** @type {number} */ k) => k > 1)
+        for (const l of d.labels) {
+          const written = Number(String(l.text).replace('×', ''))
+          const k = written < 1 && above.length === 1 ? 1 / /** @type {number} */ (above[0]) : written
+          const want = d.axis.l + ((Math.log10(k) + o.extent) / (2 * o.extent)) * (d.axis.r - d.axis.l)
+          if (!(Math.abs(l.cx - want) <= 1)) off.push(`${name}: label ${l.text} at ${l.cx.toFixed(2)}, want ${want.toFixed(2)}`)
+        }
+        if (!d.labels.some((/** @type {any} */ l) => l.text === '1×')) off.push(`${name}: 1× not labelled`)
+        d.rows.forEach((/** @type {any} */ r, /** @type {number} */ i) => {
+          const x = o.rows[i]
+          const want = old[i]
+          if (!x || !want || r.key !== want.key) return
+          rowsSeen++
+          const px = (/** @type {number} */ share) => r.track.l + (share / 100) * (r.track.r - r.track.l)
+          const at = (/** @type {string} */ what, /** @type {number} */ got, /** @type {number} */ share) => {
+            marks++
+            if (!(Math.abs(got - px(share)) <= 1)) off.push(`${name} ${r.key} ${what}: ${got.toFixed(2)} px, want ${px(share).toFixed(2)}`)
+          }
+          at('dot', r.dot.cx, x.dot)
+          if (JSON.stringify(r.ticks.map((/** @type {any} */ k) => k.release)) !== JSON.stringify(x.between.map((/** @type {any} */ k) => k.version))) off.push(`${name} ${r.key}: ticks ${r.ticks.map((/** @type {any} */ k) => k.release).join(', ')}, want ${x.between.map((/** @type {any} */ k) => k.version).join(', ')}`)
+          r.ticks.forEach((/** @type {any} */ k, /** @type {number} */ j) => at(`tick ${k.release}`, k.cx, x.between[j]?.at ?? NaN))
+          // The strip's edges.
+          for (const [edge, got, share] of [['from', r.strip.l, o.strip.from], ['to', r.strip.r, o.strip.to]]) {
+            if (!(Math.abs(/** @type {number} */ (got) - px(/** @type {number} */ (share))) <= 1)) strip.push(`${name} ${r.key} strip ${edge}: ${Number(got).toFixed(2)}, want ${px(/** @type {number} */ (share)).toFixed(2)}`)
+          }
+          // The head: its tip on Total's place, pointing the way Total moved; none at equal endpoints.
+          const way = Math.abs(x.head - x.dot) < 1e-9 ? 'none' : x.head > x.dot ? 'right' : 'left'
+          if (way === 'none') {
+            if (r.head || r.shaft) heads.push(`${name} ${r.key}: equal endpoints drawn with a head or a shaft`)
+          } else if (!r.head) heads.push(`${name} ${r.key}: no head, want one pointing ${way}`)
+          else {
+            const tip = way === 'right' ? r.head.r : r.head.l
+            const base = way === 'right' ? r.head.l : r.head.r
+            at('head', tip, x.head)
+            if (way === 'right' ? !(base < tip - 4) : !(base > tip + 4)) heads.push(`${name} ${r.key}: the head points the other way (tip ${tip.toFixed(1)}, base ${base.toFixed(1)}), want ${way}`)
+            // The shaft from the dot to the head's base, where there is room for one.
+            const room = Math.abs(px(x.head) - px(x.dot)) - 8
+            if (room > 1 && (!r.shaft || Math.abs((way === 'right' ? r.shaft.l : r.shaft.r) - px(x.dot)) > 1 || Math.abs((way === 'right' ? r.shaft.r : r.shaft.l) - base) > 1)) heads.push(`${name} ${r.key}: the shaft does not run from the dot to the head's base`)
+          }
+          if (!r.inside) overflow.push(`${name} ${r.key}: a mark past its cell`)
+          // Named geometry cases (Codex #4), wherever they are drawn.
+          if (x.between.some((/** @type {any} */ k) => (way === 'right' && k.at > x.head + 1e-9) || (way === 'left' && k.at < x.head - 1e-9))) cases['a tick past its head'].push(`${name}: ${r.key}`)
+          if (way === 'none') cases['equal endpoints, no head'].push(`${name}: ${r.key}`)
+          if (x.between.some((/** @type {any} */ k, /** @type {number} */ j) => x.between.some((/** @type {any} */ m, /** @type {number} */ n) => n !== j && k.at === m.at))) cases['two ticks at one place'].push(`${name}: ${r.key}`)
+          if (way === 'left' && changeOf(want.total.value) === 'down') cases['a regression, pointing left'].push(`${name}: ${r.key}`)
+          // The words: the header says the model and its count; the description each release after the first with its
+          // multiple over the first, from the old values; the kit Tooltip the same words; the track hidden.
+          if (r.header.seen !== want.model || r.header.said !== `${want.model}, RNGD ×${want.n}` || r.header.key !== want.key || r.header.tab !== -1 || !r.header.rowTitle || r.count !== `×${want.n}`) headers.push(`${name} ${r.key}: "${r.header.seen}" said "${r.header.said}", count "${r.count}"`)
+          const base0 = want.values[want.measured[0]]
+          const desc = `Each release over ${short(want.measured[0])}: ${want.measured.slice(1).map((/** @type {string} */ v) => `${short(v)} ${comparisonMultipleText(higher ? want.values[v] / base0 : base0 / want.values[v], higher)}`).join(', ')}.`
+          if (r.hidden !== 'true' || r.said !== desc || r.bubble !== desc) words.push(`${name} ${r.key}: said "${r.said}", shown "${r.bubble}", hidden ${r.hidden}; want "${desc}"`)
+          // Colour: every mark in Total's class colour, worked out from the old Total.
+          classes[changeOf(want.total.value)] += 1
+          const c = changeOf(want.total.value) === 'inside' ? d.muted : d.fg
+          const paints = [r.paints.dot, r.paints.head, r.paints.shaft, ...r.paints.ticks].filter((p) => p !== null)
+          if (paints.some((p) => p !== c) || r.total.colour !== c || r.total.change !== changeOf(want.total.value)) colours.push(`${name} ${r.key} (${changeOf(want.total.value)}): marks ${[...new Set(paints)].join(' ')}, Total ${r.total.colour}`)
+        })
+        if (d.heads.map((/** @type {any} */ h) => h.sort).filter(Boolean).join() !== 'descending' || d.heads[3]?.seen !== 'Total') headers.push(`${name}: heads ${JSON.stringify(d.heads)}`)
+        if (d.stops.length) words.push(`${name}: tab stops in the arrows: ${d.stops.slice(0, 3).join(', ')}`)
+      }
+      const drawnLinks = read.filter((x) => x.d.drawn).length
+      // Five on each set (plan §1): the eleventh {arrows} link is a per-batch metric and draws no arrows.
+      const want = 5
+      const linkNote = `${drawnLinks} of the ${arrowLinks.length} {arrows} links that draw arrows`
+      verdict(
+        `arrows the rows are the old page's, in its Total order after Show, whatever Sort by says; Total and each tick's release and multiple equal the old page's within 1e-9 (the {arrows} links beside the old page at the address without view and sort)`,
+        arrowLinks.length === want && drawnLinks === want && rowsSeen > 0 && order.length === 0,
+        { links: linkNote, rows: rowsSeen, off: order.slice(0, 4) },
+      )
+      verdict(
+        'arrows every mark is within 1 px of its place worked out on its own from the old page\'s values (arrow-oracle.testing.ts) on the track\'s measured box: the dot, every tick, every head\'s tip, and the axis labels',
+        drawnLinks === want && marks > 0 && off.length === 0,
+        { links: linkNote, rows: rowsSeen, marks, cases: Object.fromEntries(Object.entries(cases).map(([c, xs]) => [c, xs.slice(0, 2)])), off: off.slice(0, 6) },
+      )
+      verdict('arrows the strip runs from 0.98× to 1.02× behind every row, each edge within 1 px of its worked-out place', drawnLinks === want && rowsSeen > 0 && strip.length === 0, { rows: rowsSeen, off: strip.slice(0, 4) })
+      verdict('arrows the head points the way Total moved, its shaft from the dot to its base; none at exactly 1× (equal endpoints)', drawnLinks === want && rowsSeen > 0 && heads.length === 0, { rows: rowsSeen, off: heads.slice(0, 4) })
+      verdict(
+        'arrows each row\'s releases are said as text: the track hidden, the cell says each release after the first with its multiple over the first (worked out from the old values), and the kit Tooltip holds the same words; no tab stop in the arrows',
+        drawnLinks === want && rowsSeen > 0 && words.length === 0,
+        { rows: rowsSeen, off: words.slice(0, 4) },
+      )
+      verdict(
+        'arrows each row header is the model in the row title, said with its count, keyed for focus (data-shown-row, tabIndex -1); the count beside it; only Total marked sorted, descending',
+        drawnLinks === want && rowsSeen > 0 && headers.length === 0,
+        { rows: rowsSeen, off: headers.slice(0, 4) },
+      )
+      verdict(
+        'arrows each mark\'s colour is its class\'s: the dot, shaft, head and ticks with Total in the text colour past the band, muted inside it (the class worked out from the old Total)',
+        // Both classes met: a row past the band, and on the six set a row inside it (main's links have none).
+        drawnLinks === want && rowsSeen > 0 && colours.length === 0 && classes.up + classes.down > 0 && (set !== 'six' || classes.inside > 0),
+        { rows: rowsSeen, classes, off: colours.slice(0, 4) },
+      )
+      verdict(
+        'arrows no red: nothing in the panel is a red or the brand colour, fills and strokes included',
+        drawnLinks === want && read.every((x) => x.d.forbidden >= 6 && x.d.red.length === 0),
+        { brandAndDangerColours: read[0]?.d.forbidden, red: read.flatMap((x) => x.d.red ?? []).slice(0, 4) },
+      )
+      // Type at 1440 and 375 (F19, F29), and the track's width: inside its cell at 1440; at 375 at least 192 px, the
+      // table scrolling in its own named box.
+      /** @type {any[]} */
+      const sized = []
+      for (const [w, h] of [[1440, 1000], [375, 800]]) {
+        const page = await open('#releases?view=arrows&show=all', w, h)
+        const d = await readArrows(page)
+        sized.push({ width: w, d })
+        await page.close()
+      }
+      const typeOk = (/** @type {any} */ d) =>
+        d.drawn && d.rows.length > 0 && d.rows.every((/** @type {any} */ r) =>
+          r.model?.size === '16px' && r.model.weight === '500' && r.model.family === d.sans &&
+          r.total.figure && r.total.font?.size === '16px' && r.total.font.lineHeight === '20.8px' && r.total.font.weight === '400' && r.total.font.family === d.mono)
+      verdict(
+        'arrows type at 1440 and 375: Model 16 px medium sans; Total the row figure, 16 / 20.8 px mono at 400',
+        sized.length === 2 && sized.every((x) => typeOk(x.d)),
+        sized.map((x) => ({ width: x.width, model: x.d.rows?.[0]?.model, total: x.d.rows?.[0]?.total.font })),
+      )
+      const [wide, narrow] = sized
+      verdict(
+        'arrows the track stays inside its cell at 1440 (every mark too), with no scroll box; at 375 it keeps its least width (192 px) and the table scrolls in its own named box, a tab stop',
+        !!wide?.d.drawn && wide.d.rows.every((/** @type {any} */ r) => r.inside && r.track.l >= r.cell.l - 0.5 && r.track.r <= r.cell.r + 0.5) && !wide.d.scroll?.overflows && overflow.length === 0 &&
+          !!narrow?.d.drawn && narrow.d.inset >= 191.5 && !!narrow.d.scroll?.overflows && narrow.d.scroll.region === 'region' && !!narrow.d.scroll.name && narrow.d.scroll.tab === 0,
+        { wide: { rows: wide?.d.rows?.length, scroll: wide?.d.scroll, track: wide?.d.rows?.[0]?.track && Math.round(wide.d.rows[0].track.r - wide.d.rows[0].track.l) }, narrow: { inset: narrow?.d.inset, scroll: narrow?.d.scroll }, off: overflow.slice(0, 3) },
+      )
+      // The read-out (plan Q2): hovering a row's track opens the kit Tooltip with that row's words, over the track.
+      {
+        const page = await open('#releases?view=arrows&show=all')
+        const tips = page.locator('[data-view] .arrow-rows-tip')
+        const n = Math.min(3, await tips.count())
+        /** @type {any[]} */
+        const hovered = []
+        for (let i = 0; i < n; i++) {
+          await tips.nth(i).hover()
+          await page.waitForTimeout(450)
+          hovered.push(
+            await tips.nth(i).evaluate((tip) => {
+              const bubble = tip.querySelector('[role="tooltip"]')
+              const cell = tip.closest('td')
+              const said = cell?.querySelector(':scope > .hidden-text')?.textContent ?? ''
+              const shown = bubble?.matches(':popover-open') ?? false
+              const others = [...document.querySelectorAll('[role="tooltip"]')].filter((b) => b !== bubble && b.matches(':popover-open')).length
+              return { shown, words: bubble?.textContent ?? '', said, others, visible: !!bubble && bubble.getBoundingClientRect().width > 0 }
+            }),
+          )
+        }
+        await page.mouse.move(0, 0)
+        await page.waitForTimeout(300)
+        const closed = await page.evaluate(() => [...document.querySelectorAll('[role="tooltip"]')].filter((b) => b.matches(':popover-open')).length)
+        await page.close()
+        verdict(
+          'arrows the read-out: hovering a row\'s track opens the kit Tooltip holding that row\'s words, one at a time, and it closes when the pointer leaves',
+          n === 3 && hovered.every((x) => x.shown && x.visible && x.words === x.said && x.said.startsWith('Each release over ') && x.others === 0) && closed === 0,
+          { hovered, closed },
+        )
+      }
+      if (set === 'six') {
+        // The geometry cases by name (Codex #4): each drawn on the six set's {arrows} links, every mark within 1 px.
+        const named = {
+          'a tick past its head': 's6-excursion|8',
+          'equal endpoints, no head': 's6-round-trip|8',
+          'two ticks at one place': 's6-same-ticks|8',
+          'a regression, pointing left': 's6-down|8',
+        }
+        const missing = Object.entries(named).filter(([c, key]) => !cases[c]?.some((x) => x.endsWith(`: ${key}`)))
+        const caseRows = new Set(Object.values(named))
+        const offCases = [...off, ...heads, ...strip].filter((x) => [...caseRows].some((k) => x.includes(` ${k} `) || x.includes(` ${k}:`)))
+        verdict(
+          'arrows the geometry cases by name, each within 1 px of its worked-out place: a tick past its head (s6-excursion), equal endpoints with no head (s6-round-trip), two ticks at one place (s6-same-ticks), a regression pointing left (s6-down)',
+          missing.length === 0 && offCases.length === 0 && drawnLinks === want,
+          { seen: Object.fromEntries(Object.entries(cases).map(([c, xs]) => [c, xs.length])), missing, off: offCases.slice(0, 4) },
+        )
+        // The two-count model's arrow rows, each named with its count (the re-check's New 2).
+        const page = await open('#releases?show=all&view=arrows')
+        const four = await page.getByRole('rowheader', { name: `${TWO_COUNTS}, RNGD ×4`, exact: true }).count()
+        const eight = await page.getByRole('rowheader', { name: `${TWO_COUNTS}, RNGD ×8`, exact: true }).count()
+        const kind = await page.evaluate(() => document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result'))
+        await page.close()
+        verdict(`arrows the two-count model's arrow rows are named with RNGD ×4 and RNGD ×8 (${TWO_COUNTS})`, kind === 'arrows' && four === 1 && eight === 1, { kind, four, eight })
       }
     }
   } finally {

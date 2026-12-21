@@ -1,0 +1,74 @@
+/* ArrowRows (arrow-rows.tsx; slice 6 D141, Releases task 8). Tokens only, and no rule aims at a kit class (ui-*): each
+ * rule is on a class of this file, put on a kit part with className. The table stays at the kit's default size; the
+ * row header, the count and Total keep the table's own classes (change-grid.css).
+ * ui-kit-gap: an arrow or range row with ticks and a band on a shared axis (kit ask K61). */
+
+/* The box the table and its order's words sit in: the words are placed against it, out of sight. */
+.arrow-rows-box {
+  position: relative;
+  inline-size: 100%;
+}
+
+/* The track takes about half the row; the Model column keeps its 192 px least (change-grid.css). The cell places its
+ * spoken words against itself. */
+.arrow-rows-track-cell {
+  position: relative;
+  inline-size: 50%;
+}
+
+/* The track and the axis head share one inset, so a label stands over its place in every row. The inset keeps a mark
+ * at either end of the scale (a dot, a head, a label) inside the cell. The track keeps 192 px where the table is wider
+ * than a narrow window and scrolls: a crushed track would draw no arrow a reader could compare. */
+.arrow-rows-inset {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: var(--ui-space-48);
+  padding-inline: var(--ui-space-4);
+}
+
+/* The kit Tooltip's trigger fills the cell, so the whole track answers the pointer; a block, so no line box adds to the
+ * row's height. */
+.arrow-rows-tip {
+  display: flex;
+  inline-size: 100%;
+}
+
+/* The track: 24 px high, its marks in Total's class colour (D141): the text colour past the band, muted inside it. */
+.arrow-rows-track {
+  display: block;
+  inline-size: 100%;
+  block-size: var(--ui-space-6);
+  overflow: visible;
+  color: var(--ui-color-foreground);
+}
+.arrow-rows-track[data-change="inside"] {
+  color: var(--ui-color-foreground-muted);
+}
+/* The light strip from 0.98× to 1.02×, behind every row: the quietest fill the kit has for soft chrome. */
+.arrow-rows-strip {
+  fill: var(--ui-color-border-subtle);
+}
+.arrow-rows-shaft,
+.arrow-rows-dot,
+.arrow-rows-head {
+  fill: currentColor;
+}
+/* A release between: a short upright tick, 12 px, centred on the track. */
+.arrow-rows-tick {
+  stroke: currentColor;
+  stroke-width: 2px;
+}
+
+/* The axis labels, each centred over its place, in the head's own type. */
+.arrow-rows-axis {
+  position: relative;
+  display: block;
+  block-size: 1lh;
+}
+.arrow-rows-label {
+  position: absolute;
+  inset-block-start: 0;
+  translate: -50% 0;
+  white-space: nowrap;
+}

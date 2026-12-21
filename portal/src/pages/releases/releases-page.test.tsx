@@ -14,8 +14,8 @@ import { ReleasesView } from './releases-page'
 // Releases (slice 6 task 6), in layout B2 (D128): the column's raised cards (RNGD with Devices, Scenario), the server
 // power fold for a metric that divides by it; one raised panel, its bar holding Metric, Sort by and Show, the view
 // switch at the bar's end for the at-SLO metrics (D140); its head the metric's title and "How this is calculated"; the
-// caption under the body. D145's states and D143's empty lines. The body is one line until tasks 7 to 9: the rows
-// ranked, then "more". The facts blob (D148) is pageFacts of what the page drew from.
+// caption under the body. D145's states and D143's empty lines. The body is the table (task 7), the arrows (task 8),
+// or until task 9 one line, the rows ranked; then "more". The facts blob (D148) is pageFacts of what the page drew from.
 
 const MAIN = SETS.main
 const scenario = (settings: Record<string, string> = {}): ReleasesScenario => resolveReleases(MAIN.index, MAIN.featured, readReleases(settings), settings)
@@ -94,12 +94,24 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect(grid.rows.length).toBeLessThan(grid.ranked.length)
     expect(main(html)).not.toContain('releases-more')
   })
-  it('the arrows and the per-batch body keep the stand-in line until tasks 8 and 9, marked as such', () => {
-    for (const settings of [{ view: 'arrows' }, { metric: 'tps' }] as Record<string, string>[]) {
+  it('the arrows view draws the arrows (task 8), marked as the result, every shown row keyed; the step under Top N; no stand-in line', () => {
+    for (const settings of [{ view: 'arrows' }, { view: 'arrows', show: '10' }, { view: 'arrows', show: 'all', sort: 'latest' }] as Record<string, string>[]) {
       const m = main(draw(settings))
-      expect([...m.matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1]), JSON.stringify(settings)).toEqual(['stand-in'])
-      expect(text(m), JSON.stringify(settings)).toContain(rowsLine(worked(settings).grid))
+      const w = worked(settings)
+      expect(m, JSON.stringify(settings)).toMatch(/data-view="arrows"/)
+      expect([...m.matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1]), JSON.stringify(settings)).toEqual(['arrows'])
+      expect(m).toContain('class="arrow-rows-box"')
+      expect(m).not.toContain('data-releases-body')
+      // The rows by Total, whatever Sort by says (Codex #8), each header keyed for focus after "more".
+      expect([...m.matchAll(/data-shown-row="([^"]+)"/g)].map((x) => x[1]), JSON.stringify(settings)).toEqual(w.grid.rows.map((r) => r.key))
+      expect(w.grid.order.sort).toBe('total')
+      expect(m.includes('releases-more'), JSON.stringify(settings)).toBe(settings.show === '10')
     }
+  })
+  it('the per-batch body keeps the stand-in line until task 9, marked as such', () => {
+    const m = main(draw({ metric: 'tps' }))
+    expect([...m.matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1])).toEqual(['stand-in'])
+    expect(text(m)).toContain(rowsLine(worked({ metric: 'tps' }).grid))
   })
   it('an empty line is marked as the empty result; loading and a failed file mark no result', () => {
     expect([...main(draw({ task: 'image-text' })).matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1])).toEqual(['empty'])

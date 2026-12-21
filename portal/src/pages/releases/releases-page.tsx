@@ -10,10 +10,12 @@
 // from words.ts, the controls, what each writes, the body and the facts blob from page.ts. Every change replaces the
 // address (D130); arriving writes nothing (D129). A result is drawn only once every run file of the current selection
 // is in, so nothing worked out for other controls is ever shown (D145). The table view draws ChangeGrid (Releases task
-// 7); until tasks 8 and 9 the arrows and the per-batch body are one line, the rows ranked. "more" goes under the body
-// while Show hides rows. Whatever body is drawn carries data-releases-result (`table`, `stand-in`, `empty`; later
-// `arrows` and `per-batch`), so a check finds a drawn result by what it is, never by a stand-in's own marker.
+// 7), the arrows view ArrowRows (task 8); until task 9 the per-batch body is one line, the rows ranked. "more" goes
+// under the body while Show hides rows. Whatever body is drawn carries data-releases-result (`table`, `arrows`,
+// `stand-in`, `empty`; later `per-batch`), so a check finds a drawn result by what it is, never by a stand-in's own
+// marker.
 import { Button, Stack } from '@furiosa-ai/ui-kit/components'
+import { ArrowRows } from '../../blocks/arrow-rows'
 import { ChangeGrid } from '../../blocks/change-grid'
 import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
@@ -37,8 +39,9 @@ import { ControlGroups, MethodNote, OnePage, PageFailed, PageLoading, Panel, Pan
 import './releases-page.css'
 
 export const TITLE = 'Releases'
-// The table's scroll box, named while it is wider than the panel (a tab stop then).
+// The table's and the arrows' scroll boxes, named while wider than the panel (a tab stop then).
 export const TABLE_SCROLL = 'Release table'
+export const ARROWS_SCROLL = 'Release arrows'
 
 export interface ReleasesViewProps {
   // What is compared, once the index and the featured list are in.
@@ -159,6 +162,12 @@ export function ReleasesView({
     ) : grid && body === 'table' ? (
       <Stack align="start" gap="lg" data-releases-result="table">
         <ChangeGrid grid={grid} label={words.title} scrollLabel={TABLE_SCROLL} />
+        {more}
+      </Stack>
+    ) : grid && arrows ? (
+      // The arrows, always ranked by Total (Codex #8), the step under them while Show hides rows (Releases task 8).
+      <Stack align="start" gap="lg" data-releases-result="arrows">
+        <ArrowRows grid={grid} arrows={arrows} label={words.title} scrollLabel={ARROWS_SCROLL} />
         {more}
       </Stack>
     ) : grid ? (

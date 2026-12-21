@@ -3,7 +3,7 @@
 // independent oracle (arrow-oracle.testing.ts) works out from the old page's own values, as task 1's reader captured
 // them, never from what arrowRows gives the renderer (Codex #9).
 import { describe, expect, it } from 'vitest'
-import { arrowRows, trackPlace, type Arrows } from './arrows'
+import { arrowPairs, arrowRows, trackPlace, type Arrows } from './arrows'
 import { oraclePlaces, type OraclePlaces, type OracleRow } from './arrow-oracle.testing'
 import type { ReleaseCell, ReleaseHead, ReleaseRow } from './grid'
 import { releaseGrid } from './grid'
@@ -151,6 +151,27 @@ describe('the releases between, as text (Codex #18): a description per row, ever
     const rows = [rowOf('y|4', [['2026.4.0', 100], ['2027.1.0', 120]])]
     const a = arrowRows({ rows, heads: [{ version: '2026.4.0', short: '2026.4.0', month: '', added: [] }, { version: '2027.1.0', short: '2027.1.0', month: '', added: [] }] }, true)
     expect(a.rows[0]?.said).toBe('Each release over 2026.4.0: 2027.1.0 1.20×.')
+  })
+})
+
+// ---- the rows joined by key (Releases task 8; plan review Codex #14) ----------------------------------------------------
+// An arrow row holds places and the releases' description; the model, the count and Total are on the grid's row. The
+// block draws the pairs; a key without its pair is a fault, never a row drawn half.
+describe('the arrows joined to the grid\'s rows by key (Codex #14)', () => {
+  const rows = [rowOf('a|4', [['2026.2.0', 100], ['2026.3.0', 120]]), rowOf('a|8', [['2026.2.0', 100], ['2026.3.0', 90]]), rowOf('b|4', [['2026.2.0', 100], ['2026.3.0', 150]])]
+  const arrows = draw(rows).rows
+  it('pairs each row with the arrow of its key, in the rows\' order, whatever the arrows\' order', () => {
+    const pairs = arrowPairs(rows, [...arrows].reverse())
+    expect(pairs.map((p) => [p.row.key, p.arrow.key])).toEqual([['a|4', 'a|4'], ['a|8', 'a|8'], ['b|4', 'b|4']])
+    expect(pairs[1]?.row.said).toBe('a|8, RNGD ×4')
+    expect(pairs[1]?.arrow.direction).toBe('left')
+  })
+  it('throws on a row without its arrow, and on an arrow without its row', () => {
+    expect(() => arrowPairs(rows, arrows.slice(1))).toThrow(/a\|4/)
+    expect(() => arrowPairs(rows.slice(0, 2), arrows)).toThrow(/b\|4/)
+  })
+  it('no rows, no pairs', () => {
+    expect(arrowPairs([], [])).toEqual([])
   })
 })
 
