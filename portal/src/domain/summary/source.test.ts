@@ -1,0 +1,311 @@
+// RNGD vs GPU against its source data (source-data checks, 21 Dec; briefs/source-data-checks.md). On every reference
+// address (tests/links/summary.txt), what the domain gives the page (the ranking, the ranked bars' rows, the per-batch
+// body and the panel's words) is compared with what the index and the run files say, worked out again by
+// source-oracle.testing.ts and the rules below. Nothing here reads what the old page drew (the links' captured facts are
+// never opened): only the addresses, the featured files and the runs.
+//
+// Taken from the page, as control and selection facts held elsewhere (pick.test.ts, state.test.ts, links.test.ts): the
+// scenario (task, shape, metric, the platforms compared, the count each side is read at, the pool of runs) and the order
+// of the rows. Everything drawn from those runs is worked out here.
+import { describe, expect, it } from 'vitest'
+import type { LoadedRun, Point, RunSummary } from '../../data/types'
+import {
+  aboveZeroOr,
+  agree,
+  backendName,
+  familyOf,
+  figure,
+  geometricMean,
+  hardwareName,
+  METRIC_WORDS,
+  multipleWords,
+  PER_BATCH_AXIS,
+  POOLING_METRICS,
+  pointsOfShape,
+  POWER_METRICS,
+  serverKwOf,
+  shapeWords,
+  SLO_METRICS,
+  SOURCE_METRICS,
+  type SourceMetric,
+  type Valued,
+} from '../source-oracle.testing'
+import { compareRuns } from './pick'
+import { featuredCount, perBatchBody, rankedBarRows } from './page'
+import { rank, type Ranking } from './rank'
+import { LINKS, INDEX, sampleFile } from './summary.testing'
+import { readSummary, resolveSummary, type SummaryScenario } from './state'
+import { panelWords } from './words'
+
+// ---- the page's rules, each written once ---------------------------------------------------------------------------
+
+const TASK_NAME: Readonly<Record<string, string>> = { text: 'Text', 'image-text': 'Image + text', embedding: 'Embedding', rerank: 'Rerank' }
+const POOLING = new Set(['embedding', 'rerank'])
+// Each family's 8-card server, its address key and default in kW (common.js:122-128, 148); no default for others.
+const FAMILY = familyOf
+const FAMILY_SERVER_NAME: Readonly<Record<string, string>> = { rngd: 'RNGD', rtx: 'RTX PRO 6000', h100: 'H100', h200: 'H200' }
+const DEVICES: Readonly<Record<string, string>> = {
+  match: " Both sides at RNGD's device count (the GPU at its nearest measured count where it lacks it, marked).",
+  best: ' Each side at its best device count by TPS per kW at the SLO, the same for every metric.',
+}
+const HINT_NEAREST = "the GPU was not measured at RNGD's device count"
+const HINT_OLDER = 'not measured on the newest version'
+
+// ---- the addresses, and what the domain gives for each ---------------------------------------------------------------
+
+interface Case {
+  label: string
+  settings: Readonly<Record<string, string>>
+  s: SummaryScenario
+  loaded: ReadonlyMap<string, LoadedRun>
+  ranking: Ranking
+  m: SourceMetric
+  slo: number
+  rackKw: number
+  serverKw(hw: string): number | undefined
+  points(run: RunSummary): Point[]
+  value(run: RunSummary): Valued | null
+}
+const CASES: Case[] = []
+{
+  const seen = new Set<string>()
+  for (const l of LINKS) {
+    const key = `${l.address} ${JSON.stringify(l.featured)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const s = resolveSummary(INDEX, l.featured, readSummary(l.settings), l.settings)
+    const loaded = new Map(s.toLoad.map((id) => [id, sampleFile(id)]))
+    const ranking = rank(s, loaded)
+    if (!ranking) throw new Error(`${l.name}: no ranking with every run loaded`)
+    const m = (SOURCE_METRICS[s.metric.id] ?? POOLING_METRICS[s.metric.id]) as SourceMetric
+    const slo = aboveZeroOr(l.settings.slo, 20)
+    const rackKw = aboveZeroOr(l.settings.rack, 15)
+    const serverKw = serverKwOf(l.settings)
+    const points = (run: RunSummary) => (s.shape === undefined ? [] : pointsOfShape(sampleFile(run.id).points, s.shape))
+    const value = (run: RunSummary) => {
+      const pts = points(run)
+      return m.value(pts, run, { slo, rackKw, serverKw })
+    }
+    CASES.push({ label: l.name, settings: l.settings, s, loaded, ranking, m, slo, rackKw, serverKw, points, value })
+  }
+}
+const ratioOf = (c: Case, rngd: RunSummary, gpu: RunSummary): number | null => {
+  const r = c.value(rngd)?.v ?? null
+  const g = c.value(gpu)?.v ?? null
+  const perBatch = c.m.perBatch ? geometricMean(c.m, c.points(gpu), gpu, c.points(rngd), rngd) : null
+  const single = r !== null && g !== null && r > 0 && g > 0 ? (c.m.higher ? r / g : g / r) : null
+  return perBatch ?? single
+}
+const markOf = (rngd: Valued, gpu: Valued) => (rngd.ge && !gpu.ge ? '≥' : gpu.ge && !rngd.ge ? '≤' : '')
+
+const COMPARED: Record<string, number> = {}
+function family(check: (c: Case, same: (fact: string, got: unknown, want: unknown) => void, near: (fact: string, got: number | null | undefined, want: number | null) => void) => void) {
+  const found: string[] = []
+  let compared = 0
+  for (const c of CASES) {
+    const same = (fact: string, got: unknown, want: unknown) => {
+      compared++
+      if (JSON.stringify(got) !== JSON.stringify(want)) found.push(`${c.label}: ${fact}: got ${JSON.stringify(got)}, the source gives ${JSON.stringify(want)}`)
+    }
+    const near = (fact: string, got: number | null | undefined, want: number | null) => {
+      compared++
+      if (!agree(got, want)) found.push(`${c.label}: ${fact}: got ${got}, the source gives ${want}`)
+    }
+    check(c, same, near)
+  }
+  const name = (expect.getState().currentTestName ?? '').split(' > ').pop() ?? ''
+  COMPARED[name.split(':')[0] as string] = compared
+  return found
+}
+
+describe('RNGD vs GPU against the source data: every reference address', () => {
+  it('values: each model\'s two values at the shape with their bounds, and the multiple it is ranked by (12 significant digits)', () => {
+    const found = family((c, same, near) => {
+      for (const x of c.ranking.ranked) {
+        const r = c.value(x.rngd.run)
+        const g = c.value(x.gpu.run)
+        near(`${x.model}: RNGD's value`, x.rngd.v, r?.v ?? null)
+        near(`${x.model}: the GPU's value`, x.gpu.v, g?.v ?? null)
+        same(`${x.model}: the bounds and counts`, [x.rngd.ge, x.gpu.ge, x.rngd.n, x.gpu.n], [r?.ge, g?.ge, x.rngd.run.n, x.gpu.run.n])
+        near(`${x.model}: the multiple`, x.ratio, ratioOf(c, x.rngd.run, x.gpu.run))
+      }
+    })
+    expect(found).toEqual([])
+  })
+
+  it('precision: each value written by the number rule with "≥" before a bound and its count; the multiple with two decimals and its bound\'s mark', () => {
+    const found = family((c, same) => {
+      for (const r of c.ranking.rows) {
+        const rv = c.value(r.rngd.run) as Valued
+        const gv = c.value(r.gpu.run) as Valued
+        same(`${r.model}: the values written`, [r.values.rngd, r.values.gpu], [`${rv.ge ? '≥' : ''}${figure(rv.v)} ×${r.rngd.run.n}`, `${gv.ge ? '≥' : ''}${figure(gv.v)} ×${r.gpu.run.n}`])
+        const k = ratioOf(c, r.rngd.run, r.gpu.run)
+        same(`${r.model}: the multiple written, and dimmed below 1×`, [r.multiple, r.figure, r.dimmed], [k === null ? '—' : multipleWords(k, c.m.higher, markOf(rv, gv)), k === null ? undefined : multipleWords(k, c.m.higher), k !== null && k < 1])
+      }
+    })
+    expect(found).toEqual([])
+  })
+
+  it('spoken labels: the multiple said with "at least" or "at most" for its mark; each value said with its side, count and "at least"', () => {
+    const found = family((c, same) => {
+      const gpuName = c.s.gpuHardware === undefined ? 'GPU' : hardwareName(c.s.gpuHardware)
+      const said = (name: string, run: RunSummary) => {
+        const v = c.value(run) as Valued
+        return `${name} ×${run.n}: ${v.v === null ? 'no value' : `${v.ge ? 'at least ' : ''}${figure(v.v)}`}`
+      }
+      for (const [i, b] of rankedBarRows(c.ranking.rows, gpuName).entries()) {
+        const r = c.ranking.rows[i] as Ranking['rows'][number]
+        const k = ratioOf(c, r.rngd.run, r.gpu.run)
+        const mark = markOf(c.value(r.rngd.run) as Valued, c.value(r.gpu.run) as Valued)
+        same(`${r.model}: the multiple said`, b.multiple.said, k === null ? 'no multiple' : `${mark === '≥' ? 'at least ' : mark === '≤' ? 'at most ' : ''}${multipleWords(k, c.m.higher)}`)
+        same(`${r.model}: the values said`, b.values.map((v) => v.said), [said('RNGD', r.rngd.run), said(gpuName, r.gpu.run)])
+      }
+    })
+    expect(found).toEqual([])
+  })
+
+  it('counts: every model with a value on both sides is ranked, and the Featured line counts the featured ones of them', () => {
+    const found = family((c, same) => {
+      // Each side's run: the last of the pool at the side's count whose metric gives a value.
+      const compared = compareRuns(c.s, c.loaded)
+      const sides = new Map<string, { rngd?: string; gpu?: string }>()
+      for (const { run, side } of c.s.pool) {
+        if (run.n !== compared?.counts.get(run.model)?.[side]) continue
+        if (!c.value(run)) continue
+        sides.set(run.model, { ...sides.get(run.model), [side]: run.id })
+      }
+      const both = [...sides].filter(([, x]) => x.rngd && x.gpu).map(([model]) => model)
+      same('the models ranked', c.ranking.ranked.map((x) => x.model).sort(), [...both].sort())
+      same('the ranked total', c.ranking.total, both.length)
+      const featured = both.filter((m) => c.s.featured.includes(m)).length
+      same('the Featured line', featuredCount(c.s, c.ranking), c.s.show === 'featured' && both.length ? `${featured} featured model${featured === 1 ? '' : 's'} of ${both.length} ranked.` : undefined)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('device counts: a row\'s note and comparison line name the RNGD count the GPU lacks under "Same as RNGD", and the caption the rule applied', () => {
+    const found = family((c, same) => {
+      const dev = c.s.dev.applied
+      for (const r of c.ranking.rows) {
+        const rn = r.rngd.run.n
+        const gn = r.gpu.run.n
+        const lacks = dev === 'match' && gn !== rn
+        same(`${r.model}: the count note`, r.notes.filter((x) => x.kind === 'nearest').map((x) => x.text), lacks ? [`· GPU ×${rn} not measured`] : [])
+        same(`${r.model}: the counts in the comparison line`, r.comparison.split(' · ').slice(0, 2).join(' · '), `RNGD ×${rn} · ${hardwareName(r.gpu.run.hw)} ×${gn}${lacks ? ` (×${rn} not measured)` : ''}`)
+      }
+      if (c.s.shape === undefined) return
+      const caption = panelWords(c.s, c.ranking).caption
+      const want = typeof dev === 'number' ? ` ×${dev} on both sides.` : (DEVICES[dev] as string)
+      same('the caption names the counts', caption.includes(want), true)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('titles: the metric\'s title, with its SLO and rack power', () => {
+    const found = family((c, same) => {
+      same('the title', panelWords(c.s, c.ranking).title, (METRIC_WORDS[c.s.metric.id] as (typeof METRIC_WORDS)[string])(c.slo, c.rackKw).title)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('captions: the task, the shape, each side\'s 8-card server power for a metric that divides by it, the counts, the bound and "Lower is better."', () => {
+    const found = family((c, same) => {
+      const s = c.s
+      if (s.shape === undefined || s.task === undefined) return same('no caption with no shape', panelWords(s, c.ranking).caption, '')
+      const id = s.metric.id
+      const gpu = s.gpuHardware
+      const gpuKw = gpu === undefined ? undefined : c.serverKw(gpu)
+      const gpuServer = gpu === undefined ? '' : FAMILY(gpu) === 'other' ? hardwareName(gpu) : (FAMILY_SERVER_NAME[FAMILY(gpu)] as string)
+      const servers = POWER_METRICS.has(id) ? ` 8-card server power: RNGD ${c.serverKw('RNGD')} kW${gpuKw === undefined ? '' : `, ${gpuServer} ${gpuKw} kW`}.` : ''
+      const dev = s.dev.applied
+      const want =
+        `${TASK_NAME[s.task]}, ${shapeWords(s.shape, s.task)}${POOLING.has(s.task) ? '.' : ' ISL/OSL.'}${servers}${typeof dev === 'number' ? ` ×${dev} on both sides.` : DEVICES[dev]}` +
+        (SLO_METRICS.has(id) ? ' ≥ = lower bound.' : '') +
+        (c.m.higher ? '' : ' Lower is better.')
+      same('the caption', panelWords(s, c.ranking).caption, want)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('notes: "How this is calculated", the metric\'s sentence, how a per-batch metric is ranked, the bound\'s, then one sentence per kind of note the rows carry', () => {
+    const found = family((c, same) => {
+      const s = c.s
+      const id = s.metric.id
+      const { how } = (METRIC_WORDS[id] as (typeof METRIC_WORDS)[string])(c.slo, c.rackKw)
+      const rankedAt = c.m.perBatch
+        ? ` Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at ${c.m.readAt} where there is no such batch; pick a model to see every batch.`
+        : ''
+      const bound = SLO_METRICS.has(id) ? ` ≥: still above ${c.slo} tok/s per user at the largest batch measured.` : ''
+      const hints: string[] = []
+      if (!c.m.perBatch) {
+        const nearest = [...new Set(c.ranking.rows.filter((r) => s.dev.applied === 'match' && r.gpu.run.n !== r.rngd.run.n).map((r) => `GPU ×${r.rngd.run.n} not measured`))]
+        const older = [...new Set(c.ranking.rows.filter((r) => s.gpuHw !== undefined && r.gpu.run.ver !== s.gpuNewestOverall).map((r) => `${backendName(r.gpu.run.backend)} ${r.gpu.run.ver}`))]
+        if (nearest.length) hints.push(`${nearest.map((t) => `“${t}”`).join(', ')} after a name: ${HINT_NEAREST}.`)
+        if (older.length) hints.push(`${older.map((t) => `“${t}”`).join(', ')} after a name: ${HINT_OLDER}.`)
+      }
+      same('the method', panelWords(s, c.ranking).method, [how + rankedAt + bound, ...hints])
+    })
+    expect(found).toEqual([])
+  })
+
+  it('axis ticks: the per-batch chart\'s batches, every concurrency either run recorded with a reading, each side\'s reading at its first OK record and the multiple in the batch\'s label; the axis titles', () => {
+    const found = family((c, same, near) => {
+      const body = perBatchBody(c.s, c.ranking, c.loaded)
+      if (!c.m.perBatch || !body) return
+      const row = c.ranking.rows.find((r) => r.model === body.pick) as Ranking['rows'][number]
+      const each = c.m.perBatch
+      const at = (pts: readonly Point[], run: RunSummary, conc: number) => {
+        const p = pts.find((q) => q.ok && Number(q.conc) === conc)
+        const v = p ? each(p, run) : null
+        return v === null || !Number.isFinite(v) ? null : v
+      }
+      const rp = c.points(row.rngd.run)
+      const gp = c.points(row.gpu.run)
+      const groups = [...new Set([...rp, ...gp].map((p) => Number(p.conc)))]
+        .sort((a, b) => a - b)
+        .map((conc) => ({ conc, rngd: at(rp, row.rngd.run, conc), gpu: at(gp, row.gpu.run, conc) }))
+        .filter((g) => g.rngd !== null || g.gpu !== null)
+      const b = body.bars
+      same(`${row.model}: the batches`, b.groups.map((g) => g.conc), groups.map((g) => g.conc))
+      for (const [i, g] of groups.entries()) {
+        const got = b.groups[i]
+        near(`${row.model} b${g.conc}: RNGD`, got?.rngd, g.rngd)
+        near(`${row.model} b${g.conc}: the GPU`, got?.gpu, g.gpu)
+        const ratio = g.rngd !== null && g.gpu !== null && g.rngd > 0 && g.gpu > 0 ? (c.m.higher ? g.rngd / g.gpu : g.gpu / g.rngd) : null
+        near(`${row.model} b${g.conc}: the multiple`, got?.ratio, ratio)
+        same(`${row.model} b${g.conc}: the label`, got?.label, `b${g.conc}${ratio === null ? '' : ` · ${multipleWords(ratio, c.m.higher)}`}`)
+      }
+      const name = (run: RunSummary) => `${hardwareName(run.hw)} ×${run.n} · ${backendName(run.backend)} ${run.ver}`
+      same(`${row.model}: the series`, b.series.map((x) => x.name), [name(row.rngd.run), name(row.gpu.run)])
+      same(`${row.model}: the axis titles and the empty line`, [b.valueTitle, b.categoryTitle, b.empty], [PER_BATCH_AXIS[c.s.metric.id], 'Batch (concurrency)', groups.length ? undefined : 'No measured batches.'])
+    })
+    expect(found).toEqual([])
+  })
+})
+
+describe('the source-data checks cover the cases', () => {
+  it('each family compares a fixed number of facts (a skipped address or fact changes it)', () => {
+    expect(COMPARED).toEqual(FACTS)
+  })
+  it('every task, generation and pooling metrics, bounds both ways, no multiple, both device rules and a fixed count', () => {
+    expect(new Set(CASES.map((c) => c.s.task))).toEqual(new Set(['text', 'image-text', 'embedding', 'rerank']))
+    expect(new Set(CASES.map((c) => c.s.metric.id)).size).toBeGreaterThan(12)
+    const rows = CASES.flatMap((c) => c.ranking.rows)
+    for (const mark of ['≥', '≤']) expect(rows.some((r) => r.multiple.startsWith(mark)), mark).toBe(true)
+    expect(rows.some((r) => r.multiple === '—')).toBe(true)
+    expect(new Set(CASES.map((c) => typeof c.s.dev.applied))).toEqual(new Set(['string', 'number']))
+    expect(CASES.some((c) => c.ranking.rows.some((r) => r.notes.some((n) => n.kind === 'nearest')))).toBe(true)
+  })
+})
+// The facts each family compared over every address; set from a run, changed only with a reason.
+const FACTS: Record<string, number> = {
+  values: 8692,
+  precision: 2950,
+  'spoken labels': 2950,
+  counts: 363,
+  'device counts': 3071,
+  titles: 121,
+  captions: 121,
+  notes: 121,
+  'axis ticks': 1333,
+}

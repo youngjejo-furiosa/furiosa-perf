@@ -15,13 +15,13 @@ import { readReleases, resolveReleases, type ReleasesScenario } from './state'
 
 const resolveLink = (l: ReleasesLink) => resolveReleases(SETS[l.set].index, SETS[l.set].featured, readReleases(l.settings), l.settings)
 
-// What the new page settled on, in the old facts' terms, for comparison: each field the old page also settled on.
+// What the new page settled on, in the old facts' terms, for comparison: each field the old page also settled on but
+// the count applied, which source.test.ts holds to the source data (device counts, 21 Dec).
 function settled(s: ReleasesScenario) {
   return {
     tasks: s.tasks,
     task: s.task,
     devs: s.devs,
-    devApplied: s.dev.applied,
     shapes: s.shapes,
     shape: s.shape ?? null,
     metrics: s.metrics.map((m) => m.id),
@@ -37,8 +37,8 @@ function settled(s: ReleasesScenario) {
   }
 }
 function oldSettled(o: OldSettings) {
-  const { tasks, task, devs, devApplied, shapes, shape, metrics, higher, point, uses, show, featured, newestVer, slo, rackKw, serverKw } = o
-  return { tasks, task, devs, devApplied, shapes, shape, metrics, higher, point, uses, show, featured, newestVer, slo, rackKw, serverKw }
+  const { tasks, task, devs, shapes, shape, metrics, higher, point, uses, show, featured, newestVer, slo, rackKw, serverKw } = o
+  return { tasks, task, devs, shapes, shape, metrics, higher, point, uses, show, featured, newestVer, slo, rackKw, serverKw }
 }
 
 describe('every reference link of both sets: what the old page settled on and the runs it loaded', () => {

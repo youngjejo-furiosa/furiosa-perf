@@ -31,36 +31,8 @@ const col = (b: ReturnType<typeof model>, runId: string) => b.columns.findIndex(
 const cell = (b: ReturnType<typeof model>, runId: string, conc: number) => b.rows.find((r) => r.conc === conc)?.cells[col(b, runId)]
 
 describe('buildBatches: the cells (explorer.js:408-420)', () => {
-  it('equals the old table for every metric on every sample link: rows, values, missing batches and failed batches', () => {
-    let cells = 0
-    for (const l of OLD.links) {
-      for (const [id, old] of Object.entries(l.batches)) {
-        const b = model(l, metricOn(l, id))
-        expect(b.rows.map((r) => r.conc), `${l.name}: ${id} rows`).toEqual(old.rows.map((r) => r.batch))
-        l.shown.forEach((runId, i) => {
-          for (const row of old.rows) {
-            const want = row.cells[i]
-            const got = cell(b, runId, row.batch)
-            const where = `${l.name}: ${id} ${runId} b${row.batch}`
-            if (want?.failed !== undefined) {
-              // The old page greyed the value and put the reason in a title, 'failed' when none was recorded
-              // (explorer.js:417); the new one says "failed" and keeps the reason, none when none was recorded.
-              expect(got, where).toEqual({ kind: 'failed', reason: want.failed === 'failed' ? undefined : want.failed })
-            } else if (!points(runId, l.shape).some((p) => p.conc === row.batch)) {
-              expect(want?.text, where).toBe('—')
-              expect(got, where).toEqual({ kind: 'none' })
-            } else {
-              expect(got?.kind, where).toBe('value')
-              expect(got?.kind === 'value' && got.text, where).toBe(want?.text)
-            }
-            cells++
-          }
-        })
-      }
-    }
-    expect(cells).toBeGreaterThan(1000)
-  })
-
+  // Every metric's rows, values, missing and failed batches on every sample link: held by source.test.ts ("values",
+  // "precision", "counts") against the run files.
   it('a batch one run lacks is "none" in its column, and the row is still there for the other run', () => {
     const l = link('Same count where ×4 has a plain and a layout run')
     const [rngd, rtx] = l.shown as [string, string]

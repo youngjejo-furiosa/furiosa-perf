@@ -18,20 +18,9 @@ const pair = (l: OldLink) => ({
   rngd: l.shown.find((id) => run(id).hw === 'RNGD') as string,
   other: l.shown.find((id) => run(id).hw !== 'RNGD') as string,
 })
-const PAIRS = OLD.links.filter((l) => l.shown.length === 2)
 
 describe('curveOf: the points a curve plots (explorer.js:346-355)', () => {
-  it('equals every (batch, x, y) the old chart plotted, unrounded, on every sample link and run', () => {
-    let n = 0
-    for (const l of OLD.links)
-      for (const id of l.shown) {
-        const old = l.curves.find((c) => c.run === id)?.points ?? []
-        const ours = curve(l, id, metricOf(l), l.x as AxisId).map((c) => [c.conc, c.x, c.y])
-        expect(ours, `${l.name}: ${id}`).toEqual(old)
-        n += ours.length
-      }
-    expect(n).toBeGreaterThan(400)
-  })
+  // Every (batch, x, y) on every sample link and run: held by explorer/source.test.ts ("values") against the run files.
   it('a failed batch, an OK batch with a null cell and a run with no power column plot nothing (Codex 10)', () => {
     const same = link('Total TPS on the chart')
     const rtx2 = curve(same, 'RTX-PRO-6000_2_vllm_0.12.0--baseline--text--explorer-same-count--202611250300')
@@ -73,23 +62,7 @@ describe('valueAt: a curve’s value at an x (explorer.js:109-113)', () => {
 })
 
 describe('multipleAtSlo: RNGD over the other run at the SLO (explorer.js:397-404)', () => {
-  it('equals the old multiple, or names the side the old sentence names, on every sample pair', () => {
-    for (const l of PAIRS) {
-      const { rngd, other } = pair(l)
-      const ours = multipleAtSlo(points(rngd, l.shape), points(other, l.shape), [run(rngd), run(other)], metricOf(l), l.slo, ctxOf(l))
-      if (l.x === 'conc') {
-        // Decided (question 3): the header keeps the multiple on Concurrency; the old page gave none off TPS / User.
-        expect(ours, l.name).toEqual({ state: 'value', value: link('the default pair').multiple })
-      } else if (l.multiple !== null) {
-        expect(ours, l.name).toEqual({ state: 'value', value: l.multiple })
-        expect(multipleText(l.multiple), l.name).toBe(l.multipleText)
-      } else if (l.notMeasured !== null) {
-        expect(ours, l.name).toEqual({ state: 'not-measured', side: /: RNGD was not/.test(l.notMeasured) ? 'rngd' : 'other' })
-      } else {
-        expect(ours, l.name).toEqual({ state: 'none' })
-      }
-    }
-  })
+  // The multiple, or the side not measured, on every sample pair: held by explorer/source.test.ts ("values").
   it('the cases the samples hold: a multiple per metric that has one, none for the others', () => {
     const states = (part: string) => {
       const l = link(part)

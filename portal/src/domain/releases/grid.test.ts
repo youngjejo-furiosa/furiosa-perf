@@ -1,16 +1,15 @@
 // The Releases grid (slice 6, plan task 4; D132-D138, D143): rows and values, steps each against the release it is
 // taken against, Total, order, Show, the band classes and their glyphs, the counts row and the heads. Expected values:
-// on every reference link of both sets, what the old page worked out (task 1's reader, through releases.sample.json),
-// compared on the band class and glyph of the unrounded step, never the old tint (plan review Codex #1), and on each
-// step's previous release as the reader recorded it (Codex #2); for made-up indexes, the old page's own code run on
-// them (old-viewer.testing.ts), and the rules where the portal differs on purpose, each said where it is.
+// on every reference link of both sets, the order, Show and "more" the old page worked out (task 1's reader, through
+// releases.sample.json; every other fact of those links is held to the source data in source.test.ts, 21 Dec); for
+// made-up indexes, the old page's own code run on them (old-viewer.testing.ts), and the rules where the portal differs
+// on purpose, each said where it is.
 import { describe, expect, it } from 'vitest'
 import { decodeRunFile } from '../../data/point'
 import type { LoadedRun, RunFile, RunSummary } from '../../data/types'
 import { num } from '../numbers'
 import type { RunMetric } from '../run-metrics'
 import { madeFile, madeIndex, madeRun, type MadeSite } from '../summary/summary.testing'
-import { glyphOf } from './band'
 import { releaseGrid, shortRelease, type ReleaseGrid } from './grid'
 import type { OldReleases } from '../old-viewer.testing'
 import { LINKS, loadedFor, oldOnFiles, oldOnReference, oldState, SETS, settingsOf, type OldGrid, type ReleasesLink } from './releases.testing'
@@ -26,6 +25,10 @@ function stepFrom(old: { value: string; text: string } | null, featured: boolean
   return old && shown === 0 ? ['all', 'Show all models'] : null
 }
 
+// The facts of the old grid the source data cannot settle against the new one: the order before and after Show, how
+// many rows were ranked and shown, and "more". Each row's model, count, releases, values, bounds, texts, steps, Total,
+// the heads, the counts row and the rows measured once are held to the source data instead (source.test.ts, 21 Dec).
+// A list of what differs, and how many facts were compared.
 function compareGrid(old: OldGrid, now: ReleaseGrid, featured: boolean): { counted: number; found: string[] } {
   const found: string[] = []
   let counted = 0
@@ -33,45 +36,10 @@ function compareGrid(old: OldGrid, now: ReleaseGrid, featured: boolean): { count
     counted++
     if (JSON.stringify(a) !== JSON.stringify(b)) found.push(`${fact}: old ${JSON.stringify(a)}, new ${JSON.stringify(b)}`)
   }
-  const close = (fact: string, a: number, b: number) => {
-    counted++
-    if (!near(a, b)) found.push(`${fact}: old ${a}, new ${b}`)
-  }
-  same('versions', old.versions, now.heads.map((h) => h.version))
-  for (const [i, h] of old.heads.entries()) {
-    const n = now.heads[i]
-    same(`head ${h.version}`, [h.short, h.month, h.added], [n?.short, n?.month, n?.added])
-  }
   same('order before Show', old.order.before, now.ranked.map((r) => r.key))
   same('order after Show', old.order.after, now.rows.map((r) => r.key))
   same('total and shown', [old.total, old.shown], [now.ranked.length, now.rows.length])
   same('more (F17 under Featured)', stepFrom(old.more, featured, old.shown), now.more ? [now.more.value, now.more.text] : null)
-  same('measured on one release only', old.dropped, now.dropped)
-  same('counts', old.counts, now.counts.map(({ version, up, down, compared }) => ({ version, up, down, compared })))
-  for (const r of old.ranked) {
-    const n = now.ranked.find((x) => x.key === r.key)
-    if (!n) {
-      found.push(`row ${r.key}: none`)
-      continue
-    }
-    same(`row ${r.key}: model, count, releases`, [r.model, r.n, r.measured], [n.model, n.n, n.measured])
-    for (const c of r.cells) {
-      const x = n.cells.get(c.version)
-      same(`row ${r.key} ${c.version}: run, bound`, [c.run, c.ge], [x?.run, x?.ge])
-      close(`row ${r.key} ${c.version}: value`, c.v, x?.v ?? NaN)
-      const text = old.texts[r.key]?.[c.version]
-      if (text !== undefined) same(`row ${r.key} ${c.version}: value text`, text, x?.text)
-    }
-    same(`row ${r.key}: releases with a step`, r.steps.map((s) => s.version), [...n.cells.values()].filter((c) => c.step).map((c) => c.version))
-    for (const s of r.steps) {
-      const x = n.cells.get(s.version)?.step
-      // Codex #2: the release the step is taken against, as recorded; Codex #1: the class and its glyph, not the tint.
-      same(`row ${r.key} ${s.version}: previous, class, glyph, text`, [s.previous, s.class, glyphOf(s.class), s.text], [x?.previous, x?.change, x?.glyph, x?.text])
-      close(`row ${r.key} ${s.version}: step`, s.value, x?.k ?? NaN)
-    }
-    same(`row ${r.key}: Total's class, glyph, text, first and last`, [r.total.class, glyphOf(r.total.class), r.total.text, r.total.first, r.total.last], [n.total.change, n.total.glyph, n.total.text, n.total.first, n.total.last])
-    close(`row ${r.key}: Total`, r.total.value, n.total.k)
-  }
   return { counted, found }
 }
 
@@ -83,7 +51,7 @@ const gridOf = (l: ReleasesLink) => {
 const FEATURED_HIDES_ALL = 'D143, D149 (8): rows are ranked and the featured list hides them all; the old page said no model was measured'
 const GRID_LINKS = LINKS.filter((l) => l.facts.grid !== null)
 
-describe('every reference link of both sets: the grid equals the old page\'s', () => {
+describe('every reference link of both sets: the grid\'s order, Show and "more" equal the old page\'s', () => {
   it('reads every link but the one where the old page failed', () => {
     expect(GRID_LINKS.length).toBe(LINKS.length - 1)
     expect(LINKS.filter((l) => l.facts.grid === null).map((l) => l.name)).toEqual(['metric constructor {old-fails}'])
@@ -100,34 +68,14 @@ describe('every reference link of both sets: the grid equals the old page\'s', (
         expect(old.empty, FEATURED_HIDES_ALL).toBe('No RNGD model was measured on two or more releases for this selection.')
         expect(grid.empty).toBe('No featured model was measured on two or more releases for this selection.')
       } else expect(grid.empty ?? null).toBe(old.empty)
-      // Every run loaded by shape gives the old page's value at the shape (releases.js:45).
-      for (const e of link.facts.evaluated.filter((x) => x.points > 0)) {
-        const v = grid.values.get(e.run)
-        expect(v === null ? null : v?.v ?? null, e.run).toSatisfy((x: number | null) => (x === null ? e.v === null : e.v !== null && near(x, e.v)))
-        if (e.v !== null) expect(v?.ge).toBe(e.ge)
-      }
     })
   }
 })
 
 describe('the comparison covers the gate\'s cases', () => {
   const all = GRID_LINKS.map((l) => ({ link: l, ...gridOf(l), ...compareGrid(l.facts.grid as OldGrid, gridOf(l).grid, gridOf(l).s.show === 'featured') }))
-  const steps = GRID_LINKS.flatMap((l) => (l.facts.grid as OldGrid).ranked.flatMap((r) => r.steps.map((s) => ({ s, r, l }))))
   it('compares a fixed number of facts (a skipped link or fact changes it)', () => {
     expect(all.reduce((n, x) => n + x.counted, 0)).toBe(COUNTED)
-  })
-  it('steps of all three classes; a step against a release that is not the column before (Codex #2)', () => {
-    for (const c of ['up', 'down', 'inside']) expect(steps.some((x) => x.s.class === c)).toBe(true)
-    const gap = steps.filter(({ s, l }) => {
-      const v = (l.facts.grid as OldGrid).versions
-      return v[v.indexOf(s.version) - 1] !== s.previous
-    })
-    expect(gap.length).toBeGreaterThan(0)
-  })
-  it('Total from a first release that is not the oldest column; "≥" cells; a layout run filling a cell', () => {
-    expect(GRID_LINKS.some((l) => (l.facts.grid as OldGrid).ranked.some((r) => r.total.first !== (l.facts.grid as OldGrid).versions[0]))).toBe(true)
-    expect(GRID_LINKS.some((l) => (l.facts.grid as OldGrid).ranked.some((r) => r.cells.some((c) => c.ge)))).toBe(true)
-    expect(GRID_LINKS.some((l) => (l.facts.grid as OldGrid).ranked.some((r) => r.cells.some((c) => /-tp\d+-dp\d+_/.test(c.run))))).toBe(true)
   })
   it('the featured list hiding every ranked row is seen, and only the empty line differs there', () => {
     expect(all.filter((x) => x.grid.ranked.length > 0 && x.grid.rows.length === 0).map((x) => x.link.name).length).toBeGreaterThan(0)
@@ -141,7 +89,8 @@ describe('the comparison covers the gate\'s cases', () => {
   })
 })
 // The number of facts compared over every grid link (see the test above); set from a run, changed only with a reason.
-const COUNTED = 29119
+// 29119 until the source-data checks (21 Dec) took over every fact but the four compareGrid keeps: 115 links × 4.
+const COUNTED = 460
 
 describe('builder question 4: the old releases.js runs in Node and reproduces the page the reader read', () => {
   // Before made-up indexes rely on it: on every link, the old code in Node (old-viewer.testing.ts) at the old address

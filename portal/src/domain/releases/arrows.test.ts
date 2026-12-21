@@ -1,13 +1,15 @@
 // The arrows view's rules (slice 6, plan task 5; D141, plan review Codex #8, #9, #18). Expected places: for made-up
 // rows, worked out by hand in each test; on every reference link whose old page ranks by Total, the places the
-// independent oracle (arrow-oracle.testing.ts) works out from the old page's own values, as task 1's reader captured
-// them, never from what arrowRows gives the renderer (Codex #9).
+// independent oracle (arrow-oracle.testing.ts) works out from the source data's values (source.testing.ts; until 21 Dec
+// the old page's values as task 1's reader captured them), in the old page's order, never from what arrowRows gives the
+// renderer (Codex #9).
 import { describe, expect, it } from 'vitest'
 import { arrowPairs, arrowRows, trackPlace, type Arrows } from './arrows'
 import { oraclePlaces, type OraclePlaces, type OracleRow } from './arrow-oracle.testing'
 import type { ReleaseCell, ReleaseHead, ReleaseRow } from './grid'
 import { releaseGrid } from './grid'
 import { LINKS, loadedFor, SETS, type OldGrid, type ReleasesLink } from './releases.testing'
+import { sourceOf, type Expected } from './source.testing'
 import { readReleases, resolveReleases } from './state'
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
@@ -189,20 +191,22 @@ const arrowLinks = LINKS.filter((l) => {
   const g = l.facts.grid
   return g !== null && !l.facts.settings.point && l.facts.settings.sort === 'total' && g.order.after.length > 0
 })
-const oracleRowsOf = (g: OldGrid): OracleRow[] =>
+// Each row shown, in the old page's order, with the values the source data gives it (source.testing.ts; 21 Dec: the
+// values no longer come from the old page's capture, only the order does).
+const oracleRowsOf = (g: OldGrid, x: Expected): OracleRow[] =>
   g.order.after.map((key) => {
-    const r = g.ranked.find((x) => x.key === key)
-    if (!r) throw new Error(`no ranked row ${key}`)
-    return { key, measured: r.measured, values: Object.fromEntries(r.cells.map((c) => [c.version, c.v])) }
+    const r = x.rows.get(key)
+    if (!r) throw new Error(`no row ${key} in the source data`)
+    return { key, measured: r.measured, values: Object.fromEntries(r.measured.map((v) => [v, r.cells.get(v)?.v as number])) }
   })
-function arrowsOf(l: ReleasesLink): { arrows: Arrows; applied: string | undefined; sort: string } {
+function arrowsOf(l: ReleasesLink): { arrows: Arrows; applied: string | undefined; sort: string; x: Expected } {
   const settings = l.tags.arrows ? l.settings : { ...l.settings, view: 'arrows' }
   const s = resolveReleases(SETS[l.set].index, SETS[l.set].featured, readReleases(settings), settings)
   const grid = releaseGrid(s, loadedFor(l.set, s.toLoad))
-  return { arrows: arrowRows(grid, s.metric.higher), applied: s.view.applied, sort: s.sort.applied }
+  return { arrows: arrowRows(grid, s.metric.higher), applied: s.view.applied, sort: s.sort.applied, x: sourceOf(l.set, settings, s.shape) }
 }
 
-describe('every reference link ranked by Total: the arrows equal the oracle\'s places from the old page\'s values', () => {
+describe('every reference link ranked by Total: the arrows equal the oracle\'s places from the source data\'s values', () => {
   it('covers both sets, every {arrows} link on a grid metric, and the geometry cases Codex #9 names', () => {
     expect(arrowLinks.filter((l) => l.set === 'six').length).toBeGreaterThan(5)
     const arrowsTagged = LINKS.filter((l) => l.tags.arrows && !l.facts.settings.point)
@@ -214,25 +218,24 @@ describe('every reference link ranked by Total: the arrows equal the oracle\'s p
   for (const link of arrowLinks) {
     it(`${link.set}: ${link.name}`, () => {
       const g = link.facts.grid as OldGrid
-      const { arrows, applied, sort } = arrowsOf(link)
+      const { arrows, applied, sort, x } = arrowsOf(link)
       expect([applied, sort]).toEqual(['arrows', 'total'])
-      const o = oraclePlaces(oracleRowsOf(g), link.facts.settings.higher)
+      const o = oraclePlaces(oracleRowsOf(g, x), x.m.higher)
       // The order (Codex #8: by Total, as the old page at the address without `sort`).
       expect(arrows.rows.map((r) => r.key)).toEqual(g.order.after)
       expect(near(Math.log10(arrows.axis.reach), o.extent), 'reach').toBe(true)
       expect(near(arrows.axis.band.from, o.strip.from) && near(arrows.axis.band.to, o.strip.to), 'strip').toBe(true)
       for (const [i, r] of arrows.rows.entries()) {
-        const x = o.rows[i] as OraclePlaces['rows'][number]
-        expect(near(r.one, x.dot), `${r.key} dot`).toBe(true)
-        expect(near(r.head, x.head), `${r.key} head: ${r.head} against ${x.head}`).toBe(true)
-        expect(r.ticks.map((t) => t.version)).toEqual(x.between.map((b) => b.version))
+        const p = o.rows[i] as OraclePlaces['rows'][number]
+        expect(near(r.one, p.dot), `${r.key} dot`).toBe(true)
+        expect(near(r.head, p.head), `${r.key} head: ${r.head} against ${p.head}`).toBe(true)
+        expect(r.ticks.map((t) => t.version)).toEqual(p.between.map((b) => b.version))
         for (const [j, t] of r.ticks.entries()) {
-          const b = x.between[j] as { k: number; at: number }
+          const b = p.between[j] as { k: number; at: number }
           expect(near(t.k, b.k) && near(t.at, b.at), `${r.key} ${t.version}: ${t.k} at ${t.at}, against ${b.k} at ${b.at}`).toBe(true)
         }
-        // The head is at Total as the old page worked it out.
-        const old = g.ranked.find((y) => y.key === r.key)
-        expect(near(r.head, trackPlace(old?.total.value ?? NaN, arrows.axis.reach))).toBe(true)
+        // The head is at Total as the source data gives it.
+        expect(near(r.head, trackPlace(x.rows.get(r.key)?.total.k ?? NaN, arrows.axis.reach))).toBe(true)
       }
     })
   }
@@ -241,9 +244,9 @@ describe('every reference link ranked by Total: the arrows equal the oracle\'s p
 type OraclePlacesRow = OraclePlaces['rows'][number]
 describe('the six set\'s geometry cases, by name (Codex #9)', () => {
   const link = LINKS.find((l) => l.name === 'six: arrows, show all {arrows}') as ReleasesLink
-  const { arrows } = arrowsOf(link)
+  const { arrows, x } = arrowsOf(link)
   const row = (key: string) => arrows.rows.find((r) => r.key === key)
-  const o = oraclePlaces(oracleRowsOf(link.facts.grid as OldGrid), true)
+  const o = oraclePlaces(oracleRowsOf(link.facts.grid as OldGrid, x), true)
   const orow = (key: string) => o.rows.find((r) => r.key === key) as OraclePlacesRow
   it('the excursion\'s 1.53× tick lies past its head (1.10×), where the oracle puts it', () => {
     const r = row('s6-excursion|8')

@@ -1,0 +1,357 @@
+// For tests only: what the source data says, worked out again from the index and the run files by rules written once,
+// here, for the source-data checks (21 Dec, parity retired as a gate; briefs/source-data-checks.md). Each page's
+// `source.test.ts` compares the portal's output with these. The point: the expected value comes from the runs the page
+// reads, by an independent and minimal computation, never from the portal's own domain code that produces the drawn
+// value. So this file imports nothing from src/domain/ (only the data types; the run files are read by the data
+// layer's decoder, which is the input the page is given, not the code under test), and it is written in its own terms:
+// a fault in how the portal selects, reads, rounds, counts or words a value cannot also be here.
+//
+// The rules are the old viewer's, as the decisions keep them (common.js:166-247, 258-267, 332-335; D132-D138).
+import type { Point, RunSummary } from '../data/types'
+
+// ---- formatting rules, each stated once --------------------------------------------------------------------------------
+
+/**
+ * A figure as the pages write it (the old `fmt`):
+ * - nothing that is not a finite number: "—";
+ * - 0: "0";
+ * - 1000 or more either way, or a whole number: rounded, with thousands commas ("1,912");
+ * - from 100: no decimal; from 10: one; from 1: two; below 1: three.
+ */
+export function figure(v: unknown): string {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—'
+  if (v === 0) return '0'
+  const size = Math.abs(v)
+  if (size >= 1000 || v % 1 === 0) return Math.round(v).toLocaleString('en-US')
+  const decimals = size >= 100 ? 0 : size >= 10 ? 1 : size >= 1 ? 2 : 3
+  return v.toFixed(decimals)
+}
+
+/**
+ * A multiple k, oriented so above 1 is better, as text: two decimals and "×" ("1.13×"). Where lower is better: "1.13×
+ * faster" above 1, and below 1 its inverse "1.25× slower"; no word within 0.005 of 1. A bound's mark ("≥", "≤") goes
+ * before the figure.
+ */
+export function multipleWords(k: number, higher: boolean, mark = ''): string {
+  if (higher || Math.abs(k - 1) < 0.005) return `${mark}${k.toFixed(2)}×`
+  return k > 1 || k === 1 ? `${mark}${k.toFixed(2)}× faster` : `${mark}${(1 / k).toFixed(2)}× slower`
+}
+
+/** The ±2% band (D134): above 1.02 better, below 0.98 worse, the edges included inside. */
+export type Mark = 'up' | 'down' | 'inside'
+export function bandOf(k: number): Mark {
+  return k > 1.02 ? 'up' : k < 0.98 ? 'down' : 'inside'
+}
+export const GLYPH_OF: Readonly<Record<Mark, string>> = { up: '▲', down: '▼', inside: '' }
+export const SAID_OF: Readonly<Record<Mark, string>> = { up: 'better than', down: 'worse than', inside: 'about the same as' }
+
+/** Two numbers agree to 12 significant digits: a relative difference below 5e-12 (zero only with zero). */
+export function agree(a: number | null | undefined, b: number | null | undefined): boolean {
+  if (a === null || a === undefined || b === null || b === undefined) return a === b
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return Object.is(a, b)
+  return Math.abs(a - b) <= 5e-12 * Math.max(Math.abs(a), Math.abs(b))
+}
+
+// ---- the index ---------------------------------------------------------------------------------------------------------
+
+/** furiosa-llm releases and other versions: "2026.5.0b3" is older than "2026.5.0rc1", older than "2026.5.0". */
+export function olderFirst(a: string, b: string): number {
+  const parts = (v: string) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(a|b|rc)?(\d+)?/.exec(v)
+    if (!m) return [0, 0, 0, 3, 0]
+    const pre = m[4] === 'a' ? 0 : m[4] === 'b' ? 1 : m[4] === 'rc' ? 2 : 3
+    return [Number(m[1]), Number(m[2]), Number(m[3]), pre, m[4] ? Number(m[5] ?? 0) : 0]
+  }
+  const x = parts(a)
+  const y = parts(b)
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return (x[i] as number) - (y[i] as number)
+  return 0
+}
+
+/**
+ * The runs the generation pages compare: as configured (kind baseline, no changed server option), Text or Image + text,
+ * and of runs that measured the same thing (all but the date alike) only the newest by its date as text, the first on
+ * a tie. The newest takes the place of the measurement's first run in the index; the order is otherwise the index's.
+ */
+export function generationRunsOf(runs: readonly RunSummary[]): RunSummary[] {
+  const slots: string[] = []
+  const newest = new Map<string, RunSummary>()
+  for (const r of runs) {
+    if (r.kind !== 'baseline' || r.variant || (r.task !== 'text' && r.task !== 'image-text')) continue
+    const same = JSON.stringify([r.hw, r.n, r.layout, r.backend, r.ver, r.kind, r.task, r.model, r.variant])
+    const held = newest.get(same)
+    if (!held) slots.push(same)
+    if (!held || (r.date ?? '') > (held.date ?? '')) newest.set(same, r)
+  }
+  return slots.map((k) => newest.get(k) as RunSummary)
+}
+
+export const isRngd = (hw: string) => hw.indexOf('RNGD') >= 0
+
+// ---- a run's points ------------------------------------------------------------------------------------------------------
+
+/** A run's points at a shape ("1024/1024", "768/1024@512x512", "512/0#16"), by concurrency, smallest first. */
+export function pointsOfShape(points: readonly Point[], shape: string): Point[] {
+  const [pair = '', per] = shape.split('#')
+  const [sizes = '', image = ''] = pair.split('@')
+  const [isl, osl] = sizes.split('/').map(Number)
+  return points
+    .filter((p) => p.isl === isl && p.osl === osl && String(p.image || '') === image && (!Number(per) || p.batch === Number(per)))
+    .sort((a, b) => Number(a.conc) - Number(b.conc))
+}
+
+// A recorded value read as a figure: only a number is one (text, null, true are none).
+const asRecorded = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+// Arithmetic on a recorded value, as the old JavaScript does it (Number(): null is 0, text its number).
+const n = (v: unknown): number => Number(v)
+const orNone = (v: number): number | null => (Number.isFinite(v) ? v : null)
+
+/** What a value is read against: the SLO (tok/s per user), the rack's kW, and a hardware's 8-card server kW. */
+export interface Against {
+  slo: number
+  rackKw: number
+  serverKw(hw: string): number | undefined
+}
+
+/** One value per run at a shape, and whether it is a lower bound (the largest batch still met the SLO). */
+export interface Valued {
+  v: number | null
+  ge: boolean
+}
+
+/**
+ * The ten generation metrics, each read from a run's points at a shape (in concurrency order):
+ * - `value`: the one value per run (none where nothing can be read);
+ * - `perBatch`: the reading at each batch, for the metrics that have one;
+ * - `higher`: higher is better.
+ */
+export interface SourceMetric {
+  higher: boolean
+  value(points: readonly Point[], run: RunSummary, at: Against): Valued | null
+  perBatch?: (p: Point, run: RunSummary) => number | null
+  /** Where the single value is read, for the per-batch metrics ("the peak", "batch 1"). */
+  readAt?: string
+}
+
+const okOnly = (points: readonly Point[]) => points.filter((p) => p.ok)
+// The OK point with the most output; the first of a tie.
+function peak(points: readonly Point[]): Point | undefined {
+  let best: Point | undefined
+  for (const p of okOnly(points)) if (best === undefined || n(p.out) > n(best.out)) best = p
+  return best
+}
+// The OK point recorded at concurrency 1 (the number 1).
+const batchOne = (points: readonly Point[]) => okOnly(points).find((p) => p.conc === 1)
+const read = (p: Point | undefined, f: (p: Point) => number | null): Valued | null => (p ? { v: f(p), ge: false } : null)
+
+// Tokens per second per kW of an 8-card server, read on TPS per user (output ÷ concurrency) at the SLO, on the line
+// between the two neighbouring points (in TPS-per-user order) that hold it. Faster than the SLO at every point: the
+// fastest point's value as a lower bound; slower at every point: 0.
+function perKwAtSlo(points: readonly Point[], run: RunSummary, at: Against): Valued | null {
+  const kw = at.serverKw(run.hw)
+  if (!kw || !(at.slo > 0)) return null
+  const line = okOnly(points)
+    .map((p) => ({ speed: n(p.out) / n(p.conc), y: (8 * (n(p.out) / run.n)) / kw }))
+    .sort((a, b) => a.speed - b.speed)
+  if (!line.length) return null
+  const slowest = line[0] as { speed: number; y: number }
+  const fastest = line[line.length - 1] as { speed: number; y: number }
+  if (at.slo > fastest.speed) return { v: 0, ge: false }
+  if (at.slo < slowest.speed) return { v: slowest.y, ge: true }
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1] as { speed: number; y: number }
+    const b = line[i] as { speed: number; y: number }
+    if (a.speed <= at.slo && at.slo <= b.speed) return { v: a.y + ((b.y - a.y) * (at.slo - a.speed)) / (b.speed - a.speed || 1), ge: false }
+  }
+  return { v: fastest.y, ge: false }
+}
+
+// Users on 8 cards at the SLO: the most concurrent users still at or above it. None meets it: 0. The last OK batch
+// meets it: that batch's concurrency, a lower bound. Else the largest concurrency where TPS per user crosses the SLO
+// between two neighbouring OK batches, on the line between them. Then × 8 ÷ the devices measured.
+function usersOn8(points: readonly Point[], run: RunSummary, slo: number): Valued | null {
+  const ok = okOnly(points)
+  if (!ok.length || !(slo > 0)) return null
+  const speed = ok.map((p) => n(p.out) / n(p.conc))
+  const conc = ok.map((p) => n(p.conc))
+  let users: Valued
+  if (speed.every((s) => !(s >= slo))) users = { v: 0, ge: false }
+  else if ((speed[speed.length - 1] as number) >= slo) users = { v: conc[conc.length - 1] as number, ge: true }
+  else {
+    let most: number | null = null
+    for (let i = 1; i < ok.length; i++) {
+      const s0 = speed[i - 1] as number
+      const s1 = speed[i] as number
+      if (s0 === s1 || (s0 - slo) * (s1 - slo) > 0) continue
+      const c0 = conc[i - 1] as number
+      const crossing = c0 + ((slo - s0) / (s1 - s0)) * ((conc[i] as number) - c0)
+      most = most === null || crossing > most ? crossing : most
+    }
+    users = { v: most ?? 0, ge: false }
+  }
+  return { v: ((users.v as number) * 8) / run.n, ge: users.ge }
+}
+
+const perServer8 = (v: unknown, run: RunSummary) => (v === null || v === undefined ? null : orNone((n(v) * 8) / run.n))
+const perWatt = (p: Point) => (n(p.power) > 0 ? orNone(n(p.out) / n(p.power)) : null)
+
+export const SOURCE_METRICS: Readonly<Record<string, SourceMetric>> = {
+  tpkw: { higher: true, value: (pts, run, at) => perKwAtSlo(pts, run, at) },
+  rack: {
+    higher: true,
+    value(pts, run, at) {
+      const kw = at.serverKw(run.hw)
+      const u = usersOn8(pts, run, at.slo)
+      if (!kw || !u) return null
+      return { v: Math.floor(at.rackKw / kw + 1e-9) * (u.v as number), ge: u.ge }
+    },
+  },
+  users: { higher: true, value: (pts, run, at) => usersOn8(pts, run, at.slo) },
+  tps: { higher: true, readAt: 'the peak', value: (pts) => read(peak(pts), (p) => asRecorded(p.out)), perBatch: (p) => asRecorded(p.out) },
+  total: {
+    higher: true,
+    readAt: 'the peak',
+    value: (pts) => {
+      const p = peak(pts)
+      return p && p.total ? { v: asRecorded(p.total), ge: false } : null
+    },
+    perBatch: (p) => asRecorded(p.total),
+  },
+  out: { higher: true, readAt: 'the peak', value: (pts, run) => read(peak(pts), (p) => orNone((n(p.out) * 8) / run.n)), perBatch: (p, run) => perServer8(p.out, run) },
+  tpw: {
+    higher: true,
+    readAt: 'the peak',
+    value: (pts) => {
+      const p = peak(pts)
+      return p && n(p.power) > 0 ? { v: perWatt(p), ge: false } : null
+    },
+    perBatch: perWatt,
+  },
+  tpu: { higher: true, readAt: 'batch 1', value: (pts) => read(batchOne(pts), (p) => asRecorded(p.out)), perBatch: (p) => orNone(n(p.out) / n(p.conc)) },
+  tpot: { higher: false, readAt: 'batch 1', value: (pts) => read(batchOne(pts), (p) => asRecorded(p.tpot50)), perBatch: (p) => asRecorded(p.tpot50) },
+  ttft: { higher: false, readAt: 'batch 1', value: (pts) => read(batchOne(pts), (p) => asRecorded(p.ttft50)), perBatch: (p) => asRecorded(p.ttft50) },
+}
+
+// Embedding and Rerank: input tokens per second, the total where recorded above zero, else pairs/s × the ISL (rerank
+// records no usage); the reading at the OK point where it is largest above zero, the first of a tie.
+const inputTps = (p: Point) => (n(p.total) > 0 ? n(p.total) : n(p.seq) > 0 ? orNone(n(p.seq) * n(p.isl)) : null)
+function largest(points: readonly Point[], f: (p: Point) => number | null): Valued | null {
+  let best: Point | undefined
+  for (const p of okOnly(points)) if (Number(f(p)) > 0 && (best === undefined || Number(f(p)) > Number(f(best)))) best = p
+  return best ? { v: f(best), ge: false } : null
+}
+export const POOLING_METRICS: Readonly<Record<string, SourceMetric>> = {
+  etps: { higher: true, readAt: 'the peak', value: (pts) => largest(pts, inputTps), perBatch: inputTps },
+  epairs: { higher: true, readAt: 'the peak', value: (pts) => largest(pts, (p) => asRecorded(p.seq)), perBatch: (p) => asRecorded(p.seq) },
+  erps: { higher: true, readAt: 'the peak', value: (pts) => largest(pts, (p) => asRecorded(p.reqps)), perBatch: (p) => asRecorded(p.reqps) },
+  e2el: { higher: false, readAt: 'batch 1', value: (pts) => read(batchOne(pts), (p) => asRecorded(p.e2el50)), perBatch: (p) => asRecorded(p.e2el50) },
+  e2el99: { higher: false, readAt: 'batch 1', value: (pts) => read(batchOne(pts), (p) => asRecorded(p.e2el99)), perBatch: (p) => asRecorded(p.e2el99) },
+}
+
+/** Each metric's title and its "How this is calculated" sentence (common.js:419-438), for the pages that name them. */
+const atSlo = (slo: number) => `every user at ≥ ${slo} tok/s`
+export const METRIC_WORDS: Readonly<Record<string, (slo: number, rackKw: number) => { title: string; how: string }>> = {
+  tpkw: (slo) => ({ title: `Throughput per kW, ${atSlo(slo)}`, how: `Output tokens/s per kW of an 8-card server, read at the batch where each user still gets ${slo} tok/s.` }),
+  rack: (slo, rack) => ({ title: `Users per ${rack} kW rack, ${atSlo(slo)}`, how: 'Whole 8-card servers that fit in the rack × users per server at the SLO (servers rounded down).' }),
+  users: (slo) => ({ title: `Users per 8-card server, ${atSlo(slo)}`, how: `Most concurrent users still at ≥ ${slo} tok/s, scaled to 8 cards (× 8 ÷ devices measured).` }),
+  tps: () => ({ title: 'Output throughput', how: "Output tokens/s as measured on the run's devices." }),
+  total: () => ({ title: 'Total throughput (input + output)', how: 'Input + output tokens/s as measured.' }),
+  out: () => ({ title: 'Output throughput per 8-card server', how: 'Output tokens/s × 8 ÷ devices measured.' }),
+  tpw: () => ({ title: 'Output tokens per watt', how: 'Output tokens/s ÷ card power measured during the run.' }),
+  tpu: () => ({ title: 'Speed each user sees', how: 'Output tokens/s per request (output ÷ batch).' }),
+  tpot: () => ({ title: 'Time per output token', how: 'Median TPOT in ms, lower is better.' }),
+  ttft: () => ({ title: 'Time to first token', how: 'Median TTFT in s, lower is better.' }),
+  etps: () => ({ title: 'Input throughput', how: 'Input tokens/s at the best concurrency; there are no output tokens.' }),
+  epairs: () => ({ title: 'Documents scored per second', how: 'Query-document pairs/s at the best concurrency.' }),
+  erps: () => ({ title: 'Requests per second', how: 'Requests completed per second at the best concurrency.' }),
+  e2el: () => ({ title: 'Request latency', how: 'Median time from request to full response at concurrency 1, lower is better.' }),
+  e2el99: () => ({ title: 'Request latency, p99', how: '99th-percentile time from request to full response at concurrency 1, lower is better.' }),
+}
+/** The per-batch chart's value axis, by metric. */
+export const PER_BATCH_AXIS: Readonly<Record<string, string>> = {
+  tps: 'Output TPS',
+  total: 'Total TPS (input + output)',
+  out: 'Output TPS · per 8-card server',
+  tpw: 'Output TPS / W',
+  tpu: 'TPS / User',
+  tpot: 'TPOT p50 (ms)',
+  ttft: 'TTFT p50 (s)',
+  etps: 'Total TPS',
+  epairs: 'Pairs / s',
+  erps: 'RPS',
+  e2el: 'E2EL p50 (s)',
+  e2el99: 'E2EL p99 (s)',
+}
+export const SLO_METRICS: ReadonlySet<string> = new Set(['tpkw', 'rack', 'users'])
+export const POWER_METRICS: ReadonlySet<string> = new Set(['tpkw', 'rack'])
+
+/** A shape in words: "1024/1024", "768/1024 · 512² image", "ISL 512 · 16 texts / request", "ISL 256 · 10 documents / query". */
+export function shapeWords(shape: string, task: string): string {
+  const [pair = '', per] = shape.split('#')
+  const [sizes = '', image] = pair.split('@')
+  if (Number(per)) {
+    const isl = sizes.split('/')[0]
+    const k = Number(per)
+    return `ISL ${isl} · ${task === 'rerank' ? `${k} documents / query` : k === 1 ? '1 text / request' : `${k} texts / request`}`
+  }
+  if (!image) return sizes
+  const [w, h] = image.split('x')
+  return `${sizes} · ${w === h ? `${w}²` : `${w}×${h}`} image`
+}
+
+/** A hardware's name (D87): RNGD, RTX PRO 6000, else as the data has it with spaces for dashes. A backend's: vLLM. */
+export function hardwareName(hw: string): string {
+  if (isRngd(hw)) return 'RNGD'
+  if (/RTX/.test(hw) && hw.toUpperCase().replace(/[^A-Z0-9]/g, '').includes('RTXPRO6000')) return 'RTX PRO 6000'
+  return hw.split('-').join(' ')
+}
+export const backendName = (b: string) => (b === 'vllm' ? 'vLLM' : b)
+
+/**
+ * How much better `b` is than `a` on a per-batch metric, oriented so above 1 is `b` better: the geometric mean, over the
+ * batches both measured with a reading above zero, of b's reading over a's (a's over b's where lower is better). A batch
+ * recorded twice is read at its last OK record. None where no batch gives such a pair.
+ */
+export function geometricMean(m: SourceMetric, a: readonly Point[], aRun: RunSummary, b: readonly Point[], bRun: RunSummary): number | null {
+  const each = m.perBatch
+  if (!each) return null
+  const byBatch = (points: readonly Point[], run: RunSummary) => {
+    const out = new Map<string, number | null>()
+    for (const p of points) if (p.ok) out.set(String(p.conc), each(p, run))
+    return out
+  }
+  const x = byBatch(a, aRun)
+  const y = byBatch(b, bRun)
+  let sum = 0
+  let count = 0
+  for (const [batch, va] of x) {
+    const vb = y.get(batch) ?? null
+    if (va === null || vb === null || !(va > 0) || !(vb > 0)) continue
+    sum += Math.log(m.higher ? vb / va : va / vb)
+    count++
+  }
+  return count ? Math.exp(sum / count) : null
+}
+
+// ---- address values ------------------------------------------------------------------------------------------------------
+
+/** A number the address gives, used when above zero, else the default (SLO 20, rack 15 kW, RNGD's server 3 kW). */
+export function aboveZeroOr(raw: unknown, fallback: number): number {
+  const v = Number(raw)
+  return v > 0 ? v : fallback
+}
+
+// ---- server power ------------------------------------------------------------------------------------------------------
+
+/** A hardware's family for its 8-card server power, and the address key that changes it (`kw_<family>`). */
+export const familyOf = (hw: string) => (isRngd(hw) ? 'rngd' : hw.includes('H200') ? 'h200' : hw.includes('H100') ? 'h100' : hw.includes('RTX') ? 'rtx' : 'other')
+/** Each family's 8-card server in kW when the address names none above zero; no figure for any other hardware. */
+export const SERVER_KW: Readonly<Record<string, number>> = { rngd: 3, rtx: 6.5, h100: 10.2, h200: 10.2 }
+/** A hardware's 8-card server kW as an address sets it: its family's `kw_` when above zero, else the default. */
+export function serverKwOf(settings: Readonly<Record<string, string>>): (hw: string) => number | undefined {
+  return (hw) => {
+    const f = familyOf(hw)
+    const v = aboveZeroOr(settings[`kw_${f}`], SERVER_KW[f] ?? Number.NaN)
+    return Number.isNaN(v) ? undefined : v
+  }
+}

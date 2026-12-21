@@ -1,6 +1,7 @@
 // RNGD vs GPU's ranking, bars and words on every reference link (slice 5, plan task 5; the slice's own gate): the order,
-// each multiple with its mark, each value with its bound, the bars, notes, tiles, per-batch chart and the panel's words
-// worked out by rank.ts, batches.ts and words.ts, against what the old page showed and worked out (task 1's reader,
+// Show and the step, each side's run, the bars, notes, tiles, the pick and the key worked out by rank.ts, batches.ts and
+// words.ts (the values, multiples, words and per-batch chart are held by source.test.ts against the source data since
+// 21 Dec), against what the old page showed and worked out (task 1's reader,
 // through summary-rank.sample.json). Numbers within 1e-9, text character for character after D87's renaming; the only
 // differences allowed are D100's, each named by its reason.
 import { describe, expect, it } from 'vitest'
@@ -12,20 +13,41 @@ import { HARDWARE, INDEX, sampleFile } from './summary.testing'
 const runs = new Map(INDEX.runs.map((r) => [r.id, r]))
 const runOf = (id: string) => runs.get(id) as RunSummary
 const LISTED: ReadonlySet<string> = new Set(Object.values(REASONS))
-const unexpected = (found: readonly RankDifference[]) => found.filter((f) => !f.accepted || !LISTED.has(f.accepted))
+// The facts the source-data checks hold (source.test.ts, 21 Dec): compared there with what the index and the run files
+// say, so no longer with the old page here. Kept here: the order, Show and the step, the run each side reads, the bar
+// scale and lengths, the notes after a name, the colour from 1×, the tiles, the pick, its heading, the legend, the key,
+// the axis titles and the empty lines.
+const HELD: readonly RegExp[] = [
+  /^ranked .*: the per-batch, single-value and ranking ratios/, // values
+  /^the ranked total$/, // counts
+  /: both values with their "≥" and count$/, // precision
+  /: the multiple with its mark$/, // precision
+  /: the bound \(/, // precision
+  /^the title$/, // titles
+  /^the caption$/, // captions
+  /^"How this is calculated"/, // notes
+  /^the chart's series names$/, // axis ticks (the per-batch chart)
+  /^the batches drawn$/, // axis ticks
+  /^b\d+: /, // axis ticks
+  /^"No measured batches\."$/, // axis ticks
+]
+const held = (fact: string) => HELD.some((h) => h.test(fact))
+// The listed differences that were only ever about held facts: required there by the source-data checks' exact text.
+const HELD_REASONS: ReadonlySet<string> = new Set([REASONS.space, REASONS.dash, REASONS.hints, REASONS.kwOther, REASONS.lower, REASONS.series, REASONS.label, REASONS.method])
+const unexpected = (found: readonly RankDifference[]) => found.filter((f) => !held(f.fact) && (!f.accepted || !LISTED.has(f.accepted)))
 // D90, D100 (5), Codex #9: the old page at a dev=best address on Embedding or Rerank applied Best per side while its
 // control read "Same as RNGD"; the new page applies Same as RNGD, and equals the old page at dev=match, the link's pair.
 const pairOf = (name: string) => RANK_LINKS.find((l) => l.name === name.replace(' (same address)', ', against Same as RNGD'))
 
-describe('every reference link: the ranking, the bars and the words equal the old page\'s, but for D100\'s differences', () => {
+describe('every reference link: the order, Show, the bars, notes, tiles and pick equal the old page\'s, but for D100\'s differences', () => {
   for (const link of RANK_LINKS) {
     it(link.name, () => {
       const now = newRankFacts(INDEX, link.featured, link.settings, sampleFile)
       const poolingBest = asksPoolingBest(link.settings, now) && poolingBestApplied(link.old)
       const against = poolingBest ? pairOf(link.name)?.old : link.old
       expect(against, `the old facts to compare ${link.name} with`).toBeDefined()
-      const { counted, found } = compareRankFacts(against as typeof link.old, now, HARDWARE, runOf)
-      expect(counted).toBeGreaterThan(0)
+      const { facts, found } = compareRankFacts(against as typeof link.old, now, HARDWARE, runOf)
+      expect(facts.filter((f) => !held(f.fact)).length).toBeGreaterThan(0)
       expect(unexpected(found)).toEqual([])
     })
   }
@@ -43,40 +65,19 @@ describe('F17: no step under Featured is required, not only allowed (feedback ro
   })
 })
 
-// Feedback round 1 task 12 (the `required` flag left to it by task 8): every listed difference is required, not only
-// the round's. Where one applies, the old page's way is a difference too. Two of the older ones, by putting the old
-// page's way back into what the new page worked out: D100 (10)'s one space and D100 (9)'s dash.
-describe('every listed difference is required, the older ones too (feedback round 1 task 12)', () => {
-  const compare = (link: (typeof RANK_LINKS)[number], f: (now: ReturnType<typeof newRankFacts>) => ReturnType<typeof newRankFacts>) => {
-    const now = newRankFacts(INDEX, link.featured, link.settings, sampleFile)
-    return { now: unexpected(compareRankFacts(link.old, now, HARDWARE, runOf).found), oldWay: unexpected(compareRankFacts(link.old, f(now), HARDWARE, runOf).found).map((d) => d.fact) }
-  }
-  it('D100 (10): the old two spaces before a count fail', () => {
-    const link = RANK_LINKS.find((l) => !asksPoolingBest(l.settings, newRankFacts(INDEX, l.featured, l.settings, sampleFile)) && l.old.rows.some((r) => r.values.some((v) => v.includes('  ×'))))
-    expect(link).toBeDefined()
-    const i = (link as (typeof RANK_LINKS)[number]).old.rows.findIndex((r) => r.values.some((v) => v.includes('  ×')))
-    const r = compare(link as (typeof RANK_LINKS)[number], (now) => ({ ...now, rows: now.rows.map((x, j) => (j === i ? { ...x, values: (link as (typeof RANK_LINKS)[number]).old.rows[i]!.values } : x)) }))
-    expect(r.now).toEqual([])
-    expect(r.oldWay).toEqual([`row ${i + 1} (${(link as (typeof RANK_LINKS)[number]).old.rows[i]!.model}): both values with their "≥" and count`])
-  })
-  it('D100 (9): no dash where a row has no multiple fails', () => {
-    const link = RANK_LINKS.find((l) => !asksPoolingBest(l.settings, newRankFacts(INDEX, l.featured, l.settings, sampleFile)) && l.old.rows.some((r) => r.multiple === null))
-    expect(link).toBeDefined()
-    const i = (link as (typeof RANK_LINKS)[number]).old.rows.findIndex((r) => r.multiple === null)
-    const r = compare(link as (typeof RANK_LINKS)[number], (now) => ({ ...now, rows: now.rows.map((x, j) => (j === i ? { ...x, multiple: null } : x)) }))
-    expect(r.now).toEqual([])
-    expect(r.oldWay).toEqual([`row ${i + 1} (${(link as (typeof RANK_LINKS)[number]).old.rows[i]!.model}): the multiple with its mark`])
-  })
-})
+// Feedback round 1 task 12's two required-difference tests (D100 (10)'s one space, D100 (9)'s dash) went with the facts
+// they were about: the values and the multiple as written are held by the source-data checks (source.test.ts,
+// "precision"), which require the one space and the dash outright.
 
 describe('the comparison covers the gate\'s cases', () => {
   const all = RANK_LINKS.map((l) => ({ link: l, ...compareRankFacts(l.old, newRankFacts(INDEX, l.featured, l.settings, sampleFile), HARDWARE, runOf) }))
   it('compares a fixed number of facts (a skipped link or fact changes it)', () => {
-    expect(all.reduce((n, x) => n + x.counted, 0)).toBe(17084)
+    // 17084 before the source-data checks took the facts they hold (HELD).
+    expect(all.reduce((n, x) => n + x.facts.filter((f) => !held(f.fact)).length, 0)).toBe(9073)
   })
   it('each listed difference is seen on some link, so none is listed for nothing', () => {
-    const seen = new Set(all.flatMap((x) => x.found.map((f) => f.accepted)))
-    expect([...LISTED].filter((r) => !seen.has(r))).toEqual([])
+    const seen = new Set(all.flatMap((x) => x.found.filter((f) => !held(f.fact)).map((f) => f.accepted)))
+    expect([...LISTED].filter((r) => !HELD_REASONS.has(r) && !seen.has(r))).toEqual([])
   })
   it('the cases: "≥", "≤", both bounds unmarked, no multiple, the 88 % cap, "faster", "slower", the fallback', () => {
     const rows = RANK_LINKS.flatMap((l) => l.old.rows)
@@ -91,3 +92,4 @@ describe('the comparison covers the gate\'s cases', () => {
     expect(RANK_LINKS.some((l) => l.old.context.point && l.old.ranked.some((x) => x.perBatch === null && x.single !== null))).toBe(true)
   })
 })
+

@@ -46,19 +46,7 @@ const seriesOfRuns = (runs: RunSummary[], options?: Parameters<typeof buildSerie
 const ids = (s: readonly ExplorerSeries[]) => s.map((x) => x.id)
 
 describe('buildSeries (D23)', () => {
-  it('plots every (run, batch, x, y) the old chart plotted, unrounded, on every sample link (Codex 1)', () => {
-    let n = 0
-    for (const l of OLD.links) {
-      const series = toParetoSeries(seriesOf(l))
-      for (const id of l.shown) {
-        const old = l.curves.find((c) => c.run === id)?.points ?? []
-        const ours = series.find((s) => s.id === id)?.points.map(([x, y, batch]) => [batch, x, y])
-        expect(ours, `${l.name}: ${id}`).toEqual(old)
-        n += old.length
-      }
-    }
-    expect(n).toBeGreaterThan(400)
-  })
+  // Every (run, batch, x, y) plotted on every sample link: held by source.test.ts ("values") against the run files.
   it('keeps the order given, brand or not: the resolver orders the runs (D33)', () => {
     const l = link('the default pair')
     const reversed = buildSeries(shownOf(l, [...l.shown].reverse()), 'tps_user', metric('tps_kw'), ctxOf(l))

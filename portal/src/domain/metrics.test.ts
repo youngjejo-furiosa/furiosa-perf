@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toPoint } from '../data/point'
 import type { RawPoint, RunSummary } from '../data/types'
-import { OLD, points, run } from './explorer-samples.testing'
+import { points, run } from './explorer-samples.testing'
 import { formatNumber } from './format'
 import {
   AXES, DEFAULT_AXIS, DEFAULT_METRIC, DEFAULT_SLO, findMetric, isYChoice, METRICS, metricAxisTitle, metricGroups, metricLabel, metricPhrase, scaleOf,
@@ -133,26 +133,7 @@ describe('a total per 8-card server (explorer.js:5-6)', () => {
 })
 
 describe('every Batches cell of the old page, for each metric (explorer.js:8-21, :415-417)', () => {
-  it('formats to the old cell on every sample pair, null cells, absent columns and failed batches included', () => {
-    let cells = 0
-    for (const l of OLD.links) {
-      const ctx = ctxOf(l.settings, l.y)
-      for (const [id, table] of Object.entries(l.batches)) {
-        const metric = findMetric(id)
-        if (!metric) throw new Error(id)
-        l.shown.forEach((runId, col) => {
-          const pts = points(runId, l.shape)
-          for (const row of table.rows) {
-            const p = pts.find((q) => q.conc === row.batch)
-            const text = p ? formatNumber(metric.value(p, run(runId), ctx)) : '—'
-            expect(text, `${l.name}: ${id} ${runId} b${row.batch}`).toBe(row.cells[col]?.text)
-            cells++
-          }
-        })
-      }
-    }
-    expect(cells).toBeGreaterThan(1000)
-  })
+  // Every cell of every metric on every sample pair, formatted: held by explorer/source.test.ts ("precision").
   it('the samples hold the cases: a null Total TPS on an OK batch, a run with no power column, a failed batch', () => {
     const same = points('RTX-PRO-6000_2_vllm_0.12.0--baseline--text--explorer-same-count--202611250300', '1024/1024')
     const b8 = same.find((p) => p.conc === 8)

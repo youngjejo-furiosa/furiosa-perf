@@ -1,8 +1,8 @@
 // The per-batch body's rules (slice 6, plan task 5; D142; plan review Codex #10, #11). Expected values: on every
-// reference link where the old page drew tiles and a chart, what task 1's reader captured from it (releases.sample.json):
-// each tile's key, name, line and the Total the old page worked out and never showed; the pick; the heading; the
-// series and their runs; every batch's values, their texts by the old fmt, the newest over the oldest and its text.
-// The portal's differences (D149 (9), (10)) are each said where they are checked.
+// reference link where the old page drew tiles and a chart, the tiles' order and the pick task 1's reader captured from
+// it (releases.sample.json); each tile's line, figure and Total, the heading, the series and their runs, and every
+// batch's readings, texts and multiple are held to the source data in source.test.ts (21 Dec). The made-up cases below
+// are worked by hand.
 import { describe, expect, it } from 'vitest'
 import { decodeRunFile } from '../../data/point'
 import type { LoadedRun } from '../../data/types'
@@ -13,7 +13,6 @@ import { releaseBatches, releasePerBatch, releaseTiles, type ReleasePerBatch } f
 import { LINKS, loadedFor, SETS, type OldPerBatch, type ReleasesLink } from './releases.testing'
 import { readReleases, resolveReleases } from './state'
 
-const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
 
 function bodyOf(l: ReleasesLink, settings = l.settings) {
   const s = resolveReleases(SETS[l.set].index, SETS[l.set].featured, readReleases(settings), settings)
@@ -24,7 +23,7 @@ function bodyOf(l: ReleasesLink, settings = l.settings) {
 const PER_BATCH = LINKS.filter((l) => l.facts.perBatch !== null)
 const byName = (name: string) => LINKS.find((l) => l.name === name) as ReleasesLink
 
-describe('every reference link with tiles and a chart: the body equals the old page\'s', () => {
+describe('every reference link with tiles and a chart: the tiles\' order and the pick equal the old page\'s', () => {
   it('covers both sets, every per-batch metric, and the cases D147 and Codex #7, #11 name', () => {
     expect(PER_BATCH.length).toBe(33)
     expect(new Set(PER_BATCH.map((l) => l.facts.settings.metric))).toEqual(new Set(['tps', 'total', 'out', 'tpw', 'tpu', 'tpot', 'ttft']))
@@ -36,45 +35,16 @@ describe('every reference link with tiles and a chart: the body equals the old p
   for (const link of PER_BATCH) {
     it(`${link.set}: ${link.name}`, () => {
       const old = link.facts.perBatch as OldPerBatch
-      const { body, s } = bodyOf(link)
+      const { body } = bodyOf(link)
       expect(body).toBeDefined()
       const b = body as ReleasePerBatch
-      // Tiles: id `model|n`, title the model, the old line, and Total as the old multText writes it as the tile's figure
-      // (D142, D149 (9); Releases task 9): line and figure joined by " · " are the old line followed by the old Total.
-      expect(b.tiles.map((t) => [t.id, t.title, t.line, t.figure?.shown])).toEqual(old.tiles.map((t) => [t.key, t.model, t.line, t.totalText]))
-      expect(b.tiles.map((t) => `${t.line} · ${t.figure?.shown}`)).toEqual(old.tiles.map((t) => `${t.line} · ${t.totalText}`))
+      // The tiles' order and the pick, the old page's (each tile's line, figure and Total, the series, every batch's
+      // readings, texts and multiple, and the axis titles are held to the source data in source.test.ts, 21 Dec).
+      expect(b.tiles.map((t) => t.id)).toEqual(old.tiles.map((t) => t.key))
       expect(b.tiles.filter((t) => t.pressed).map((t) => t.id)).toEqual([old.pick])
       expect(b.pick).toBe(old.pick)
-      for (const [i, t] of old.tiles.entries()) expect(near(b.tiles[i]?.total as number, t.total), t.key).toBe(true)
-      // The heading: the model and the old sub, the releases with a value.
-      expect([b.bars.heading.model, b.bars.heading.comparison]).toEqual([old.heading?.name, old.heading?.sub])
-      // Series: the old ones newest first (D142, D149 (10)); each its run; the newest the brand series and no other.
-      const want = [...old.series].reverse()
-      expect(b.bars.versions).toEqual(want.map((x) => x.version))
-      expect(b.bars.runs).toEqual(want.map((x) => x.run))
-      expect(b.bars.series.map((x) => [x.id, x.name, x.shortName, x.brand === true])).toEqual(want.map((x, i) => [x.version, x.version, x.name, i === 0]))
-      // Every batch: its values (newest first), their texts by the old fmt, the newest over the oldest and its text.
-      expect(b.bars.groups.map((g) => g.conc)).toEqual(old.groups.map((g) => g.conc))
-      for (const [i, g] of old.groups.entries()) {
-        const n = b.bars.groups[i]
-        const values = [...g.values].reverse()
-        expect(n?.values.length).toBe(values.length)
-        for (const [j, v] of values.entries()) expect(v === null ? n?.values[j] === null : near(n?.values[j] as number, v), `b${g.conc} ${j}`).toBe(true)
-        expect(n?.texts).toEqual([...g.texts].reverse())
-        expect(g.ratio === null ? n?.ratio === null : near(n?.ratio as number, g.ratio), `b${g.conc} ratio`).toBe(true)
-        expect(n?.multiple ?? null).toBe(g.multiple)
-        expect(n?.label).toBe(`b${g.conc}${g.multiple ? ` · ${g.multiple}` : ''}`)
-        // The series' points are the values, by the batch's label.
-        for (const [j, x] of b.bars.series.entries()) expect(x.points[i]).toEqual([n?.label, n?.values[j]])
-      }
-      // The axis titles, which the kit writes in capitals.
-      expect([b.bars.valueTitle.toUpperCase(), b.bars.categoryTitle.toUpperCase()]).toEqual(old.axis)
-      expect(b.bars.empty ?? null).toBe(old.empty)
-      // The old legend's "× = 5.0b5 vs 4.0": the newest and the oldest, now named in full in the caption (words.ts).
-      const pair = old.legend?.find((x) => x.startsWith('× = '))
-      if (pair) expect(`× = ${b.bars.series[0]?.shortName} vs ${b.bars.series[b.bars.series.length - 1]?.shortName}`).toBe(pair)
-      expect([b.bars.newest, b.bars.oldest]).toEqual([want[0]?.version, want[want.length - 1]?.version])
-      expect(s.metric.higher).toBe(!old.legend?.includes('lower is better'))
+      // The series' points are the groups' readings, by the batch's label (what the kit is given).
+      for (const [i, g] of b.bars.groups.entries()) for (const [j, x] of b.bars.series.entries()) expect(x.points[i]).toEqual([g.label, g.values[j]])
     })
   }
 })

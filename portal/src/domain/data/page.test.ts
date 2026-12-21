@@ -1,11 +1,12 @@
 // What the Data page shows from its filtered runs (slice 7, plan task 3; D113, D115, D116): the four totals, both tile
 // lists and the table's rows, and the page's fixed words. Held to the old page on every reference link (task 1's
-// reader, through data-page.sample.json) after D125's renaming, and to the old data.js run in Node on made-up runs
-// for the cases no link reaches (D124).
+// reader, through data-page.sample.json) after D125's renaming for the order and links (the totals, tiles' lines and
+// cells are held by source.test.ts against the run index since 21 Dec), and to the old data.js run in Node on made-up
+// runs for the cases no link reaches (D124).
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../../data/types'
 import { oldData, type OldDataPage } from '../old-viewer.testing'
-import { asRun, idsOf, isSameAddressPair, LINKS, OLD_WORDS, oldRow, pairOf, RENAMED, renameHardwareCell, renamePanelLine, renamePlatformName, renameTaskCell, renameTileLine, RUN_INDEX, RUNS, settingsOf } from './data.testing'
+import { asRun, idsOf, isSameAddressPair, LINKS, OLD_WORDS, oldRow, pairOf, RENAMED, renamePanelLine, renamePlatformName, renameTileLine, RUN_INDEX, RUNS, settingsOf } from './data.testing'
 import { filterRuns, readData, resolveData, sortRuns } from './filters'
 import { buildFailed, countText, DATA_WORDS, modelTiles, platformTiles, preparingStatus, runRows, savedStatus, tileLine, totals, type Tile } from './page'
 
@@ -207,23 +208,19 @@ describe('rows (D116; data.js:51-56)', () => {
   })
 })
 
-describe('every reference link: totals, tiles and rows equal the old page\'s (D125 renaming)', () => {
+// The totals, each tile's name and line, and every row's cells are held by source.test.ts against the run index (21 Dec,
+// source-data checks). Held here, against the old page: the tiles' and rows' order, each tile's runs, and each row's
+// file and Details links.
+describe('every reference link: the tiles\' and rows\' order and links equal the old page\'s (D125 renaming)', () => {
   for (const link of LINKS) {
     it(link.name, () => {
       const { applied } = resolveData(RUNS, readData(settingsOf(link.new)))
       const filtered = filterRuns(RUNS, applied)
       // D110: an unknown value's same-address link is held to its pair, the old page at the fallback.
       const want = isSameAddressPair(link.name) ? pairOf(link.name) : link
-      const t = totals(filtered)
-      expect([t.runs, t.points, t.models, t.failed]).toEqual(want.totals)
       const tiles = [platformTiles(filtered), modelTiles(filtered)]
-      const panels = tiles.filter((x) => x.length).map((x) => ({ kind: x[0]!.kind, tiles: tileFacts(x) }))
-      expect(panels).toEqual(
-        want.panels.map((p) => ({
-          kind: p.kind,
-          tiles: p.tiles.map(([k, n, l]) => [k, p.kind === 'platform' ? renamePlatformName(n, k) : n, renameTileLine(l)]),
-        })),
-      )
+      const panels = tiles.filter((x) => x.length).map((x) => ({ kind: x[0]!.kind, keys: x.map((t) => t.key) }))
+      expect(panels).toEqual(want.panels.map((p) => ({ kind: p.kind, keys: p.tiles.map(([k]) => k) })))
       // Each tile's runs: the filtered runs of that platform or model, in index order (the points CSV's order).
       for (const tile of tiles.flat()) {
         const of = filtered.filter((r) => (tile.kind === 'model' ? r.model === tile.key : `${r.hw}|${r.backend}|${r.ver}` === tile.key))
@@ -232,13 +229,7 @@ describe('every reference link: totals, tiles and rows equal the old page\'s (D1
       const rows = runRows(sortRuns(filtered))
       expect(rows.map((r) => r.id)).toEqual(want.sorted)
       for (const row of rows) {
-        const i = RUN_INDEX.get(row.id)!
-        const old = oldRow(i)
-        const [kind, task, model, hardware, backend, measured, points, failed, flags, variant] = old.cells as [string, string, string, string, string, string, string, string, string, string]
-        expect([row.kind, row.task, row.model, row.hardware, row.backend, row.measured, row.points, row.failed, row.flags, row.variant]).toEqual([
-          kind, renameTaskCell(task), model, renameHardwareCell(hardware, RUNS[i]!.hw), backend, measured, points, failed, flags, variant,
-        ])
-        expect(row.failedAbove0).toBe(old.failedColor === 'fail')
+        const old = oldRow(RUN_INDEX.get(row.id)!)
         expect(row.json).toBe(old.json)
         expect(`#run?id=${encodeURIComponent(row.id)}`).toBe(old.details)
       }

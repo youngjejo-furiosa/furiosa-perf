@@ -1,0 +1,406 @@
+// Releases against its source data (source-data checks, 21 Dec; briefs/source-data-checks.md). On every reference
+// address of both sets (tests/links, the main set's run files and the six set's), the grid, the arrows, the per-batch
+// body and the words the domain gives the page are compared with what the index and the run files say, worked out again
+// by source-oracle.testing.ts and the few rules below, each written once. Nothing here reads what the old page drew
+// (the links' captured facts are never opened): only the addresses and the runs.
+//
+// What the domain gives is what the page draws: releases-checks' `table the drawn table equals the blob's grid …` and
+// its arrows and per-batch verdicts hold the drawing to the same objects, so source → domain here and domain → drawing
+// there make the chain.
+//
+// Not held here, and kept in the tests that compare with the old page: the order of the rows, what Show keeps, "more",
+// the empty line, and which tile is picked (grid.test.ts, batches.test.ts, state.test.ts).
+import { describe, expect, it } from 'vitest'
+import type { Point, RunSummary } from '../../data/types'
+import type { RawSettings } from '../../settings/types'
+import { agree, bandOf, figure, GLYPH_OF, METRIC_WORDS, multipleWords, PER_BATCH_AXIS, POWER_METRICS, SAID_OF, shapeWords, SLO_METRICS } from '../source-oracle.testing'
+import { arrowRows } from './arrows'
+import { releasePerBatch } from './batches'
+import { releaseGrid, type ReleaseGrid } from './grid'
+import { LINKS, loadedFor, SETS, type SetName } from './releases.testing'
+import { sourceOf, type Expected, type Row } from './source.testing'
+import { readReleases, resolveReleases, type ReleasesScenario } from './state'
+import { releaseWords } from './words'
+
+// ---- the page's rules, each written once ---------------------------------------------------------------------------
+
+const TASK_NAME: Readonly<Record<string, string>> = { text: 'Text', 'image-text': 'Image + text' }
+const BATCH_AXIS = 'Batch (concurrency)'
+// The notes' fixed sentences (D144; Releases tasks 7-9).
+const TABLE_HOW = (higher: boolean) =>
+  ` Each cell is the value on that release; the small figure is the multiple over the previous release that measured the model (${higher ? 'higher' : 'lower'} is better). ` +
+  'Total = first measured → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).'
+const TABLE_KEY =
+  'A figure within ±2% of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ' +
+  'The 2% is a convention, not a measured noise level. ' +
+  '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.'
+const ARROWS_KEY =
+  'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
+  'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
+  'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is shared by the rows shown. ' +
+  'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
+  'Rows are ordered by Total, highest first, whatever Sort by says; Sort by orders the table.'
+const PER_BATCH_HOW =
+  " Pick a model to see every batch, one bar per release; the multiple in each batch's label is the latest release over the first that measured the model."
+const PER_BATCH_TILES = (at: string) =>
+  `Tiles follow Sort by; the figure on each tile is the newest release over the first, the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${at} where there is no such batch.`
+const boundWords = (slo: number) => ` ≥: still above ${slo} tok/s per user at the largest batch measured. A figure between two ≥ values compares the two lower bounds.`
+// The arrows' axis: 1× and the largest round multiple within reach each way (1.1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100…),
+// written with two decimals above 1× and two figures below; the reach is at least 1/0.9.
+const ROUND = [1.1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
+const axisLabel = (k: number) => `${Number(k >= 1 ? k.toFixed(2) : k.toPrecision(2))}×`
+
+
+// ---- the addresses, and what the domain gives for each ---------------------------------------------------------------
+
+interface Case {
+  label: string
+  set: SetName
+  settings: RawSettings
+  s: ReleasesScenario
+  grid: ReleaseGrid
+  x: Expected
+}
+function caseOf(label: string, set: SetName, settings: RawSettings): Case {
+  const s = resolveReleases(SETS[set].index, SETS[set].featured, readReleases(settings), settings)
+  const grid = releaseGrid(s, loadedFor(set, s.toLoad))
+  return { label, set, settings, s, grid, x: sourceOf(set, settings, s.shape) }
+}
+// Each address once (a {fallback} link repeats its asked address); a link's captured facts are never read.
+const CASES: Case[] = []
+{
+  const seen = new Set<string>()
+  for (const l of LINKS) {
+    const key = `${l.set} ${l.new}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    CASES.push(caseOf(`${l.set}: ${l.new}`, l.set, l.settings))
+  }
+}
+// The arrows view on every address with one value per run (the view the address names, or asked for here).
+const ARROW_CASES = CASES.filter((c) => !c.x.m.perBatch && c.x.shape !== undefined).map((c) => (c.x.view === 'arrows' ? c : caseOf(`${c.label} (view=arrows)`, c.set, { ...c.settings, view: 'arrows' })))
+
+/** Each family's differences over every case, one line each, and how many facts were compared. */
+function family(check: (c: Case, same: (fact: string, got: unknown, want: unknown) => void, near: (fact: string, got: number | undefined, want: number) => void) => void, cases: readonly Case[] = CASES) {
+  const found: string[] = []
+  let compared = 0
+  for (const c of cases) {
+    const same = (fact: string, got: unknown, want: unknown) => {
+      compared++
+      if (JSON.stringify(got) !== JSON.stringify(want)) found.push(`${c.label}: ${fact}: got ${JSON.stringify(got)}, the source gives ${JSON.stringify(want)}`)
+    }
+    const near = (fact: string, got: number | undefined, want: number) => {
+      compared++
+      if (!agree(got, want)) found.push(`${c.label}: ${fact}: got ${got}, the source gives ${want}`)
+    }
+    check(c, same, near)
+  }
+  const name = (expect.getState().currentTestName ?? '').split(' > ').pop() ?? ''
+  COMPARED[name.split(':')[0] as string] = compared
+  return { found, compared }
+}
+// How many facts each family compared, for the coverage test at the end.
+const COMPARED: Record<string, number> = {}
+const rowOf = (c: Case, key: string) => c.grid.ranked.find((r) => r.key === key)
+
+describe('Releases against the source data: every reference address of both sets', () => {
+  it('values: every run loaded gives its value at the shape, and each cell its run, value and bound (12 significant digits)', () => {
+    const { found, compared } = family((c, same, near) => {
+      same('the runs loaded', [...c.grid.values.keys()].sort(), [...c.x.values.keys()].sort())
+      for (const [id, want] of c.x.values) {
+        const got = c.grid.values.get(id)
+        if (want === null || want.v === null) same(`${id}: no value`, got?.v ?? null, null)
+        else {
+          near(`${id}: value`, got?.v ?? undefined, want.v)
+          same(`${id}: bound`, got?.ge, want.ge)
+        }
+      }
+      same('the rows', c.grid.ranked.map((r) => r.key).sort(), [...c.x.rows.keys()].sort())
+      same('the rows measured on one release only', [...c.grid.dropped].sort(), [...c.x.dropped].sort())
+      for (const want of c.x.rows.values()) {
+        const got = rowOf(c, want.key)
+        same(`${want.key}: model, count and the releases that measured it`, [got?.model, got?.n, got?.measured], [want.model, want.n, want.measured])
+        for (const [v, cell] of want.cells) {
+          if (!want.measured.includes(v)) continue
+          const g = got?.cells.get(v)
+          same(`${want.key} ${v}: the run`, g?.run, cell.run.id)
+          near(`${want.key} ${v}: value`, g?.v, cell.v)
+          same(`${want.key} ${v}: bound`, g?.ge, cell.ge)
+        }
+      }
+    })
+    expect(found).toEqual([])
+    expect(compared).toBeGreaterThan(0)
+  })
+
+  it('precision: each value written by the number rule with "≥" before a bound, and said with "at least"', () => {
+    const { found } = family((c, same) => {
+      for (const want of c.x.rows.values())
+        for (const v of want.measured) {
+          const cell = want.cells.get(v) as { v: number; ge: boolean }
+          const g = rowOf(c, want.key)?.cells.get(v)
+          same(`${want.key} ${v}: written`, g?.text, `${cell.ge ? '≥' : ''}${figure(cell.v)}`)
+          same(`${want.key} ${v}: said`, g?.said, `${cell.ge ? 'at least ' : ''}${figure(cell.v)}`)
+        }
+    })
+    expect(found).toEqual([])
+  })
+
+  it('steps: each release over the previous one that measured the row, and Total over the first (12 significant digits); each multiple written, classed by the ±2% band and marked', () => {
+    const { found } = family((c, same, near) => {
+      const higher = c.x.m.higher
+      for (const want of c.x.rows.values()) {
+        const got = rowOf(c, want.key)
+        same(`${want.key}: the releases with a step`, [...(got?.cells.values() ?? [])].filter((x) => x.step).map((x) => x.version), [...want.steps.keys()])
+        for (const [v, step] of want.steps) {
+          const g = got?.cells.get(v)?.step
+          near(`${want.key} ${v}: step`, g?.k, step.k)
+          same(`${want.key} ${v}: taken against`, g?.previous, step.previous)
+          const mark = bandOf(step.k)
+          same(`${want.key} ${v}: written, class and glyph`, [g?.text, g?.change, g?.glyph], [multipleWords(step.k, higher), mark, GLYPH_OF[mark]])
+        }
+        near(`${want.key}: Total`, got?.total.k, want.total.k)
+        const mark = bandOf(want.total.k)
+        same(`${want.key}: Total's first and last release, written, class and glyph`, [got?.total.first, got?.total.last, got?.total.text, got?.total.change, got?.total.glyph], [
+          want.total.first,
+          want.total.last,
+          multipleWords(want.total.k, higher),
+          mark,
+          GLYPH_OF[mark],
+        ])
+      }
+    })
+    expect(found).toEqual([])
+  })
+
+  it('spoken labels: each step said with its multiple, its class and the previous release that measured the row; the row with its count; Total\'s span; each count\'s line', () => {
+    const { found } = family((c, same) => {
+      const { name, m } = c.x
+      for (const want of c.x.rows.values()) {
+        const got = rowOf(c, want.key)
+        same(`${want.key}: said`, got?.said, `${want.model}, RNGD ×${want.n}`)
+        for (const [v, step] of want.steps) same(`${want.key} ${v}: the step said`, got?.cells.get(v)?.step?.said, `${multipleWords(step.k, m.higher)}, ${SAID_OF[bandOf(step.k)]} ${name(step.previous)}`)
+        same(`${want.key}: Total said and its span`, [got?.total.said, got?.total.span], [
+          `${multipleWords(want.total.k, m.higher)}, ${SAID_OF[bandOf(want.total.k)]} ${name(want.total.first)}`,
+          `${name(want.total.first)} → ${name(want.total.last)}`,
+        ])
+      }
+      for (const want of c.x.counts) {
+        const got = c.grid.counts.find((x) => x.version === want.version)
+        same(`${want.version}: the count said`, got?.said, want.compared ? `${name(want.version)}: ${want.up} better, ${want.down} worse, of ${want.compared} compared` : '')
+      }
+    })
+    expect(found).toEqual([])
+  })
+
+  it('counts: each release\'s ▲ and ▼ over every row before Show, of the steps compared', () => {
+    const { found } = family((c, same) => {
+      same('the counts', c.grid.counts.map(({ version, up, down, compared }) => ({ version, up, down, compared })), c.x.counts)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('flags: each head\'s release, short name, month of its earliest valued run, and the server flags it turned on against the column before', () => {
+    const { found } = family((c, same) => {
+      same('the heads', c.grid.heads.map((h) => ({ version: h.version, short: h.short, month: h.month, added: h.added })), c.x.heads)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('device counts: the rows are those of the runs at the count the address asks (dev=04 is ×4), and line one names the count', () => {
+    const { found } = family((c, same) => {
+      same('the count applied', c.s.dev.applied, c.x.dev)
+      same('the rows and the rows measured once', [...c.grid.ranked.map((r) => r.key), ...c.grid.dropped].sort(), [...c.x.rows.keys(), ...c.x.dropped].sort())
+      if (c.x.shape === undefined) return
+      const words = releaseWords(c.s, c.grid, undefined)
+      same('line one names the count', /(Every RNGD device count\.|RNGD ×\d+\.)/.exec(words.caption[0] ?? '')?.[1], c.x.dev === 'all' ? 'Every RNGD device count.' : `RNGD ×${c.x.dev}.`)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('titles: the metric\'s title, with its SLO and rack power, "by furiosa-llm release"', () => {
+    const { found } = family((c, same) => {
+      const words = releaseWords(c.s, c.grid, undefined)
+      same('the title', words.title, `${(METRIC_WORDS[c.x.metric] as (typeof METRIC_WORDS)[string])(c.x.slo, c.x.rackKw).title} by furiosa-llm release`)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('captions: line one the task, shape, count, server power and bound; line two the body\'s key and every release in full, or the two releases each batch compares', () => {
+    const { found } = family((c, same) => {
+      const x = c.x
+      if (x.shape === undefined || x.task === undefined) return
+      const loaded = loadedFor(c.set, c.s.toLoad)
+      const body = releasePerBatch(c.s, c.grid, loaded)
+      const words = releaseWords(c.s, c.grid, body)
+      const one =
+        `${TASK_NAME[x.task]}, ${shapeWords(x.shape, x.task)} ISL/OSL. ${x.dev === 'all' ? 'Every RNGD device count.' : `RNGD ×${x.dev}.`}` +
+        (POWER_METRICS.has(x.metric) ? ` 8-card server power: RNGD ${x.kw} kW.` : '') +
+        (SLO_METRICS.has(x.metric) ? ' ≥ = lower bound.' : '')
+      const shown = c.grid.rows.length > 0
+      const releases = ` furiosa-llm releases ${x.versions.join(', ')}.`
+      let two: string[] = []
+      if (x.view === 'per-batch') {
+        const row = body ? x.rows.get(body.pick) : undefined
+        if (row) two = [`Each batch's multiple is ${row.total.last} over ${row.total.first}.${x.m.higher ? '' : ' Lower is better.'}`]
+      } else if (shown) two = [x.view === 'arrows' ? `Each arrow runs from the first release that measured the model to the newest.${releases}` : `▲ better, ▼ worse than the previous release that measured the model.${releases}`]
+      same('the caption', words.caption, [one, ...two])
+    })
+    expect(found).toEqual([])
+  })
+
+  it('notes: "How this is calculated", the metric\'s sentence, then each body\'s, with the SLO in the bound\'s sentence', () => {
+    const { found } = family((c, same) => {
+      const x = c.x
+      if (x.shape === undefined) return
+      const words = releaseWords(c.s, c.grid, releasePerBatch(c.s, c.grid, loadedFor(c.set, c.s.toLoad)))
+      const { how } = (METRIC_WORDS[x.metric] as (typeof METRIC_WORDS)[string])(x.slo, x.rackKw)
+      const bound = SLO_METRICS.has(x.metric) ? boundWords(x.slo) : ''
+      const want =
+        x.view === 'per-batch'
+          ? [`${how}${PER_BATCH_HOW}${bound}`, PER_BATCH_TILES(x.m.readAt as string)]
+          : x.view === 'arrows'
+            ? [`${how} Total = first measured → latest.${bound}`, ARROWS_KEY]
+            : [`${how}${TABLE_HOW(x.m.higher)}${bound}`, TABLE_KEY]
+      same('the method', words.method, want)
+    })
+    expect(found).toEqual([])
+  })
+
+  it('axis ticks: on the arrows, each release between the first and the newest as a tick at its value over the first, said in its row; the axis 1× and the largest round multiple within reach each way', () => {
+    const { found } = family((c, same, near) => {
+      const x = c.x
+      const arrows = arrowRows(c.grid, x.m.higher)
+      let reach = 1 / 0.9
+      for (const a of arrows.rows) {
+        const row = x.rows.get(a.key)
+        if (!row) {
+          same(`${a.key}: a row the source has`, a.key, null)
+          continue
+        }
+        const base = (row.cells.get(row.total.first) as { v: number }).v
+        const over = row.measured.map((v) => {
+          const val = (row.cells.get(v) as { v: number }).v
+          return { version: v, k: x.m.higher ? val / base : base / val }
+        })
+        for (const o of over) reach = Math.max(reach, o.k, 1 / o.k)
+        const between = over.slice(1, -1)
+        same(`${a.key}: the ticks, each release with its name and multiple written`, a.ticks.map((t) => [t.version, t.short, t.text]), between.map((b) => [b.version, x.name(b.version), multipleWords(b.k, x.m.higher)]))
+        for (const [i, b] of between.entries()) near(`${a.key} ${b.version}: the tick's multiple`, a.ticks[i]?.k, b.k)
+        same(`${a.key}: said`, a.said, `Each release over ${x.name(row.total.first)}: ${over.slice(1).map((o) => `${x.name(o.version)} ${multipleWords(o.k, x.m.higher)}`).join(', ')}.`)
+      }
+      near('the reach', arrows.axis.reach, reach)
+      const step = ROUND.filter((k) => k <= reach).pop() as number
+      same('the axis ticks', arrows.axis.ticks.map((t) => t.label), [1 / step, 1, step].map(axisLabel))
+    }, ARROW_CASES)
+    expect(found).toEqual([])
+  })
+
+  it('per-batch: each tile\'s line and Total; the picked row\'s chart, one series per release newest first, each batch\'s reading at its first OK record, written, and the newest over the oldest', () => {
+    const { found, compared } = family((c, same, near) => {
+      const x = c.x
+      if (x.view !== 'per-batch' || !x.shape) return
+      const body = releasePerBatch(c.s, c.grid, loadedFor(c.set, c.s.toLoad))
+      if (!c.grid.rows.length) return same('no body with no row shown', body, undefined)
+      const each = x.m.perBatch as (p: Point, run: RunSummary) => number | null
+      for (const t of body?.tiles ?? []) {
+        const row = x.rows.get(t.id) as Row
+        same(`${t.id}: title, line and figure`, [t.title, t.line, t.figure?.shown, t.figure?.dimmed], [row.model, `RNGD ×${row.n} · ${row.measured.map(x.name).join(', ')}`, multipleWords(row.total.k, x.m.higher), bandOf(row.total.k) === 'inside'])
+        near(`${t.id}: Total`, t.total, row.total.k)
+      }
+      const row = x.rows.get(body?.pick ?? '') as Row
+      const b = body?.bars
+      const versions = [...row.measured].reverse()
+      const drawn = versions.map((v) => {
+        const run = (row.cells.get(v) as { run: RunSummary }).run
+        return { run, points: x.points(run) }
+      })
+      same(`${row.key}: the series and their runs`, [b?.versions, b?.runs, b?.series.map((s) => [s.id, s.shortName, s.brand === true])], [versions, drawn.map((d) => d.run.id), versions.map((v, i) => [v, x.name(v), i === 0])])
+      same(`${row.key}: the heading`, [b?.heading.model, b?.heading.comparison], [row.model, `RNGD ×${row.n} · ${row.measured.map(x.name).join(', ')}`])
+      same(`${row.key}: the axis titles`, [b?.valueTitle, b?.categoryTitle], [PER_BATCH_AXIS[x.metric], BATCH_AXIS])
+      const concs = [...new Set(drawn.flatMap((d) => d.points.map((p) => Number(p.conc))))].sort((p, q) => p - q)
+      const groups = concs
+        .map((conc) =>
+          ({
+            conc,
+            values: drawn.map((d) => {
+              const p = d.points.find((q) => q.ok && Number(q.conc) === conc)
+              const v = p ? each(p, d.run) : null
+              return v === null || !Number.isFinite(v) ? null : v
+            }),
+          }),
+        )
+        .filter((g) => g.values.some((v) => v !== null))
+      same(`${row.key}: the batches`, b?.groups.map((g) => g.conc), groups.map((g) => g.conc))
+      for (const [i, g] of groups.entries()) {
+        const got = b?.groups[i]
+        for (const [j, v] of g.values.entries()) {
+          if (v === null) same(`${row.key} b${g.conc} ${versions[j]}: no reading`, got?.values[j], null)
+          else near(`${row.key} b${g.conc} ${versions[j]}: reading`, got?.values[j] ?? undefined, v)
+        }
+        const newest = g.values[0] ?? null
+        const oldest = g.values[g.values.length - 1] ?? null
+        const ratio = newest !== null && oldest !== null && newest > 0 && oldest > 0 ? (x.m.higher ? newest / oldest : oldest / newest) : null
+        if (ratio === null) same(`${row.key} b${g.conc}: no multiple`, [got?.ratio, got?.multiple], [null, undefined])
+        else near(`${row.key} b${g.conc}: the newest over the oldest`, got?.ratio ?? undefined, ratio)
+        const multiple = ratio === null ? undefined : multipleWords(ratio, x.m.higher)
+        const texts = g.values.map((v) => (v === null ? null : figure(v)))
+        same(`${row.key} b${g.conc}: written`, [got?.texts, got?.multiple, got?.label], [texts, multiple, `b${g.conc}${multiple ? ` · ${multiple}` : ''}`])
+        same(
+          `${row.key} b${g.conc}: said`,
+          got?.said,
+          `b${g.conc}: ${texts.map((t, j) => `${x.name(versions[j] as string)} ${t ?? 'no value'}`).join(', ')}${multiple ? `; ${x.name(versions[0] as string)} over ${x.name(versions[versions.length - 1] as string)} ${multiple}` : ''}.`,
+        )
+      }
+      same(`${row.key}: the empty line`, b?.empty, groups.length ? undefined : 'No measured batches.')
+    })
+    expect(found).toEqual([])
+    expect(compared).toBeGreaterThan(0)
+  })
+})
+
+describe('the source-data checks cover the cases', () => {
+  it('each family compares a fixed number of facts (a skipped address or fact changes it)', () => {
+    expect(COMPARED).toEqual(FACTS)
+  })
+  const steps = CASES.flatMap((c) => [...c.x.rows.values()].flatMap((r) => [...r.steps.entries()].map(([v, s]) => ({ c, r, v, s }))))
+  it('both sets, every address once, every metric and the three bodies', () => {
+    expect([CASES.filter((c) => c.set === 'main').length, CASES.filter((c) => c.set === 'six').length]).toEqual([MAIN_ADDRESSES, SIX_ADDRESSES])
+    expect(new Set(CASES.map((c) => c.x.metric)).size).toBe(10)
+    expect(new Set(CASES.map((c) => c.x.view))).toEqual(new Set(['table', 'arrows', 'per-batch']))
+    expect(ARROW_CASES.length).toBeGreaterThan(40)
+  })
+  it('steps of all three classes; a step against a release that is not the column before; a Total whose first release is not the oldest column', () => {
+    for (const mark of ['up', 'down', 'inside']) expect(steps.some((x) => bandOf(x.s.k) === mark), mark).toBe(true)
+    expect(steps.some(({ c, v, s }) => c.x.versions[c.x.versions.indexOf(v) - 1] !== s.previous)).toBe(true)
+    expect(CASES.some((c) => [...c.x.rows.values()].some((r) => r.total.first !== c.x.versions[0]))).toBe(true)
+  })
+  it('"≥" cells; a flag turned on; per-batch steps read per batch (no reference set spans two calendar years: grid.test.ts holds D138 on a made-up index)', () => {
+    expect(CASES.some((c) => [...c.x.rows.values()].some((r) => [...r.cells.values()].some((x) => x.ge)))).toBe(true)
+    expect(CASES.some((c) => c.x.heads.some((h) => h.added.length > 0))).toBe(true)
+    expect(CASES.some((c) => c.x.m.perBatch && c.x.rows.size > 0)).toBe(true)
+  })
+  it('device counts: every count of the main set, all, one not measured, and dev=04', () => {
+    const asked = new Set(CASES.map((c) => c.settings.dev))
+    for (const d of ['2', '4', '8', 'all', '16', '04']) expect(asked.has(d), d).toBe(true)
+    expect(CASES.find((c) => c.settings.dev === '04')?.x.dev).toBe(4)
+  })
+})
+// The number of addresses of each set (tests/links/releases*.txt, each once); changed only with the link lists.
+// The facts each family compared over every address; set from a run, changed only with a reason.
+const FACTS: Record<string, number> = {
+  values: 33302,
+  precision: 9970,
+  steps: 14955,
+  'spoken labels': 7448,
+  counts: 113,
+  flags: 113,
+  'device counts': 339,
+  titles: 113,
+  captions: 113,
+  notes: 113,
+  'axis ticks': 2500,
+  'per-batch': 2701,
+}
+const MAIN_ADDRESSES = 82
+const SIX_ADDRESSES = 31
