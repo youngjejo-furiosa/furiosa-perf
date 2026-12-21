@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Featured, SiteIndex } from '../../data/types'
 import { shapeLabel } from '../../data/shapes'
 import sample from '../../data/samples/explorer-scenario.sample.json'
+import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario } from '../../domain/explorer/state'
 import { ModelScenarioGroup } from './model-scenario-group'
 
@@ -11,10 +12,12 @@ import { ModelScenarioGroup } from './model-scenario-group'
 
 const INDEX = sample.index as unknown as SiteIndex
 const FEATURED = sample.featured as Featured
-const draw = (settings: Record<string, string> = {}) =>
+const UNUSED = { applies: false, reason: 'Not used here.' }
+const draw = (settings: Record<string, string> = {}, use?: Parameters<typeof ModelScenarioGroup>[0]['use']) =>
   renderToStaticMarkup(
     <ModelScenarioGroup
       scenario={resolveScenario(INDEX, FEATURED, readExplorer(settings))}
+      use={use ?? settingUse(resolveScenario(INDEX, FEATURED, readExplorer(settings)))}
       onTask={() => {}}
       onModel={() => {}}
       onShape={() => {}}
@@ -75,6 +78,23 @@ describe('ModelScenarioGroup', () => {
       const id = labelled(html, 'SLO · tok/s per user')
       expect(html).toMatch(new RegExp(`<input [^>]*id="${id}"[^>]*value="${shown}"|<input [^>]*value="${shown}"[^>]*id="${id}"`))
     }
+  })
+
+  // Slice 8, the seam for round 4: an SLO not used by what the page draws stays in place, keeps its value and still
+  // works, marked data-unused; one in use (every task today) is unmarked.
+  it('SLO not used (settingUse): marked data-unused in place, its value kept and its field enabled; used, unmarked', () => {
+    const fieldOf = (html: string) => {
+      const label = html.search(/<label [^>]*>SLO · tok\/s per user<\/label>/)
+      return html.slice(html.lastIndexOf('<div data-slot="field"', label), label)
+    }
+    for (const settings of [{}, { task: 'image-text' }, { task: 'embedding' }] as Record<string, string>[]) expect(draw(settings), JSON.stringify(settings)).not.toContain('data-unused')
+    const html = draw({ slo: '35' }, { slo: UNUSED })
+    expect(html.match(/data-unused/g)?.length).toBe(1)
+    expect(fieldOf(html)).toMatch(/data-unused=""/)
+    const id = labelled(html, 'SLO · tok/s per user')
+    const input = new RegExp(`<input [^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? ''
+    expect(input).toMatch(/value="35"/)
+    expect(input).not.toMatch(/\sdisabled=""/)
   })
 
   it('Embedding: no shape yet (slice 8), the rest as for Text', () => {

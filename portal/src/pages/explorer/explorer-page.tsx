@@ -18,10 +18,12 @@ import type { ReleaseChanges } from '../../domain/explorer/releases'
 import { buildRack, type RackModel } from '../../domain/explorer/rack'
 import { buildSeries, colourNote, figureOnChart, viewCallout, type ChangeFacts, type ExplorerSeries, type SeriesIdentity } from '../../domain/explorer/series'
 import { imageTokenMap, textOnlyNote, textOnlyRuns } from '../../domain/explorer/image-text'
+import { metricBar } from '../../domain/explorer/metric-bar'
 import { exactLink, newestPatch, referencePatch, tickPatch, type RunPick } from '../../domain/explorer/run-list'
 import { buildRunDrawer, drawerRunNames, type RunDrawerModel } from '../../domain/explorer/run-drawer'
 import { resolveShown, shownChanges, shownMultiple, shownPoints, viewPatch, type ShownRuns } from '../../domain/explorer/shown'
 import { optionPatch, type OptionKey } from '../../domain/explorer/options'
+import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
 import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
@@ -31,7 +33,7 @@ import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type Pow
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, OnePage, PageEmpty, PageFailed, PageLoading, Panel, SidePage } from '../../shell'
 import { BatchesPanel } from './batches-panel'
-import { ChartBar, barRows } from './chart-bar'
+import { ChartBar } from './chart-bar'
 import { ChartPanel, type ChartPanelProps } from './chart-panel'
 type ChartPanelStage = ChartPanelProps['stage']
 import { ExportMenu } from './export-menu'
@@ -487,7 +489,8 @@ function Resolved({
   )
   // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title; the
   // Export menu at its end (D71).
-  const chartBar = (end?: React.ReactNode) => <ChartBar y={s.y} x={s.x} onY={onY} onX={onX} rows={barRows(s)} onOption={onOption} end={end} />
+  const chartBar = (end?: React.ReactNode) => <ChartBar bar={metricBar(s)} onMetric={onY} onX={onX} onOption={onOption} end={end} />
+  const use = settingUse(s)
   const textOnly = textOnlyRow(s)
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
@@ -499,7 +502,7 @@ function Resolved({
         ...GROUPS.map((g) => ({
         ...g,
         children: {
-          model: <ModelScenarioGroup scenario={s} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />,
+          model: <ModelScenarioGroup scenario={s} use={use} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />,
           compare: (
             <CompareGroup
               view={s.view}
@@ -514,7 +517,7 @@ function Resolved({
         }[g.id],
         })),
         // Power and cost, last, always open (F11): the server rows and rack power as one set of rows, each with "kW".
-        { ...POWER, children: <PowerCostGroup power={power} onPower={onPower} at={at} onRack={onRack} /> },
+        { ...POWER, children: <PowerCostGroup power={power} use={use} onPower={onPower} at={at} onRack={onRack} /> },
       ]}
     />
   )

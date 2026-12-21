@@ -12,6 +12,7 @@
 // or write (null, NaN, text), the value here is null: the old ratio's `v > 0` and the old `fmt` treat both alike.
 import type { Point, RunSummary } from '../data/types'
 import { finite, measured, num } from './numbers'
+import { poolE2el50, poolE2el99, poolPairs, poolRps, poolTps } from './pooling/points'
 import { usersPerRack, usersPerServer } from './rack'
 import type { ServerPower } from './server-power'
 import { tpsPerKwAtSlo } from './slo'
@@ -89,13 +90,6 @@ function peakBy(points: readonly Point[], read: (p: Point) => number | null): Po
   let best: Point | null = null
   for (const p of ok(points)) if (Number(read(p)) > 0 && (!best || Number(read(p)) > Number(read(best)))) best = p
   return best
-}
-
-// Embedding and rerank: input tokens per second; the server reports no usage for rerank, so pairs/s × pair length
-// (common.js:235).
-function poolTps(p: Point): number | null {
-  if (num(p.total) > 0) return num(p.total)
-  return num(p.seq) > 0 ? finite(num(p.seq) * num(p.isl)) : null
 }
 
 // A total per 8-card server: × 8 ÷ the devices measured; a missing cell stays missing (as Explorer's `scaled`).
@@ -251,8 +245,8 @@ const POOLING: readonly (RunMetric & { only?: 'rerank' })[] = [
     higher: true,
     only: 'rerank',
     uses: NONE,
-    value: (points) => at(peakBy(points, (p) => measured(p.seq)), (p) => measured(p.seq)),
-    perBatch: { label: 'Pairs / s', read: 'the peak', value: (p) => measured(p.seq) },
+    value: (points) => at(peakBy(points, poolPairs), poolPairs),
+    perBatch: { label: 'Pairs / s', read: 'the peak', value: poolPairs },
     words: () => ({ title: 'Documents scored per second', how: 'Query-document pairs/s at the best concurrency.' }),
   },
   {
@@ -260,8 +254,8 @@ const POOLING: readonly (RunMetric & { only?: 'rerank' })[] = [
     label: 'RPS',
     higher: true,
     uses: NONE,
-    value: (points) => at(peakBy(points, (p) => measured(p.reqps)), (p) => measured(p.reqps)),
-    perBatch: { label: 'RPS', read: 'the peak', value: (p) => measured(p.reqps) },
+    value: (points) => at(peakBy(points, poolRps), poolRps),
+    perBatch: { label: 'RPS', read: 'the peak', value: poolRps },
     words: () => ({ title: 'Requests per second', how: 'Requests completed per second at the best concurrency.' }),
   },
   {
@@ -269,8 +263,8 @@ const POOLING: readonly (RunMetric & { only?: 'rerank' })[] = [
     label: 'E2EL p50 (s)',
     higher: false,
     uses: NONE,
-    value: (points) => at(batchOne(points), (p) => measured(p.e2el50)),
-    perBatch: { label: 'E2EL p50 (s)', read: 'batch 1', value: (p) => measured(p.e2el50) },
+    value: (points) => at(batchOne(points), poolE2el50),
+    perBatch: { label: 'E2EL p50 (s)', read: 'batch 1', value: poolE2el50 },
     words: () => ({
       title: 'Request latency',
       how: 'Median time from request to full response at concurrency 1, lower is better.',
@@ -281,8 +275,8 @@ const POOLING: readonly (RunMetric & { only?: 'rerank' })[] = [
     label: 'E2EL p99 (s)',
     higher: false,
     uses: NONE,
-    value: (points) => at(batchOne(points), (p) => measured(p.e2el99)),
-    perBatch: { label: 'E2EL p99 (s)', read: 'batch 1', value: (p) => measured(p.e2el99) },
+    value: (points) => at(batchOne(points), poolE2el99),
+    perBatch: { label: 'E2EL p99 (s)', read: 'batch 1', value: poolE2el99 },
     words: () => ({
       title: 'Request latency, p99',
       how: '99th-percentile time from request to full response at concurrency 1, lower is better.',

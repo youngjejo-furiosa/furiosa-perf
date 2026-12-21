@@ -7,12 +7,16 @@ import { EVERY_DIGIT } from '../../blocks/server-power-fields'
 import { ShapePicker } from '../../blocks/shape-picker'
 import { TaskChips } from '../../blocks/task-chips'
 import { TypedNumberField } from '../../blocks/typed-number-field'
+import type { SettingUse } from '../../domain/explorer/setting-use'
 import type { ExplorerScenario } from '../../domain/explorer/state'
 import { shapeChoices } from '../../domain/run-method'
 import type { TaskId } from '../../domain/scenario'
 
 export interface ModelScenarioGroupProps {
   scenario: ExplorerScenario
+  // Whether the SLO is used by what the page draws (settingUse; slice 8, the seam for round 4): not used, it is marked
+  // data-unused in place, keeps its value and still works.
+  use: Pick<SettingUse, 'slo'>
   onTask(task: TaskId): void
   onModel(model: string): void
   onShape(shape: string): void
@@ -23,7 +27,7 @@ export interface ModelScenarioGroupProps {
   at?: string
 }
 
-export function ModelScenarioGroup({ scenario: s, onTask, onModel, onShape, onSlo, at }: ModelScenarioGroupProps): React.JSX.Element {
+export function ModelScenarioGroup({ scenario: s, use, onTask, onModel, onShape, onSlo, at }: ModelScenarioGroupProps): React.JSX.Element {
   const id = useId()
   return (
     <>
@@ -45,7 +49,7 @@ export function ModelScenarioGroup({ scenario: s, onTask, onModel, onShape, onSl
           value={s.shape}
           onChange={onShape}
         />
-        <Field>
+        <Field data-unused={use.slo.applies ? undefined : ''}>
           <FieldLabel htmlFor={`${id}-slo`}>SLO · tok/s per user</FieldLabel>
           {/* No clamp to 1: as on the old page (explorer.js:260), a typed figure above zero is kept, and 0 or below
               is passed on so the page drops the key and the default shows. The kit's min would clamp it. Every digit is

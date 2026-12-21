@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { powerFigures } from '../../domain/server-power'
+import type { SettingUse } from '../../domain/explorer/setting-use'
 import { PowerCostGroup } from './power-cost-group'
 
 // Power and cost (structure doc, POWER AND COST; D28; Codex 11), always open (feedback round 1, F11): the figures are
@@ -24,8 +25,10 @@ beforeEach(() => {
   kit.fields = []
 })
 
-const draw = (settings: Record<string, string> = {}, onPower: (family: string, kw: number | null) => void = () => {}) =>
-  renderToStaticMarkup(<PowerCostGroup power={powerFigures(settings)} onPower={onPower} />)
+const USED = { applies: true, reason: undefined }
+const ALL_USED: SettingUse = { slo: USED, serverPower: USED, rackPower: USED }
+const draw = (settings: Record<string, string> = {}, onPower: (family: string, kw: number | null) => void = () => {}, use: SettingUse = ALL_USED) =>
+  renderToStaticMarkup(<PowerCostGroup power={powerFigures(settings)} use={use} onPower={onPower} />)
 // Every number field: its label, value, whether disabled, and what describes it.
 function fields(html: string) {
   return [...html.matchAll(/<input [^>]*>/g)].flatMap((m) => {
@@ -86,7 +89,7 @@ describe('PowerCostGroup (F11)', () => {
   it('reports a server power change with its family, and a rack power change on its own (D62)', () => {
     const onPower = vi.fn()
     const onRack = vi.fn()
-    renderToStaticMarkup(<PowerCostGroup power={powerFigures({})} onPower={onPower} onRack={onRack} />)
+    renderToStaticMarkup(<PowerCostGroup power={powerFigures({})} use={ALL_USED} onPower={onPower} onRack={onRack} />)
     expect(kit.fields.length).toBe(5)
     kit.fields[0]!.f(4)
     kit.fields[3]!.f(null)
@@ -95,5 +98,21 @@ describe('PowerCostGroup (F11)', () => {
     // Not typed (a step, or the value handed over as here): no address goes with it (task 13; follow-up, 14 Dec).
     expect(onPower.mock.calls).toEqual([['rngd', 4, undefined], ['h200', null, undefined]])
     expect(onRack.mock.calls).toEqual([[20, undefined], [null, undefined]])
+  })
+
+  // Slice 8, the seam for round 4: a figure not used by what the page draws stays in place, keeps its value and still
+  // works, marked data-unused; in use (every task today) nothing is marked.
+  it('server power and rack power not used (settingUse): each row marked data-unused, its value kept, its field enabled; used, unmarked', () => {
+    const NOT = { applies: false, reason: 'Not used here.' }
+    const rowsOf = (html: string) => [...html.matchAll(/<div data-slot="field"[^>]*>\s*<label [^>]*>([^<]+)<\/label>/g)].map((m) => [m[1], /data-unused=""/.test(m[0])])
+    expect(draw()).not.toContain('data-unused')
+    const server = draw({}, undefined, { ...ALL_USED, serverPower: NOT })
+    expect(rowsOf(server).filter(([, u]) => u).map(([l]) => l)).toEqual(fields(server).map((f) => f.label).slice(0, 4))
+    const rack = draw({ rack: '20' }, undefined, { ...ALL_USED, rackPower: NOT })
+    expect(rowsOf(rack).filter(([, u]) => u).map(([l]) => l)).toEqual(['Rack power'])
+    for (const html of [server, rack]) {
+      expect(fields(html).every((f) => !f.disabled)).toBe(true)
+      expect(fields(html).map((f) => f.value)).toEqual(fields(draw({ rack: html === rack ? '20' : '15' })).map((f) => f.value))
+    }
   })
 })

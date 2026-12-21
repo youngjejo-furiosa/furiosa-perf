@@ -9,10 +9,14 @@
 import { FieldDescription } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
 import { PowerRow, ServerPowerFields } from '../../blocks/server-power-fields'
+import type { SettingUse } from '../../domain/explorer/setting-use'
 import type { PowerFamily, PowerFigures } from '../../domain/server-power'
 
 export interface PowerCostGroupProps {
   power: PowerFigures
+  // Whether server power and rack power are used by what the page draws (settingUse; slice 8, the seam for round 4):
+  // a figure not used is marked data-unused in place and still works.
+  use: Pick<SettingUse, 'serverPower' | 'rackPower'>
   // null: the field was emptied. With a typed figure, the address it was typed on: the page writes it only there
   // (TypedNumberField; follow-up, 14 Dec).
   onPower(family: PowerFamily, kw: number | null, typedAt?: string): void
@@ -24,7 +28,7 @@ export interface PowerCostGroupProps {
 
 const NOTHING = () => {}
 
-export function PowerCostGroup({ power, onPower, at, onRack = NOTHING }: PowerCostGroupProps): React.JSX.Element {
+export function PowerCostGroup({ power, use, onPower, at, onRack = NOTHING }: PowerCostGroupProps): React.JSX.Element {
   const id = useId()
   // Each field says on which address a value was typed, so a late blur after a Back cannot write onto the entry Back
   // reached (TypedNumberField).
@@ -33,7 +37,18 @@ export function PowerCostGroup({ power, onPower, at, onRack = NOTHING }: PowerCo
       figures={power.server}
       at={at}
       onChange={onPower}
-      after={<PowerRow id={`${id}-rack`} label="Rack power" kw={power.rack} at={at} describedBy={`${id}-rack-why`} onChange={onRack} />}
+      unused={!use.serverPower.applies}
+      after={
+        <PowerRow
+          id={`${id}-rack`}
+          label="Rack power"
+          kw={power.rack}
+          at={at}
+          describedBy={`${id}-rack-why`}
+          unused={!use.rackPower.applies}
+          onChange={onRack}
+        />
+      }
       notes={
         <>
           {/* Under the rows, not under its field, so it names what it is about. */}

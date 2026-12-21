@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Featured, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/explorer-scenario.sample.json'
-import { customMetric, readCustomY } from '../../domain/custom-y'
+import { barRows, metricBar } from '../../domain/explorer/metric-bar'
 import { chartOptions } from '../../domain/explorer/options'
 import { readExplorer, resolveScenario } from '../../domain/explorer/state'
-import { findMetric, isYChoice, metricGroups, type MetricDef } from '../../domain/metrics'
-import { ChartBar, barRows } from './chart-bar'
+import { findMetric, isYChoice, metricGroups } from '../../domain/metrics'
+import { ChartBar } from './chart-bar'
 
 // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title, the
 // kit's Toolbar pattern holding "Y axis · metric" (the kit's Select with groups, "Cost (TCO) or custom…" last, slice 4
@@ -49,14 +49,11 @@ beforeEach(() => {
 const INDEX = sample.index as unknown as SiteIndex
 const FEATURED = sample.featured as Featured
 const scenario = (settings: Record<string, string>) => resolveScenario(INDEX, FEATURED, readExplorer(settings))
-const y = (id: string) => findMetric(id) as MetricDef
 const noop = () => {}
-const draw = (settings: Record<string, string> = {}, handlers: { onY?(v: string): void; onX?(v: string): void; onOption?(k: string, v: string): void } = {}, metric?: MetricDef) => {
-  const s = scenario(settings)
-  return renderToStaticMarkup(
-    <ChartBar y={metric ?? s.y} x={s.x} rows={barRows(s)} onY={handlers.onY ?? noop} onX={handlers.onX ?? noop} onOption={handlers.onOption ?? noop} end={<span>EXPORT</span>} />,
+const draw = (settings: Record<string, string> = {}, handlers: { onY?(v: string): void; onX?(v: string): void; onOption?(k: string, v: string): void } = {}) =>
+  renderToStaticMarkup(
+    <ChartBar bar={metricBar(scenario(settings))} onMetric={handlers.onY ?? noop} onX={handlers.onX ?? noop} onOption={handlers.onOption ?? noop} end={<span>EXPORT</span>} />,
   )
-}
 const labelFor = (html: string, label: string) => new RegExp(`<label [^>]*for="([^"]+)"[^>]*>${label}</label>`).exec(html)?.[1]
 const chipsOf = (html: string, label: string) => {
   const id = new RegExp(`<label [^>]*id="([^"]+)"[^>]*>${label}</label>`).exec(html)?.[1]
@@ -102,7 +99,7 @@ describe('ChartBar', () => {
       .filter((m) => isYChoice(m.id))
       .map((m) => {
         const s = scenario({ y: m.id, scale: '8card' })
-        const h = renderToStaticMarkup(<ChartBar y={m} x={s.x} rows={barRows(s)} onY={noop} onX={noop} onOption={noop} end={<span>EXPORT</span>} />)
+        const h = renderToStaticMarkup(<ChartBar bar={metricBar(s)} onMetric={noop} onX={noop} onOption={noop} end={<span>EXPORT</span>} />)
         return [m.id, h.includes('data-slot="dropdown-menu-trigger"') && /role="menu"[^>]*aria-label="More"|aria-label="More"[^>]*role="menu"/.test(h)]
       })
     expect(drawn.filter(([, more]) => more).map(([id]) => id)).toEqual(['out', 'total', 'power'])
@@ -111,7 +108,7 @@ describe('ChartBar', () => {
   })
 
   it('Y axis · metric: a labelled Select showing the metric drawn', () => {
-    const h = draw({}, {}, y('ttft99'))
+    const h = draw({ y: 'ttft99' })
     const id = labelFor(h, 'Y axis · metric')
     expect(id).toBeTruthy()
     expect(h).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?TTFT p99`))
@@ -134,7 +131,7 @@ describe('ChartBar', () => {
   })
 
   it('while Y is custom the trigger shows the entry chosen', () => {
-    const h = draw({}, {}, customMetric(readCustomY({ fname: 'Tokens per dollar' })))
+    const h = draw({ y: 'custom', fname: 'Tokens per dollar' })
     const id = labelFor(h, 'Y axis · metric')
     expect(h).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?Cost \\(TCO\\) or custom…`))
   })

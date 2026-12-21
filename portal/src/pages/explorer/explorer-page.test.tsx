@@ -22,7 +22,7 @@ import { R_FEATURED, R_INDEX, R_LINKS, R_LOADED, releasesLink, settingsOf, CTX a
 import { P_LINKS, P_LOADED, picksLink } from '../../domain/explorer-picks.testing'
 import { goneTitle, rowNames } from '../../domain/explorer/run-list'
 import { shownChanges, shownPoints } from '../../domain/explorer/shown'
-import { barRows } from './chart-bar'
+import { barRows } from '../../domain/explorer/metric-bar'
 import { textOnlyRow } from './text-only-run'
 
 const INDEX = sample.index as unknown as SiteIndex
