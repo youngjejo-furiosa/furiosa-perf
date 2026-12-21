@@ -7,7 +7,7 @@
 export const CHECK_SCRIPTS = [
   ['explorer-layout', 'explorer-layout.mjs', []],
   ['explorer-batches', 'explorer-batches.mjs', []],
-  ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,links,caption,note']],
+  ['explorer-chart', 'explorer-chart.mjs', ['--only', 'guide,hover,swatch,onepoint,links,caption,note']],
   ['explorer-resolved', 'explorer-resolved.mjs', ['--only', 'visit,runs,embed']],
   ['explorer-views', 'explorer-views.mjs', []],
   ['explorer-drawer', 'explorer-drawer.mjs', []],

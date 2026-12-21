@@ -44,7 +44,7 @@ describe('RunMethod: the three panels', () => {
     const cards = [...html.matchAll(/data-slot="card" class="ui-card"[^>]*>/g)].map((m) => m[0])
     expect(cards).toHaveLength(3)
     for (const c of cards) expect(c).toContain('data-variant="plain"')
-    expect([...html.matchAll(/<h2 class="([^"]*)">/g)].map((m) => m[1])).toEqual(Array(3).fill('ui-heading ui-text-subhead'))
+    expect([...html.matchAll(/<h2 data-slot="heading" class="([^"]*)">/g)].map((m) => m[1])).toEqual(Array(3).fill('ui-heading ui-text-subhead'))
   })
 })
 

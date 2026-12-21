@@ -169,7 +169,7 @@ describe('ExplorerView', () => {
       // The chart and Batches, and the formula panel while Y is custom.
       expect(cards.length, name).toBe(name.startsWith('custom') ? 3 : 2)
       for (const c of cards) expect(c, name).toContain('data-variant="default"')
-      const titles = [...main.matchAll(/<h2 class="([^"]*)"/g)].map((m) => m[1])
+      const titles = [...main.matchAll(/<h2 data-slot="heading" class="([^"]*)"/g)].map((m) => m[1])
       expect(titles.length, name).toBe(cards.length)
       for (const t of titles) expect(t, name).toBe('ui-heading ui-text-subhead')
     }

@@ -63,7 +63,7 @@
 //             the first tile; Tab reaches the chart, whose arrows read the first and last batch and say "no value" for
 //             a gap; "Lower is better." in the caption for TPOT, TTFT and both E2EL; at 1440 every label drawn in full
 //             and no per-batch line; at 375 the labels thinned and the line listing every batch; a chart of one batch
-//             (run files cut to batch 1 on the way in) with the line naming it
+//             (run files cut to batch 1 on the way in) naming the batch in full under its bars, no line (kit 0.1.3)
 //
 //   node scripts/summary-checks.mjs                       every check, on the dev server
 //   node scripts/summary-checks.mjs --base <url>          against an app already served there
@@ -1348,7 +1348,9 @@ await run(async () => {
       const [wide, narrow, rerank] = /** @type {any[]} */ (widths)
       const okWidths = wide.line === null && wide.joinedAll && narrow.line === narrow.want && !narrow.joinedAll && narrow.scroll <= 375 && rerank.scroll <= 375 && (rerank.line === null || rerank.line === rerank.want)
       verdict('perbatch at 1440 every batch label is drawn in full and no per-batch line; at 375 the kit thins them and the line lists every batch; nothing wider than the window', okWidths, widths)
-      // One batch: the run files cut to batch 1 on their way in. The kit names the two bars by series; the line names the batch.
+      // One batch: the run files cut to batch 1 on their way in. Since kit 0.1.3 the chart is drawn grouped, as a chart of
+      // many batches is (its category titled): the series in its legend, the batch with its multiple in full under its
+      // bars, so no per-batch line. Up to 0.1.2 the kit named the two bars by series and the line named the batch.
       for (const w of [1440, 375]) {
         const p = await browser.newPage({ viewport: { width: w, height: 900 } })
         p.on('pageerror', (e) => errors.push(e.message))
@@ -1363,8 +1365,9 @@ await run(async () => {
         await settle(p)
         const d = await p.evaluate(drawnSummary)
         const g = d.blob.perBatch?.groups ?? []
-        const ok = g.length === 1 && d.perBatch?.line === `Per batch: ${g[0].label}.` && /^b1 · /.test(g[0].label) && (await p.evaluate(() => document.documentElement.scrollWidth)) <= w
-        verdict(`perbatch one batch at ${w} px: the per-batch line names the batch and its multiple`, ok, { groups: g.map((/** @type {any} */ x) => x.label), line: d.perBatch?.line, labels: d.perBatch?.labels.map((x) => x.text), legend: d.perBatch?.legend })
+        const shown = (d.perBatch?.labels ?? []).map((/** @type {any} */ x) => x.text)
+        const ok = g.length === 1 && /^b1 · .*×/.test(g[0].label) && JSON.stringify(shown) === JSON.stringify([g[0].label]) && d.perBatch?.line === null && (d.perBatch?.legend ?? []).length === 2 && (await p.evaluate(() => document.documentElement.scrollWidth)) <= w
+        verdict(`perbatch one batch at ${w} px: the chart names the batch and its multiple in full under its bars and both series in its legend, no per-batch line (kit 0.1.3)`, ok, { groups: g.map((/** @type {any} */ x) => x.label), line: d.perBatch?.line, labels: d.perBatch?.labels.map((x) => x.text), legend: d.perBatch?.legend })
         await p.close()
       }
     }

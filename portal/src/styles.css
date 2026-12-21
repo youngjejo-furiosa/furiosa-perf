@@ -133,10 +133,3 @@ body {
     min-block-size: 0;
   }
 }
-/* ui-kit-gap: a sideways scroll area that passes the vertical wheel on (kit ask K69). The kit's ScrollArea contains
-   overscroll on both axes, so a row that can only scroll sideways stops a vertical wheel over it, even with nothing to
-   scroll (task 1: the 375 page-tab row; Explorer's Batches chip row, ChipRow's chip-row.css). Its own axis stays
-   contained. */
-.portal-nav-row-scroll > [data-slot="scroll-area-viewport"] {
-  overscroll-behavior-y: auto;
-}

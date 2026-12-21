@@ -13,7 +13,7 @@ describe('the shell parts', () => {
       </Panel>,
     )
     expect(html).toMatch(/^<div data-slot="card" class="ui-card" [^>]*data-variant="plain"/)
-    expect(html).toContain('<div data-slot="card-title" class="ui-card-title-part"><h2 class="ui-heading ui-text-subhead">Server</h2></div>')
+    expect(html).toContain('<div data-slot="card-title" class="ui-card-title-part"><h2 data-slot="heading" class="ui-heading ui-text-subhead">Server</h2></div>')
     expect(html).toContain('>How the server was started.</div>')
     expect(html).toContain('<div data-slot="card-action" class="ui-card-action"><span>act</span></div>')
     expect(html).toContain('<div data-slot="card-content" class="ui-card-content">body</div>')
@@ -27,7 +27,7 @@ describe('the shell parts', () => {
     )
     expect(html).toMatch(/^<div data-slot="card" class="ui-card" [^>]*data-variant="default"/)
     expect(html).not.toContain('data-variant="plain"')
-    expect(html).toContain('<h2 class="ui-heading ui-text-subhead">Chart</h2>')
+    expect(html).toContain('<h2 data-slot="heading" class="ui-heading ui-text-subhead">Chart</h2>')
     // Raised or not, the same parts in the same order: only the variant differs.
     const plain = renderToStaticMarkup(<Panel title="Chart">body</Panel>)
     expect(html.replace('data-variant="default"', '')).toBe(plain.replace('data-variant="plain"', ''))

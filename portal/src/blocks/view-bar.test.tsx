@@ -292,7 +292,7 @@ describe('ViewBarMenu', () => {
     expect(off).not.toHaveBeenCalled()
   })
   // Codex code review of this change, findings 2 and 7.
-  it('every group disabled: the button itself is described by each group\'s name and reason, since focus stays on it when the menu opens', () => {
+  it('every group disabled: the button itself is described by each group\'s name and reason (read on the button before it opens; kit 0.1.3 then focuses the panel, K47)', () => {
     const h = renderToStaticMarkup(<ViewBarMenu label="More" groups={[{ ...SCALE, disabled: true, reason: OFF }]} onChoose={() => {}} />)
     const ids = /<button[^>]*data-slot="dropdown-menu-trigger"[^>]*aria-describedby="([^"]+)"/.exec(h)?.[1]?.split(' ') ?? []
     const text = ids.map((id) => new RegExp(`id="${id}"[^>]*>([^<]*)<`).exec(h)?.[1])

@@ -58,7 +58,7 @@ describe('ServerPanel (run.js:48-53)', () => {
   it('the Server title, the block for the portable command, then the feature flags as kit Code', () => {
     const html = renderToStaticMarkup(<ServerPanel server={serverOf({ server_command: `/root/venv/bin/${SERVER}` })} />)
     // 16 px on a plain card, as every Panel since layout B2 (L4, question 5).
-    expect(html).toContain('<h2 class="ui-heading ui-text-subhead">Server</h2>')
+    expect(html).toContain('<h2 data-slot="heading" class="ui-heading ui-text-subhead">Server</h2>')
     expect(html).toMatch(/^<div data-slot="card" class="ui-card" [^>]*data-variant="plain"/)
     expect(html).toContain('aria-label="Server command"')
     expect(preText(html).startsWith('furiosa-llm serve openai/gpt-oss-120b \\\n')).toBe(true)

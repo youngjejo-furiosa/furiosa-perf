@@ -31,15 +31,3 @@ export function nextNote(state: NoteState, event: NoteEvent): NoteState {
       return 'closed'
   }
 }
-
-/**
- * What Esc does. ignore: the note is closed. to-trigger: focus is on the trigger or in the panel, so the kit's own Esc
- * closes the panel and focuses the trigger. close-in-place: focus is elsewhere (the note was opened by the pointer,
- * or the reader tabbed on), so the panel closes and focus stays where it is.
- */
-export type NoteEscape = 'ignore' | 'to-trigger' | 'close-in-place'
-
-export function escapeOf(state: NoteState, focusInNote: boolean): NoteEscape {
-  if (state === 'closed') return 'ignore'
-  return focusInNote ? 'to-trigger' : 'close-in-place'
-}

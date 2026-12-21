@@ -53,10 +53,11 @@
 //               explained; rack power (Codex 11); Compare's rows on every link
 //   explorer-batches  scripts/explorer-batches.mjs: swatch equals line in the column heads, the SLO in words with no rule,
 //               the chips and "More", the follow rule, selection, "copy all metrics", the column-head links, 375 px
-//   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,links,caption,note: guide, arrow and number one
-//               by one, the read-out between two batches, swatch equals line, the caption's run links, and the head and
-//               caption on every Explorer link and the Concurrency links (B2 task 7), and the method note (feedback
-//               round 1 task 6): on every link, and the shared note checks
+//   explorer-chart    scripts/explorer-chart.mjs --only guide,hover,swatch,onepoint,links,caption,note: guide, arrow and number one
+//               by one, the read-out between two batches, swatch equals line, a curve of one point drawn as a ring
+//               (EX-48), the caption's run links, and the head and caption on every Explorer link and the Concurrency
+//               links (B2 task 7), and the method note (feedback round 1 task 6): on every link, and the shared note
+//               checks
 //   explorer-views    scripts/explorer-views.mjs (slice 3): Across releases on every link drawn, its releases in order in
 //               the chart's input and in Batches, the guide only where a curve reaches the SLO, no arrow or number,
 //               the old reader's figures, the colour line, line 2 word for word, Best per side's winner as the newest

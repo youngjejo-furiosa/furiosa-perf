@@ -22,7 +22,7 @@
 //   more      (feedback round 1, F15) "More" is drawn exactly where Scale applies: Output TPS, Total TPS and Power, on
 //             each of the ten Y entries opened with scale=8card, Scale live in it, the asked value kept everywhere;
 //             nothing else on the bar moves when it comes or goes (every other control's box, Output TPS against TPS
-//             per kW)
+//             per kW); a press on the Scale group's name keeps focus in the menu and Esc then closes it (K47)
 //   disabled  Scale where it does not apply (TPS per kW): since F15 no "More", no Scale row and no reason drawn, the
 //             asked value kept in the address and the page's facts; Tab along the bar goes Y scale, Rack chart,
 //             Export. The text-only run on Text: not drawn, its asked value kept in the address
@@ -445,6 +445,23 @@ await run(async () => {
       const b = places.tps_kw ?? []
       const still = a.length === 9 && a.length === b.length && a.every((x, i) => x.what === b[i]?.what && x.box.every((v, k) => Math.abs(v - (b[i]?.box[k] ?? NaN)) <= 0.01))
       verdict('more nothing else on the bar moves when "More" comes or goes: Y axis · metric, X axis, Y scale, Rack chart and Export in the same boxes on Output TPS and TPS per kW (0.01 px)', still, { out: a, tpsKw: b })
+      // K47 (kit 0.1.3): a press on what cannot be chosen in the menu, here the Scale group's name, keeps the menu's
+      // keys. On kit 0.1.2 it moved focus out of the menu to the page, where Esc no longer reached it, until a stand-in
+      // in view-bar.tsx kept the press from moving focus; 0.1.3's panel takes that focus itself (its tabindex -1).
+      {
+        const page = await open('#explorer?y=out')
+        await openMore(page)
+        const name = await moreMenu(page).getByText('Scale', { exact: true }).boundingBox()
+        if (name) await page.mouse.click(name.x + name.width / 2, name.y + name.height / 2)
+        await settle(page)
+        const pressed = { open: await moreOpen(page), focusInMenu: await page.evaluate(() => !!document.activeElement?.closest('[role="menu"][aria-label="More"]')) }
+        await page.keyboard.press('Escape')
+        await settle(page)
+        const escaped = { open: await moreOpen(page), focus: await page.evaluate(() => document.activeElement?.textContent ?? null) }
+        verdict('more a press on the Scale group\'s name in "More" keeps focus in the menu, and Esc then closes it with focus back on its button (K47)',
+          !!name && pressed.open && pressed.focusInMenu && !escaped.open && escaped.focus === 'More', { pressedAt: name, pressed, escaped })
+        await page.close()
+      }
     }
 
     // ---- disabled --------------------------------------------------------------------------------------------------

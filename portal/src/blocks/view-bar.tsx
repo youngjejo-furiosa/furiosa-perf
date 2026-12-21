@@ -233,8 +233,8 @@ export function ViewBarMenu({ label, groups, onChoose }: ViewBarMenuProps): Reac
   const labelId = (i: number) => `${id}-g${i}`
   const whyId = (i: number) => `${id}-g${i}-why`
   const why = (g: ViewBarMenuGroup) => g.disabled === true && g.reason !== undefined
-  // Every group disabled: the menu opens with focus left on its button (the kit focuses only an item that can be
-  // chosen), so the button itself is described by each group's name and reason.
+  // Every group disabled: the button itself is described by each group's name and reason. Up to kit 0.1.2 the menu
+  // opened with focus left on the button (the kit focused only an item that can be chosen); 0.1.3 focuses the panel.
   const allOff = groups.length > 0 && groups.every((g) => g.disabled === true)
   const described = allOff ? groups.flatMap((g, i) => (why(g) ? [labelId(i), whyId(i)] : [labelId(i)])).join(' ') : undefined
   return (
@@ -244,7 +244,9 @@ export function ViewBarMenu({ label, groups, onChoose }: ViewBarMenuProps): Reac
           and on Tab only from inside its panel: Escape on the trigger left it open, and Tab left it open behind the
           focus. The trigger closes it on Escape (focus stays on it) and on Tab and Shift+Tab (focus moves on as
           usual). Since feedback round 1 (F15) Explorer draws "More" only where Scale applies, so no page draws a menu
-          of disabled items today; view-bar.test.tsx still holds the behaviour. */}
+          of disabled items today. Kit 0.1.3 (K47) focuses the panel when no item can take focus, and the panel closes
+          on Escape and Tab itself, so this handler is not reached there; it is kept because no check can draw such a
+          menu on the site to show it can go (kit 0.1.3 upgrade). */}
       <DropdownMenuTrigger
         aria-describedby={described}
         caret
@@ -261,16 +263,9 @@ export function ViewBarMenu({ label, groups, onChoose }: ViewBarMenuProps): Reac
       >
         {label}
       </DropdownMenuTrigger>
-      {/* ui-kit-gap: a press on what cannot be chosen in the panel (a disabled item, a group's name, a reason) moved
-          focus out of the menu to the page, where the kit's Escape no longer reaches it. Such a press keeps focus where
-          it is (the button, or the item it was on). */}
-      <DropdownMenuContent
-        align="start"
-        aria-label={label}
-        onMouseDown={(event) => {
-          if (!(event.target as Element).closest('[data-menu-item]:not([data-disabled])')) event.preventDefault()
-        }}
-      >
+      {/* A press on what cannot be chosen in the panel (a disabled item, a group's name, a reason) keeps the menu's
+          keys: the kit's panel takes the focus (kit 0.1.3, K47; explorer-options "more"). */}
+      <DropdownMenuContent align="start" aria-label={label}>
         {groups.map((g, i) => {
           const reasonId = why(g) ? whyId(i) : undefined
           return (

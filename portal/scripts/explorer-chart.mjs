@@ -9,6 +9,7 @@
 //            straight-line values there and the multiples show; on Concurrency and on a latency metric they do not
 //            (answer 4, Codex 19)
 //   swatch   each line's computed stroke, and its name's colour, equal swatchColor of its series, resolved in the page
+//   onepoint a curve of one point is drawn as a ring: one kit marker in its colour, inside the chart (EX-48)
 //   links    (task 8; slice 3 task 9, Codex 1) each run name in the caption under the chart (B2 task 7; the head's
 //            until then) opens the run drawer on that run at the shape shown, and adds one history entry; the drawer's
 //            "Open full run page" opens Run details for that run on the shape shown, and its back link returns to
@@ -114,7 +115,7 @@ async function main() {
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['guide', 'hover', 'swatch', 'links', 'caption', 'note']
+  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['guide', 'hover', 'swatch', 'onepoint', 'links', 'caption', 'note']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -261,6 +262,41 @@ async function main() {
           )
         verdict(`swatch equals line, by run ID, ${hash}`, ok, seen)
       }
+
+    // ---- a curve of one point (EX-48) --------------------------------------------------------------------------------
+    // The old Explorer drew a run with one measured batch as a ring (explorer.js:385). Here the kit draws a marker for
+    // each point of a curve (ParetoChart's `markers`), so a curve of one point is a ring and never nothing: on this
+    // model RTX ×2 has one OK batch and RNGD seven (tests/links/explorer.txt).
+    if (parts.includes('onepoint')) {
+      const hash = '#explorer?model=explorer-slo-edges'
+      await openChart(page, base + hash)
+      const seen = await page.evaluate(() => {
+        const host = /** @type {HTMLElement} */ (document.querySelector('[data-facts]'))
+        /** @type {{ series: { name: string, color: string, points: unknown[] }[] }} */
+        const facts = JSON.parse(host.dataset.facts ?? '{}')
+        const svg = /** @type {SVGSVGElement} */ (host.querySelector('svg'))
+        const probe = document.createElement('span')
+        host.append(probe)
+        const colourOf = (/** @type {string} */ c) => {
+          probe.style.color = c
+          return getComputedStyle(probe).color
+        }
+        const box = svg.getBoundingClientRect()
+        const markers = [...svg.querySelectorAll('circle.ui-pareto-chart-marker')].map((c) => {
+          const r = c.getBoundingClientRect()
+          const cs = getComputedStyle(c)
+          return { fill: cs.fill, ring: cs.stroke, ringWidth: parseFloat(cs.strokeWidth), size: r.width, inside: r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom }
+        })
+        const lone = facts.series.filter((s) => s.points.length === 1).map((s) => {
+          const colour = colourOf(s.color)
+          return { name: s.name, colour, markers: markers.filter((m) => m.fill === colour) }
+        })
+        probe.remove()
+        return { series: facts.series.map((s) => `${s.name}: ${s.points.length}`), lone }
+      })
+      const ok = seen.lone.length > 0 && seen.lone.every((s) => s.markers.length === 1 && s.markers.every((m) => m.size > 0 && m.inside && m.ringWidth > 0))
+      verdict(`a curve of one point is drawn as a ring, a kit marker in its colour inside the chart, ${hash} (EX-48)`, ok, seen)
+    }
 
     // ---- run names in the head open the drawer, its link Run details, and that page's back link returns (task 8;
     // slice 3 task 9: a run name opens the drawer, Codex 1) ------------------------------------------------------------

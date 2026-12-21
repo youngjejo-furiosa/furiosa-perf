@@ -22,7 +22,8 @@ export interface BatchChartInput {
 
 // The per-batch line (Codex #5, #6 on the slice 5 plan; portal-orch: desktop first): every batch drawn, as its label
 // reads, in a sentence under the chart, shown when the chart does not draw every label in full (thinned or cut short
-// at a narrow width, or a chart of one batch, where the kit names the bars by their series).
+// at a narrow width; up to kit 0.1.2 also a chart of one batch, where the kit named the bars by their series, which
+// 0.1.3 draws grouped with the batch named under its bars).
 export function batchLine(groups: readonly { label: string }[]): string {
   return groups.length ? `Per batch: ${groups.map((g) => g.label).join('; ')}.` : ''
 }

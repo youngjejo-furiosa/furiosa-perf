@@ -576,8 +576,10 @@ await run(async () => {
 
     // ---- order (task 8; round 1 task 10) ---------------------------------------------------------------------------
     // Each tab at its address: Tab from the title reaches the filters, "Download CSV", the tab shown (the list's one
-    // stop), its panel (the kit makes a tab panel a stop), then what the panel holds: every tile in order, or the
-    // table's box where it scrolls and the first three rows' Details and JSON. Nothing of a hidden tab is reached.
+    // stop), its panel where the kit makes it a stop, then what the panel holds: every tile in order, or the table's box
+    // where it scrolls and the first three rows' Details and JSON. Nothing of a hidden tab is reached. Since kit 0.1.3
+    // (K76) a panel is a stop only when it starts with text: Platform's and Model's start with their Sort by's label, so
+    // they are; Run's starts with the table, so Tab from the tab goes straight into it.
     if (parts.includes('order')) {
       for (const width of [1440, 375])
         for (const tab of DATA_TABS) {
@@ -591,7 +593,7 @@ await run(async () => {
               ...[...main.querySelectorAll('[data-data-filters] [data-control]')].map((e) => `control ${/** @type {HTMLElement} */ (e).dataset.control}`),
               'button Download CSV',
               `tab ${tab}`,
-              `panel ${tab}`,
+              ...(tab === 'run' ? [] : [`panel ${tab}`]),
               // Round 1 task 11: a tile tab's Sort by, before its tiles; the Run tab's nine sort heads, in the table's box.
               ...(tab === 'run' ? [] : [`sort ${tab}`]),
               ...[...panel.querySelectorAll('[data-data-tiles] [data-tile]')].map((t) => `tile ${t.closest('[data-data-tiles]')?.getAttribute('data-data-tiles')} ${t.getAttribute('data-tile')}`),
@@ -644,9 +646,10 @@ await run(async () => {
           const wrong = got.findIndex((w, i) => w !== want[i])
           const noRing = stops.filter((x) => !x.ring).map((x) => x.what)
           const tiles = want.filter((w) => w.startsWith('tile')).length
-          const least = tab === 'run' ? 5 + 2 + 9 + 6 : 5 + 2 + 1 + (tab === 'platform' ? 12 : 48)
+          // The filters and Download (5), the tab and the panel where it is a stop (2; the Run tab's 1, K76), then its content.
+          const least = tab === 'run' ? 5 + 1 + 9 + 6 : 5 + 2 + 1 + (tab === 'platform' ? 12 : 48)
           verdict(
-            `order at ${width}, the ${tab} tab: Tab from the title reaches the four filters, "Download CSV", the tab, its panel, ${tab === 'run' ? `${want.includes('box Runs') ? 'the table\'s box, ' : ''}the nine sort heads, the first three rows' Details and JSON` : `its Sort by, all ${tiles} tiles in order`}; each with a ring`,
+            `order at ${width}, the ${tab} tab: Tab from the title reaches the four filters, "Download CSV", the tab, ${tab === 'run' ? `no panel stop (K76), ${want.includes('box Runs') ? 'the table\'s box, ' : ''}the nine sort heads, the first three rows' Details and JSON` : `its panel, its Sort by, all ${tiles} tiles in order`}; each with a ring`,
             wrong < 0 && noRing.length === 0 && want.length >= least,
             wrong < 0 ? { stops: got.length, noRing } : { at: wrong, want: want[wrong], got: got[wrong], noRing },
           )

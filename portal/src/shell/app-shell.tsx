@@ -2,7 +2,6 @@ import { FuriosaSymbol, NavBar, ScrollArea, Tabs, TabsList, TabsTrigger, ToastPr
 import type { ReactNode } from 'react'
 import { useHrefFor, useOpenPage, type PageId } from '../settings'
 import { NAV_PAGES } from './pages'
-import { useSelectKeepsFocus } from './select-focus'
 import { usePageKeys } from './use-page-keys'
 
 export type PageTabsVariant = 'underline' | 'segmented'
@@ -61,12 +60,11 @@ function PageTabs({ current, variant, row }: { current: PageId | null; variant: 
 // (styles.css). The page draws its own regions: SidePage a column and a main area, OnePage a main area alone. The kit's
 // SidebarProvider / Sidebar / SidebarInset is not used (F12): its rail is a 256 px menu with its own collapse and
 // surface, and the column here is a panel of settings cards. The page keys reach the main area (usePageKeys, F7). A
-// Select's option chosen with the mouse leaves focus on its trigger, so the kit's return of focus scrolls nothing
-// (useSelectKeepsFocus, K74).
+// Select's option chosen with the mouse leaves focus on its trigger, so nothing scrolls as the list closes: the kit's
+// own since 0.1.3 (K74; scroll-checks "edge").
 export function AppShell({ current, tabsVariant = 'underline', children }: AppShellProps): React.JSX.Element {
   const hrefFor = useHrefFor()
   usePageKeys()
-  useSelectKeepsFocus()
   // ui-kit-gap: NavBar tabs: full-height tabs with the underline on the bar's edge. With underline tabs the bar's
   // slots fill its height (styles.css), so the tabs can.
   const barClass = tabsVariant === 'underline' ? 'portal-bar-edge-tabs' : undefined

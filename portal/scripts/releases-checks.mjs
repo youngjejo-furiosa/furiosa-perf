@@ -2149,18 +2149,19 @@ await run(async () => {
         })
         brandBars += paint.brandBars
         const newestBars = want.filter((/** @type {any} */ g) => g.newest).length
-        // A chart of one batch has no legend: the kit names its bars by series (Codex #11).
-        const one = old.groups.length === 1
-        const keysOk = one ? paint.keys.length === 0 : paint.keys.length === old.series.length && paint.keys.every((k, i) => k === (i === 0))
+        // Since kit 0.1.3 a chart of one batch is drawn as a chart of many batches is (its category titled): grouped,
+        // with a legend of two series or more, the batch named under its bars. Up to 0.1.2 it had no legend and the
+        // kit named its bars by series (Codex #11).
+        const legendDrawn = old.series.length > 1
+        const keysOk = legendDrawn ? paint.keys.length === old.series.length && paint.keys.every((k, i) => k === (i === 0)) : paint.keys.length === 0
         if (d.bars > 0 && (paint.brandBars !== newestBars || !keysOk || paint.others.length)) brandBad.push({ link: link.name, brandBars: paint.brandBars, newestBars, keys: paint.keys, others: paint.others })
-        // The chart: the heading, the series newest first in its legend (in full; in a chart of one batch, under its
-        // bars), every batch read by keyboard.
+        // The chart: the heading, the series newest first in its legend (in full; a chart of one batch too, since kit
+        // 0.1.3), every batch read by keyboard.
         const readings = await readBatches(page)
         batchesRead += readings.length
         const okChart =
           JSON.stringify(d.heading) === JSON.stringify([old.heading?.name, old.heading?.sub]) &&
-          JSON.stringify(one ? joinedLabels(d.labels) : d.legend) === JSON.stringify([...old.series].reverse().map((s) => s.version)) &&
-          (!one || d.legend.length === 0) &&
+          (legendDrawn ? JSON.stringify(d.legend) === JSON.stringify([...old.series].reverse().map((s) => s.version)) : d.legend.length === 0) &&
           JSON.stringify(readings.map((r) => r.said)) === JSON.stringify(want.map((/** @type {any} */ g) => g.said))
         if (!okChart) chartBad.push({ link: link.name, heading: d.heading, legend: d.legend, said: readings.map((r) => r.said).slice(0, 2), want: want.map((/** @type {any} */ g) => g.said).slice(0, 2), n: [readings.length, want.length] })
         await page.close()
@@ -2171,7 +2172,7 @@ await run(async () => {
         { links: pbLinks.length, tiles: tilesSeen, bad: tilesBad.slice(0, 3) },
       )
       verdict(
-        'perbatch the chart is the old page\'s on every per-batch link, read by keyboard at 1440: the picked heading and its line, the series newest first in the legend in full (under the bars in a chart of one batch), and every batch\'s label with its multiple and each release\'s value as the old fmt writes it',
+        'perbatch the chart is the old page\'s on every per-batch link, read by keyboard at 1440: the picked heading and its line, the series newest first in the legend in full (a chart of one batch too, kit 0.1.3), and every batch\'s label with its multiple and each release\'s value as the old fmt writes it',
         pbLinks.length > 0 && batchesRead > 0 && chartBad.length === 0,
         { links: pbLinks.length, batches: batchesRead, bad: chartBad.slice(0, 3) },
       )
@@ -2181,7 +2182,7 @@ await run(async () => {
         { links: pbLinks.length, bad: captionBad.slice(0, 3) },
       )
       verdict(
-        'perbatch the newest series\' bars and its legend key are the brand colour, and nothing else in the panel is (a chart of one batch has no legend)',
+        'perbatch the newest series\' bars and its legend key are the brand colour, and nothing else in the panel is (a chart of one batch too, kit 0.1.3)',
         brandBars > 0 && brandBad.length === 0,
         { brandBars, bad: brandBad.slice(0, 3) },
       )
@@ -2324,18 +2325,19 @@ await run(async () => {
             link?.facts.perBatch.series.length === 6 && wide?.bars === values && narrow?.bars === 0 && narrow?.readings === link.facts.perBatch.groups.length && narrow.ok,
             { values, wide, narrow },
           )
-          // A chart of one batch (Codex #11): the releases named in full in the kit's legend, and the batch with its
-          // multiple in the "Per batch:" line.
+          // A chart of one batch (Codex #11): the releases named in full in the kit's legend, newest first, and the batch
+          // with its multiple drawn in full under its bars, so no "Per batch:" line (kit 0.1.3 draws a one-batch chart
+          // with a category title grouped; up to 0.1.2 the releases were under the bars and the batch in the line).
           const one = byName('six: tps, one batch')
           const p = await open(one?.new ?? '#releases', 1440, 1000)
           const d = await readBody(p)
           await p.close()
           const o = one?.facts.perBatch
-          const wantLine = o ? `Per batch: ${expected(o).map((/** @type {any} */ g) => g.label).join('; ')}.` : null
+          const wantLabels = o ? expected(o).map((/** @type {any} */ g) => g.label) : null
           verdict(
-            'perbatch a chart of one batch: the releases in full under its bars, and the batch with its multiple in the "Per batch:" line (Codex #11)',
-            !!o && o.groups.length === 1 && JSON.stringify(joinedLabels(d.labels)) === JSON.stringify([...o.series].reverse().map((s) => s.version)) && d.line === wantLine && /×/.test(d.line ?? ''),
-            { names: joinedLabels(d.labels), line: d.line, want: wantLine },
+            'perbatch a chart of one batch: the releases in full in its legend, newest first, and the batch with its multiple in full under its bars, no "Per batch:" line (Codex #11; kit 0.1.3)',
+            !!o && o.groups.length === 1 && JSON.stringify(d.legend) === JSON.stringify([...o.series].reverse().map((s) => s.version)) && JSON.stringify(joinedLabels(d.labels)) === JSON.stringify(wantLabels) && /×/.test(wantLabels?.[0] ?? '') && d.line === null,
+            { legend: d.legend, names: joinedLabels(d.labels), line: d.line, want: wantLabels },
           )
           // The two-count model's tiles, each named with its count (the re-check's New 2), and pick tells them apart.
           const q = await open('#releases?metric=tps&show=all')

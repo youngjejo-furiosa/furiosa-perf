@@ -61,7 +61,8 @@
 //           the region's scroll padding (F7), where the report found it; from task 12 placed by scrolling to that
 //           offset, not by a window height (decisions.md, task 9 entry). Then the Metric trigger and the
 //           column's first Select placed 2 px inside the region's top edge and 8 px under it (partly hidden), clicked on
-//           their visible part. Red before select-focus.ts: the kit put focus back with a plain focus(), which scrolled
+//           their visible part. Red on kit 0.1.2 without the portal's stand-in (select-focus.ts, removed with kit 0.1.3,
+//           which keeps focus on the trigger itself: K74): the kit put focus back with a plain focus(), which scrolled
 //           the trigger to the padding (14 or 24 px). The click is a reader's (a pointer press at a point):
 //           Playwright's locator.click scrolls its target into view first, which no mouse does. Every frame is sampled
 //           from the press until 700 ms after the click has completed, with no gap over 100 ms (Codex #16 of tooling
@@ -1653,7 +1654,7 @@ await run(async () => {
   // scrolled it 14 px into view before pressing, the scroll event came after the list had opened, and the kit Select
   // closed it. A pointer press scrolls nothing in Chrome, so the click here is one at a point, on the trigger's visible
   // part. Choosing an option then scrolled the region by the same 14 px (24 px partly under the edge): the kit's
-  // return of focus to the trigger, until select-focus.ts (K74).
+  // return of focus to the trigger, until the portal's select-focus.ts and then kit 0.1.3 (K74).
   if (parts.includes('edge')) {
     // The largest gap allowed between two sampled frames from the press on (Codex #24 of tooling 2). Measured on the
     // real page: 140 edge samples in tooling task 2's serial, lanes and plant runs (load 5 to 13) had gaps of 17 to

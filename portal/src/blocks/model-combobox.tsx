@@ -1,5 +1,5 @@
 import { Combobox, type ComboboxItem } from '@furiosa-ai/ui-kit/components'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
 export interface ModelComboboxProps {
   // The input's id, which the Field's label points at.
@@ -34,17 +34,6 @@ export function ModelCombobox({ id, items, value, onValueChange }: ModelCombobox
     setShown(chosenLabel)
     setQuery(chosenLabel)
   }
-  // A pointer pressed on an option blurs the field before its click picks the option. Putting the chosen name back
-  // then would redraw the list under the pointer, and the click could miss; the pick sets the name itself.
-  const pressedInList = useRef(false)
-  useEffect(() => {
-    const onDown = (event: PointerEvent) => {
-      const list = document.getElementById(document.getElementById(id)?.getAttribute('aria-controls') ?? '')
-      pressedInList.current = !!list && event.target instanceof Node && list.contains(event.target)
-    }
-    document.addEventListener('pointerdown', onDown, true)
-    return () => document.removeEventListener('pointerdown', onDown, true)
-  }, [id])
   return (
     <Combobox
       emptyMessage="No model matches"
@@ -52,13 +41,9 @@ export function ModelCombobox({ id, items, value, onValueChange }: ModelCombobox
       id={id}
       inputValue={query}
       items={items}
-      onBlur={() => {
-        // The press is used once: forgotten here, so a later search left from the keyboard still gives way to the
-        // chosen name (Codex, task 11).
-        const pressed = pressedInList.current
-        pressedInList.current = false
-        if (!pressed) setQuery(chosenLabel)
-      }}
+      // Leaving the field without a pick puts the chosen name back. A pointer press on an option no longer blurs the
+      // field first (kit 0.1.3, K74), so the portal's guard for that press (task 11) is gone with it.
+      onBlur={() => setQuery(chosenLabel)}
       onInputValueChange={setQuery}
       onValueChange={onValueChange}
       value={value}

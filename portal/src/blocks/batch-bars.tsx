@@ -7,9 +7,9 @@
 //     is the body's key (question 11).
 //     Values are written in the old page's format (formatNumber, common.js:258; Codex #7), not the kit's default.
 //   - The per-batch line ("Per batch: b1 · 2.47× faster; b4; …"), under the chart only when the chart does not draw
-//     every label in full: the kit thins the labels at a narrow width, cuts a long one short, and in a chart of one
-//     batch names its bars by series, so the batch and its multiple would be seen nowhere (Codex #5, #6; portal-orch:
-//     desktop first, the multiples move to a sentence there).
+//     every label in full: the kit thins the labels at a narrow width and cuts a long one short (Codex #5, #6;
+//     portal-orch: desktop first, the multiples move to a sentence there). Up to kit 0.1.2 a chart of one batch named
+//     its bars by series, so the line named the batch; 0.1.3 draws it grouped, the batch under its bars.
 //   - The readings as lines (Releases task 9; plan review Codex #10; portal-orch's Q3), only where the page gives them:
 //     where the kit draws no bar at all (more bars than the width holds, as six series at 375: it says "Too many bars
 //     for this width", and there is nothing to hover or read by key), each batch's sentence as a plain line under the

@@ -28,7 +28,7 @@ describe('ControlGroups (layout B2; nothing folds, F11)', () => {
     const all = cards(html)
     expect(all).toHaveLength(4)
     expect(all.map((c) => text(/<h2\b[^>]*>.*?<\/h2>/.exec(c)?.[0] ?? ''))).toEqual(['Model and scenario', 'Compare', 'Chart', 'Power and cost'])
-    for (const h of h2s(html)) expect(h).toMatch(/^<h2 class="ui-heading ui-text-subhead[ "]/)
+    for (const h of h2s(html)) expect(h).toMatch(/^<h2 data-slot="heading" class="ui-heading ui-text-subhead[ "]/)
   })
 
   it('every card is the kit’s default Card (surface-muted) with the column’s card class and its group’s id; no Separator, no Accordion', () => {

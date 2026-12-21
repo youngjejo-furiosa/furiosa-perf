@@ -45,6 +45,7 @@ export const KIT_CLASSES = {
   'ui-pareto-chart-curve': ['scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-image.mjs', 'scripts/explorer-views.mjs', 'src/export/copy-drawing.ts'],
   'ui-pareto-chart-empty': ['scripts/explorer-parity.mjs', 'scripts/kit-probes.mjs'],
   'ui-pareto-chart-guide': ['scripts/explorer-chart.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-views.mjs'],
+  'ui-pareto-chart-marker': ['scripts/explorer-chart.mjs'],
   'ui-pareto-chart-multiplier': ['scripts/browser-checks.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-views.mjs', 'scripts/harness.mjs'],
   'ui-pareto-chart-name': ['scripts/explorer-chart.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-views.mjs'],
   'ui-pareto-chart-note': ['scripts/explorer-options.mjs'],
@@ -106,11 +107,10 @@ export const KIT_SLOTS = {
 }
 
 // Slots our files ask for that the kit has never set, each with why the read still works. The test holds that the kit
-// still sets none of them: if it starts to, the fallback can go.
+// still sets none of them: if it starts to, the fallback can go. Empty since kit 0.1.3, which gave NavBar its
+// `navbar` slot (changelog, Added); the readers' `.ui-navbar` fallbacks still match and are left in place.
 /** @type {Record<string, string>} */
-export const KIT_SLOTS_ABSENT = {
-  navbar: 'NavBar sets no data-slot in 0.1.0 or 0.1.2; every reader also asks for `.ui-navbar` or `header`',
-}
+export const KIT_SLOTS_ABSENT = {}
 
 // The kit's patterns we copied into src (a copy does not update with the kit), each with the SHA-256 of the kit's
 // file at the copy. A changed digest means the kit changed its pattern: compare it with our copy.

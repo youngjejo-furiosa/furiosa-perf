@@ -4,7 +4,8 @@
 // - a press (click, tap, Enter, Space) pins it open, also when the pointer opened it; a second press closes it;
 // - a press outside closes it, and so does a scroll that moves the trigger (both the kit's);
 // - Esc (Codex #11): with focus on the trigger or in the panel, the kit closes it and focuses the trigger; with focus
-//   anywhere else, it closes and focus stays where it is. It never sends focus anywhere but the note's own trigger;
+//   anywhere else, it closes and focus stays where it is (the kit's own Esc since 0.1.3, K71). It never sends focus
+//   anywhere but the note's own trigger;
 // - a keyboard reader opens it with Enter or Space and reads it by Tab: the open panel is the next tab stop, and focus
 //   there pins it, so the pointer leaving can't hide it.
 // Nothing on the page moves when it opens: the panel is in the top layer. It keeps no state between visits.
@@ -15,7 +16,7 @@
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@furiosa-ai/ui-kit/components'
 import { Info } from '@phosphor-icons/react/dist/ssr/Info'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { CLOSE_AFTER_MS, escapeOf, nextNote, OPEN_AFTER_MS, type NoteEvent, type NoteState } from './method-note-state'
+import { CLOSE_AFTER_MS, nextNote, OPEN_AFTER_MS, type NoteEvent, type NoteState } from './method-note-state'
 import './method-note.css'
 
 export interface MethodNoteProps {
@@ -31,7 +32,6 @@ const rests = (event: PointerEvent) => event.pointerType === 'mouse' || event.po
 export function MethodNote({ children }: MethodNoteProps): React.JSX.Element {
   const [state, setState] = useState<NoteState>('closed')
   const now = useRef<NoteState>('closed')
-  const box = useRef<HTMLDivElement>(null)
   const openTimer = useRef<number | undefined>(undefined)
   const closeTimer = useRef<number | undefined>(undefined)
 
@@ -71,28 +71,11 @@ export function MethodNote({ children }: MethodNoteProps): React.JSX.Element {
     }, CLOSE_AFTER_MS)
   }
 
-  // Esc with focus outside the note. The kit's own Esc (a document listener added while the panel is open) focuses the
-  // trigger whatever has focus; this listener is added once, at mount, so it runs before the kit's, and in that case it
-  // closes the panel and marks the key handled, which the kit's listener respects. Focus stays where the reader is.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-      const at = document.activeElement
-      const inNote = !!at && !!box.current?.contains(at)
-      if (escapeOf(now.current, inNote) !== 'close-in-place') return
-      event.preventDefault()
-      clear()
-      send('dismiss')
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      clear()
-    }
-  }, [])
+  // The timers go with the note.
+  useEffect(() => clear, [])
 
   return (
-    <div className="method-note" ref={box}>
+    <div className="method-note">
       <Popover
         open={state !== 'closed'}
         onOpenChange={(open) => {
