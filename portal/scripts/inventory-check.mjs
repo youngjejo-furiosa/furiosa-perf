@@ -8,6 +8,16 @@
 //   - every row with neither a verdict nor a decision.
 // A row whose decision names a planned slice ("pending slice …") has no home yet and is counted on its own line; it is
 // not listed as missing, since its decision is recorded (STATE.md), but it is not a home either.
+// Tooling 3 (the Codex review of slice 6, #9 and #10): the inventory itself is checked before its verdicts, so that
+// a row removed, duplicated or no longer read cannot drop a feature from the check unseen:
+//   - fewer rows than MIN_ROWS (the inventory's count on 21 Dec, 249; raise it as rows are added) fails;
+//   - an id on two rows fails;
+//   - a table line that is neither a header, a rule nor a row with a readable id (`| AB-12 |`), or a row without its
+//     seven cells, fails;
+//   - unit verdicts are keyed by file and test name (vitest-verdicts' identity lines), so a test of the same name in
+//     another named file cannot stand in for the row's;
+//   - the unit run failing (vitest-verdicts exiting non-zero: vitest's own exit, a file that did not load, a time-out,
+//     an error outside a test) fails the run, whichever rows it touches.
 // Exit 0 when nothing is listed, 1 otherwise (2 when the inventory or the verdict list cannot be read).
 //
 //   node scripts/inventory-check.mjs [--inventory <file>] [--no-units]
@@ -22,6 +32,9 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { PORTAL } from './harness.mjs'
 import { exitWhenFlushed } from './gate-lib.mjs'
+
+/** The inventory's row count on 21 Dec 2026 (tooling 3): fewer rows is a row lost. Raise it when rows are added. */
+const MIN_ROWS = 249
 
 const args = process.argv.slice(2)
 const at = args.indexOf('--inventory')
@@ -40,11 +53,19 @@ for (const f of [INVENTORY, VERDICTS]) {
 const cell = (/** @type {string} */ s) => s.replace(/\\\|/g, '|').trim()
 /** @type {Row[]} */
 const rows = []
-for (const line of readFileSync(INVENTORY, 'utf8').split('\n')) {
+/** What is wrong with the inventory itself (tooling 3, #9). @type {string[]} */
+const broken = []
+const lines = readFileSync(INVENTORY, 'utf8').split('\n')
+lines.forEach((line, i) => {
   const m = /^\|\s*([A-Z]{2}-\d+)\s*\|(.*)\|\s*$/.exec(line)
-  if (!m) continue
+  if (!m) {
+    // A table line that is not a header or a rule is a row whose id cannot be read: it would leave the check unseen.
+    if (/^\s*\|/.test(line) && !/^\s*\|\s*id\s*\|/.test(line) && !/^\s*\|[\s|:-]*$/.test(line)) broken.push(`line ${i + 1}: a table row whose id cannot be read: ${line.slice(0, 120)}`)
+    return
+  }
   // Split on unescaped pipes only (a pick value reads `model\|n`).
   const cols = (m[2] ?? '').split(/(?<!\\)\|/).map(cell)
+  if (cols.length !== 6) broken.push(`line ${i + 1}: ${m[1]} has ${cols.length + 1} cells, not 7 (id, kind, old feature, home, verdict, decision, note)`)
   const [, , home = '', verdict = '', decision = ''] = cols
   /** @type {Row['verdicts']} */
   const verdicts = []
@@ -55,6 +76,13 @@ for (const line of readFileSync(INVENTORY, 'utf8').split('\n')) {
     else verdicts.push({ kind: /** @type {'checks' | 'unit'} */ (v[1]), where: v[2] ?? '', name: (v[3] ?? '').trim(), text })
   }
   rows.push({ id: m[1] ?? '', home: home === '—' ? '' : home, verdicts, decision, bad })
+})
+if (rows.length < MIN_ROWS) broken.push(`${rows.length} rows, fewer than the ${MIN_ROWS} the inventory had on 21 Dec: a row removed or no longer read`)
+{
+  /** @type {Map<string, number>} */
+  const seen = new Map()
+  for (const r of rows) seen.set(r.id, (seen.get(r.id) ?? 0) + 1)
+  for (const [id, n] of seen) if (n > 1) broken.push(`${id} is the id of ${n} rows`)
 }
 
 // One name against a list: whole, or by its prefix when it ends in "…"; exactly one must match.
@@ -73,23 +101,40 @@ for (const line of readFileSync(VERDICTS, 'utf8').split('\n')) {
   saved.set(script, list)
 }
 
-// The unit tests named, run once. vitest's full name joins the describe blocks and the test with spaces; the
-// inventory writes " > " between them. vitest-verdicts prints "PASS  <name>" and "FAIL  <name>: <why>"; a name can
-// itself hold ": ", so a PASS line is the name whole, and a FAIL line is kept whole and matched by its start.
-/** @type {Map<string, string>} name → PASS */
+// The unit tests named, run once, under CHECKS_VERDICT_IDS=1: each test's identity line gives its status, its full name
+// and its file (tooling 3, #10), and a runner failure its diagnostic line. vitest's full name joins the describe blocks
+// and the test with spaces; the inventory writes " > " between them.
+/** @type {Map<string, Map<string, string>>} file → full name → PASS or FAIL (FAIL when any test of that name failed) */
 const unit = new Map()
-/** @type {string[]} "<name>: <why>" */
-const unitFailed = []
+/** The unit run's own failures (tooling 3, #10): its exit, its signal, its diagnostics. @type {string[]} */
+const runner = []
 let unitRun = 'not run (--no-units)'
 const files = [...new Set(rows.flatMap((r) => r.verdicts.filter((v) => v.kind === 'unit').map((v) => v.where)))]
 if (UNITS && files.length) {
   const t0 = Date.now()
-  const r = spawnSync(process.execPath, [join(PORTAL, 'scripts', 'vitest-verdicts.mjs'), ...files], { cwd: PORTAL, encoding: 'utf8', maxBuffer: 1 << 28 })
-  for (const m of (r.stdout ?? '').matchAll(/^(PASS|FAIL) {2}(.+)$/gm)) {
-    if (m[1] === 'PASS') unit.set(m[2] ?? '', 'PASS')
-    else unitFailed.push(m[2] ?? '')
+  const r = spawnSync(process.execPath, [join(PORTAL, 'scripts', 'vitest-verdicts.mjs'), ...files], { cwd: PORTAL, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CHECKS_VERDICT_IDS: '1' } })
+  let tests = 0
+  let failed = 0
+  for (const line of (r.stdout ?? '').split('\n')) {
+    const v = /^@@verdict (\{.*\})$/.exec(line)
+    const d = /^@@diagnostic (\{.*\})$/.exec(line)
+    if (d) runner.push(`a runner failure: ${String(JSON.parse(d[1] ?? '{}').name)}`)
+    if (!v) continue
+    const { status, name, file } = JSON.parse(v[1] ?? '{}')
+    if (typeof file !== 'string') {
+      runner.push(`a unit verdict without its file: ${name}`)
+      continue
+    }
+    tests++
+    if (status === 'FAIL') failed++
+    const inFile = unit.get(file) ?? new Map()
+    if (inFile.get(name) !== 'FAIL') inFile.set(String(name), String(status))
+    unit.set(file, inFile)
   }
-  unitRun = `${files.length} files, ${unit.size + unitFailed.length} tests (${unitFailed.length} failed), ${Math.round((Date.now() - t0) / 1000)} s (exit ${r.status})`
+  if (r.error) runner.push(`the unit run could not start: ${r.error.message}`)
+  else if (r.signal) runner.push(`the unit run was ended by ${r.signal}`)
+  else if (r.status !== 0) runner.push(`the unit run exited ${r.status} (vitest-verdicts: a failed test, vitest's own exit, or a runner failure)`)
+  unitRun = `${files.length} files, ${tests} tests (${failed} failed), ${Math.round((Date.now() - t0) / 1000)} s (exit ${r.status})`
 }
 
 /** @type {string[]} */
@@ -111,11 +156,12 @@ for (const r of rows) {
       if (hit.length !== 1) missing.push(`${r.id}: ${hit.length ? `${hit.length} verdicts of ${v.where} match` : `not in the saved list (${v.where})`}: ${v.name}`)
       else if (list.find((x) => x.name === hit[0])?.status !== 'PASS') missing.push(`${r.id}: not PASS in the saved list (${v.where}): ${v.name}`)
     } else if (UNITS) {
+      // Only the named file's tests (tooling 3, #10): another file's test of the same name is not this row's.
+      const inFile = unit.get(v.where) ?? new Map()
       const name = v.name.split(' > ').join(' ')
-      const hit = matches(name, [...unit.keys()])
-      const start = name.endsWith('…') ? name.slice(0, -1).trimEnd() : `${name}: `
-      if (unitFailed.some((f) => f.startsWith(start))) missing.push(`${r.id}: the unit test failed (${v.where}): ${v.name}`)
-      else if (hit.length !== 1) missing.push(`${r.id}: ${hit.length ? `${hit.length} unit tests match` : `no unit test ran by that name (${v.where})`}: ${v.name}`)
+      const hit = matches(name, [...inFile.keys()])
+      if (hit.length !== 1) missing.push(`${r.id}: ${hit.length ? `${hit.length} unit tests in ${v.where} match` : `no unit test ran by that name in ${v.where}`}: ${v.name}`)
+      else if (inFile.get(/** @type {string} */ (hit[0])) !== 'PASS') missing.push(`${r.id}: the unit test failed (${v.where}): ${v.name}`)
     }
   }
   const decided = r.decision.length > 0
@@ -127,8 +173,14 @@ for (const r of rows) {
 console.log(`the inventory: ${rows.length} rows (${INVENTORY.replace(homedir(), '~')})`)
 console.log(`  ${held} with a verdict; ${rows.length - held - pending.length - homeless.length} with a decision only; ${pending.length} not rebuilt yet, their slice planned (${pending.join(', ') || 'none'})`)
 console.log(`  unit tests: ${unitRun}`)
+for (const b of broken) console.log(`BROKEN   ${b}`)
+for (const u of runner) console.log(`RUNNER   ${u}`)
 for (const m of missing) console.log(`MISSING  ${m}`)
 for (const h of homeless) console.log(`NO HOME  ${h}`)
-const bad = missing.length + homeless.length
-console.log(bad ? `\ninventory-check FAIL: ${missing.length} verdicts missing or failing, ${homeless.length} rows with neither a verdict nor a decision` : '\ninventory-check PASS: every verdict holds, every row has a home or a decision')
+const bad = broken.length + runner.length + missing.length + homeless.length
+console.log(
+  bad
+    ? `\ninventory-check FAIL: ${broken.length} faults in the inventory itself, ${runner.length} unit-run failures, ${missing.length} verdicts missing or failing, ${homeless.length} rows with neither a verdict nor a decision`
+    : `\ninventory-check PASS: ${rows.length} rows (at least ${MIN_ROWS}, no id twice), every verdict holds, every row has a home or a decision`,
+)
 await exitWhenFlushed(bad ? 1 : 0)

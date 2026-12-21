@@ -3,7 +3,7 @@
 // its identity under CHECKS_VERDICT_IDS=1 (as `npm run plant` runs its check), so a failed test is a failed assertion
 // (gate-lib.mjs verdictOf) and a unit-test plant is judged on the test it names: one verdict per test, named by its
 // full name (describe blocks and the test's own name, as vitest gives it).
-//   npm run plant -- --name <n> --file src/… --find … --put … --bundle … -- node scripts/vitest-verdicts.mjs src/x.test.ts -t '<test>'
+//   npm run plant -- --name <n> --file src/… --find … --put … --target '<test>' --bundle … -- node scripts/vitest-verdicts.mjs src/x.test.ts -t '<test>'
 //
 // Tooling task 2b (the Codex review of tooling task 2, #20 and #23):
 //   - a skipped test (not selected by -t, or marked skip or todo) is no verdict: it is counted, never a FAIL;
@@ -12,11 +12,16 @@
 //     one) is a diagnostic: nothing the plant could be judged on;
 //   - the process ends once its output has left it (gate-lib.mjs exitWhenFlushed): one line per test can be more than
 //     a pipe holds.
+// Tooling 3 (the Codex review of slice 6, #10 and #11):
+//   - each test's identity line also names its file, relative to where vitest runs (`{"status","name","file"}`), so a
+//     reader can tell two files' tests of the same name apart (inventory-check.mjs keys unit verdicts by file and name);
+//   - a test vitest failed for its time-out is a diagnostic, not a FAIL verdict: it never reached its assertion, so a
+//     plant cannot be credited to it.
 // Exit 1 when any test failed or anything above is a diagnostic; 0 otherwise.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { diagnosticLine, exitWhenFlushed, verdictIdLine } from './gate-lib.mjs'
 
@@ -64,13 +69,16 @@ let failed = 0
 let passed = 0
 let skipped = 0
 let diagnostics = 0
-/** @param {'PASS' | 'FAIL'} status @param {string} name @param {string} [why] */
-const verdict = (status, name, why) => {
+let timedOut = 0
+/** @param {'PASS' | 'FAIL'} status @param {string} name @param {string} file @param {string} [why] */
+const verdict = (status, name, file, why) => {
   if (status === 'FAIL') failed++
   else passed++
   console.log(`${status}  ${name}${why ? `: ${why}` : ''}`)
-  if (ids) console.log(verdictIdLine(status, name))
+  if (ids) console.log(verdictIdLine(status, name, file))
 }
+// vitest's message for a test ended by its time-out ("TestTimeoutError: Test timed out in 5000ms.").
+const TIMED_OUT = /^(\w*Error: )?Test timed out in \d+ ?ms/
 /** @param {string} name @param {string} why */
 const diagnostic = (name, why) => {
   diagnostics++
@@ -90,18 +98,23 @@ try {
 if (report) {
   for (const f of report.testResults ?? []) {
     if (f.status === 'failed' && !f.assertionResults?.length) diagnostic(`${f.name} loads`, String(f.message).split('\n')[0] ?? '')
+    const file = relative(process.cwd(), String(f.name))
     for (const t of f.assertionResults ?? []) {
-      if (t.status === 'passed') verdict('PASS', t.fullName)
-      else if (t.status === 'failed') verdict('FAIL', t.fullName, String(t.failureMessages?.[0] ?? t.status).split('\n')[0]?.slice(0, 200))
+      const first = String(t.failureMessages?.[0] ?? t.status).split('\n')[0] ?? ''
+      if (t.status === 'passed') verdict('PASS', t.fullName, file)
+      else if (t.status === 'failed' && TIMED_OUT.test(first)) {
+        timedOut++
+        diagnostic(`${t.fullName} ran to its end`, first.slice(0, 200))
+      } else if (t.status === 'failed') verdict('FAIL', t.fullName, file, first.slice(0, 200))
       // skipped, pending, todo, disabled: the test did not run, so it says nothing either way.
       else skipped++
     }
   }
 }
 if (r.signal) diagnostic('vitest ran to its end', `ended by ${r.signal}`)
-else if (report && r.status !== 0 && !failed) diagnostic("vitest's exit agrees with its tests", `exit ${r.status} with no failed test: ${tail()}`)
+else if (report && r.status !== 0 && !failed && !timedOut) diagnostic("vitest's exit agrees with its tests", `exit ${r.status} with no failed test: ${tail()}`)
 else if (report && r.status === 0 && failed) diagnostic("vitest's exit agrees with its tests", `exit 0 with ${failed} failed`)
-if (report && !passed && !failed) diagnostic('at least one test ran', skipped ? `none ran; ${skipped} skipped (the selection matched no test)` : 'none ran')
+if (report && !passed && !failed && !timedOut) diagnostic('at least one test ran', skipped ? `none ran; ${skipped} skipped (the selection matched no test)` : 'none ran')
 const skips = skipped ? `, ${skipped} skipped (not run, no verdict)` : ''
 console.log(failed || diagnostics ? `\n${failed} FAILED of ${passed + failed}${skips}${diagnostics ? `; ${diagnostics} runner failures` : ''}` : `\nALL PASS: ${passed} tests${skips}`)
 await exitWhenFlushed(failed || diagnostics ? 1 : 0)

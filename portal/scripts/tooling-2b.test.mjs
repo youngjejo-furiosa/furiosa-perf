@@ -6,7 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakePortal, readIn } from './fake-portal.mjs'
@@ -37,6 +37,8 @@ const localDir = () => {
 }
 const T = 90_000
 const ID = (/** @type {'PASS' | 'FAIL'} */ status, /** @type {string} */ name) => `@@verdict ${JSON.stringify({ status, name })}`
+/** A unit test's identity line, which names its file too (tooling 3, Codex #10 of slice 6). */
+const UID = (/** @type {'PASS' | 'FAIL'} */ status, /** @type {string} */ name, /** @type {string} */ file) => `@@verdict ${JSON.stringify({ status, name, file: relative(PORTAL, file) })}`
 /** The environment a script runs in here: without vitest's own variables, so a vitest it starts is a fresh one. */
 const env = (/** @type {Record<string, string>} */ extra = {}) => {
   /** @type {Record<string, string>} */
@@ -44,9 +46,9 @@ const env = (/** @type {Record<string, string>} */ extra = {}) => {
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(VITEST|TEST$|NODE_ENV$|PARITY_RECORD_SAVE|CHECKS_VERDICTS_SAVE|PORTAL_)/.test(k)) out[k] = v
   return { ...out, ...extra }
 }
-/** A check run as plant runs it (CHECKS_VERDICT_IDS=1), judged by gate-lib's verdictOf. */
-const judged = (/** @type {{ status: number | null, signal?: NodeJS.Signals | null, stdout?: string, stderr?: string }} */ r) =>
-  lib.verdictOf({ started: true, exit: r.status, signal: r.signal ?? null, lines: `${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n') })
+/** A check run as plant runs it (CHECKS_VERDICT_IDS=1), judged by gate-lib's verdictOf against its target (tooling 3). */
+const judged = (/** @type {{ status: number | null, signal?: NodeJS.Signals | null, stdout?: string, stderr?: string }} */ r, target = 'the target') =>
+  lib.verdictOf({ started: true, exit: r.status, signal: r.signal ?? null, lines: `${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n') }, target)
 
 /**
  * Runs a command whose output is read through a pipe that nobody empties until the process named by EXIT_MARK_SCRIPT
@@ -111,7 +113,7 @@ describe('#23 the last lines arrive after 2 MB through a pipe nobody empties yet
     writeFileSync(join(dir, 'many.test.mjs'), `import { it } from 'vitest'\nfor (let i = 0; i < ${N}; i++) it(${JSON.stringify('test ')} + i + ' ' + ${JSON.stringify('n'.repeat(700))}, () => {})\n`)
     const r = await slowPipe(process.execPath, [join(SCRIPTS, 'vitest-verdicts.mjs'), join(dir, 'many.test.mjs')], { cwd: PORTAL, env: env({ CHECKS_VERDICT_IDS: '1' }), script: 'vitest-verdicts.mjs', wait: 30000 })
     expect(r.stdout.length).toBeGreaterThan(2_000_000)
-    expect(r.stdout).toContain(ID('PASS', name(N - 1)))
+    expect(r.stdout).toContain(UID('PASS', name(N - 1), join(dir, 'many.test.mjs')))
     expect(r.stdout.trim().split('\n').at(-1)).toBe(`ALL PASS: ${N} tests`)
     expect(r.status).toBe(0)
   }, T)
@@ -135,9 +137,9 @@ describe('#20 vitest-verdicts: one verdict per test that ran; a skip is none', (
   it('-t selecting one passing test: green, the others skipped and not failed', () => {
     const r = vv(['scripts/ports.test.mjs', '-t', 'none, or empty'])
     expect(r.stdout).not.toMatch(/"status":"FAIL"/)
-    expect(r.stdout).toContain(ID('PASS', 'portOffset: PORTAL_PORT_OFFSET read and refused none, or empty, is 0: the fixed ports as today'))
+    expect(r.stdout).toContain(UID('PASS', 'portOffset: PORTAL_PORT_OFFSET read and refused none, or empty, is 0: the fixed ports as today', join(PORTAL, 'scripts/ports.test.mjs')))
     expect(r.status).toBe(0)
-    expect(judged(r).code).toBe(1)
+    expect(judged(r, 'none, or empty').code).toBe(1)
   }, T)
 
   it('-t selecting nothing: a diagnostic, no verdict', () => {
@@ -153,9 +155,19 @@ describe('#20 vitest-verdicts: one verdict per test that ran; a skip is none', (
     const r = vv([join(dir, 'one.test.mjs'), '-t', 'the target'])
     const v = judged(r)
     expect(v.code).toBe(0)
-    expect(v.text).toContain('1 failed assertion, the first: the target')
-    expect(r.stdout).not.toContain(ID('FAIL', 'another'))
-    expect(r.stdout).not.toContain(ID('FAIL', 'skipped'))
+    expect(v.text).toContain('the first: the target')
+    expect(r.stdout).not.toMatch(/"status":"FAIL","name":"another"/)
+    expect(r.stdout).not.toMatch(/"status":"FAIL","name":"skipped"/)
+  }, T)
+
+  it('tooling 3, Codex #11 of slice 6: a test ended by its time-out is a diagnostic, never a FAIL a plant is credited to', () => {
+    const dir = localDir()
+    writeFileSync(join(dir, 'slow.test.mjs'), `import { it } from 'vitest'\nit('the target', async () => { await new Promise((d) => setTimeout(d, 2000)) }, 100)\n`)
+    const r = vv([join(dir, 'slow.test.mjs')])
+    expect(r.stdout).not.toMatch(/"status":"FAIL"/)
+    expect(r.stdout).toContain('@@diagnostic {"name":"the target ran to its end"}')
+    expect(r.status).toBe(1)
+    expect(judged(r).code).toBe(5)
   }, T)
 
   it("vitest red with every test passing (an error outside a test) is a diagnostic, not green", () => {
@@ -232,7 +244,7 @@ describe("#27 releases-parity setPass: a pass that compared to its end and count
 describe('#28 gates: a job ended without its verdict, and a rerun\'s diagnostics', () => {
   const ORIGINAL = 'export const app = "the page"\n'
   const plant = (/** @type {string} */ root) =>
-    spawnSync(process.execPath, ['scripts/plant.mjs', '--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--bundle', 'the plant', '--', 'node', 'scripts/gates.mjs'], { cwd: root, env: env(), encoding: 'utf8', timeout: 90_000 })
+    spawnSync(process.execPath, ['scripts/plant.mjs', '--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--target', 'gates', '--bundle', 'the plant', '--', 'node', 'scripts/gates.mjs'], { cwd: root, env: env(), encoding: 'utf8', timeout: 90_000 })
 
   it('the export job killed twice: no "gates: exports" failed guard, and the plant is no verdict', () => {
     const root = portal({ exports: { kill: true } })
@@ -291,7 +303,7 @@ describe('record-rename --prove prints one named verdict, so a record-map plant 
     const latest = LATEST.replace('link b\t# 1 facts', 'link b\t# 0 facts').replace('link b\tnew fact\tsame\t222222222222\t222222222222\n', '')
     const r = prove(latest, { replace: [['old fact', 'new fact']] })
     expect(r.stdout).toContain(ID('FAIL', NAME))
-    expect(judged(r)).toMatchObject({ code: 0, word: 'RED' })
+    expect(judged(r, NAME)).toMatchObject({ code: 0, word: 'RED' })
   }, T)
 
   it('a map that fits no line fails the proof by name too; an unreadable map is a diagnostic', () => {

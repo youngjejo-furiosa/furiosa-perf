@@ -342,7 +342,10 @@ await run(async () => {
           const b0 = await blob(page)
           const drawn = await page.evaluate((sel) => document.querySelector(sel)?.getAttribute('data-releases-result') ?? null, RESULT)
           bodies[`${want} as ${drawn}`] = (bodies[`${want} as ${drawn}`] ?? 0) + 1
-          if (b0.body !== want || (drawn !== want && drawn !== 'empty')) offBody.push({ link: link.name, want, body: b0.body, drawn })
+          // The empty line only where the blob's grid shows no row (tooling 3, Codex #13 of slice 6): a view that drew it
+          // over a populated grid read as allowed before. The grid's rows are worked out apart from the view's branch.
+          const none = (b0.state === 'ready' || b0.state === 'no-results') && (b0.rows ?? []).length === 0
+          if (b0.body !== want || drawn !== (none ? 'empty' : want)) offBody.push({ link: link.name, want, body: b0.body, drawn, rows: (b0.rows ?? []).length })
         }
         const mine = JSON.stringify((await blob(page)).controls)
         // A Metric change: every other key of the link stays, with its value, and no Back step is added.
@@ -1300,7 +1303,9 @@ await run(async () => {
           const table = document.querySelector('[data-view] [data-releases-result="table"] table')
           const bad = /** @type {string[]} */ ([])
           const kind = document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null
-          if (!table) return { drawn: false, kind, bad: ['no table drawn'], rows: 0, downs: 0, rules: 0, marks: 0, colours: [], fills: [], red: [], type: null, sorted: [], glyphs: [], counts: [], paint, label: null, body: b.body }
+          // `none`: the blob's grid shows no row, so the empty line is the right body (tooling 3, Codex #13 of slice 6).
+          const none = (b.state === 'ready' || b.state === 'no-results') && (b.rows ?? []).length === 0
+          if (!table) return { drawn: false, kind, none, gridRows: (b.rows ?? []).length, bad: ['no table drawn'], rows: 0, downs: 0, rules: 0, marks: 0, colours: [], fills: [], red: [], type: null, sorted: [], glyphs: [], counts: [], paint, label: null, body: b.body }
           // ---- as drawn against the grid ----
           const heads = [...table.querySelectorAll('thead th')]
           const relHeads = heads.filter((h) => h.hasAttribute('data-release'))
@@ -1505,9 +1510,11 @@ await run(async () => {
         await page.close()
       }
       // A table link whose selection is empty draws its empty line, not a table; a six link for a per-batch metric
-      // draws its own body (task 9), so only the links whose blob says table are held to it.
+      // draws its own body (task 9), so only the links whose blob says table are held to it. The empty line is allowed
+      // only where the blob's grid shows no row (tooling 3, Codex #13 of slice 6): over a populated grid it is a table
+      // not drawn.
       const tables = read.filter((r) => r.drawn)
-      const notDrawn = read.filter((r) => !r.drawn && r.body === 'table' && r.kind !== 'empty').map((r) => `${r.name}: ${r.kind}`)
+      const notDrawn = read.filter((r) => !r.drawn && r.body === 'table' && !(r.kind === 'empty' && r.none)).map((r) => `${r.name}: ${r.kind}${r.kind === 'empty' ? ` over ${r.gridRows} rows` : ''}`)
       const drawnRows = tables.reduce((n, r) => n + r.rows, 0)
       verdict(
         `table the drawn table equals the blob's grid: heads (name, month, flags; said as the full release), the counts row first, each row's header said with its count, every value, step, class and glyph, a dash where a release is lacking, Total and its span (${set === 'six' ? 'the six set\'s links that draw a table' : `${TABLE_LINKS.length} links`})`,

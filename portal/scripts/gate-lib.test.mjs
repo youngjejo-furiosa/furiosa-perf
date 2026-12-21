@@ -223,22 +223,38 @@ describe('bundleHits: the planted form in the built files a site serves', () => 
 })
 
 describe('verdictOf: what a planted run says (tooling task 1b, #4)', () => {
-  const ran = (/** @type {number | null} */ exit, /** @type {string[]} */ lines = [], signal = /** @type {string | null} */ (null)) => verdictOf({ started: true, exit, signal, lines })
+  const ran = (/** @type {number | null} */ exit, /** @type {string[]} */ lines = [], target = 'b', signal = /** @type {string | null} */ (null)) => verdictOf({ started: true, exit, signal, lines }, target)
   it('red as planted only when the check failed an assertion, by its identity line; green is a check that cannot see the fault', () => {
     // Tooling task 2: the identity line (printed under CHECKS_VERDICT_IDS=1, as plant.mjs runs a check) is what counts.
     const id = (/** @type {string} */ name) => verdictIdLine('FAIL', name)
     expect(ran(1, ['PASS  a: 1', 'FAIL  b: 2', id('b')])).toMatchObject({ code: 0, word: 'RED' })
-    expect(ran(1, ['  | FAIL  edge: moved 14', id('edge')])).toMatchObject({ code: 0, word: 'RED' })
-    expect(ran(1, ['DIFFERENT  a fact', id('a fact'), 'FAIL: 1 unexpected differences'])).toMatchObject({ code: 0, word: 'RED' })
-    expect(ran(0, ['PASS  a: 1'])).toMatchObject({ code: 1, word: 'STAYED GREEN' })
+    expect(ran(1, ['  | FAIL  edge: moved 14', id('edge')], 'edge')).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(1, ['DIFFERENT  a fact', id('a fact'), 'FAIL: 1 unexpected differences'], 'a fact')).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(0, ['PASS  a: 1', verdictIdLine('PASS', 'a')], 'a')).toMatchObject({ code: 1, word: 'STAYED GREEN' })
     // The reader's line alone, with no identity, is not an assertion's.
     expect(ran(1, ['PASS  a: 1', 'FAIL  b: 2'])).toMatchObject({ code: 5, word: 'NO VERDICT' })
   })
   it('a check that never ran its assertion proves nothing: not started, killed, or red with no failed verdict', () => {
-    expect(verdictOf({ started: false, exit: null, lines: [] })).toMatchObject({ code: 5, word: 'NOT RUN' })
-    expect(ran(null, [], 'SIGKILL')).toMatchObject({ code: 5, word: 'NOT RUN' })
+    expect(verdictOf({ started: false, exit: null, lines: [] }, 'b')).toMatchObject({ code: 5, word: 'NOT RUN' })
+    expect(ran(null, [], 'b', 'SIGKILL')).toMatchObject({ code: 5, word: 'NOT RUN' })
     expect(ran(null)).toMatchObject({ code: 5, word: 'NOT RUN' })
     expect(ran(1, ['Error: port 5187 is taken; is a server from an earlier run still up?'])).toMatchObject({ code: 5, word: 'NO VERDICT' })
+  })
+  it("tooling 3, Codex #11 of slice 6: red is the named target's failure, never another verdict's", () => {
+    const pass = verdictIdLine('PASS', 'band changeOf: a hair past either is not')
+    const fail = verdictIdLine('FAIL', 'band changeOf: a hair past either is not')
+    const other = verdictIdLine('FAIL', 'grid a total')
+    // The target held while another verdict failed (the review's case: a time-out or an unrelated test): no verdict.
+    expect(ran(1, [pass, other], 'a hair past either')).toMatchObject({ code: 5, word: 'NO VERDICT' })
+    // The target failed: red, whatever else failed beside it.
+    expect(ran(1, [fail], 'a hair past either')).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(1, [fail, other], 'a hair past either')).toMatchObject({ code: 0, word: 'RED' })
+    // A target that names no verdict that ran: no verdict, red or green.
+    expect(ran(1, [other], 'a hair past eihter')).toMatchObject({ code: 5, word: 'NO VERDICT' })
+    expect(ran(0, [pass], 'a hair past eihter')).toMatchObject({ code: 5, word: 'NO VERDICT' })
+    // An exit of 0 beside the target's failure disagrees with it: no verdict.
+    expect(ran(0, [fail], 'a hair past either')).toMatchObject({ code: 5, word: 'NO VERDICT' })
+    expect(() => verdictOf({ started: true, exit: 1, lines: [fail] }, ' ')).toThrow(/target/)
   })
 })
 

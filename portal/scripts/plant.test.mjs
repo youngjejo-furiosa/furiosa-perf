@@ -15,8 +15,8 @@ const portal = () => {
   made.push(root)
   return root
 }
-/** A page plant of src/app.tsx, with the check given as one line of node. @param {string} root @param {string} js */
-const plant = (root, js) => runIn(root, 'plant.mjs', ['--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--bundle', 'the plant', '--', 'node', '-e', js])
+/** A page plant of src/app.tsx, with the check given as one line of node. @param {string} root @param {string} js @param {string} [target] */
+const plant = (root, js, target = 'the check') => runIn(root, 'plant.mjs', ['--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--target', target, '--bundle', 'the plant', '--', 'node', '-e', js])
 const ORIGINAL = 'export const app = "the page"\n'
 const T = 60_000
 
@@ -31,14 +31,14 @@ describe('plant in a fake portal', () => {
   }, T)
 
   it('control: a check that passes with the plant in place stayed green (exit 1)', () => {
-    const r = plant(portal(), "console.log('PASS  the check: fine')")
+    const r = plant(portal(), "console.log('PASS  the check: fine'); console.log('@@verdict ' + JSON.stringify({ status: 'PASS', name: 'the check' }))")
     expect(r.out).toMatch(/STAYED GREEN/)
     expect(r.code).toBe(1)
   }, T)
 
   it('#4 a check that cannot start is not red as planted', () => {
     const root = portal()
-    const r = runIn(root, 'plant.mjs', ['--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--bundle', 'the plant', '--', 'no-such-command-1b'])
+    const r = runIn(root, 'plant.mjs', ['--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--target', 'the check', '--bundle', 'the plant', '--', 'no-such-command-1b'])
     expect(r.out).not.toMatch(/RED as planted/)
     expect(r.code).not.toBe(0)
     expect(r.code).not.toBe(1)
@@ -57,9 +57,27 @@ describe('plant in a fake portal', () => {
   }, T)
 
   it('#4 parity\'s red counts: a DIFFERENT line with its identity (tooling task 2: every assertion prints one under CHECKS_VERDICT_IDS=1)', () => {
-    const r = plant(portal(), "console.log('DIFFERENT  a fact\\n     old: 1\\n     new: 2'); if (process.env.CHECKS_VERDICT_IDS === '1') console.log('@@verdict ' + JSON.stringify({ status: 'FAIL', name: 'a fact' })); console.log('FAIL: 1 unexpected differences or page errors'); process.exit(1)")
+    const r = plant(portal(), "console.log('DIFFERENT  a fact\\n     old: 1\\n     new: 2'); if (process.env.CHECKS_VERDICT_IDS === '1') console.log('@@verdict ' + JSON.stringify({ status: 'FAIL', name: 'a fact' })); console.log('FAIL: 1 unexpected differences or page errors'); process.exit(1)", 'a fact')
     expect(r.out).toMatch(/RED as planted/)
     expect(r.code).toBe(0)
+  }, T)
+
+  it("tooling 3, Codex #11 of slice 6: a plant whose fault fails another verdict, the target's passing, is no verdict (exit 5), not red", () => {
+    const root = portal()
+    const v = (/** @type {string} */ status, /** @type {string} */ name) => `console.log('@@verdict ' + JSON.stringify({ status: '${status}', name: '${name}' }))`
+    const r = plant(root, `${v('PASS', 'the check')}; console.log('FAIL  another: timed out'); ${v('FAIL', 'another')}; process.exit(1)`)
+    expect(r.out).not.toMatch(/RED as planted/)
+    expect(r.out).toMatch(/NO VERDICT: the target's 1 verdict passed/)
+    expect(r.code).toBe(5)
+    expect(readIn(root, 'src/app.tsx')).toBe(ORIGINAL)
+  }, T)
+
+  it('tooling 3: a plant without --target is refused (exit 3), nothing planted', () => {
+    const root = portal()
+    const r = runIn(root, 'plant.mjs', ['--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--bundle', 'the plant', '--', 'node', '-e', '0'])
+    expect(r.out).toMatch(/--target is required/)
+    expect(r.code).toBe(3)
+    expect(readIn(root, 'src/app.tsx')).toBe(ORIGINAL)
   }, T)
 
   it('#11 an edit made to the file during the run is kept, not overwritten, and the run says so (exit 4)', () => {

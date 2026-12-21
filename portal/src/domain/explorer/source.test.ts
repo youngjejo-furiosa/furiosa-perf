@@ -171,6 +171,9 @@ describe('Explorer against the source data: every reference link', () => {
               : { state: 'none' }
       same('the multiple: its state', got.state, want.state)
       if (got.state === 'value' && want.state === 'value') near('the multiple', got.value, (want as { value: number }).value)
+      // The side not measured, named as the old header named it (tooling 3, Codex #15 of slice 6: the replacement test
+      // had dropped this comparison, so a wrong side read green).
+      if (got.state === 'not-measured' && want.state === 'not-measured') same('the multiple: the side not measured', got.side, (want as { side: string }).side)
     })
     expect(found).toEqual([])
   })
@@ -298,7 +301,7 @@ describe('the Explorer source-data checks cover the cases', () => {
 })
 // The facts each family compared over every link; set from a run, changed only with a reason.
 const FACTS: Record<string, number> = {
-  values: 5298,
+  values: 5302, // tooling 3: +4, the side not measured on the four links whose multiple has none
   precision: 4257,
   counts: 119,
   'device counts': 89,

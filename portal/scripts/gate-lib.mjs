@@ -112,10 +112,11 @@ const VERDICT_ID = /^@@verdict (\{.*\})$/
 const DIAGNOSTIC = /^@@diagnostic (\{.*\})$/
 
 /**
- * The identity line of one verdict (harness.mjs printVerdict prints it under CHECKS_VERDICT_IDS=1).
- * @param {'PASS' | 'FAIL' | 'SKIP'} status @param {string} name
+ * The identity line of one verdict (harness.mjs printVerdict prints it under CHECKS_VERDICT_IDS=1). A unit test's also
+ * names its file (vitest-verdicts.mjs; tooling 3, Codex #10 of slice 6: two files can hold a test of the same name).
+ * @param {'PASS' | 'FAIL' | 'SKIP'} status @param {string} name @param {string} [file]
  */
-export const verdictIdLine = (status, name) => `@@verdict ${JSON.stringify({ status, name })}`
+export const verdictIdLine = (status, name, file) => `@@verdict ${JSON.stringify(file === undefined ? { status, name } : { status, name, file })}`
 
 /** Whether a line is a verdict's identity line, kept out of what a reader is shown. @param {string} line */
 export const isVerdictId = (line) => VERDICT_ID.test(line)
@@ -352,23 +353,45 @@ export function bundleHits(dir, needle) {
  * about the plant (exit 5), even when assertions failed beside the diagnostic, since they may have failed because of
  * it. A FAIL or DIFFERENT line printed without its identity does not count. A check that passes with the fault in place
  * cannot see it.
+ *
+ * Tooling 3 (Codex #11 of slice 6): red is the named target's failure, not any failure. `target` is text of the name of
+ * the verdict (or verdicts) the plant should turn red, written down before the plant is placed; a verdict is the
+ * target's when its name holds that text. Red only when one of the target's verdicts failed. The target's verdicts all
+ * passing while another failed (an unrelated test, a time-out elsewhere) is no verdict, not red; a target that named no
+ * verdict that ran (misspelled, or not selected) is no verdict too, even on a run that exited 0.
  * @param {{ started: boolean, exit: number | null, signal?: string | null, lines: readonly string[] }} r
+ * @param {string} target
  */
-export function verdictOf(r) {
+export function verdictOf(r, target) {
+  if (typeof target !== 'string' || !target.trim()) throw new Error('verdictOf: name the target, the verdict the plant should turn red')
   if (!r.started) return { code: 5, word: 'NOT RUN', text: 'NOT RUN: the check could not start, so it proves nothing about the plant' }
   if (r.exit === null || r.signal) return { code: 5, word: 'NOT RUN', text: `NOT RUN: the check was ended by ${r.signal ?? 'a signal'} before it finished, so it proves nothing about the plant` }
   const diagnostics = r.lines.filter((l) => DIAGNOSTIC.test(l.trim())).map((l) => String(JSON.parse(/** @type {string} */ (DIAGNOSTIC.exec(l.trim())?.[1])).name))
   if (diagnostics.length) {
     return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the run reported ${diagnostics.length} runner or machine failure${diagnostics.length === 1 ? '' : 's'} (the first: ${(diagnostics[0] ?? '').slice(0, 140)}), not the plant seen; rerun it clean` }
   }
-  if (r.exit === 0) return { code: 1, word: 'STAYED GREEN', text: 'STAYED GREEN: the check passed with the fault in place, so it cannot see this fault' }
-  const failed = r.lines
+  /** @type {{ status: string, name: string }[]} */
+  const all = r.lines
     .map((l) => VERDICT_ID.exec(l.trim()))
     .filter((m) => m !== null)
     .map((m) => JSON.parse(/** @type {string} */ (m[1])))
-    .filter((v) => v.status === 'FAIL')
+  const failed = all.filter((v) => v.status === 'FAIL')
+  const mine = all.filter((v) => String(v.name).includes(target))
+  const mineFailed = mine.filter((v) => v.status === 'FAIL')
+  const quote = JSON.stringify(target.length > 100 ? `${target.slice(0, 100)}…` : target)
+  if (!mine.length) {
+    return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: no verdict that ran is named by the target ${quote} (${all.length} verdicts ran, ${failed.length} failed): a misspelled target or one the check did not select; read its log` }
+  }
+  if (r.exit === 0) {
+    if (mineFailed.length) return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the check exited 0 with the target's verdict failed (${String(mineFailed[0]?.name).slice(0, 140)}): its exit disagrees with its verdicts; read its log` }
+    return { code: 1, word: 'STAYED GREEN', text: 'STAYED GREEN: the check passed with the fault in place, so it cannot see this fault' }
+  }
   if (!failed.length) return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the check exited ${r.exit} without one failed assertion (no "@@verdict" FAIL line; plant runs the check under CHECKS_VERDICT_IDS=1): a crash, a refusal or a bad argument, not the plant seen; read its log` }
-  return { code: 0, word: 'RED', text: `RED as planted: the check failed (exit ${r.exit}; ${failed.length} failed assertion${failed.length === 1 ? '' : 's'}, the first: ${String(failed[0].name).slice(0, 140)})` }
+  if (!mineFailed.length) {
+    return { code: 5, word: 'NO VERDICT', text: `NO VERDICT: the target's ${mine.length} verdict${mine.length === 1 ? '' : 's'} passed, and ${failed.length} other${failed.length === 1 ? '' : 's'} failed (the first: ${String(failed[0]?.name).slice(0, 140)}): that failure is not the target's, so it is not the plant seen; read its log` }
+  }
+  const others = failed.length - mineFailed.length
+  return { code: 0, word: 'RED', text: `RED as planted: the target's verdict failed (exit ${r.exit}; ${mineFailed.length} of the target's ${mine.length} failed, the first: ${String(mineFailed[0]?.name).slice(0, 140)}${others ? `; ${others} other failed assertion${others === 1 ? '' : 's'} beside it` : ''})` }
 }
 
 // ---- the test conditions line (change 1) ------------------------------------------------------------------------

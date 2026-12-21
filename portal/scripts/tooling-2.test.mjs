@@ -28,7 +28,7 @@ const lastLine = (/** @type {string} */ out) => out.trim().split('\n').at(-1) ??
 const id = (/** @type {'PASS' | 'FAIL' | 'SKIP'} */ status, /** @type {string} */ name) => `@@verdict ${JSON.stringify({ status, name })}`
 const diag = (/** @type {string} */ name) => `@@diagnostic ${JSON.stringify({ name })}`
 /** @param {number | null} exit @param {string[]} lines */
-const ran = (exit, lines) => lib.verdictOf({ started: true, exit, signal: null, lines })
+const ran = (exit, lines, target = 'edge') => lib.verdictOf({ started: true, exit, signal: null, lines }, target)
 
 // ---- #4, #13, #14, #18: only a failed assertion of the check under test is red --------------------------------------
 
@@ -74,7 +74,7 @@ describe('verdictOf: red is a failed assertion of the check under test, never a 
 
   it('control: a failed assertion with its identity, and nothing else wrong, is red; a passing run is green', () => {
     expect(ran(1, ['FAIL  edge: moved 14', id('FAIL', 'edge'), '1 FAILED'])).toMatchObject({ code: 0, word: 'RED' })
-    expect(ran(1, ['DIFFERENT  link a', id('FAIL', 'Run details: link a'), 'FAIL: 1 unexpected'])).toMatchObject({ code: 0, word: 'RED' })
+    expect(ran(1, ['DIFFERENT  link a', id('FAIL', 'Run details: link a'), 'FAIL: 1 unexpected'], 'link a')).toMatchObject({ code: 0, word: 'RED' })
     expect(ran(0, ['PASS  edge: 0', id('PASS', 'edge')]).code).toBe(1)
   })
 })
@@ -143,7 +143,7 @@ describe('gates: the exports compared against a plan written apart from the base
 describe('plant: the original is the file planted over, and a refused gate run is no verdict', () => {
   const ORIGINAL = 'export const app = "the page"\n'
   const plant = (/** @type {string} */ root, /** @type {string[]} */ check, /** @type {Record<string, string>} */ env = {}) =>
-    runIn(root, 'plant.mjs', ['--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--bundle', 'the plant', '--', ...check], env)
+    runIn(root, 'plant.mjs', ['--name', 't', '--file', 'src/app.tsx', '--find', 'the page', '--put', 'the plant', '--target', 'x', '--bundle', 'the plant', '--', ...check], env)
 
   it('#11 an edit saved after the original was read, before the plant is written, is kept: the plant is refused', () => {
     const root = portal()

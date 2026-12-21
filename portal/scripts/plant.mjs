@@ -2,12 +2,14 @@
 // speed plan, change 1; reports/fr1-edge-blind.md). A plant that never compiled once left the last site in place and
 // its check read green on the old code. This script refuses to run the check unless the plant is proven in place.
 //
-//   node scripts/plant.mjs --name <name> --file <path> --find <text> --put <text> [--bundle <text>] [--six] -- <check…>
+//   node scripts/plant.mjs --name <name> --file <path> --find <text> --put <text> --target <text> [--bundle <text>] [--six] -- <check…>
 //
 //   --file     relative to portal/: in src/ (or index.html, vite.config.ts), "a page plant", or in scripts/, "a script
 //              plant". Test files are refused: plant in the code they test.
 //   --find     the text replaced, taken literally; it must occur exactly once in the file
 //   --put      what replaces it
+//   --target   the verdict the plant should turn red, written down before it is placed: text of its name (a verdict is
+//              the target's when its name holds it). Red is only the target's FAIL (tooling 3, Codex #11 of slice 6)
 //   --bundle   page plants only, and required there: text only the plant puts in the built bundle (e.g. the minified
 //              `e.button>=0`). It must be absent from the served site before the plant and present after the build.
 //   --six      page plants: assemble the six set's site too (`npm run site:six`), for a check that serves it
@@ -34,6 +36,10 @@
 // (#4, #13, #14, #18). The original is read again just before the plant is written, under a lock that one plant run
 // holds at a time (.local/plants/.lock): an edit saved after the first read refuses the plant and is kept (#11). Only
 // the window between that last read and the write, a few microseconds, is left unguarded against an editor.
+//
+// Tooling 3 (the Codex review of slice 6, #11): red is a failed verdict of the named target, not any failed verdict. The
+// target's verdicts passing while another failed, or a target that named no verdict that ran, is no verdict (exit 5):
+// a failure elsewhere (an unrelated test, a time-out) is not this plant seen. gate-lib.mjs verdictOf.
 //
 // Exit: 0 the check went red as planted; 1 it stayed green (it cannot see this fault); 3 refused (the plant did not
 // compile or did not reach the bundle, or a bad argument); 4 the original or the clean site could not be restored (or
@@ -65,16 +71,17 @@ function readArgs(argv) {
       a.six = 'yes'
       continue
     }
-    if (!['--name', '--file', '--find', '--put', '--bundle'].includes(k)) throw new Error(`unknown argument ${k}`)
+    if (!['--name', '--file', '--find', '--put', '--target', '--bundle'].includes(k)) throw new Error(`unknown argument ${k}`)
     const v = own[++i]
     if (v === undefined) throw new Error(`${k} needs a value`)
     a[k.slice(2)] = v
   }
   for (const k of ['file', 'find', 'put']) if (a[k] === undefined) throw new Error(`--${k} is required`)
+  if (!a.target?.trim()) throw new Error('--target is required: text of the name of the verdict the plant should turn red')
   if (!check.length) throw new Error('give the check to run after "--"')
   const name = a.name ?? 'plant'
   if (!/^[\w.-]+$/.test(name)) throw new Error(`--name ${name}: letters, digits, ".", "-" and "_" only`)
-  return { name, file: resolve(PORTAL, /** @type {string} */ (a.file)), find: /** @type {string} */ (a.find), put: /** @type {string} */ (a.put), bundle: a.bundle, six: !!a.six, check }
+  return { name, file: resolve(PORTAL, /** @type {string} */ (a.file)), find: /** @type {string} */ (a.find), put: /** @type {string} */ (a.put), target: a.target, bundle: a.bundle, six: !!a.six, check }
 }
 
 /** @param {string} line */
@@ -87,7 +94,7 @@ try {
   console.error(`plant: ${e instanceof Error ? e.message : e}`)
   process.exit(3)
 }
-const { name, file, find, put, bundle, six, check } = args
+const { name, file, find, put, target, bundle, six, check } = args
 
 // One plant run at a time (#11): two plants at once would each read the other's plant as their original. The lock names
 // its process; a lock whose process has ended is taken over.
@@ -219,6 +226,7 @@ plantedSha = sha(Buffer.from(planted, 'utf8'))
 }
 writeFileSync(file, planted)
 say(`${name}: planted in ${rel}: ${JSON.stringify(find)} -> ${JSON.stringify(put)}`)
+say(`target: the verdict named by ${JSON.stringify(target)}`)
 
 /** @param {string} why */
 function refuse(why) {
@@ -300,7 +308,7 @@ const result = await new Promise((done) => {
   child.on('close', (code, signal) => done({ started, exit: code, signal, lines }))
 })
 await new Promise((done) => log.end(done))
-const v = verdictOf(result)
+const v = verdictOf(result, target)
 const back = restore()
 if (!back) refusedRestore = true
 say(`${name}: ${v.text} (${((Date.now() - started) / 1000).toFixed(0)} s; log ${relative(PORTAL, checkLog)})`)
