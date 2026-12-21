@@ -211,10 +211,12 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
 
   // Order (releases.js:76-79): by Total, by the newest release's step (rows without one last), or by |ln Total|,
   // highest first; ties by model name, in English order, then index order.
-  const latest = vers[vers.length - 1] as string
+  // No release at all where no run has a value above zero: then nothing is ranked and the empty line is drawn (Releases
+  // task 11, code review #1).
+  const latest = vers[vers.length - 1]
   const sort = s.sort.applied
   const keyOf = (r: (typeof ranked)[number]) =>
-    sort === 'latest' ? (r.steps.get(latest) ?? -Infinity) : sort === 'abs' ? Math.abs(Math.log(r.total.k)) : r.total.k
+    sort === 'latest' ? ((latest !== undefined ? r.steps.get(latest) : undefined) ?? -Infinity) : sort === 'abs' ? Math.abs(Math.log(r.total.k)) : r.total.k
   ranked.sort((a, b) => keyOf(b) - keyOf(a) || a.model.localeCompare(b.model, 'en'))
   const rankedRows: ReleaseRow[] = ranked.map(({ steps: _steps, ...r }) => r)
 
@@ -238,7 +240,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
 
   const words =
     sort === 'latest'
-      ? `Rows are ordered by the step on ${name(latest)}, highest first; rows with no step there come last.`
+      ? `Rows are ordered by the step on ${latest !== undefined ? name(latest) : 'the newest release'}, highest first; rows with no step there come last.`
       : sort === 'abs'
         ? 'Rows are ordered by the size of Total either way, largest first.'
         : 'Rows are ordered by Total, highest first.'

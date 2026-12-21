@@ -73,9 +73,11 @@ export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'heads'>, higher: boo
       return { version, k: higher ? v / base : base / v }
     })
   })
+  // The reach from the finite multiples only; one past what a number holds (1e100 over 1e-300) sits at the track's end
+  // (Releases task 11, code review #6: an infinite reach never ended the list of round multiples).
   let reach = LEAST_REACH
-  for (const list of marks) for (const m of list) reach = Math.max(reach, m.k, 1 / m.k)
-  const at = (k: number) => trackPlace(k, reach)
+  for (const list of marks) for (const m of list) if (Number.isFinite(m.k) && Number.isFinite(1 / m.k)) reach = Math.max(reach, m.k, 1 / m.k)
+  const at = (k: number) => Math.min(100, Math.max(0, trackPlace(k, reach)))
 
   const step = roundMultiples(reach).filter((m) => m <= reach).pop() as number
   const axis: ArrowAxis = {

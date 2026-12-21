@@ -76,7 +76,8 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
   const rankedAt = m.perBatch
     ? ` Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at ${m.perBatch.read} where there is no such batch; pick a model to see every batch.`
     : ''
-  const bound = m.uses.slo ? ` ≥: still above ${s.slo} tok/s per user at the largest batch measured.` : ''
+  // "at or above" (Releases task 11, code review #5): a users figure that meets the SLO exactly is a bound too.
+  const bound = m.uses.slo ? ` ≥: still at or above ${s.slo} tok/s per user at the largest batch measured.` : ''
   // The notes are drawn on the ranked bars only; a tile says the same in its line.
   const hints = ranking && !m.perBatch ? hintLines(ranking.rows) : []
   const gpu = s.gpu === undefined ? '—' : s.gpuHw !== undefined ? `${hardwareLabel(s.gpuHw)} · newest version per model` : platformLabel(s.gpu)

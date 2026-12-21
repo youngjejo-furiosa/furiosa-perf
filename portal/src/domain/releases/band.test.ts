@@ -9,11 +9,13 @@ describe('changeOf', () => {
   it('the band is ±2%, one constant', () => {
     expect(CHANGE_BAND).toBe(0.02)
   })
-  it('1.02 and 0.98 exactly are inside; a hair past either is not', () => {
+  it('1.02 and 0.98 exactly are inside, and so is the last digit around them (code review #2); a hair past either is not', () => {
     expect(changeOf(1.02)).toBe('inside')
     expect(changeOf(0.98)).toBe('inside')
-    expect(changeOf(1.0200000000000002)).toBe('up')
-    expect(changeOf(0.9799999999999999)).toBe('down')
+    expect(changeOf(1.0200000000000002)).toBe('inside')
+    expect(changeOf(0.9799999999999999)).toBe('inside')
+    expect(changeOf(1.020000001)).toBe('up')
+    expect(changeOf(0.979999999)).toBe('down')
     expect(changeOf(1)).toBe('inside')
     expect(changeOf(1.021)).toBe('up')
     expect(changeOf(0.979)).toBe('down')
@@ -25,6 +27,14 @@ describe('changeOf', () => {
       expect(Math.abs(k - 1) > 0.02).toBe(true)
       expect(changeOf(k)).toBe('inside')
     }
+  })
+  it('code review #2 (Releases task 11): a step equal to an edge in exact arithmetic is on it, whatever a shared scale does to the last digit', () => {
+    // TPS per kW divides both releases by the same server power, so 98 over 100 at 3 kW reads 0.9799999999999999.
+    expect((98 / 3) / (100 / 3)).not.toBe(0.98)
+    expect(changeOf((98 / 3) / (100 / 3))).toBe('inside')
+    expect(changeOf((102 / 1.5) / (100 / 1.5))).toBe('inside')
+    expect(changeOf((97.9 / 3) / (100 / 3))).toBe('down')
+    expect(changeOf((102.1 / 3) / (100 / 3))).toBe('up')
   })
   it('the band is an argument, for a later control', () => {
     expect(changeOf(1.03, 0.05)).toBe('inside')

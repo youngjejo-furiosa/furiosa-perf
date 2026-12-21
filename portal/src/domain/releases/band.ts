@@ -7,9 +7,13 @@ export const CHANGE_BAND = 0.02
 
 export type Change = 'up' | 'down' | 'inside'
 
+// The step is read at 12 significant digits, so a step equal to an edge in exact arithmetic is on it: TPS per kW divides
+// both releases by the same server power, and 98 over 100 at 3 kW comes out as 0.9799999999999999 (Releases task 11,
+// code review #2). Parity with the old page's last digit is retired (21 Dec).
 export function changeOf(step: number, band: number = CHANGE_BAND): Change {
-  if (step > 1 + band) return 'up'
-  if (step < 1 - band) return 'down'
+  const k = Number(step.toPrecision(12))
+  if (k > 1 + band) return 'up'
+  if (k < 1 - band) return 'down'
   return 'inside'
 }
 

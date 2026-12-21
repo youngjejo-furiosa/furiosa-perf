@@ -235,7 +235,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       const rankedAt = c.m.perBatch
         ? ` Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at ${c.m.readAt} where there is no such batch; pick a model to see every batch.`
         : ''
-      const bound = SLO_METRICS.has(id) ? ` ≥: still above ${c.slo} tok/s per user at the largest batch measured.` : ''
+      const bound = SLO_METRICS.has(id) ? ` ≥: still at or above ${c.slo} tok/s per user at the largest batch measured.` : ''
       const hints: string[] = []
       if (!c.m.perBatch) {
         const nearest = [...new Set(c.ranking.rows.filter((r) => s.dev.applied === 'match' && r.gpu.run.n !== r.rngd.run.n).map((r) => `GPU ×${r.rngd.run.n} not measured`))]

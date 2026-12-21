@@ -42,8 +42,9 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
     (m.uses.serverPower ? ` 8-card server power: RNGD ${s.power('RNGD')} kW.` : '') +
     (m.uses.slo ? ' ≥ = lower bound.' : '')
 
-  // The old "≥" sentence (releases.js:118), and after it the portal's bounds sentence (D144).
-  const bound = m.uses.slo ? ` ≥: still above ${s.slo} tok/s per user at the largest batch measured. ${BOUNDS_COMPARED}` : ''
+  // The old "≥" sentence (releases.js:118), "at or above" since a users figure that meets the SLO exactly is a bound too
+  // (Releases task 11, code review #5), and after it the portal's bounds sentence (D144).
+  const bound = m.uses.slo ? ` ≥: still at or above ${s.slo} tok/s per user at the largest batch measured. ${BOUNDS_COMPARED}` : ''
   const releases = grid?.heads.length ? ` furiosa-llm releases ${grid.heads.map((h) => h.version).join(', ')}.` : ''
   const shown = (grid?.rows.length ?? 0) > 0
 

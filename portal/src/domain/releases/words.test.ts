@@ -69,7 +69,8 @@ describe('no shape, and while run files load', () => {
     const words = releaseWords(s, undefined, undefined)
     expect(words.title).toBe((l.facts.words as { title: string }).title)
     expect(words.caption).toEqual([(l.facts.words as { caption: string }).caption])
-    expect(words.method[0]).toBe(`${(l.facts.words as { how: string }).how} ${BOUNDS_COMPARED}`)
+    // The old sentence but for "at or above" (Releases task 11, code review #5).
+    expect(words.method[0]).toBe(`${(l.facts.words as { how: string }).how.replace('≥: still above ', '≥: still at or above ')} ${BOUNDS_COMPARED}`)
     expect(words.empty).toBeUndefined()
   })
 })

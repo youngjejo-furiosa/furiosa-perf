@@ -493,3 +493,18 @@ describe('every made-up site above against the old page\'s own code (releases.js
     expect(tables).toBeGreaterThanOrEqual(20)
   })
 })
+
+// Releases task 11, Codex code review #1: Latest release on a selection where no run has a value above zero (an SLO
+// above every curve; Rack power below one server) named the newest release of an empty list and threw. It draws the
+// empty line, as Total does there.
+describe('code review #1: Latest release with no value at all', () => {
+  for (const address of ['#releases?sort=latest&slo=9999', '#releases?metric=rack&rack=1&sort=latest']) {
+    it(`six: ${address} draws the empty line, not a crash`, () => {
+      const settings = settingsOf(address)
+      const s = resolveReleases(SETS.six.index, SETS.six.featured, readReleases(settings), settings)
+      const grid = releaseGrid(s, loadedFor('six', s.toLoad))
+      expect(grid.ranked).toEqual([])
+      expect(grid.empty).toBe('No RNGD model was measured on two or more releases for this selection.')
+    })
+  }
+})

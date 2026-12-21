@@ -66,7 +66,7 @@ describe('the title and caption (summary.js:131-138)', () => {
 describe('"How this is calculated" (summary.js:135-137; D97, D100 (7))', () => {
   it('the how-line, then for an SLO metric the bound line', () => {
     expect(words(RTX).method).toEqual([
-      'Output tokens/s per kW of an 8-card server, read at the batch where each user still gets 20 tok/s. ≥: still above 20 tok/s per user at the largest batch measured.',
+      'Output tokens/s per kW of an 8-card server, read at the batch where each user still gets 20 tok/s. ≥: still at or above 20 tok/s per user at the largest batch measured.',
       '“GPU ×8 not measured” after a name: the GPU was not measured at RNGD\'s device count.',
     ])
   })

@@ -281,3 +281,14 @@ describe('the oracle itself, on cases worked by hand (it is what task 8 checks t
     expect(oraclePlaces([{ key: 'c', measured: ['x', 'y'], values: { x: 100, y: 101 } }], true).extent).toBeCloseTo(Math.log10(1 / 0.9), 12)
   })
 })
+
+// Releases task 11, Codex code review #6: a multiple too large for a number (1e100 over 1e-300) made the axis reach
+// Infinity, and the list of round multiples grew without end. The axis stays finite, and the rows are drawn.
+describe('code review #6: a multiple past what a number holds', () => {
+  it('ends, with a finite axis', () => {
+    const a = draw([rowOf('a|4', [['2026.2.0', 1e-300], ['2026.3.0', 1e100]]), rowOf('b|4', [['2026.2.0', 100], ['2026.3.0', 125]])])
+    expect(Number.isFinite(a.axis.reach)).toBe(true)
+    for (const t of a.axis.ticks) expect(Number.isFinite(t.at)).toBe(true)
+    expect(a.rows.length).toBe(2)
+  })
+})

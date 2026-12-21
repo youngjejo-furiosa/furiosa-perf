@@ -44,7 +44,9 @@ const PER_BATCH_HOW =
   " Pick a model to see every batch, one bar per release; the multiple in each batch's label is the latest release over the first that measured the model."
 const PER_BATCH_TILES = (at: string) =>
   `Tiles follow Sort by; the figure on each tile is the newest release over the first, the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${at} where there is no such batch.`
-const boundWords = (slo: number) => ` ≥: still above ${slo} tok/s per user at the largest batch measured. A figure between two ≥ values compares the two lower bounds.`
+// "at or above" (Releases task 11, code review #5): a users metric is a bound when its largest batch meets the SLO exactly
+// (rack.ts usersAtSlo), where the old words said "still above".
+const boundWords = (slo: number) => ` ≥: still at or above ${slo} tok/s per user at the largest batch measured. A figure between two ≥ values compares the two lower bounds.`
 // The arrows' axis: 1× and the largest round multiple within reach each way (1.1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100…),
 // written with two decimals above 1× and two figures below; the reach is at least 1/0.9.
 const ROUND = [1.1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000]

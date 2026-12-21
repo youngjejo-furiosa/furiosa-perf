@@ -39,7 +39,9 @@ export function multipleWords(k: number, higher: boolean, mark = ''): string {
 
 /** The ±2% band (D134): above 1.02 better, below 0.98 worse, the edges included inside. */
 export type Mark = 'up' | 'down' | 'inside'
-export function bandOf(k: number): Mark {
+// Read at 12 significant digits, so a step equal to an edge in exact arithmetic is on it (Releases task 11, code review #2).
+export function bandOf(step: number): Mark {
+  const k = Number(step.toPrecision(12))
   return k > 1.02 ? 'up' : k < 0.98 ? 'down' : 'inside'
 }
 export const GLYPH_OF: Readonly<Record<Mark, string>> = { up: '▲', down: '▼', inside: '' }
