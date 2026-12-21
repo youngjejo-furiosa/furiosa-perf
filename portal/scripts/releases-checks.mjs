@@ -51,7 +51,10 @@
 //             each row's header said with its count, every value, step, class and glyph, Total and its span), a rule
 //             beside every ▼ step and nowhere else, each mark's colour its class's, no red and no fill, the type of
 //             Model, Total, steps and counts at 1440 and 375, the counts equal to the glyphs under Show on All, only
-//             Total marked sorted and only under the Total sort
+//             Total marked sorted and only under the Total sort. Releases task 9b: past the band the glyph alone in the
+//             kit's status mark colour (▲ success, ▼ danger) in steps, Total and counts; inside the band and on a zero
+//             count, muted, glyph too; the counts row's label as worded, in at most two lines at 1440; the ▼ glyph the
+//             one red allowed
 //   arrows    Releases task 8 (D141; plan review Codex #4, #9, #14, #18), on the {arrows} links that draw arrows, five on
 //             each set: the rows are the old page's in its Total order whatever Sort by says, with Total and each tick's
 //             release and multiple; every mark (the dot, each tick, each head's tip, the axis labels) within 1 px of the
@@ -60,6 +63,7 @@
 //             none at equal endpoints; the releases said as text with the track hidden and the kit Tooltip holding the
 //             same words on hover, no tab stop added; row headers said with their count; colours by Total's class; no
 //             red; type at 1440 and 375; the track inside its cell at 1440 and at least 192 px at 375 in a named scroll box
+//             Releases task 9b: Total's glyph alone in the status mark colour past the band; no red but Total's ▼ glyph
 //   perbatch  Releases task 9 (D142; plan review Codex #10, #11), on every per-batch link, against the old page's values
 //             (task 1's reader): the tiles (id, title, order, line and figure, the pick), the chart read by keyboard at
 //             1440 (heading, series newest first, every batch's label with its multiple and values), the caption's
@@ -107,6 +111,32 @@ const IMAGE_FILE = /RNGD_[^/]*--image-text--[^/]*\.json$/
 const SIX_WITNESSES = { twoCounts: 11, sixReleases: 13, sixSeries: 2 }
 // The six set's model at two counts (tests/results-six/make-six-runs.mjs).
 const TWO_COUNTS = 's6-two-counts'
+// The counts row's label as the brief words it (Releases task 9b; the designer, 21 Dec), and what is said for it.
+const COUNTS_LABEL = 'Models better ▲ / worse ▼ than the previous release'
+const COUNTS_SAID = 'Models better or worse than the previous release'
+
+/**
+ * Releases task 9b: how a ChangeMark (a step or Total) is painted, read in the page. Past the band: one glyph, its
+ * class's own, in the kit's mark colour (▲ success, ▼ danger), and the multiple in the text colour. Inside the band: no
+ * glyph, and every seen part muted. Gives null when right, otherwise what is off.
+ * @param {Element} mark @param {string | null} change @param {{ fg: string, muted: string, up: string, down: string }} c
+ */
+function markPaint(mark, change, c) {
+  const colour = (/** @type {Element} */ e) => getComputedStyle(e).color
+  const hidden = mark.querySelector(':scope > [aria-hidden="true"]')
+  const glyphs = [...mark.querySelectorAll('.change-mark-glyph')]
+  if (change === 'inside') {
+    const off = [mark, ...(hidden ? [hidden, ...hidden.querySelectorAll('*')] : [])].filter((e) => colour(e) !== c.muted)
+    return glyphs.length || off.length || !hidden ? `inside: ${glyphs.length} glyphs, colours ${off.map(colour).join(' ')}` : null
+  }
+  const want = change === 'up' ? { g: '▲', c: c.up } : change === 'down' ? { g: '▼', c: c.down } : null
+  const g = glyphs[0]
+  if (!want || glyphs.length !== 1 || !g || (g.textContent ?? '') !== want.g || colour(g) !== want.c || !hidden || colour(hidden) !== c.fg) {
+    return `${change}: ${glyphs.length} glyphs "${g?.textContent ?? ''}" ${g ? colour(g) : ''}, multiple ${hidden ? colour(hidden) : 'none'}`
+  }
+  return null
+}
+const PAINT = `window.__markPaint = ${markPaint.toString()}`
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -1072,6 +1102,7 @@ await run(async () => {
       /** The table as drawn, against the blob's grid; its rules, colours, fills and type. @param {Page} page */
       const readTable = async (page) => {
         await page.evaluate(LIB)
+        await page.evaluate(PAINT)
         return page.evaluate(() => {
           const lib = /** @type {any} */ (window).__lib
           const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
@@ -1104,6 +1135,13 @@ await run(async () => {
           const muted = probe('color: var(--ui-color-foreground-muted)').color
           const subtle = probe('color: var(--ui-color-foreground-subtle)').color
           const meta = probe('font: var(--ui-text-meta)').font
+          // The kit's status mark colours: ▲ and ▼ past the band take them, the glyph alone (Releases task 9b).
+          const markUp = probe('color: var(--ui-color-success-mark)').color
+          const markDown = probe('color: var(--ui-color-danger-mark)').color
+          const pc = { fg, muted, up: markUp, down: markDown }
+          const markPaint = /** @type {any} */ (window).__markPaint
+          // What the glyphs met and what is off: past the band (steps and Total, counts), inside it (and zero counts).
+          const paint = { up: 0, down: 0, inside: 0, countGlyphs: 0, zeros: 0, past: /** @type {string[]} */ ([]), insideOff: /** @type {string[]} */ ([]) }
           // The kit's brand and danger colours (its tokens, read where they are defined), never drawn in this panel.
           const rootStyle = getComputedStyle(document.documentElement)
           const forbidden = ['--ui-color-brand', '--ui-color-brand-hover', '--ui-color-brand-active', '--ui-color-chart-brand', '--ui-color-chart-brand-second', '--ui-color-danger', '--ui-color-danger-hover', '--ui-color-danger-mark', '--ui-color-danger-subtle', '--ui-color-danger-subtle-foreground']
@@ -1117,7 +1155,7 @@ await run(async () => {
           const table = document.querySelector('[data-view] [data-releases-result="table"] table')
           const bad = /** @type {string[]} */ ([])
           const kind = document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null
-          if (!table) return { drawn: false, kind, bad: ['no table drawn'], rows: 0, downs: 0, rules: 0, marks: 0, colours: [], fills: [], red: [], type: null, sorted: [], glyphs: [], counts: [], body: b.body }
+          if (!table) return { drawn: false, kind, bad: ['no table drawn'], rows: 0, downs: 0, rules: 0, marks: 0, colours: [], fills: [], red: [], type: null, sorted: [], glyphs: [], counts: [], paint, label: null, body: b.body }
           // ---- as drawn against the grid ----
           const heads = [...table.querySelectorAll('thead th')]
           const relHeads = heads.filter((h) => h.hasAttribute('data-release'))
@@ -1130,7 +1168,17 @@ await run(async () => {
           if (t(heads[0]) !== 'Model' || t(heads[1]) !== 'RNGD' || t(heads.at(-1)) !== 'Total') bad.push(`heads: ${heads.map((h) => t(h)).join(' | ')}`)
           const body = [...table.querySelectorAll('tbody tr')]
           const countsRow = body[0]
-          if (!countsRow?.hasAttribute('data-counts-row') || t(countsRow.querySelector('th')) !== 'This release vs last') bad.push('the counts row is not the first body row')
+          if (!countsRow?.hasAttribute('data-counts-row')) bad.push('the counts row is not the first body row')
+          // Its label (Releases task 9b): what is seen and said, its lines, its glyphs' colours and its words'.
+          const labelTh = countsRow?.querySelector('th')
+          const labelSeen = labelTh?.querySelector(':scope > [aria-hidden="true"]')
+          const label = {
+            seen: seen(labelTh),
+            said: said(labelTh),
+            lines: labelSeen ? new Set([...labelSeen.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size : 0,
+            glyphs: [...(labelTh?.querySelectorAll('.change-mark-glyph') ?? [])].map((g) => `${g.textContent} ${getComputedStyle(g).color}`),
+            words: labelSeen ? getComputedStyle(labelSeen).color : null,
+          }
           const countCells = [...(countsRow?.querySelectorAll('[data-counts]') ?? [])]
           b.counts.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
             const d = countCells[i]
@@ -1175,6 +1223,10 @@ await run(async () => {
                 marks++
                 const c = getComputedStyle(mark).color
                 if (c !== (cell.step.change === 'inside' ? muted : fg)) colours.push(`${r.key} ${h.version} ${cell.step.change} step ${c}`)
+                const off = markPaint(mark, cell.step.change, pc)
+                if (cell.step.change === 'inside') paint.inside++
+                else paint[/** @type {'up' | 'down'} */ (cell.step.change)]++
+                if (off) (cell.step.change === 'inside' ? paint.insideOff : paint.past).push(`${r.key} ${h.version} step ${off}`)
               }
               const down = cell.step?.change === 'down'
               if (down) downs++
@@ -1194,16 +1246,31 @@ await run(async () => {
               marks++
               const c = getComputedStyle(tm).color
               if (c !== (r.total.change === 'inside' ? muted : fg)) colours.push(`${r.key} Total ${r.total.change} ${c}`)
+              const off = markPaint(tm, r.total.change, pc)
+              if (r.total.change === 'inside') paint.inside++
+              else paint[/** @type {'up' | 'down'} */ (r.total.change)]++
+              if (off) (r.total.change === 'inside' ? paint.insideOff : paint.past).push(`${r.key} Total ${off}`)
             }
             const span = total?.querySelector('.change-grid-sub')
             if (span && getComputedStyle(span).color !== subtle) colours.push(`${r.key} span ${getComputedStyle(span).color}`)
           })
-          // Counts: the text colour, a zero muted.
+          // Counts: the number the text colour, a zero muted. Its glyph (Releases task 9b): the mark colour of its kind, a
+          // zero's muted with its number.
           countCells.forEach((d) => {
             for (const x of d.querySelectorAll('[aria-hidden="true"] > span')) {
               const n = Number(/\d+/.exec(t(x))?.[0] ?? NaN)
               const c = getComputedStyle(x).color
               if (c !== (n === 0 ? muted : fg)) colours.push(`counts ${d.getAttribute('data-counts')} "${t(x)}" ${c}`)
+              const g = x.querySelectorAll('.change-mark-glyph')
+              const glyph = g[0]?.textContent ?? ''
+              const gc = g[0] ? getComputedStyle(g[0]).color : null
+              if (n === 0) {
+                paint.zeros++
+                if (g.length !== 1 || gc !== muted) paint.insideOff.push(`counts ${d.getAttribute('data-counts')} "${t(x)}": glyph ${gc}`)
+              } else {
+                paint.countGlyphs++
+                if (g.length !== 1 || (glyph === '▲' ? gc !== markUp : glyph === '▼' ? gc !== markDown : true)) paint.past.push(`counts ${d.getAttribute('data-counts')} "${t(x)}": glyph "${glyph}" ${gc}`)
+              }
             }
           })
           // Every dividing line in the result: the kit table's own row and head rules, and the regression rules.
@@ -1221,10 +1288,14 @@ await run(async () => {
           // No fill on the table's cells and rows; nothing red in the panel.
           const fills = [...table.querySelectorAll('th, td, tr')].filter((e) => !lib.transparentColour(getComputedStyle(e).backgroundColor)).map((e) => `${e.tagName.toLowerCase()} ${getComputedStyle(e).backgroundColor}`)
           const card = document.querySelector('.side-page-main [data-slot="card"]')
+          // The one red allowed (Releases task 9b): a ▼ glyph's own colour, the kit's danger mark (and its border colours,
+          // which follow it as currentColor with no border drawn).
+          const downGlyph = (/** @type {Element} */ e) => e.matches('.change-mark-glyph[data-glyph="down"]') && getComputedStyle(e).color === markDown
           const red = [...(card?.querySelectorAll('*') ?? [])].flatMap((e) => {
             const cs = getComputedStyle(e)
             const shadows = lib.shadowStrokes(cs.boxShadow).map((/** @type {any} */ k) => k.color)
-            return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderRightColor, ...shadows].filter(reddish).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
+            const allowed = downGlyph(e) && parseFloat(cs.borderTopWidth) + parseFloat(cs.borderRightWidth) + parseFloat(cs.borderBottomWidth) + parseFloat(cs.borderLeftWidth) === 0 ? markDown : null
+            return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderRightColor, ...shadows].filter((c) => c !== allowed).filter(reddish).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
           })
           // Type: the Model column, Total, the steps and the counts.
           const font = (/** @type {Element | null} */ e) => {
@@ -1251,7 +1322,7 @@ await run(async () => {
             return `${cells.filter((c) => c?.getAttribute('data-change') === 'up').length} ${cells.filter((c) => c?.getAttribute('data-change') === 'down').length}`
           })
           const counts = b.counts.map((/** @type {any} */ c) => `${c.up} ${c.down}`)
-          return { drawn: true, kind, forbidden: forbidden.length, bad, rows: rows.length, downs, rules, regressionLines, marks, colours, other, fills, red, type, sorted, glyphs, counts, sort: b.order?.sort ?? null, show: b.controls?.show?.value ?? null, body: b.body }
+          return { drawn: true, kind, forbidden: forbidden.length, bad, rows: rows.length, downs, rules, regressionLines, marks, colours, other, fills, red, type, sorted, glyphs, counts, paint, label, pc, sort: b.order?.sort ?? null, show: b.controls?.show?.value ?? null, body: b.body }
         })
       }
       const TABLE_LINKS = set === 'six'
@@ -1290,12 +1361,33 @@ await run(async () => {
         { downs, rules: tables.reduce((n, r) => n + r.rules, 0), other: tables.flatMap((r) => r.other.map((/** @type {string} */ o) => `${r.name}: ${o}`)).slice(0, 4), bad: tables.flatMap((r) => r.bad.filter((/** @type {string} */ x) => /rule/.test(x))).slice(0, 4) },
       )
       verdict(
-        'table each mark\'s colour is its class\'s: ▲ and ▼ the text colour, inside the band muted; values and the rule the text colour; the dash and Total\'s span subtle; counts the text colour, a zero muted',
+        'table each mark\'s colour is its class\'s: the multiple the text colour past the band, the whole mark muted inside it; values and the rule the text colour; the dash and Total\'s span subtle; a count\'s number the text colour, a zero muted',
         tables.length > 0 && tables.every((r) => r.marks > 0 && r.colours.length === 0),
         { marks: tables.reduce((n, r) => n + r.marks, 0), off: tables.flatMap((r) => r.colours.map((/** @type {string} */ c) => `${r.name}: ${c}`)).slice(0, 6) },
       )
+      // Releases task 9b (the designer, 21 Dec): the ▲ and ▼ in colour, the glyph alone; the counts row's label.
+      const met = tables.reduce((m, r) => ({ up: m.up + r.paint.up, down: m.down + r.paint.down, inside: m.inside + r.paint.inside, countGlyphs: m.countGlyphs + r.paint.countGlyphs, zeros: m.zeros + r.paint.zeros }), { up: 0, down: 0, inside: 0, countGlyphs: 0, zeros: 0 })
       verdict(
-        'table no red and no fill: no cell or row has a background; nothing in the panel is a red or the brand colour',
+        'table past the band the glyph alone takes the kit\'s status mark colour, ▲ success and ▼ danger, in every step and Total, the multiple keeping the text colour; each count\'s glyph likewise, its number the text colour (Releases task 9b)',
+        tables.length > 0 && met.up > 0 && met.down > 0 && met.countGlyphs > 0 && tables.every((r) => r.paint.past.length === 0),
+        { met, off: tables.flatMap((r) => r.paint.past.map((/** @type {string} */ c) => `${r.name}: ${c}`)).slice(0, 6) },
+      )
+      verdict(
+        'table inside the band a step or Total is muted whole, with no glyph and no status colour; a zero count is muted, its glyph too (Releases task 9b)',
+        tables.length > 0 && met.inside > 0 && met.zeros > 0 && tables.every((r) => r.paint.insideOff.length === 0),
+        { met, off: tables.flatMap((r) => r.paint.insideOff.map((/** @type {string} */ c) => `${r.name}: ${c}`)).slice(0, 6) },
+      )
+      verdict(
+        `table the counts row's label reads "${COUNTS_LABEL}" in at most two lines at 1440, its ▲ and ▼ in the kit's success and danger marks and its words in the text colour; said "${COUNTS_SAID}" (Releases task 9b)`,
+        tables.length > 0 && tables.every((r) => {
+          const l = r.label
+          const pc = r.pc
+          return !!l && l.seen === COUNTS_LABEL && l.said === COUNTS_SAID && l.lines >= 1 && l.lines <= 2 && l.words === pc.fg && JSON.stringify(l.glyphs) === JSON.stringify([`▲ ${pc.up}`, `▼ ${pc.down}`])
+        }),
+        { lines1440: [...new Set(tables.map((r) => r.label?.lines))], off: tables.filter((r) => r.label?.seen !== COUNTS_LABEL || r.label?.said !== COUNTS_SAID || !(r.label?.lines <= 2) || r.label?.words !== r.pc.fg || JSON.stringify(r.label?.glyphs) !== JSON.stringify([`▲ ${r.pc.up}`, `▼ ${r.pc.down}`])).map((r) => ({ link: r.name, ...r.label })).slice(0, 3) },
+      )
+      verdict(
+        'table no red and no fill: no cell or row has a background; nothing in the panel is a red or the brand colour, but for the ▼ glyphs in the kit\'s danger mark (Releases task 9b)',
         tables.length > 0 && tables.every((r) => r.forbidden >= 6 && r.fills.length === 0 && r.red.length === 0),
         { brandAndDangerColours: tables[0]?.forbidden, fills: tables.flatMap((r) => r.fills).slice(0, 4), red: tables.flatMap((r) => r.red).slice(0, 4) },
       )
@@ -1317,7 +1409,7 @@ await run(async () => {
       for (const [w, h] of [[1440, 1000], [375, 800]]) {
         const page = await open(set === 'six' ? '#releases?show=all' : '#releases', w, h)
         const r = await readTable(page)
-        types.push({ width: w, ...r.type })
+        types.push({ width: w, ...r.type, labelLines: r.label?.lines ?? null })
         await page.close()
       }
       const typeOk = (/** @type {any} */ x) =>
@@ -1327,7 +1419,7 @@ await run(async () => {
       verdict(
         'table type at 1440 and 375: Model 16 px medium sans, Total 16 / 20.8 px mono at 400, steps and counts in the kit\'s meta role',
         types.length === 2 && types.every(typeOk),
-        types.map((x) => ({ width: x.width, model: x.model?.full, total: x.total?.full, step: x.step?.full, counts: x.counts?.full, meta: x.meta })),
+        types.map((x) => ({ width: x.width, model: x.model?.full, total: x.total?.full, step: x.step?.full, counts: x.counts?.full, meta: x.meta, labelLines: x.labelLines })),
       )
 
       if (set === 'six') {
@@ -1386,8 +1478,9 @@ await run(async () => {
       /** @type {any[]} */
       const arrowLinks = LINKS.filter((/** @type {any} */ l) => l.set === set && l.tags.arrows && !l.facts.settings.point)
       /** The arrows as drawn: every mark's box, the words seen and said, colours and type. @param {Page} page */
-      const readArrows = (page) =>
-        page.evaluate(() => {
+      const readArrows = async (page) => {
+        await page.evaluate(PAINT)
+        return page.evaluate(() => {
           const t = (/** @type {Element | null | undefined} */ e) => {
             if (!e) return ''
             const words = []
@@ -1431,6 +1524,10 @@ await run(async () => {
           if (!table) return { drawn: false, kind }
           const fg = probe('color: var(--ui-color-foreground)').color
           const muted = probe('color: var(--ui-color-foreground-muted)').color
+          // Total's glyph in the kit's status mark colour (Releases task 9b).
+          const markDown = probe('color: var(--ui-color-danger-mark)').color
+          const pc = { fg, muted, up: probe('color: var(--ui-color-success-mark)').color, down: markDown }
+          const markPaint = /** @type {any} */ (window).__markPaint
           const heads = [...table.querySelectorAll('thead th')]
           const axis = heads[2]
           const axisBox = box(axis?.querySelector('.arrow-rows-axis'))
@@ -1469,7 +1566,7 @@ await run(async () => {
                 head: paint(polygon, 'fill'),
                 ticks: [...(svg?.querySelectorAll('.arrow-rows-tick') ?? [])].map((x) => getComputedStyle(x).stroke),
               },
-              total: { seen: seen(total), said: said(total), change: mark?.getAttribute('data-change') ?? null, colour: mark ? getComputedStyle(mark).color : null, font: font(mark), figure: !!mark?.classList.contains('row-figure') },
+              total: { seen: seen(total), said: said(total), change: mark?.getAttribute('data-change') ?? null, colour: mark ? getComputedStyle(mark).color : null, font: font(mark), figure: !!mark?.classList.contains('row-figure'), paint: mark ? markPaint(mark, mark.getAttribute('data-change'), pc) : 'no mark' },
               model: font(th),
             }
           })
@@ -1484,9 +1581,12 @@ await run(async () => {
             return forbidden.includes(c) || (Number(m[1]) > 120 && Number(m[1]) - Math.max(Number(m[2]), Number(m[3])) > 60)
           }
           const card = document.querySelector('.side-page-main [data-slot="card"]')
+          // The one red allowed (Releases task 9b): Total's ▼ glyph's own colour, the kit's danger mark.
           const red = [...(card?.querySelectorAll('*') ?? [])].flatMap((e) => {
             const cs = getComputedStyle(e)
-            return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderRightColor, cs.fill, cs.stroke, cs.boxShadow].filter((c) => typeof c === 'string' && reddish(c)).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
+            // Its border colours follow it as currentColor, with no border drawn.
+            const allowed = e.matches('.change-mark-glyph[data-glyph="down"]') && cs.color === markDown && parseFloat(cs.borderTopWidth) + parseFloat(cs.borderRightWidth) + parseFloat(cs.borderBottomWidth) + parseFloat(cs.borderLeftWidth) === 0 ? markDown : null
+            return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderRightColor, cs.fill, cs.stroke, cs.boxShadow].filter((c) => typeof c === 'string' && c !== allowed && reddish(c)).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
           })
           const container = /** @type {HTMLElement | null} */ (table.closest('[data-slot="table-container"]'))
           return {
@@ -1507,6 +1607,7 @@ await run(async () => {
             scroll: container ? { overflows: container.scrollWidth > container.clientWidth + 0.5, region: container.getAttribute('role'), name: container.getAttribute('aria-label'), tab: container.tabIndex } : null,
           }
         })
+      }
       /** @type {any[]} */
       const read = []
       for (const link of arrowLinks) {
@@ -1530,6 +1631,10 @@ await run(async () => {
       // The rows seen in each class, so the colour verdict cannot pass on a class it never met: the main set's {arrows}
       // links have no row inside the band (Releases task 8's plant left them green), the six set's have (s6-round-trip).
       const classes = { up: 0, down: 0, inside: 0 }
+      // Total's glyph by class (Releases task 9b): what was met, and what is off.
+      const glyphMet = { up: 0, down: 0, inside: 0 }
+      /** @type {string[]} */
+      const glyphOff = []
       /** @type {Record<string, string[]>} */
       const cases = { 'a tick past its head': [], 'equal endpoints, no head': [], 'two ticks at one place': [], 'a regression, pointing left': [] }
       for (const { link, d, b } of read) {
@@ -1614,6 +1719,9 @@ await run(async () => {
           const c = changeOf(want.total.value) === 'inside' ? d.muted : d.fg
           const paints = [r.paints.dot, r.paints.head, r.paints.shaft, ...r.paints.ticks].filter((p) => p !== null)
           if (paints.some((p) => p !== c) || r.total.colour !== c || r.total.change !== changeOf(want.total.value)) colours.push(`${name} ${r.key} (${changeOf(want.total.value)}): marks ${[...new Set(paints)].join(' ')}, Total ${r.total.colour}`)
+          // Total's glyph (Releases task 9b), by the class worked out from the old Total.
+          glyphMet[changeOf(want.total.value)] += 1
+          if (r.total.paint || r.total.change !== changeOf(want.total.value)) glyphOff.push(`${name} ${r.key} (${changeOf(want.total.value)}): ${r.total.paint ?? r.total.change}`)
         })
         if (d.heads.map((/** @type {any} */ h) => h.sort).filter(Boolean).join() !== 'descending' || d.heads[3]?.seen !== 'Total') headers.push(`${name}: heads ${JSON.stringify(d.heads)}`)
         if (d.stops.length) words.push(`${name}: tab stops in the arrows: ${d.stops.slice(0, 3).join(', ')}`)
@@ -1651,7 +1759,12 @@ await run(async () => {
         { rows: rowsSeen, classes, off: colours.slice(0, 4) },
       )
       verdict(
-        'arrows no red: nothing in the panel is a red or the brand colour, fills and strokes included',
+        'arrows Total\'s glyph alone takes the kit\'s status mark colour past the band, ▲ success and ▼ danger, its multiple the text colour; inside the band no glyph, muted whole (Releases task 9b; the class worked out from the old Total)',
+        drawnLinks === want && rowsSeen > 0 && glyphOff.length === 0 && glyphMet.up > 0 && glyphMet.down > 0 && (set !== 'six' || glyphMet.inside > 0),
+        { rows: rowsSeen, met: glyphMet, off: glyphOff.slice(0, 4) },
+      )
+      verdict(
+        'arrows no red: nothing in the panel is a red or the brand colour, fills and strokes included, but for Total\'s ▼ glyphs in the kit\'s danger mark (Releases task 9b)',
         drawnLinks === want && read.every((x) => x.d.forbidden >= 6 && x.d.red.length === 0),
         { brandAndDangerColours: read[0]?.d.forbidden, red: read.flatMap((x) => x.d.red ?? []).slice(0, 4) },
       )

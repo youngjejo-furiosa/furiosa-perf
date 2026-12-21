@@ -1,7 +1,7 @@
 /* ChangeMark (change-mark.tsx; slice 6 D135, D136). Tokens only, and no rule aims at a kit class.
  * ui-kit-gap: a change mark for a table cell (kit ask K60): the colour of a step by its class. Past the band, better or
- * worse, the text colour; inside it, muted. No red and no fill: the glyph says the direction, and a worse step's cell
- * carries its own rule (change-grid.css). The mark places its spoken words against itself. */
+ * worse, the multiple keeps the text colour; inside it, the whole mark is muted (and has no glyph). No fill: a worse
+ * step's cell carries its own rule (change-grid.css). The mark places its spoken words against itself. */
 .change-mark {
   position: relative;
   color: var(--ui-color-foreground);
@@ -9,4 +9,15 @@
 }
 .change-mark[data-change="inside"] {
   color: var(--ui-color-foreground-muted);
+}
+
+/* The glyph alone takes a colour (Releases task 9b; the designer, 21 Dec: "the triangular arrows can have colors to
+ * raise scannability"): the kit's status mark roles, its colours for a small solid shape that marks a state (the
+ * StatusDot's), ▲ better in success and ▼ worse in danger, for every metric. In dark, danger's mark is the kit's orange
+ * (orange-300), not the brand red the RNGD series are drawn in. */
+.change-mark-glyph[data-glyph="up"] {
+  color: var(--ui-color-success-mark);
+}
+.change-mark-glyph[data-glyph="down"] {
+  color: var(--ui-color-danger-mark);
 }

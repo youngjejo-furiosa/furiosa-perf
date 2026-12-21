@@ -66,7 +66,7 @@ export interface ReleaseHead {
   /** The server flags the release turned on against the column before it: "+overlap" (releases.js:89-91). */
   added: readonly string[]
 }
-/** "This release vs last" (D137): the steps of a release's column over every row before Show. */
+/** The counts row, "Models better ▲ / worse ▼ than the previous release" (D137; Releases task 9b): the steps of a release's column over every row before Show. */
 export interface ReleaseCount {
   version: string
   up: number

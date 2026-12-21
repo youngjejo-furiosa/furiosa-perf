@@ -20,7 +20,7 @@ const DRAWN = LINKS.filter((l) => l.facts.words !== null)
 const TABLE_KEY =
   'A figure within ±2% of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ' +
   'The 2% is a convention, not a measured noise level. ' +
-  '“This release vs last” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.'
+  '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.'
 
 // The per-batch method's one reworded phrase (plan §6): the multiple is in each batch's label (K13), not above it.
 const OLD_MULTIPLE = 'the multiple above each batch is'

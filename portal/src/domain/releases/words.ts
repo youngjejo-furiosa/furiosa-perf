@@ -86,7 +86,7 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
         `Total = first measured → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).${bound}`,
       `A figure within ${band} of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ` +
         `The ${band.slice(1)} is a convention, not a measured noise level. ` +
-        '“This release vs last” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.',
+        '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.',
     ],
   }
 }

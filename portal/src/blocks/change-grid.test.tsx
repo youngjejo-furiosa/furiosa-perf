@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { decodeRunFile } from '../data/point'
@@ -21,7 +22,19 @@ const text = (html: string) => unHtml(html.replace(/<[^>]+>/g, ' ')).replace(/[\
 // What is seen: the markup without the words for assistive technology only.
 const seen = (html: string) => html.replace(/<span class="hidden-text"[^>]*>[^<]*<\/span>/g, '')
 // What is said: the hidden words, and what is not hidden from assistive technology.
-const said = (html: string) => text(html.replace(/<span aria-hidden="true">(?:[^<]|<(?!\/?span)[^>]*>|<span[^>]*>[^<]*<\/span>)*<\/span>/g, ''))
+// The aria-hidden spans are cut out by depth, since a glyph sits in a span inside a count's span (Releases task 9b).
+const unhidden = (html: string) => {
+  let out = ''
+  let depth = 0
+  for (const m of html.matchAll(/<span aria-hidden="true">|<span\b[^>]*>|<\/span>|[^<]+|<[^>]+>/g)) {
+    const x = m[0]
+    if (depth > 0) depth += x.startsWith('</span') ? -1 : x.startsWith('<span') ? 1 : 0
+    else if (x === '<span aria-hidden="true">') depth = 1
+    else out += x
+  }
+  return out
+}
+const said = (html: string) => text(unhidden(html))
 const rowsOf = (html: string) => [...html.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/g)].map((m) => ({ attrs: m[1] ?? '', inner: m[2] ?? '' }))
 const cellsOf = (row: string) => [...row.matchAll(/<(td|th)\b([^>]*)>([\s\S]*?)<\/\1>/g)].map((m) => ({ tag: m[1] ?? '', attrs: m[2] ?? '', inner: m[3] ?? '' }))
 const draw = (grid: ReleaseGrid, label = 'Throughput by furiosa-llm release') => renderToStaticMarkup(<ChangeGrid grid={grid} label={label} scrollLabel="Releases table" />)
@@ -53,11 +66,24 @@ function linkGrid(settings: Record<string, string>): ReleaseGrid {
 describe('ChangeMark (K60)', () => {
   it('past the band: the glyph, a no-break space and the multiple, all hidden; the words said; its class on data-change', () => {
     const html = renderToStaticMarkup(<ChangeMark multiple={{ change: 'down', glyph: '▼', text: '0.92×', said: '0.92×, worse than 5.0b3' }} />)
-    expect(html).toBe('<span class="change-mark" data-change="down"><span aria-hidden="true">▼\u00A00.92×</span><span class="hidden-text">0.92×, worse than 5.0b3</span></span>')
+    expect(html).toBe('<span class="change-mark" data-change="down"><span aria-hidden="true"><span class="change-mark-glyph" data-glyph="down">▼</span>\u00A00.92×</span><span class="hidden-text">0.92×, worse than 5.0b3</span></span>')
+  })
+  it('past the band, better: the ▲ in its own span, marked up, so the glyph alone takes the colour (Releases task 9b)', () => {
+    const html = renderToStaticMarkup(<ChangeMark multiple={{ change: 'up', glyph: '▲', text: '1.13×', said: '1.13×, better than 5.0b1' }} className="row-figure" />)
+    expect(html).toBe('<span class="change-mark row-figure" data-change="up"><span aria-hidden="true"><span class="change-mark-glyph" data-glyph="up">▲</span>\u00A01.13×</span><span class="hidden-text">1.13×, better than 5.0b1</span></span>')
   })
   it('inside the band: the multiple alone', () => {
     const html = renderToStaticMarkup(<ChangeMark multiple={{ change: 'inside', glyph: '', text: '1.01×', said: '1.01×, about the same as 4.0' }} className="row-figure" />)
     expect(html).toBe('<span class="change-mark row-figure" data-change="inside"><span aria-hidden="true">1.01×</span><span class="hidden-text">1.01×, about the same as 4.0</span></span>')
+  })
+  it('the glyph colours: ▲ the kit\'s success mark, ▼ its danger mark, the glyph alone; a zero count\'s glyph muted with its number (Releases task 9b)', () => {
+    const css = readFileSync(new URL('./change-mark.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rules = Object.fromEntries([...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1]?.trim().replace(/\s+/g, ' '), m[2]?.trim()]))
+    expect(rules['.change-mark-glyph[data-glyph="up"]']).toBe('color: var(--ui-color-success-mark);')
+    expect(rules['.change-mark-glyph[data-glyph="down"]']).toBe('color: var(--ui-color-danger-mark);')
+    expect(rules['.change-mark[data-change="inside"]']).toBe('color: var(--ui-color-foreground-muted);')
+    const grid = readFileSync(new URL('./change-grid.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(grid).toMatch(/\.change-grid-zero \.change-mark-glyph\s*\{\s*color: inherit;\s*\}/)
   })
 })
 
@@ -93,7 +119,7 @@ describe('change-grid, lower is better: glyph, rule, spoken words and counts in 
   })
   it('the counts row counts the better as ▲ and the worse as ▼', () => {
     const counts = cellsOf(body[0]?.inner ?? '')
-    expect(text(counts[0]?.inner ?? '')).toBe(COUNTS_HEAD)
+    expect(text(seen(counts[0]?.inner ?? ''))).toBe(COUNTS_HEAD)
     const newest = counts.find((c) => c.attrs.includes('data-counts="1 1"'))
     expect(text(seen(newest?.inner ?? ''))).toBe('▲ 1 ▼ 1')
     expect(said(newest?.inner ?? '')).toBe('3.0: 1 better, 1 worse, of 2 compared')
@@ -133,12 +159,23 @@ describe('ChangeGrid on the main set\'s default link (Featured)', () => {
     expect(body[0]?.attrs).toContain('data-counts-row')
     expect(cells[0]).toMatchObject({ tag: 'th' })
     expect(cells[0]?.attrs).toContain('scope="row"')
+    // Its label says what it counts (Releases task 9b; the designer, 21 Dec): its ▲ and ▼ each in a glyph span, coloured
+    // as in the cells; said without the glyphs.
+    expect(COUNTS_HEAD).toBe('Models better ▲ / worse ▼ than the previous release')
+    expect(text(seen(cells[0]?.inner ?? ''))).toBe(COUNTS_HEAD)
+    expect(cells[0]?.inner).toContain('better <span class="change-mark-glyph" data-glyph="up">▲</span> / worse <span class="change-mark-glyph" data-glyph="down">▼</span> than')
+    expect(said(cells[0]?.inner ?? '')).toBe('Models better or worse than the previous release')
     expect(text(cells[1]?.inner ?? '')).toBe('')
     expect(text(cells.at(-1)?.inner ?? '')).toBe('')
     grid.counts.forEach((c, i) => {
       const drawn = cells[i + 2]
       expect(text(seen(drawn?.inner ?? ''))).toBe(c.compared ? `▲ ${c.up} ▼ ${c.down}` : '')
       expect(said(drawn?.inner ?? '')).toBe(c.said)
+      // Each count's glyph in its own span, marked up or down; a zero keeps its muted span around glyph and number.
+      if (c.compared) {
+        expect(drawn?.inner).toContain(`<span${c.up ? '' : ' class="change-grid-zero"'}><span class="change-mark-glyph" data-glyph="up">▲</span>\u00A0${c.up}</span>`)
+        expect(drawn?.inner).toContain(`<span${c.down ? '' : ' class="change-grid-zero"'}><span class="change-mark-glyph" data-glyph="down">▼</span>\u00A0${c.down}</span>`)
+      }
     })
   })
   it('a row per shown row, in order: its header said with its count, focusable, keyed; the count; Total in the row figure', () => {

@@ -4,8 +4,10 @@
 //     earliest run under it and, on a third line, the server flags it turned on, in their own case (K63); its accessible
 //     name is the full release name. Only Total is ever marked sorted, and only under the Total sort (D138, the 15 Dec
 //     call): no column is marked under Latest release, whose order the description says in words.
-//   - The counts row (D137): the first body row, "This release vs last", "▲ 3 ▼ 1" under each release, both always
-//     written, a zero muted; empty under a release with no step (the first) and under Total. Said as the count's words.
+//   - The counts row (D137): the first body row, "Models better ▲ / worse ▼ than the previous release" (Releases task
+//     9b: the designer read "This release vs last" as a total), "▲ 3 ▼ 1" under each release, both always written, a
+//     zero muted, glyph too; empty under a release with no step (the first) and under Total. Said as the count's words.
+//     The ▲ and ▼, in the label and the counts, take their status colours as in the steps (ChangeGlyph).
 //   - A row: the Model cell is its header, in the shared row title (F19), flush with the panel title (K52), its name
 //     said with its count ("Qwen, RNGD ×4") and focusable by the page after "more" (data-shown-row, tabIndex -1). Then
 //     the count, then per release the value with its "≥" and under it the step through ChangeMark (K60); a dash where
@@ -15,14 +17,17 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
 import type { ReleaseGrid, ReleaseRow, ReleaseTotal } from '../domain/releases/grid'
-import { ChangeMark } from './change-mark'
+import { ChangeGlyph, ChangeMark } from './change-mark'
 import './change-grid.css'
 import './hidden-text.css'
 import './row-figure.css'
 import './row-title.css'
 import './table-flush.css'
 
-export const COUNTS_HEAD = 'This release vs last'
+// The counts row's label says what it counts, with no tooltip (Releases task 9b; portal-orch's wording, 21 Dec). Its ▲
+// and ▼ are coloured as in the cells; a screen reader hears it without them (COUNTS_SAID).
+export const COUNTS_HEAD = 'Models better ▲ / worse ▼ than the previous release'
+export const COUNTS_SAID = 'Models better or worse than the previous release'
 
 // The parts the arrows view draws as the table does (Releases task 8, D141): the Model and RNGD heads, Total's head, a
 // row's header, its count and its Total. One home each, so both views name and draw a row alike.
@@ -101,7 +106,10 @@ export function ChangeGrid({ grid, label, scrollLabel }: ChangeGridProps): React
               all read as data; this one holds the counts of each release's ▲ and ▼. */}
           <TableRow data-counts-row="">
             <TableHead scope="row" className="table-flush change-grid-counts-head">
-              {COUNTS_HEAD}
+              <span aria-hidden="true">
+                {COUNTS_HEAD.split(/([▲▼])/).map((x, i) => (x === '▲' || x === '▼' ? <ChangeGlyph key={i} glyph={x} /> : x))}
+              </span>
+              <span className="hidden-text">{COUNTS_SAID}</span>
             </TableHead>
             <TableCell className="change-grid-count" />
             {grid.heads.map((h, i) => {
@@ -112,8 +120,14 @@ export function ChangeGrid({ grid, label, scrollLabel }: ChangeGridProps): React
                   {written && (
                     <>
                       <span aria-hidden="true">
-                        <span className={c.up ? undefined : 'change-grid-zero'}>{`▲\u00A0${c.up}`}</span>{' '}
-                        <span className={c.down ? undefined : 'change-grid-zero'}>{`▼\u00A0${c.down}`}</span>
+                        <span className={c.up ? undefined : 'change-grid-zero'}>
+                          <ChangeGlyph glyph="▲" />
+                          {`\u00A0${c.up}`}
+                        </span>{' '}
+                        <span className={c.down ? undefined : 'change-grid-zero'}>
+                          <ChangeGlyph glyph="▼" />
+                          {`\u00A0${c.down}`}
+                        </span>
                       </span>
                       <span className="hidden-text">{c.said}</span>
                     </>

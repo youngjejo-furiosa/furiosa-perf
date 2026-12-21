@@ -62,9 +62,13 @@
 .change-grid-missing {
   color: var(--ui-color-foreground-subtle);
 }
-/* A zero count is muted (D137); the other count keeps the text colour. */
+/* A zero count is muted (D137), its glyph too: nothing moved, so it takes no status colour (Releases task 9b). The other
+ * count keeps the text colour, its glyph the status colour (change-mark.css). */
 .change-grid-zero {
   color: var(--ui-color-foreground-muted);
+}
+.change-grid-zero .change-mark-glyph {
+  color: inherit;
 }
 
 /* ui-kit-gap: the regression rule (kit ask K60): a worse step's cell gets a 2 px rule at its start edge, in the text
