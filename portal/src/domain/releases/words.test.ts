@@ -22,6 +22,10 @@ const TABLE_KEY =
   'The 2% is a convention, not a measured noise level. ' +
   '“This release vs last” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.'
 
+// The per-batch method's one reworded phrase (plan §6): the multiple is in each batch's label (K13), not above it.
+const OLD_MULTIPLE = 'the multiple above each batch is'
+const NEW_MULTIPLE = "the multiple in each batch's label is"
+
 describe('every reference link the old page drew: its words, then the portal\'s', () => {
   it('covers every link but the one where the old page failed, every metric, and the three bodies', () => {
     expect(DRAWN.length).toBe(LINKS.length - 1)
@@ -43,8 +47,11 @@ describe('every reference link the old page drew: its words, then the portal\'s'
       const g = link.facts.grid as OldGrid
       const shown = g.shown > 0
       if (link.facts.settings.point) {
-        // Per-batch: the old method word for word, then how tiles are ordered and what their figure is (D142, D144).
-        expect(words.method[0]).toBe(old.how)
+        // Per-batch: the old method word for word but for where the multiple is (portal-orch's call, 15 Dec; Releases
+        // task 9): in each batch's label, not above it. Then how tiles are ordered and what their figure is (D142, D144).
+        expect(old.how).toContain(OLD_MULTIPLE)
+        expect(words.method[0]).toBe(old.how.replace(OLD_MULTIPLE, NEW_MULTIPLE))
+        expect(words.method[0]).not.toContain('above each batch')
         expect(words.method[1]).toMatch(/^Tiles follow Sort by; the figure on each tile is the newest release over the first/)
         const p = link.facts.perBatch as OldPerBatch | null
         if (p) {

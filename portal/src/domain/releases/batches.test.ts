@@ -4,7 +4,10 @@
 // series and their runs; every batch's values, their texts by the old fmt, the newest over the oldest and its text.
 // The portal's differences (D149 (9), (10)) are each said where they are checked.
 import { describe, expect, it } from 'vitest'
+import { decodeRunFile } from '../../data/point'
+import type { LoadedRun } from '../../data/types'
 import { batchLine } from '../batch-chart'
+import { madeFile, madeIndex, madeRun } from '../summary/summary.testing'
 import { releaseGrid } from './grid'
 import { releaseBatches, releasePerBatch, releaseTiles, type ReleasePerBatch } from './batches'
 import { LINKS, loadedFor, SETS, type OldPerBatch, type ReleasesLink } from './releases.testing'
@@ -36,8 +39,10 @@ describe('every reference link with tiles and a chart: the body equals the old p
       const { body, s } = bodyOf(link)
       expect(body).toBeDefined()
       const b = body as ReleasePerBatch
-      // Tiles: id `model|n`, title the model, the old line, then Total as the old multText writes it (D142, D149 (9)).
-      expect(b.tiles.map((t) => [t.id, t.title, t.line])).toEqual(old.tiles.map((t) => [t.key, t.model, `${t.line} · ${t.totalText}`]))
+      // Tiles: id `model|n`, title the model, the old line, and Total as the old multText writes it as the tile's figure
+      // (D142, D149 (9); Releases task 9): line and figure joined by " · " are the old line followed by the old Total.
+      expect(b.tiles.map((t) => [t.id, t.title, t.line, t.figure?.shown])).toEqual(old.tiles.map((t) => [t.key, t.model, t.line, t.totalText]))
+      expect(b.tiles.map((t) => `${t.line} · ${t.figure?.shown}`)).toEqual(old.tiles.map((t) => `${t.line} · ${t.totalText}`))
       expect(b.tiles.filter((t) => t.pressed).map((t) => t.id)).toEqual([old.pick])
       expect(b.pick).toBe(old.pick)
       for (const [i, t] of old.tiles.entries()) expect(near(b.tiles[i]?.total as number, t.total), t.key).toBe(true)
@@ -84,18 +89,34 @@ describe('the tiles (D142)', () => {
     expect(body?.pick).toBe('s6-two-counts|8')
     expect(two.map((t) => t.pressed)).toEqual([false, true])
   })
-  it('F29, Codex #9: Releases keeps Total at the end of its line and gives no separate figure until its own task 9', () => {
+  it('F29, Releases task 9: a tile\'s figure is Total as multText writes it, muted inside ±2% and in the text colour past it either way, no glyph; the line ends with the releases', () => {
     const { body, grid } = bodyOf(byName('six: tps, six series'))
     const tiles = body?.tiles ?? []
     expect(tiles.length).toBeGreaterThan(0)
+    const seen = new Set<string>()
     for (const t of tiles) {
       const row = grid.rows.find((r) => r.key === t.id)
-      expect(t.figure).toBeUndefined()
-      expect('figure' in t).toBe(false)
-      // The version list, then Total: "RNGD ×8 · 2.0, 3.0, 4.0 · 1.20×".
-      expect(t.line).toMatch(/^RNGD ×\d+ · .+ · /)
-      expect(t.line.endsWith(` · ${row?.total.text}`)).toBe(true)
+      // "RNGD ×8 · 2.0, 3.0, 4.0": the count and the releases, no Total.
+      expect(t.line).toBe(`RNGD ×${row?.n} · ${row?.measured.map((v) => grid.heads.find((h) => h.version === v)?.short).join(', ')}`)
+      expect(t.figure).toEqual({ shown: row?.total.text, dimmed: row?.total.change === 'inside' })
+      expect(t.figure?.shown).not.toMatch(/[▲▼]/)
+      seen.add(row?.total.change as string)
     }
+    // The six set holds a tile inside the band and one past it (Q1: the class sets the colour, not the direction).
+    expect(seen.has('inside')).toBe(true)
+    expect(seen.has('up') || seen.has('down')).toBe(true)
+  })
+  it('a tile whose releases cross a year boundary writes full release names in its line (D138, D149)', () => {
+    const at = (id: string, ver: string) => madeRun(id, 'RNGD', 4, { model: 'y', ver, date: `${ver.slice(0, 4)}-11-20T03:00:00+00:00` })
+    const runs = [at('y1', '2026.4.0'), at('y2', '2027.1.0')]
+    const files = { y1: madeFile([{ conc: 1, out: 100 }, { conc: 4, out: 300 }]), y2: madeFile([{ conc: 1, out: 120 }, { conc: 4, out: 330 }]) }
+    const settings = { metric: 'tps', show: 'all', scen: '1024/1024' }
+    const s = resolveReleases(madeIndex({ runs, files }), {}, readReleases(settings), settings)
+    const loaded = new Map<string, LoadedRun>(s.toLoad.map((id) => [id, decodeRunFile(files[id as keyof typeof files])]))
+    const grid = releaseGrid(s, loaded)
+    const tiles = releasePerBatch(s, grid, loaded)?.tiles ?? []
+    expect(tiles.map((t) => [t.id, t.line])).toEqual([['y|4', 'RNGD ×4 · 2026.4.0, 2027.1.0']])
+    expect(tiles[0]?.figure?.shown).toBe(grid.rows[0]?.total.text)
   })
   it('a pick not among the tiles shown gives the first; no tiles, no pick', () => {
     const { grid } = bodyOf(byName('six: tps, pick nope'))
@@ -108,7 +129,8 @@ describe('the tiles (D142)', () => {
     const row = grid.rows.find((r) => r.key === 's6-six|8')
     const newest = row?.cells.get(row.total.last)?.step
     expect(newest?.text).not.toBe(row?.total.text)
-    expect(body?.tiles.find((t) => t.id === 's6-six|8')?.line).toBe(`RNGD ×8 · 4.0, 5.0b0, 5.0b1, 5.0b3, 5.0b4, 5.0b5 · ${row?.total.text}`)
+    const tile = body?.tiles.find((t) => t.id === 's6-six|8')
+    expect([tile?.line, tile?.figure?.shown]).toEqual(['RNGD ×8 · 4.0, 5.0b0, 5.0b1, 5.0b3, 5.0b4, 5.0b5', row?.total.text])
   })
 })
 

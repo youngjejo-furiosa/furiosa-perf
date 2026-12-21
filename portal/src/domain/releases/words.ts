@@ -54,7 +54,9 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
       ...base,
       caption: [one, ...two],
       method: [
-        `${how} Pick a model to see every batch, one bar per release; the multiple above each batch is the latest release over the first that measured the model.${bound}`,
+        // The old sentence but for where the multiple is: in each batch's label until K13, not above it (portal-orch's
+        // call, 15 Dec; Releases task 9). A listed parity difference.
+        `${how} Pick a model to see every batch, one bar per release; the multiple in each batch's label is the latest release over the first that measured the model.${bound}`,
         // Worded as RNGD vs GPU's method sentence (summary/words.ts), with "both releases" for "both sides" (D144).
         `Tiles follow Sort by; the figure on each tile is the newest release over the first, the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${m.perBatch.read} where there is no such batch.`,
       ],

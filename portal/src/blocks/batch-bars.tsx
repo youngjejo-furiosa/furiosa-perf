@@ -10,6 +10,11 @@
 //     every label in full: the kit thins the labels at a narrow width, cuts a long one short, and in a chart of one
 //     batch names its bars by series, so the batch and its multiple would be seen nowhere (Codex #5, #6; portal-orch:
 //     desktop first, the multiples move to a sentence there).
+//   - The readings as lines (Releases task 9; plan review Codex #10; portal-orch's Q3), only where the page gives them:
+//     where the kit draws no bar at all (more bars than the width holds, as six series at 375: it says "Too many bars
+//     for this width", and there is nothing to hover or read by key), each batch's sentence as a plain line under the
+//     chart, in the caption's type. They say each batch with its multiple, so the per-batch line is not drawn beside
+//     them. Where bars are drawn, the kit's read-out gives every reading. RNGD vs GPU gives none and draws as before.
 //   - "No measured batches." in place of the chart when no batch has a reading.
 import { BarChart, Heading } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -21,28 +26,36 @@ export interface BatchBarsChartProps {
   bars: BatchChartInput
   // The per-batch line (batchLine), drawn when the chart does not show every label in full.
   line: string
+  // Each batch as a sentence, drawn as lines under the chart where it draws no bar (Releases; none on RNGD vs GPU).
+  readings?: readonly string[]
 }
 
-export function BatchBarsChart({ bars, line }: BatchBarsChartProps): React.JSX.Element {
+export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): React.JSX.Element {
   const id = useId()
   const host = useRef<HTMLDivElement>(null)
   const labels = bars.groups.map((g) => g.label)
   const key = labels.join('\n')
   // Until the chart is seen, its labels are taken to be drawn in full (the desktop case).
   const [inFull, setInFull] = useState(true)
+  // Until the chart is seen, its bars are taken to be drawn (the desktop case).
+  const [barsDrawn, setBarsDrawn] = useState(true)
   useLayoutEffect(() => {
     const box = host.current
     if (!box) return
     const want = key === '' ? [] : key.split('\n')
     // ui-kit-gap: the kit's BarChart does not say which category names it drew in full, thinned or cut (K13, the
     // per-group note); the page reads its label lines, each with its x (a band's lines share it).
-    const read = () =>
+    const read = () => {
       setInFull(
         labelsInFull(
           [...box.querySelectorAll('svg text[class~="ui-bar-chart-label"]')].map((t) => ({ x: t.getAttribute('x') ?? '', text: t.textContent ?? '' })),
           want,
         ),
       )
+      // ui-kit-gap: K85. The kit does not say that it drew no bar for want of width (it draws all or none); the page
+      // counts the bars it drew.
+      setBarsDrawn(box.querySelectorAll('svg rect[class~="ui-bar-chart-bar"]').length > 0)
+    }
     read()
     const watch = new MutationObserver(read)
     watch.observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['x'] })
@@ -72,7 +85,11 @@ export function BatchBarsChart({ bars, line }: BatchBarsChartProps): React.JSX.E
               formatValue={formatNumber}
             />
           </div>
-          {!inFull && line !== '' && <BatchLine groups={bars.groups} />}
+          {readings !== undefined && readings.length > 0 && !barsDrawn ? (
+            <BatchReadings lines={readings} />
+          ) : (
+            !inFull && line !== '' && <BatchLine groups={bars.groups} />
+          )}
         </>
       )}
     </section>
@@ -92,5 +109,19 @@ export function BatchLine({ groups }: { groups: readonly BatchChartGroup[] }): R
       ))}
       .
     </p>
+  )
+}
+
+// The readings as lines (Releases task 9): each batch's sentence, one plain line each, in the caption's type.
+// ui-kit-gap: K85, a BarChart that offers its readings as visible text when it has too many bars to draw any.
+export function BatchReadings({ lines }: { lines: readonly string[] }): React.JSX.Element {
+  return (
+    <div className="batch-bars-readings" data-batch-readings="">
+      {lines.map((l, i) => (
+        <p key={i} className="batch-bars-reading">
+          {l}
+        </p>
+      ))}
+    </div>
   )
 }

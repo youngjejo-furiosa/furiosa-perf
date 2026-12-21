@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { arrowRows } from './arrows'
 import { releasePerBatch } from './batches'
 import { releaseGrid } from './grid'
-import { featuredCount, pageFacts, pickPatch, releaseBody, releasesControls, rowsLine, selectPatch, type ReleasesControls } from './page'
+import { featuredCount, pageFacts, pickPatch, releaseBody, releasesControls, selectPatch, type ReleasesControls } from './page'
 import { showDrawn } from '../show'
 import { featuredLine } from '../show'
 import { LINKS, loadedFor, SETS, type OldControl, type ReleasesLink } from './releases.testing'
@@ -137,15 +137,6 @@ describe('the body (D140, D142)', () => {
     expect(releaseBody(resolve(byName('arrows {arrows}')))).toBe('arrows')
     expect(releaseBody(resolve(byName('view unknown')))).toBe('table')
     expect(releaseBody(resolve(byName('arrows on a per-batch metric {arrows}')))).toBe('per-batch')
-  })
-})
-
-describe('the body line until tasks 7 to 9 draw the table, the arrows and the tiles (plan task 6)', () => {
-  it('how many rows are ranked, before Show: one row and many', () => {
-    const { grid } = ready(byName('default'))
-    expect(grid.ranked.length).toBeGreaterThan(grid.rows.length)
-    expect(rowsLine(grid)).toBe(`${grid.ranked.length} rows ranked.`)
-    expect(rowsLine({ ...grid, ranked: grid.ranked.slice(0, 1) })).toBe('1 row ranked.')
   })
 })
 

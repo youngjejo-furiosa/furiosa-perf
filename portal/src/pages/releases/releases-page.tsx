@@ -10,13 +10,15 @@
 // from words.ts, the controls, what each writes, the body and the facts blob from page.ts. Every change replaces the
 // address (D130); arriving writes nothing (D129). A result is drawn only once every run file of the current selection
 // is in, so nothing worked out for other controls is ever shown (D145). The table view draws ChangeGrid (Releases task
-// 7), the arrows view ArrowRows (task 8); until task 9 the per-batch body is one line, the rows ranked. "more" goes
-// under the body while Show hides rows. Whatever body is drawn carries data-releases-result (`table`, `arrows`,
-// `stand-in`, `empty`; later `per-batch`), so a check finds a drawn result by what it is, never by a stand-in's own
-// marker.
+// 7), the arrows view ArrowRows (task 8), a per-batch metric the tiles and the picked row's chart (task 9: ModelTiles and
+// BatchBarsChart, shared with RNGD vs GPU). "more" goes under the body while Show hides rows. Whatever body is drawn
+// carries data-releases-result (`table`, `arrows`, `per-batch`, `empty`), so a check finds a drawn result by what it
+// is.
 import { Button, Stack } from '@furiosa-ai/ui-kit/components'
 import { ArrowRows } from '../../blocks/arrow-rows'
+import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ChangeGrid } from '../../blocks/change-grid'
+import { ModelTiles } from '../../blocks/model-tiles'
 import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { ControlSelect } from '../../blocks/control-select'
@@ -25,12 +27,13 @@ import { ScenarioGroup } from '../../blocks/scenario-group'
 import { ServerPowerFields } from '../../blocks/server-power-fields'
 import { typedHere } from '../../blocks/typed-number-field'
 import { ViewBar, ViewBarChips, ViewBarControl } from '../../blocks/view-bar'
+import { batchLine } from '../../domain/batch-chart'
 import { numberPatch } from '../../domain/controls'
 import { joinUnits, panelTitle } from '../../domain/format'
 import { arrowRows } from '../../domain/releases/arrows'
-import { releasePerBatch } from '../../domain/releases/batches'
+import { releasePerBatch, type ReleasePerBatch } from '../../domain/releases/batches'
 import { releaseGrid } from '../../domain/releases/grid'
-import { pageFacts, releaseBody, releasesControls, rowsLine, selectPatch, type ReleasesKey } from '../../domain/releases/page'
+import { pageFacts, pickPatch, releaseBody, releasesControls, selectPatch, type ReleasesKey } from '../../domain/releases/page'
 import { readReleases, resolveReleases, type ReleasesScenario } from '../../domain/releases/state'
 import { releaseWords } from '../../domain/releases/words'
 import { powerPatch, rackPatch, type PowerFamily } from '../../domain/server-power'
@@ -53,6 +56,8 @@ export interface ReleasesViewProps {
   // null: the field was emptied. With a typed figure, the address it was typed on (TypedNumberField).
   onNumber?(key: 'slo' | 'rack', value: number | null, typedAt?: string): void
   onPower?(family: PowerFamily, kw: number | null, typedAt?: string): void
+  // A tile pressed: the body it was drawn in, and its id (`model|n`).
+  onPick?(body: ReleasePerBatch, id: string): void
   // The address the page is drawn on (the store's, written out).
   at?: string
 }
@@ -66,6 +71,7 @@ export function ReleasesView({
   onSelect = NOTHING,
   onNumber = NOTHING,
   onPower = NOTHING,
+  onPick = NOTHING,
   at = '',
 }: ReleasesViewProps): React.JSX.Element {
   // Names the server power field: the card's title (the shared rows, as RNGD vs GPU's).
@@ -170,12 +176,13 @@ export function ReleasesView({
         <ArrowRows grid={grid} arrows={arrows} label={words.title} scrollLabel={ARROWS_SCROLL} />
         {more}
       </Stack>
-    ) : grid ? (
-      <Stack align="start" gap="lg" data-releases-result="stand-in">
-        <p className="releases-line" data-releases-body="">
-          {rowsLine(grid)}
-        </p>
-        {more}
+    ) : grid && perBatch ? (
+      // The tiles, the picked row's chart, then "more" (releases.js:120-132; RNGD vs GPU's order, Releases task 9). A
+      // tile's id is its row's key, `model|n`: the pick, and the key focus after "more" finds it by.
+      <Stack align="stretch" gap="xl" data-releases-result="per-batch">
+        <ModelTiles tiles={perBatch.tiles} label="Models" onPick={(id) => onPick(perBatch, id)} />
+        <BatchBarsChart bars={perBatch.bars} line={batchLine(perBatch.bars.groups)} readings={perBatch.bars.groups.map((g) => g.said)} />
+        {more && <div>{more}</div>}
       </Stack>
     ) : (
       <PageLoading />
@@ -239,6 +246,8 @@ export function ReleasesPage(): React.JSX.Element {
         write(key === 'rack' ? rackPatch(route.settings, value) : numberPatch(key, value))
       }}
       onPower={(family, kw, typedAt) => typedHere(typedAt, here) && write(powerPatch(route.settings, family, kw))}
+      // A tile writes `pick` with its id, replacing the address (D130).
+      onPick={(body, id) => write(pickPatch(body, id))}
       at={here}
     />
   )

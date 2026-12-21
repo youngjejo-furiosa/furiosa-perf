@@ -31,3 +31,15 @@
 .batch-bars-item {
   white-space: nowrap;
 }
+/* The readings as lines (Releases task 9; ui-kit-gap K85): where the chart has too many bars to draw any, each batch's
+ * sentence, one plain line each, in the caption's type (the panel caption's: caption type, muted, 4 px apart). */
+.batch-bars-readings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.batch-bars-reading {
+  margin: 0;
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}

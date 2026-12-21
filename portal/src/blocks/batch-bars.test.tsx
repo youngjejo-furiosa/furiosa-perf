@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { BatchChartInput } from '../domain/batch-chart'
 import { batchLine } from '../domain/batch-chart'
 import type { BatchBars as Bars } from '../domain/summary/batches'
-import { BatchBarsChart, BatchLine } from './batch-bars'
+import { BatchBarsChart, BatchLine, BatchReadings } from './batch-bars'
 
 // RNGD vs GPU's per-batch chart (D96; slice 5 task 8): a level-3 heading with the picked model, its comparison line, the
 // kit BarChart (RNGD the brand series, the GPU the second; one group per batch, its label with the multiple; the old
@@ -102,5 +102,24 @@ describe('BatchBarsChart, any number of series', () => {
   it('the per-batch line of groups that carry only a batch and a label', () => {
     expect(batchLine(g3)).toBe('Per batch: b1 · 1.20×; b16.')
     expect(renderToStaticMarkup(<BatchLine groups={g3} />).replace(/<[^>]+>/g, '')).toBe('Per batch: b1 · 1.20×; b16.')
+  })
+})
+
+// Releases task 9 (plan review Codex #10; portal-orch's Q3, 21 Dec): where the chart cannot show its readings (the kit
+// drew no bar: more than the width holds, as six series at 375), each batch's sentence as a plain line under it, in the
+// caption's type. Only where readings are given: RNGD vs GPU gives none and draws as before.
+describe('BatchBarsChart, the readings as lines where the chart cannot show them', () => {
+  const readings = ['b1: 2026.5.0b5 12, 2026.4.0 10; 2026.5.0b5 over 2026.4.0 1.20×.', 'b16: 2026.5.0b5 30, 2026.4.0 28; 2026.5.0b5 over 2026.4.0 1.07×.']
+  it('not drawn until the chart is seen to draw no bar (the desktop case)', () => {
+    const html = renderToStaticMarkup(<BatchBarsChart bars={BARS} line="Per batch: b1 · 2.50× faster; b4." readings={readings} />)
+    expect(html).not.toContain('data-batch-readings')
+  })
+  it('RNGD vs GPU\'s markup is unchanged by the new prop left out', () => {
+    expect(renderToStaticMarkup(<BatchBarsChart bars={BARS} line="x" />)).toBe(renderToStaticMarkup(<BatchBarsChart bars={BARS} line="x" readings={undefined} />))
+  })
+  it('the lines: one paragraph per batch, its sentence as given, in a block marked for the checks', () => {
+    const html = renderToStaticMarkup(<BatchReadings lines={readings} />)
+    expect(html).toContain('data-batch-readings=""')
+    expect([...html.matchAll(/<p class="batch-bars-reading">([^<]*)<\/p>/g)].map((m) => m[1])).toEqual(readings)
   })
 })

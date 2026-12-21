@@ -20,9 +20,9 @@ export const KIT_DIST = join(PORTAL, 'node_modules', '@furiosa-ai', 'ui-kit', 'd
 /** @type {Record<string, string[]>} */
 export const KIT_CLASSES = {
   'ui-bar-chart-axis-title': ['scripts/summary-page.mjs'],
-  'ui-bar-chart-bar': ['scripts/explorer-export.mjs', 'scripts/explorer-options.mjs', 'scripts/summary-page.mjs', 'src/export/copy-drawing.ts'],
-  'ui-bar-chart-label': ['scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx'],
-  'ui-bar-chart-legend': ['scripts/summary-page.mjs'],
+  'ui-bar-chart-bar': ['scripts/explorer-export.mjs', 'scripts/explorer-options.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx', 'src/export/copy-drawing.ts'],
+  'ui-bar-chart-label': ['scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx'],
+  'ui-bar-chart-legend': ['scripts/releases-checks.mjs', 'scripts/summary-page.mjs'],
   'ui-bar-chart-svg': ['src/export/copy-drawing.ts', 'src/pages/explorer/use-export.tsx'],
   'ui-bar-chart-value': ['scripts/explorer-parity.mjs', 'scripts/summary-page.mjs'],
   'ui-bar-chart-wash': ['scripts/summary-page.mjs'],
@@ -83,7 +83,7 @@ export const KIT_SLOTS = {
   'field-description': ['scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs'],
   'field-error': ['scripts/explorer-layout.mjs'],
   'item-description': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/explorer-layout.mjs', 'scripts/summary-checks.mjs', 'scripts/summary-page.mjs'],
-  'item-title': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/summary-checks.mjs', 'scripts/summary-page.mjs'],
+  'item-title': ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-checks.mjs', 'scripts/summary-page.mjs'],
   'metadata-list': ['scripts/explorer-parity.mjs', 'scripts/parity.mjs'],
   'metadata-list-item': ['scripts/explorer-parity.mjs', 'scripts/parity.mjs'],
   navbar: ['scripts/explorer-drawer.mjs', 'scripts/harness.mjs', 'scripts/measure.mjs', 'scripts/scroll-checks.mjs'],

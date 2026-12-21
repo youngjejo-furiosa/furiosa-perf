@@ -60,6 +60,12 @@
 //             none at equal endpoints; the releases said as text with the track hidden and the kit Tooltip holding the
 //             same words on hover, no tab stop added; row headers said with their count; colours by Total's class; no
 //             red; type at 1440 and 375; the track inside its cell at 1440 and at least 192 px at 375 in a named scroll box
+//   perbatch  Releases task 9 (D142; plan review Codex #10, #11), on every per-batch link, against the old page's values
+//             (task 1's reader): the tiles (id, title, order, line and figure, the pick), the chart read by keyboard at
+//             1440 (heading, series newest first, every batch's label with its multiple and values), the caption's
+//             second line; the newest series' bars and legend key the brand colour and nothing else; the tile figure's
+//             type and class colour, nothing cut, at 1440 and 375; a tile press writes pick, replacing the address; the
+//             "Per batch:" line and the readings lines each exactly where they belong
 //
 // The six set (Releases task 7, step B; plan review Codex #8), with --set six on the six set's site (browser-checks.mjs
 // serves it beside the main site): every verdict's name starts "six: ", so the verdict list holds each name once.
@@ -72,6 +78,9 @@
 //   arrows    as on main, on the six set's {arrows} links; and the geometry cases by name (a tick past its head, equal
 //             endpoints, two ticks at one place, a regression), and the two-count model's arrow rows named with "RNGD ×4"
 //             and "RNGD ×8", each asserted
+//   perbatch  as on main, on the six set's per-batch links; and the six-series chart drawing every bar at 1440 and its
+//             readings as text at 375, a chart of one batch (Codex #11), the two-count model's tiles named with
+//             "RNGD ×4" and "RNGD ×8" and told apart by pick
 //
 //   node scripts/releases-checks.mjs                       every check, on the dev server
 //   node scripts/releases-checks.mjs --base <url>          against an app already served there
@@ -81,13 +90,14 @@ import { explorerApp, launch, noteChecks, openNote, printVerdict, run } from './
 import { dividerOf, shadowStrokes, transparentColour } from './measure-lib.mjs'
 import { readReleasesLinks, RELEASES_LINK_COUNT } from './releases-old.mjs'
 import { drawnReleases, NEW_READY } from './releases-page.mjs'
+import { readBatches } from './summary-page.mjs'
 import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table', 'arrows']
+const PARTS = ['selects', 'address', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table', 'arrows', 'perbatch']
 // The six set's pass (--set six): its own parts, on its own site.
-const SIX_PARTS = ['identity', 'witness', 'table', 'arrows']
+const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
 const TEXT_FILE = /RNGD_[^/]*--text--[^/]*\.json$/
 const IMAGE_FILE = /RNGD_[^/]*--image-text--[^/]*\.json$/
@@ -164,7 +174,7 @@ await run(async () => {
   /** What a reader sees of a drawn page: the blob's controls, state and words, and the panel as drawn. @param {import('./releases-page.mjs').DrawnReleases} d */
   const drawnOf = (d) => ({ state: d.blob.state, controls: d.blob.controls, words: d.blob.words, total: d.blob.total, more: d.blob.more, rows: d.blob.rows, panel: d.panel, view: d.view, bar: d.bar, controlsDrawn: d.controls })
   // A drawn result of any kind (Releases task 7, step B; plan review Codex #7): the body the page marks as its result,
-  // whatever it is (the table, a stand-in line, an empty line; later the arrows and the per-batch body).
+  // whatever it is (the table, the arrows, the tiles and chart, an empty line).
   const RESULT = '[data-view] [data-releases-result]'
 
   try {
@@ -633,7 +643,7 @@ await run(async () => {
       // From content (Releases task 7, step B; the re-check's #7): a body drawn with rows, then a Task whose files are
       // not yet fetched (Image + text's are other files), held. While they are held: the spinner, no result of any
       // kind, and none of the earlier rows' keys anywhere in the panel. Each body runs this journey on its own: the
-      // table (task 7), the arrows (task 8); task 9 adds the per-batch body's.
+      // table (task 7), the arrows (task 8), the tiles and chart (task 9).
       const fromContent = async (/** @type {string} */ hash) => {
         const p = await open(hash)
         const before = await p.evaluate(() => ({ kind: document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result') ?? null, keys: [...document.querySelectorAll('[data-view] [data-shown-row]')].map((e) => e.getAttribute('data-shown-row') ?? '') }))
@@ -672,6 +682,12 @@ await run(async () => {
         'stale from arrows with rows, files held for another Task: the spinner, no result of any kind, none of the earlier rows\' keys in the panel (Releases task 8)',
         held(arrows, 'arrows'),
         { from: { kind: arrows.before.kind, rows: arrows.before.keys.length }, held: arrows.n, during: arrows.during },
+      )
+      const tiles = await fromContent('#releases?show=all&metric=tps')
+      verdict(
+        'stale from tiles and a chart, files held for another Task: the spinner, no result of any kind, none of the earlier tiles\' keys in the panel (Releases task 9)',
+        held(tiles, 'per-batch'),
+        { from: { kind: tiles.before.kind, tiles: tiles.before.keys.length }, held: tiles.n, during: tiles.during },
       )
     }
 
@@ -747,6 +763,8 @@ await run(async () => {
       verdict('race A held, B drawn, then A answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time (one state, 2.5 s watched)', table.seen.every((x) => x.held > 0 && x.finished && x.states === 1 && x.same) && table.ready, table.seen)
       const arrows = await races('&view=arrows')
       verdict('race with the arrows drawn: A held, B drawn, then A answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time (Releases task 8)', arrows.kind === 'arrows' && arrows.seen.every((x) => x.held > 0 && x.finished && x.states === 1 && x.same) && arrows.ready, { kind: arrows.kind, seen: arrows.seen })
+      const perBatch = await races('&metric=tps')
+      verdict('race with tiles and a chart drawn: A held, B drawn, then A answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time (Releases task 9)', perBatch.kind === 'per-batch' && perBatch.seen.every((x) => x.held > 0 && x.finished && x.states === 1 && x.same) && perBatch.ready, { kind: perBatch.kind, seen: perBatch.seen })
     }
 
     // ---- keyboard -----------------------------------------------------------------------------------------------
@@ -856,8 +874,19 @@ await run(async () => {
           })
           const boxOk = box.every((b) => b.inside && (!b.overflows || (b.region && b.name.trim() !== '' && b.tab)) && b.cut === 0)
           const okBoxes = boxes.filter((_, i) => boxOk && box[i]?.inside)
+          // Text for assistive technology only sits in a 1 × 1 px box, absolute and clipped (the hidden-text rule, and
+          // the kit chart's table of every value when it has too many bars to draw any, Releases task 9): nothing in it
+          // is seen, so nothing in it is held to the window.
+          const unseen = (/** @type {Element} */ e) => {
+            for (let a = /** @type {Element | null} */ (e); a; a = a.parentElement) {
+              const st = getComputedStyle(a)
+              const b = a.getBoundingClientRect()
+              if (st.position === 'absolute' && st.clipPath !== 'none' && b.width <= 1 && b.height <= 1) return true
+            }
+            return false
+          }
           const past = regions.flatMap((sel) => [...document.querySelectorAll(sel)].flatMap((r) => [r, ...r.querySelectorAll('*')]))
-            .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > W + 0.5 && !okBoxes.some((b) => b.contains(e) && b !== e))
+            .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > W + 0.5 && !okBoxes.some((b) => b.contains(e) && b !== e) && !unseen(e))
             .map((e) => `${named(e)} ${Math.round(e.getBoundingClientRect().right)}`)
           return { width: document.documentElement.scrollWidth, past: [...new Set(past)].slice(0, 4), boxes: box, note: document.querySelector('.method-note [aria-expanded]')?.getAttribute('aria-expanded') ?? null, power: !!document.querySelector('.control-groups-card[data-group="power"] .server-power-unit'), step: !!document.querySelector('.releases-more') }
         })
@@ -989,6 +1018,8 @@ await run(async () => {
       verdict('models Top 10: after the last step, focus is on the first row that was not shown before (plan review Codex #13)', rows.ok, rows.saw)
       const arrows = await topTen('#releases?show=10&view=arrows')
       verdict('models Top 10 in the arrows view: after the last step, focus is on the first row that was not shown before (Releases task 8)', arrows.ok && /view=arrows/.test(String(arrows.saw.hash)), arrows.saw)
+      const tiles = await topTen('#releases?show=10&metric=tps')
+      verdict('models Top 10 with tiles: after the last step, focus is on the first tile that was not shown before (Releases task 9)', tiles.ok && /metric=tps/.test(String(tiles.saw.hash)), tiles.saw)
     }
     // ---- the six set's identity and witnesses (Releases task 7, step B; plan review Codex #8) ------------------------
     if (parts.includes('identity')) {
@@ -1704,6 +1735,350 @@ await run(async () => {
         const kind = await page.evaluate(() => document.querySelector('[data-view] [data-releases-result]')?.getAttribute('data-releases-result'))
         await page.close()
         verdict(`arrows the two-count model's arrow rows are named with RNGD ×4 and RNGD ×8 (${TWO_COUNTS})`, kind === 'arrows' && four === 1 && eight === 1, { kind, four, eight })
+      }
+    }
+    // ---- perbatch (Releases task 9) -------------------------------------------------------------------------------
+    if (parts.includes('perbatch')) {
+      // The old page's per-batch body for each per-batch link (task 1's reader, src/data/samples/releases.sample.json):
+      // the tiles, the pick, the heading, the series oldest first with their values and texts, the multiples, the
+      // legend. Every expectation here is worked out from it, never from the blob that fed the renderer.
+      const { LINKS } = await app.load('/src/domain/releases/releases.testing.ts')
+      /** @type {any[]} */
+      const pbLinks = LINKS.filter((/** @type {any} */ l) => l.set === set && l.facts.perBatch !== null && !l.tags.oldFails)
+      const byName = (/** @type {string} */ n) => pbLinks.find((l) => l.name === n)
+      const inside = (/** @type {number} */ k) => k >= 0.98 && k <= 1.02
+      // The expected words, from the old capture: each batch's label (its multiple, until K13), the kit's keyboard
+      // sentence (the series in full, newest first, the old fmt), and the readings line (the short names).
+      /** @param {any} old */
+      const expected = (old) => {
+        const series = [...old.series].reverse()
+        const newest = series[0]
+        const oldest = series[series.length - 1]
+        return old.groups.map((/** @type {any} */ g) => {
+          const texts = [...g.texts].reverse()
+          const label = `b${g.conc}${g.multiple ? ` · ${g.multiple}` : ''}`
+          return {
+            label,
+            said: `${label}: ${series.map((s, i) => `${s.version} ${texts[i] ?? 'no value'}`).join(', ')}.`,
+            line: `b${g.conc}: ${series.map((s, i) => `${s.name} ${texts[i] ?? 'no value'}`).join(', ')}${g.multiple ? `; ${newest.name} over ${oldest.name} ${g.multiple}` : ''}.`,
+            newest: texts[0] !== null,
+          }
+        })
+      }
+      /** The per-batch body as drawn: the tiles, the heading, the legend, the bars, the lines under the chart. @param {Page} page */
+      const readBody = (page) =>
+        page.evaluate(() => {
+          const t = (/** @type {Element | null | undefined} */ e) => (e?.textContent ?? '').replace(/[\u00A0\u202F]/g, ' ').replace(/\s+/g, ' ').trim()
+          const r = document.querySelector('[data-view] [data-releases-result]')
+          const chart = r?.querySelector('[data-batch-bars]')
+          const svg = chart?.querySelector('svg[role="img"]')
+          return {
+            kind: r?.getAttribute('data-releases-result') ?? null,
+            tiles: [...(r?.querySelectorAll('[role="group"][aria-label="Models"] [data-shown-row]') ?? [])].map((b) => ({
+              id: b.getAttribute('data-shown-row'),
+              title: t(b.querySelector('[data-slot="item-title"]')),
+              line: t(b.querySelector('.model-tiles-line')),
+              figure: b.querySelector('.model-tiles-figure') ? t(b.querySelector('.model-tiles-figure')) : null,
+              pressed: b.getAttribute('aria-pressed'),
+            })),
+            heading: [t(chart?.querySelector('h3')), t(chart?.querySelector('.batch-bars-comparison'))],
+            empty: chart?.querySelector('[data-batch-empty]') ? t(chart.querySelector('[data-batch-empty]')) : null,
+            legend: [...(svg?.querySelectorAll('[class~="ui-bar-chart-legend"]') ?? [])].map((g) => t(g)),
+            labels: [...(svg?.querySelectorAll('text[class~="ui-bar-chart-label"]') ?? [])].map((x) => ({ x: x.getAttribute('x') ?? '', text: t(x) })),
+            bars: svg?.querySelectorAll('rect[class~="ui-bar-chart-bar"]').length ?? 0,
+            line: chart?.querySelector('[data-batch-line]') ? t(chart.querySelector('[data-batch-line]')) : null,
+            readings: [...(chart?.querySelectorAll('[data-batch-readings] p') ?? [])].map((p) => {
+              const b = p.getBoundingClientRect()
+              return { text: t(p), seen: p.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && b.width > 0 && b.left >= -0.5 && b.right <= window.innerWidth + 0.5 }
+            }),
+            caption: [...document.querySelectorAll('[data-releases-caption] p')].map((p) => t(p)),
+          }
+        })
+      // The labels drawn, band by band (a band's lines share their x), joined: the labels in full or not.
+      const joinedLabels = (/** @type {{ x: string, text: string }[]} */ drawn) => {
+        /** @type {string[][]} */
+        const bands = []
+        let x
+        for (const d of drawn) {
+          if (d.x !== x || !bands.length) bands.push([])
+          x = d.x
+          bands[bands.length - 1]?.push(d.text)
+        }
+        return bands.map((b) => b.join(' '))
+      }
+      // Tiles, chart by keyboard, caption: on every per-batch link at 1440, against the old page.
+      /** @type {unknown[]} */
+      const tilesBad = []
+      /** @type {unknown[]} */
+      const chartBad = []
+      /** @type {unknown[]} */
+      const captionBad = []
+      /** @type {unknown[]} */
+      const brandBad = []
+      let tilesSeen = 0
+      let batchesRead = 0
+      let brandBars = 0
+      for (const link of pbLinks) {
+        const old = link.facts.perBatch
+        const page = await open(link.new)
+        const d = await readBody(page)
+        tilesSeen += d.tiles.length
+        // The tiles: id, title and order; line and figure joined by " · " the old line and the old Total; the old pick
+        // pressed and no other (a pick not among the tiles, or one Show hides, gives the first: the old page's).
+        const wantTiles = old.tiles.map((/** @type {any} */ x) => [x.key, x.model, `${x.line} · ${x.totalText}`, String(x.key === old.pick)])
+        const gotTiles = d.tiles.map((x) => [x.id, x.title, x.figure === null ? x.line : `${x.line} · ${x.figure}`, x.pressed])
+        if (d.kind !== 'per-batch' || JSON.stringify(gotTiles) !== JSON.stringify(wantTiles)) tilesBad.push({ link: link.name, kind: d.kind, got: gotTiles.slice(0, 3), want: wantTiles.slice(0, 3) })
+        // The caption's second line: the newest and the oldest release each batch compares, "Lower is better." for a
+        // lower-is-better metric (the old legend says so).
+        const lower = old.legend?.includes('lower is better') ? ' Lower is better.' : ''
+        const pair = old.series.length > 1 ? `Each batch's multiple is ${old.series[old.series.length - 1].version} over ${old.series[0].version}.` : ''
+        const wantCaption = [`${pair}${lower}`.trim()].filter((x) => x)
+        if (JSON.stringify(d.caption.slice(1)) !== JSON.stringify(wantCaption)) captionBad.push({ link: link.name, got: d.caption.slice(1), want: wantCaption })
+        if (old.empty !== null) {
+          if (d.empty !== old.empty || d.bars !== 0) chartBad.push({ link: link.name, empty: d.empty, want: old.empty })
+          await page.close()
+          continue
+        }
+        const want = expected(old)
+        // The brand colour: the newest series' bars and its legend key, nothing else in the panel (D142). Read before
+        // the keyboard puts a reading's wash and card up.
+        const paint = await page.evaluate(() => {
+          const probe = (/** @type {string} */ css) => {
+            const e = document.createElement('span')
+            e.style.cssText = css
+            document.querySelector('[data-view]')?.appendChild(e)
+            const c = getComputedStyle(e).color
+            e.remove()
+            return c
+          }
+          const brand = probe('color: var(--ui-color-chart-brand)')
+          const card = document.querySelector('.side-page-main [data-slot="card"]')
+          const svg = card?.querySelector('[data-batch-bars] svg[role="img"]')
+          const bars = [...(svg?.querySelectorAll('rect[class~="ui-bar-chart-bar"]') ?? [])]
+          const keys = [...(svg?.querySelectorAll('[class~="ui-bar-chart-legend"]') ?? [])].map((g) => g.querySelector('rect'))
+          const allowed = new Set([...bars, ...keys].filter((e) => e && getComputedStyle(e).fill === brand))
+          const others = [...(card?.querySelectorAll('*') ?? [])].filter((e) => !allowed.has(e)).flatMap((e) => {
+            const cs = getComputedStyle(e)
+            return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.borderBottomColor, cs.borderLeftColor, cs.borderRightColor, cs.fill, cs.stroke].filter((c) => c === brand).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
+          })
+          return { brand, bars: bars.length, brandBars: bars.filter((b) => getComputedStyle(b).fill === brand).length, keys: keys.map((k) => (k ? getComputedStyle(k).fill === brand : null)), others: [...new Set(others)].slice(0, 4) }
+        })
+        brandBars += paint.brandBars
+        const newestBars = want.filter((/** @type {any} */ g) => g.newest).length
+        // A chart of one batch has no legend: the kit names its bars by series (Codex #11).
+        const one = old.groups.length === 1
+        const keysOk = one ? paint.keys.length === 0 : paint.keys.length === old.series.length && paint.keys.every((k, i) => k === (i === 0))
+        if (d.bars > 0 && (paint.brandBars !== newestBars || !keysOk || paint.others.length)) brandBad.push({ link: link.name, brandBars: paint.brandBars, newestBars, keys: paint.keys, others: paint.others })
+        // The chart: the heading, the series newest first in its legend (in full; in a chart of one batch, under its
+        // bars), every batch read by keyboard.
+        const readings = await readBatches(page)
+        batchesRead += readings.length
+        const okChart =
+          JSON.stringify(d.heading) === JSON.stringify([old.heading?.name, old.heading?.sub]) &&
+          JSON.stringify(one ? joinedLabels(d.labels) : d.legend) === JSON.stringify([...old.series].reverse().map((s) => s.version)) &&
+          (!one || d.legend.length === 0) &&
+          JSON.stringify(readings.map((r) => r.said)) === JSON.stringify(want.map((/** @type {any} */ g) => g.said))
+        if (!okChart) chartBad.push({ link: link.name, heading: d.heading, legend: d.legend, said: readings.map((r) => r.said).slice(0, 2), want: want.map((/** @type {any} */ g) => g.said).slice(0, 2), n: [readings.length, want.length] })
+        await page.close()
+      }
+      verdict(
+        'perbatch the tiles are the old page\'s on every per-batch link: each tile\'s id, title and order; its line and figure joined by " · " are the old line followed by the old Total; the old pick pressed and no other (pick=nope and a pick Show hides give the first)',
+        pbLinks.length > 0 && tilesSeen > 0 && tilesBad.length === 0,
+        { links: pbLinks.length, tiles: tilesSeen, bad: tilesBad.slice(0, 3) },
+      )
+      verdict(
+        'perbatch the chart is the old page\'s on every per-batch link, read by keyboard at 1440: the picked heading and its line, the series newest first in the legend in full (under the bars in a chart of one batch), and every batch\'s label with its multiple and each release\'s value as the old fmt writes it',
+        pbLinks.length > 0 && batchesRead > 0 && chartBad.length === 0,
+        { links: pbLinks.length, batches: batchesRead, bad: chartBad.slice(0, 3) },
+      )
+      verdict(
+        'perbatch the caption\'s second line names the newest and the oldest release each batch compares, with "Lower is better." exactly for a lower-is-better metric (from the old page\'s series and legend)',
+        pbLinks.length > 0 && captionBad.length === 0,
+        { links: pbLinks.length, bad: captionBad.slice(0, 3) },
+      )
+      verdict(
+        'perbatch the newest series\' bars and its legend key are the brand colour, and nothing else in the panel is (a chart of one batch has no legend)',
+        brandBars > 0 && brandBad.length === 0,
+        { brandBars, bad: brandBad.slice(0, 3) },
+      )
+      // The tiles' type and colour, at 1440 and 375: the figure the row figure (16 / 20.8 px mono at 400) in its
+      // class's colour (from the old Total: muted inside ±2%, the text colour past it either way), no glyph; the title
+      // 16 px medium; no tile's text cut. Tile heights are reported.
+      {
+        const name = set === 'six' ? 'six: tps, two counts x8' : 'metric tps, show all'
+        const link = byName(name)
+        const totals = new Map((link?.facts.perBatch?.tiles ?? []).map((/** @type {any} */ x) => [x.key, x.total]))
+        /** @type {unknown[]} */
+        const bad = []
+        const met = { inside: 0, past: 0 }
+        /** @type {Record<string, number[]>} */
+        const heights = {}
+        for (const [w, h] of [[1440, 1000], [375, 800]]) {
+          const page = await open(link?.new ?? '#releases?metric=tps&show=all', w, h)
+          const got = await page.evaluate(() => {
+            const root = getComputedStyle(document.documentElement)
+            const first = (/** @type {string} */ v) => v.split(',')[0]?.trim().replace(/^["']|["']$/g, '') ?? ''
+            const probe = (/** @type {string} */ css) => {
+              const e = document.createElement('span')
+              e.style.cssText = css
+              document.querySelector('[data-view]')?.appendChild(e)
+              const c = getComputedStyle(e).color
+              e.remove()
+              return c
+            }
+            const font = (/** @type {Element | null} */ e) => {
+              if (!e) return null
+              const c = getComputedStyle(e)
+              return { size: c.fontSize, lineHeight: c.lineHeight, weight: c.fontWeight, family: first(c.fontFamily), colour: c.color }
+            }
+            const cut = (/** @type {Element | null} */ e, /** @type {DOMRect} */ tile) => {
+              if (!e) return false
+              const b = e.getBoundingClientRect()
+              return e.scrollWidth > e.clientWidth + 0.5 || getComputedStyle(e).textOverflow === 'ellipsis' || b.right > tile.right + 0.5 || b.left < tile.left - 0.5
+            }
+            return {
+              fg: probe('color: var(--ui-color-foreground)'),
+              muted: probe('color: var(--ui-color-foreground-muted)'),
+              sans: first(root.getPropertyValue('--ui-font-sans')),
+              mono: first(root.getPropertyValue('--ui-font-mono')),
+              tiles: [...document.querySelectorAll('[data-view] [role="group"][aria-label="Models"] [data-shown-row]')].map((b) => {
+                const box = b.getBoundingClientRect()
+                const parts = [b.querySelector('[data-slot="item-title"]'), b.querySelector('.model-tiles-line'), b.querySelector('.model-tiles-figure')]
+                return { id: b.getAttribute('data-shown-row'), height: Math.round(box.height * 10) / 10, title: font(parts[0]), figure: font(parts[2]), text: parts[2]?.textContent ?? null, cut: parts.map((p) => cut(p, box)) }
+              }),
+            }
+          })
+          heights[w] = [...new Set(got.tiles.map((x) => x.height))]
+          for (const x of got.tiles) {
+            const k = totals.get(x.id)
+            const cls = k === undefined ? null : inside(k) ? 'inside' : 'past'
+            if (cls) met[cls]++
+            const ok =
+              cls !== null &&
+              x.figure?.size === '16px' && x.figure.lineHeight === '20.8px' && x.figure.weight === '400' && x.figure.family === got.mono &&
+              x.figure.colour === (cls === 'inside' ? got.muted : got.fg) &&
+              !/[▲▼]/.test(x.text ?? '▲') &&
+              x.title?.size === '16px' && x.title.weight === '500' && x.title.family === got.sans &&
+              !x.cut.some(Boolean)
+            if (!ok) bad.push({ w, ...x, cls })
+          }
+        }
+        // Both classes where the set holds them: the main set's tiles are all past the band; the six set has both.
+        verdict(
+          'perbatch a tile\'s figure is the row figure, 16 / 20.8 px mono at 400, muted inside ±2% and in the text colour past it either way, with no glyph; its title 16 px medium; no tile\'s text cut at 1440 or 375',
+          bad.length === 0 && met.past > 0 && (set !== 'six' || met.inside > 0),
+          { link: name, met, heights, bad: bad.slice(0, 3) },
+        )
+      }
+      // A tile pressed by pointer: `pick` written with its id, replacing the address; the tile pressed and charted; the
+      // same after a reload.
+      {
+        const page = await open(set === 'six' ? '#releases?metric=tps&show=all' : '#releases?metric=tps&show=all')
+        const start = await at(page)
+        const tile = page.locator('[data-view] [role="group"][aria-label="Models"] [data-shown-row]').nth(2)
+        const id = await tile.getAttribute('data-shown-row')
+        const line = ((await tile.locator('.model-tiles-line').textContent()) ?? '').trim()
+        const title = ((await tile.locator('[data-slot="item-title"]').textContent()) ?? '').trim()
+        await tile.scrollIntoViewIfNeeded()
+        await tile.click()
+        await page.waitForFunction((want) => new URLSearchParams(location.hash.split('?').slice(1).join('?')).get('pick') === want, id, { timeout: 5000 }).catch(() => {})
+        await settle(page)
+        const now = async () => ({
+          hash: (await at(page)).hash,
+          pressed: await page.locator('[data-view] [data-shown-row][aria-pressed="true"]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-shown-row'))),
+          heading: await page.locator('[data-batch-bars]').evaluate((c) => [c.querySelector('h3')?.textContent ?? '', (c.querySelector('.batch-bars-comparison')?.textContent ?? '').trim()]),
+        })
+        const after = await now()
+        const added = (await at(page)).length - start.length
+        await page.reload()
+        await settle(page)
+        const reloaded = await now()
+        await page.close()
+        const okOne = (/** @type {any} */ x) => valueIn(x.hash, 'pick') === id && x.pressed.length === 1 && x.pressed[0] === id && x.heading[0] === title && x.heading[1] === line
+        verdict('perbatch a tile press writes pick with its id (model|n), replacing the address; that tile pressed and charted, and so after a reload', id !== null && okOne(after) && okOne(reloaded) && added === 0, { id, after, added, reloaded })
+      }
+      // The lines under the chart: the "Per batch:" line exactly where the chart does not draw every label in full and
+      // draws bars; the readings exactly where it draws no bar, each batch's sentence (from the old page's values), all
+      // in view; never both.
+      {
+        const cases = set === 'six'
+          ? [['six: tps, six series', 1440], ['six: tps, six series', 375], ['six: tps, one batch', 1440], ['six: tps, one batch', 375], ['six: tps, batches', 375]]
+          : [['metric tps', 1440], ['metric tps', 375], ['pick a multiple on one batch', 1440], ['pick a multiple on one batch', 375], ['pick five series', 375]]
+        /** @type {any[]} */
+        const seen = []
+        for (const [name, w] of /** @type {[string, number][]} */ (cases)) {
+          const link = byName(name)
+          if (!link) {
+            seen.push({ name, w, missing: true, ok: false })
+            continue
+          }
+          const want = expected(link.facts.perBatch)
+          const page = await open(link.new, w, 800)
+          const d = await readBody(page)
+          await page.close()
+          const labels = joinedLabels(d.labels)
+          const inFull = labels.length === want.length && labels.every((x, i) => x === want[i].label)
+          const ok =
+            d.bars > 0
+              ? d.readings.length === 0 && (inFull ? d.line === null : d.line === `Per batch: ${want.map((/** @type {any} */ g) => g.label).join('; ')}.`)
+              : d.line === null && JSON.stringify(d.readings.map((r) => r.text)) === JSON.stringify(want.map((/** @type {any} */ g) => g.line)) && d.readings.every((r) => r.seen)
+          seen.push({ name, w, bars: d.bars, inFull, line: d.line, readings: d.readings.length, first: d.readings[0]?.text ?? null, ok })
+        }
+        verdict(
+          'perbatch under the chart: the "Per batch:" line exactly where it draws bars but not every label in full; where it draws no bar, each batch\'s readings as text lines (from the old values), all in view; never both',
+          seen.every((x) => x.ok) && seen.some((x) => x.bars === 0) && seen.some((x) => x.bars > 0),
+          seen,
+        )
+        if (set === 'six') {
+          const six = seen.filter((x) => x.name === 'six: tps, six series')
+          const wide = six.find((x) => x.w === 1440)
+          const narrow = six.find((x) => x.w === 375)
+          const link = byName('six: tps, six series')
+          const values = link ? link.facts.perBatch.groups.flatMap((/** @type {any} */ g) => g.values.filter((/** @type {any} */ v) => v !== null)).length : -1
+          verdict(
+            'perbatch the six-series chart at 1440 draws every bar; at 375 every batch\'s readings are in view as text',
+            link?.facts.perBatch.series.length === 6 && wide?.bars === values && narrow?.bars === 0 && narrow?.readings === link.facts.perBatch.groups.length && narrow.ok,
+            { values, wide, narrow },
+          )
+          // A chart of one batch (Codex #11): the releases named in full in the kit's legend, and the batch with its
+          // multiple in the "Per batch:" line.
+          const one = byName('six: tps, one batch')
+          const p = await open(one?.new ?? '#releases', 1440, 1000)
+          const d = await readBody(p)
+          await p.close()
+          const o = one?.facts.perBatch
+          const wantLine = o ? `Per batch: ${expected(o).map((/** @type {any} */ g) => g.label).join('; ')}.` : null
+          verdict(
+            'perbatch a chart of one batch: the releases in full under its bars, and the batch with its multiple in the "Per batch:" line (Codex #11)',
+            !!o && o.groups.length === 1 && JSON.stringify(joinedLabels(d.labels)) === JSON.stringify([...o.series].reverse().map((s) => s.version)) && d.line === wantLine && /×/.test(d.line ?? ''),
+            { names: joinedLabels(d.labels), line: d.line, want: wantLine },
+          )
+          // The two-count model's tiles, each named with its count (the re-check's New 2), and pick tells them apart.
+          const q = await open('#releases?metric=tps&show=all')
+          const named = { four: await q.getByRole('button', { name: `${TWO_COUNTS} RNGD ×4`, exact: false }).count(), eight: await q.getByRole('button', { name: `${TWO_COUNTS} RNGD ×8`, exact: false }).count() }
+          /** @type {unknown[]} */
+          const picked = []
+          for (const n of ['4', '8']) {
+            // A tile not named with its count cannot be pressed by that name: the verdict says so, no click is tried.
+            const button = q.getByRole('button', { name: `${TWO_COUNTS} RNGD ×${n}`, exact: false })
+            if ((await button.count()) !== 1) {
+              picked.push({ n, pick: null, comparison: null, ok: false })
+              continue
+            }
+            await button.click()
+            await q.waitForFunction((want) => new URLSearchParams(location.hash.split('?').slice(1).join('?')).get('pick') === want, `${TWO_COUNTS}|${n}`, { timeout: 5000 }).catch(() => {})
+            await settle(q)
+            const h = await at(q)
+            const comparison = ((await q.locator('[data-batch-bars] .batch-bars-comparison').textContent()) ?? '').trim()
+            picked.push({ n, pick: valueIn(h.hash, 'pick'), comparison, ok: valueIn(h.hash, 'pick') === `${TWO_COUNTS}|${n}` && comparison.startsWith(`RNGD ×${n} · `) })
+          }
+          await q.close()
+          verdict(
+            `perbatch the two-count model's tiles are named with RNGD ×4 and RNGD ×8 (${TWO_COUNTS}), and pick tells them apart`,
+            named.four === 1 && named.eight === 1 && picked.every((x) => /** @type {any} */ (x).ok),
+            { named, picked },
+          )
+        }
       }
     }
   } finally {

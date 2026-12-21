@@ -1,7 +1,7 @@
 // The per-batch body (slice 6 D142; plan review Codex #10, #11): for a metric with no one value per run, a tile per row
 // shown and the picked row's chart, one bar per release at every batch, by the old page's rules (releases.js:120-132,
-// common.js:336-368, :453). Tiles follow the grid's order, which is Sort by's; each tile's last figure is the Total
-// that order is by. In the chart the newest release is the brand series and each older one a grey, newest first, so
+// common.js:336-368, :453). Tiles follow the grid's order, which is Sort by's; each tile's figure is the Total that
+// order is by. In the chart the newest release is the brand series and each older one a grey, newest first, so
 // the kit's one red series is the newest (D142). Each batch's multiple is the newest release over the oldest, in its
 // label until K13, and every batch is also written out as text for a chart too narrow to carry its readings. Pure.
 import { pointsAt } from '../../data/shapes'
@@ -13,7 +13,7 @@ import type { PickTile } from '../tiles'
 import type { ReleaseGrid, ReleaseHead, ReleaseRow } from './grid'
 import type { ReleasesScenario } from './state'
 
-/** A tile of a model and a count: its id `model|n` is the `pick` value; `total` is the figure its line ends with. */
+/** A tile of a model and a count: its id `model|n` is the `pick` value; `total` is the unrounded figure it shows. */
 export interface ReleaseTile extends PickTile {
   total: number
 }
@@ -24,11 +24,20 @@ const nameOf = (heads: readonly ReleaseHead[]) => (v: string) => heads.find((h) 
 // named as the heads name them.
 const releasesLine = (row: ReleaseRow, heads: readonly ReleaseHead[]) => `RNGD ×${row.n} · ${row.measured.map(nameOf(heads)).join(', ')}`
 
-// A tile per row shown, in the rows' order, its line ending with Total as the old multText writes it (D142, D149 (9));
-// the address's `pick` when it is one of the tiles' ids, else the first (common.js:453).
+// A tile per row shown, in the rows' order: its line the count and the releases, and its figure Total as the old
+// multText writes it (D142, D149 (9); Releases task 9, F29), drawn in the shared row figure with no glyph, muted inside
+// the ±2% band and in the text colour past it either way (portal-orch's Q1, 21 Dec); the address's `pick` when it is
+// one of the tiles' ids, else the first (common.js:453).
 export function releaseTiles(rows: readonly ReleaseRow[], heads: readonly ReleaseHead[], asked: string | undefined): { items: ReleaseTile[]; pick: string | undefined } {
   const pick = rows.some((r) => r.key === asked) ? asked : rows[0]?.key
-  const items = rows.map((r) => ({ id: r.key, title: r.model, line: `${releasesLine(r, heads)} · ${r.total.text}`, pressed: r.key === pick, total: r.total.k }))
+  const items = rows.map((r) => ({
+    id: r.key,
+    title: r.model,
+    line: releasesLine(r, heads),
+    figure: { shown: r.total.text, dimmed: r.total.change === 'inside' },
+    pressed: r.key === pick,
+    total: r.total.k,
+  }))
   return { items, pick }
 }
 

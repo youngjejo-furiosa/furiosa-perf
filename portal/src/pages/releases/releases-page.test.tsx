@@ -4,8 +4,13 @@ import type { Loadable, LoadedRun } from '../../data/types'
 import { arrowRows } from '../../domain/releases/arrows'
 import { releasePerBatch } from '../../domain/releases/batches'
 import { NONE_FEATURED, NONE_RANKED, NO_RESULTS, releaseGrid } from '../../domain/releases/grid'
-import { pageFacts, releaseBody, rowsLine, SORT_FIXED } from '../../domain/releases/page'
-import { SETS } from '../../domain/releases/releases.testing'
+import { pageFacts, pickPatch, releaseBody, SORT_FIXED } from '../../domain/releases/page'
+import { SETS, settingsOf } from '../../domain/releases/releases.testing'
+import { madeFile, madeIndex, madeRun } from '../../domain/summary/summary.testing'
+import { decodeRunFile } from '../../data/point'
+import { hashCodec } from '../../settings/codec'
+import { createFakeWindow } from '../../settings/fake-window'
+import { createSettingsStore } from '../../settings/store'
 import { readReleases, resolveReleases, type ReleasesScenario } from '../../domain/releases/state'
 import { releaseWords } from '../../domain/releases/words'
 import { joinUnits, panelTitle } from '../../domain/format'
@@ -15,7 +20,7 @@ import { ReleasesView } from './releases-page'
 // power fold for a metric that divides by it; one raised panel, its bar holding Metric, Sort by and Show, the view
 // switch at the bar's end for the at-SLO metrics (D140); its head the metric's title and "How this is calculated"; the
 // caption under the body. D145's states and D143's empty lines. The body is the table (task 7), the arrows (task 8),
-// or until task 9 one line, the rows ranked; then "more". The facts blob (D148) is pageFacts of what the page drew from.
+// or the tiles and the picked row's chart (task 9); then "more". The facts blob (D148) is pageFacts of what the page drew from.
 
 const MAIN = SETS.main
 const scenario = (settings: Record<string, string> = {}): ReleasesScenario => resolveReleases(MAIN.index, MAIN.featured, readReleases(settings), settings)
@@ -88,7 +93,7 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect(main(html)).toMatch(/data-view="table"/)
     expect([...main(html).matchAll(/data-releases-result="([^"]+)"/g)].map((m) => m[1])).toEqual(['table'])
     expect(main(html)).not.toContain('data-releases-body')
-    expect(text(main(html))).not.toContain(rowsLine(grid))
+    expect(text(main(html))).not.toMatch(/\d+ rows? ranked\./)
     // Every shown row has its header, keyed for focus after "more".
     expect([...main(html).matchAll(/data-shown-row="([^"]+)"/g)].map((m) => m[1])).toEqual(grid.rows.map((r) => r.key))
     expect(grid.rows.length).toBeLessThan(grid.ranked.length)
@@ -108,10 +113,73 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
       expect(m.includes('releases-more'), JSON.stringify(settings)).toBe(settings.show === '10')
     }
   })
-  it('the per-batch body keeps the stand-in line until task 9, marked as such', () => {
-    const m = main(draw({ metric: 'tps' }))
-    expect([...m.matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1])).toEqual(['stand-in'])
-    expect(text(m)).toContain(rowsLine(worked({ metric: 'tps' }).grid))
+  it('a per-batch metric draws the tiles and the picked row\'s chart (task 9), marked as the result; the step under Top N; no stand-in line', () => {
+    for (const settings of [{ metric: 'tps' }, { metric: 'tps', show: '10' }, { metric: 'tpot', show: 'all', pick: 's3-releases|4' }, { metric: 'tps', pick: 'nope' }] as Record<string, string>[]) {
+      const m = main(draw(settings))
+      const w = worked(settings)
+      const p = w.perBatch
+      const at = JSON.stringify(settings)
+      expect(p, at).toBeDefined()
+      if (!p) continue
+      expect(m, at).toMatch(/data-view="per-batch"/)
+      expect([...m.matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1]), at).toEqual(['per-batch'])
+      expect(m).not.toContain('data-releases-body')
+      expect(text(m), at).not.toMatch(/\d+ rows? ranked\./)
+      // The tiles: a group named "Models", one button per row shown, keyed by the row's key, in the rows' order; the
+      // pick pressed (the first where the address names no tile); the line without Total, Total its figure.
+      expect(m).toMatch(/role="group" aria-label="Models"/)
+      expect([...m.matchAll(/data-shown-row="([^"]+)"/g)].map((x) => x[1]), at).toEqual(w.grid.rows.map((r) => r.key))
+      expect([...m.matchAll(/<button[^>]*aria-pressed="true"[^>]*data-shown-row="([^"]+)"/g)].map((x) => x[1]), at).toEqual([p.pick])
+      if (settings.pick === 'nope') expect(p.pick).toBe(w.grid.rows[0]?.key)
+      for (const t of p.tiles) {
+        expect(text(m)).toContain(`${t.title} ${t.line} ${t.figure?.shown}`)
+        expect(t.line).not.toContain(t.figure?.shown as string)
+      }
+      expect(m).toContain('model-tiles-figure row-figure')
+      // The chart: the picked row's model as its heading, the series newest first, the newest the brand one.
+      expect(m).toMatch(new RegExp(`<h3 [^>]*>${p.bars.heading.model}</h3>`))
+      expect(m).toContain('data-slot="bar-chart"')
+      expect(p.bars.series.map((x) => x.brand === true)).toEqual(p.bars.series.map((_, i) => i === 0))
+      // Not until the chart is seen to draw no bar: no readings lines in the first draw.
+      expect(m).not.toContain('data-batch-readings')
+      expect(m.includes('releases-more'), at).toBe(settings.show === '10')
+    }
+  })
+  it('a tile\'s figure is muted inside ±2% and in the text colour past it either way, with no glyph (Q1)', () => {
+    const six = SETS.six
+    const settings = { metric: 'tps', show: 'all' }
+    const s = resolveReleases(six.index, six.featured, readReleases(settings), settings)
+    const html = renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={{ state: 'ready', value: new Map(s.toLoad.map((id) => [id, six.file(id)])) }} settings={settings} />)
+    const figures = [...html.matchAll(/<div class="(model-tiles-figure[^"]*)">([^<]*)<\/div>/g)].map((x) => [x[1]?.includes('dimmed'), x[2]])
+    const loaded = new Map(s.toLoad.map((id) => [id, six.file(id)]))
+    const grid = releaseGrid(s, loaded)
+    expect(figures).toEqual(grid.rows.map((r) => [r.total.change === 'inside', r.total.text]))
+    expect(figures.some((f) => f[0])).toBe(true)
+    expect(figures.some((f) => !f[0])).toBe(true)
+    expect(figures.every((f) => !/[▲▼]/.test(String(f[1])))).toBe(true)
+  })
+  it('a pick holding an encoded "|" survives a reload: the tile it names is pressed and charted (a made-up index; Codex #19)', () => {
+    const at = (id: string, model: string, ver: string) => madeRun(id, 'RNGD', 4, { model, ver })
+    const runs = [at('a1', 'foo', '2026.3.0'), at('a2', 'foo', '2026.4.0'), at('b1', 'foo|bar', '2026.3.0'), at('b2', 'foo|bar', '2026.4.0')]
+    const pts = (out: number) => madeFile([{ conc: 1, out }, { conc: 4, out: out * 3 }])
+    const files = { a1: pts(300), a2: pts(450), b1: pts(100), b2: pts(120) }
+    const index = madeIndex({ runs, files })
+    const address = hashCodec.write({ page: 'releases', settings: { metric: 'tps', show: 'all', scen: '1024/1024', pick: 'foo|bar|4' } })
+    expect(address).toContain('pick=foo%7Cbar%7C4')
+    // A reload reads the same address.
+    const settings = createSettingsStore({ window: createFakeWindow(address) }).getRoute().settings
+    const s = resolveReleases(index, {}, readReleases(settings), settings)
+    const loaded = new Map<string, LoadedRun>(s.toLoad.map((id) => [id, decodeRunFile(files[id as keyof typeof files])]))
+    const m = main(renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={{ state: 'ready', value: loaded }} settings={settings} />))
+    expect([...m.matchAll(/data-shown-row="([^"]+)"/g)].map((x) => unHtml(x[1] ?? ''))).toEqual(['foo|4', 'foo|bar|4'])
+    expect([...m.matchAll(/<button[^>]*aria-pressed="true"[^>]*data-shown-row="([^"]+)"/g)].map((x) => unHtml(x[1] ?? ''))).toEqual(['foo|bar|4'])
+    expect(m).toMatch(/<h3 [^>]*>foo\|bar<\/h3>/)
+    // The tile pressed writes its id whole, and the address it makes reads back the same.
+    const grid = releaseGrid(s, loaded)
+    const body = releasePerBatch(s, grid, loaded)
+    expect(pickPatch(body, 'foo|bar|4')).toEqual({ pick: 'foo|bar|4' })
+    expect(pickPatch(body, 'foo|bar')).toBeUndefined()
+    expect(readReleases(settingsOf(hashCodec.write({ page: 'releases', settings: { ...settings, pick: 'foo|bar|4' } }))).pick).toBe('foo|bar|4')
   })
   it('an empty line is marked as the empty result; loading and a failed file mark no result', () => {
     expect([...main(draw({ task: 'image-text' })).matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1])).toEqual(['empty'])

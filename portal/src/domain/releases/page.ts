@@ -100,12 +100,6 @@ export function releaseBody(s: ReleasesScenario): 'table' | 'arrows' | 'per-batc
   return s.metric.perBatch ? 'per-batch' : (s.view.applied ?? 'table')
 }
 
-/** The panel's one line of body until tasks 7 to 9 draw the table, the arrows and the tiles: the rows ranked, before Show. */
-export function rowsLine(grid: Pick<ReleaseGrid, 'ranked'>): string {
-  const n = grid.ranked.length
-  return `${n} ${n === 1 ? 'row' : 'rows'} ranked.`
-}
-
 // ---- the facts blob (D148) ------------------------------------------------------------------------------------------
 
 export interface ReleasesFacts {
