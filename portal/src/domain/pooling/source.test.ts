@@ -121,8 +121,11 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         const said = JSON.stringify({ ...at, y })
         expect(caption.overlap !== undefined, said).toBe(groups.length > 0)
         if (groups.length) seen++
-        const lists = groups.map((g) => g.map((i) => lines[i]?.shortName as string)).map((g) => `${g.slice(0, -1).join(', ')} and ${g[g.length - 1]}`)
-        if (lists.length) expect(caption.overlap, said).toBe(`${lists[0]} have the same values here${lists.slice(1).map((l) => `, as do ${l}`).join('')}, so their lines overlap.`)
+        // Names that hold commas are told apart by ";".
+        const lists = groups
+          .map((g) => g.map((i) => lines[i]?.shortName as string))
+          .map((g) => (g.length > 2 && g.join().split(',').length > g.length ? `${g.slice(0, -1).join('; ')}; and ${g[g.length - 1]}` : `${g.slice(0, -1).join(', ')} and ${g[g.length - 1]}`))
+        if (lists.length) expect(caption.overlap, said).toBe(`${lists[0]} have the same values here, so their lines overlap.${lists.slice(1).map((l) => ` So do ${l}.`).join('')}`)
         expect((caption.room ?? '').length, said).toBeGreaterThanOrEqual((caption.overlap ?? '').length)
       }
     expect(seen).toBeGreaterThan(0)
@@ -256,7 +259,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
             const notes = facts.flatMap((f, i) => {
               const c = f('tok')
               const who = i ? names[i] : undefined
-              const server = who ? `The ${who} server` : 'The server'
+              const server = who ? `On ${who}, the server` : 'The server'
               return [
                 ...(c.kind === 'none' ? [`${who} was not measured here.`] : []),
                 ...(c.kind === 'failed' ? [`${who ? `${who} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),

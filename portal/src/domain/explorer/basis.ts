@@ -147,7 +147,7 @@ export function measuredDay(stamp: string | null | undefined): Day | undefined {
 }
 
 // 'a', 'a and b', 'a, b and c' (or 'or').
-export function list(xs: readonly string[], word: 'and' | 'or'): string {
+function list(xs: readonly string[], word: 'and' | 'or'): string {
   return xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${word} ${xs[xs.length - 1]}`
 }
 

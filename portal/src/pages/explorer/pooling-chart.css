@@ -11,6 +11,7 @@
   container-type: inline-size;
 }
 .pooling-chart {
+  position: relative; /* limit-line.css is placed against it */
   display: grid;
   align-items: start;
   --pooling-chart-plot: 240px;

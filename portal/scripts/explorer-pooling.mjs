@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Embedding and Rerank in Explorer's frame (slice 8 tasks 2 to 4; D151-D160, D163, D168): the address, the column, the
+// Embedding and Rerank in Explorer's frame (slice 8 tasks 2 to 4b; D151-D160, D163, D168): the address, the column, the
 // bar, the head, the states, `#embed`, the chart (its place says what it shows: `data-pool-chart`) and the grid under
 // it (`data-pool-grid`, its facts `data-grid-facts`). Run by
 // `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
@@ -36,11 +36,15 @@
 //             and 375
 //   run       the Run select: each run by its line's swatch, open and closed, no name cut; `table` followed, reloaded,
 //             no Back step, the first drawn run once unticked; no brand colour in the card but a swatch
-//   limit     the E2EL limit field and its line on the three lower-is-better metrics alone, right after the metric; a
-//             typed limit replaces the entry and survives a reload; the line is flat and on the plot; no value is cut
+//   limit     the E2EL limit field and its line on the three lower-is-better metrics alone, the field right after the
+//             metric; the line at its value by the kit's own ticks (0.5 px) at 1440, 1280 and 375, after a resize and a
+//             metric change, with a limit under, among and over the values; dressed as Text's SLO guide; no legend entry,
+//             marker or read-out row, said once with the chart, and the pointer goes through it; a typed limit replaces
+//             the entry and survives a reload; no value is cut
 //   readout   by keyboard: the read-out opens, its multiples the first RNGD run over each other line, on show with three
 //             runs at 1440 and 1280
 //   note      "How this is calculated": three lines, the RPS sent on queries alone; the caption's words
+//   dots      the lists opened: every hardware's runs, the Model list, the four selects, the method note
 //   empty     Rerank at 4096: "Every run failed at this input length", with its reason, and no limit line alone
 // Six set (s8-embed, s8-one, s8-rerank):
 //   grid, tip, columns, run   as above: load missed, points failed alone, unmeasured ones, one run with no multiple
@@ -49,6 +53,9 @@
 //   exact     an exact link still draws a run after a newer measurement of it is listed; a ticked ID of another model
 //             or none on the site named above the chart
 //   onelen    a model measured without 512 shows its first length by default
+//   dots      as above
+// Whatever the parts run, on every Embedding and Rerank state they open: no "·" in any text seen or read aloud (the
+// designer's writing rule), and the limit's words clear of every line, label and read-out.
 //
 //   node scripts/explorer-pooling.mjs [--base <url>] [--set six] [--only arrive,history] [--shots dir]
 import { mkdirSync } from 'node:fs'
@@ -57,8 +64,8 @@ import { explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'limit', 'readout', 'note', 'empty']
-const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run']
+const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'limit', 'readout', 'note', 'dots', 'empty']
+const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'dots']
 const READY = () => !!document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="none"]')
 const TEXT_READY = () => !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
 
@@ -98,10 +105,57 @@ await run(async () => {
   /** @type {{ runs: any[] }} */
   const index = await (await fetch(new URL('data/index.json', app.base))).json()
 
+  /** Every "·" on the page, and every word or line the limit's words lie on, by state: read whenever a state settles. */
+  const dotted = new Map()
+  const crowded = new Map()
+  let read = 0
+  let limits = 0
+  const readState = async (/** @type {Page} */ page) => {
+    const seen = await page.evaluate(() => {
+      /** @type {string[]} */
+      const dots = []
+      const say = (/** @type {string} */ where, /** @type {string | null | undefined} */ words) => {
+        if (words?.includes('·')) dots.push(`${where}: ${words.trim().slice(0, 120)}`)
+      }
+      say('the page title', document.title)
+      for (const e of document.body.querySelectorAll('*')) {
+        if (e.matches('script, style')) continue
+        for (const n of e.childNodes) if (n.nodeType === 3) say(`${e.tagName.toLowerCase()} text`, n.textContent)
+        for (const a of e.attributes) if (/^(aria-(?!labelledby|describedby|controls|owns)|title$|alt$|placeholder$|value$|label$)/.test(a.name)) say(`${e.tagName.toLowerCase()} ${a.name}`, a.value)
+        if (e instanceof HTMLInputElement) say('input value', e.value)
+        for (const part of ['::before', '::after']) say(`${e.tagName.toLowerCase()} ${part}`, getComputedStyle(e, part).content)
+      }
+      const words = document.querySelector('[data-pool-chart] .limit-line[data-placed] .limit-line-words[data-shown]')
+      if (!words) return { dots, limit: null }
+      const b = words.getBoundingClientRect()
+      const near = (/** @type {{ left: number, right: number, top: number, bottom: number }} */ o, by = 0) => o.left < b.right + by && o.right > b.left - by && o.top < b.bottom + by && o.bottom > b.top - by
+      const chart = /** @type {Element} */ (document.querySelector('[data-pool-chart] [data-slot="pareto-chart"]'))
+      /** @type {string[]} */
+      const on = []
+      for (const t of chart.querySelectorAll('svg text, .ui-pareto-chart-marker, .ui-pareto-chart-card[data-shown]')) if (near(t.getBoundingClientRect())) on.push(t.textContent?.slice(0, 40) || 'a marker')
+      for (const path of /** @type {NodeListOf<SVGPathElement>} */ (chart.querySelectorAll('.ui-pareto-chart-curve'))) {
+        const m = /** @type {DOMMatrix} */ (path.getScreenCTM())
+        for (let at = 0; at <= path.getTotalLength(); at += 2) {
+          const p = path.getPointAtLength(at).matrixTransform(m)
+          if (near({ left: p.x, right: p.x, top: p.y, bottom: p.y }, 1)) {
+            on.push('a run\'s line')
+            break
+          }
+        }
+      }
+      return { dots, limit: { on } }
+    })
+    const where = `${await page.evaluate(() => `${decodeURIComponent(location.hash).slice(0, 110)} at ${innerWidth}`)}`
+    read++
+    if (seen.dots.length) dotted.set(where, [...new Set(seen.dots)])
+    if (seen.limit) limits++
+    if (seen.limit?.on.length) crowded.set(where, seen.limit.on)
+  }
   const settle = async (/** @type {Page} */ page, text = false) => {
     await page.waitForFunction(text ? TEXT_READY : READY, null, { timeout: 15000 })
     await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))))
     await page.waitForTimeout(250)
+    if (!text) await readState(page)
   }
   /** A fresh page on an address, Embedding or Rerank's view settled. */
   const open = async (/** @type {string} */ hash, width = 1440, height = 1000) => {
@@ -209,7 +263,7 @@ await run(async () => {
       const f2 = await facts(page)
       const len = f2.lens.find((/** @type {number} */ l) => l !== f2.len)
       await step('length', () => choose(page, 'Input length', String(len)), (f) => f.len === len)
-      await step('metric', () => choose(page, 'Y axis · metric', 'E2EL p99 (s)'), (f) => f.y === 'e2el99')
+      await step('metric', () => choose(page, 'Metric', 'E2EL p99 (s)'), (f) => f.y === 'e2el99')
       const f3 = await facts(page)
       const untick = f3.drawn[f3.drawn.length - 1]
       await step('tick', () => tick(page, untick), (f) => !f.drawn.includes(untick) && f.drawn.length === f3.drawn.length - 1)
@@ -262,7 +316,7 @@ await run(async () => {
       await settle(page)
       const g = await facts(page)
       await choose(page, 'Input length', String(g.lens.find((/** @type {number} */ l) => l !== g.len)))
-      await choose(page, 'Y axis · metric', 'RPS')
+      await choose(page, 'Metric', 'RPS')
       await tick(page, g.drawn[0])
       const qe = query((await at(page)).hash)
       await page.getByRole('radio', { name: 'Text', exact: true }).click()
@@ -422,7 +476,7 @@ await run(async () => {
           await settle(page, task === 'Text')
           seen.push({ at: task, boxes: await boxes() })
           for (const y of ys) {
-            await choose(page, 'Y axis · metric', y)
+            await choose(page, 'Metric', y)
             seen.push({ at: `${task} ${y}`, boxes: await boxes() })
           }
           if (task === 'Rerank') {
@@ -466,10 +520,10 @@ await run(async () => {
           const page = await open(`${hash}&eslo=0.02`, w, h)
           /** @type {Record<string, string>} */
           const first = {}
-          const words = await page.evaluate(() => [...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] [role="listbox"][aria-label="Y axis · metric"] [role="option"]')].map((o) => o.textContent ?? ''))
+          const words = await page.evaluate(() => [...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] [role="listbox"][aria-label="Metric"] [role="option"]')].map((o) => o.textContent ?? ''))
           const names = words.length ? words : (/** @type {string} */ (task) === 'rerank' ? ['Total TPS', 'Pairs / s', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'] : ['Total TPS', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'])
           for (const y of ['', ...names]) {
-            if (y) await choose(page, 'Y axis · metric', y)
+            if (y) await choose(page, 'Metric', y)
             const now = await page.evaluate(() => {
               const main = document.querySelector('.side-page-main')
               const scrolled = main?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0
@@ -744,6 +798,7 @@ await run(async () => {
           const step = async (/** @type {string} */ how, /** @type {boolean} */ open) => {
             await page.waitForTimeout(350)
             const t = await tipAt(page, len, conc)
+            if (open) await readState(page)
             if (t.open !== open) badOpen.push(`${name}, ${how}: ${t.open ? 'open' : 'closed'}`)
             if (open && !clear(t)) badPlace.push(`${name}, ${how}: ${JSON.stringify({ bubble: t.bubble, cell: t.cell })}`)
             return t
@@ -790,7 +845,7 @@ await run(async () => {
           const facts2 = files2.map((f) => oracle.poolCellOf(f, { task, len, batch: r.batch, conc, y: r.y }))
           const wantNotes = facts2.flatMap((c, i) => {
             const who = i ? t.runs[i]?.name : undefined
-            const server = who ? `The ${who} server` : 'The server'
+            const server = who ? `On ${who}, the server` : 'The server'
             return [
               ...(c.kind === 'none' ? [`${who} was not measured here.`] : []),
               ...(c.kind === 'failed' ? [`${who ? `${who} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),
@@ -953,54 +1008,144 @@ await run(async () => {
     if (parts.includes('limit')) {
       /** @type {string[]} */
       const bad = []
-      /** @type {unknown[]} */
+      /** @type {string[]} */
+      const off = []
+      /** @type {string[]} */
       const cuts = []
+      /** @type {string[]} */
+      const like = []
+      // Text's own SLO guide, as the kit draws it.
+      const dress = (/** @type {Page} */ page, /** @type {string} */ part) =>
+        page.evaluate((sel) => {
+          const e = document.querySelector(sel)
+          const cs = e && getComputedStyle(e)
+          return cs ? { stroke: cs.stroke, width: cs.strokeWidth, dash: cs.strokeDasharray, cap: cs.strokeLinecap, opacity: `${cs.opacity} ${cs.strokeOpacity}`, fill: cs.fill } : null
+        }, part)
+      const textPage = await open('#explorer')
+      const guide = await dress(textPage, '[data-facts] .ui-pareto-chart-guide')
+      await textPage.close()
+      /** The limit's line as painted, and where its value lies by the kit's ticks, in the drawing's px. */
+      const lineOf = (/** @type {Page} */ page) =>
+        page.evaluate(() => {
+          const bar = document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
+          const chart = /** @type {Element} */ (document.querySelector('[data-pool-chart] [data-slot="pareto-chart"]'))
+          const svg = /** @type {SVGSVGElement} */ (chart.querySelector('svg'))
+          const box = svg.getBoundingClientRect()
+          // At a phone's width the kit's drawing is shown a little smaller than it is drawn.
+          const px = box.width / Number(svg.getAttribute('width'))
+          const ticks = [...svg.querySelectorAll('.ui-pareto-chart-tick[text-anchor="end"]')].map((t) => ({ v: Number((t.textContent ?? '').replace(/,/g, '')), y: Number(t.getAttribute('y')) }))
+          const [upright, level] = [...svg.querySelectorAll('.ui-pareto-chart-axis')].map((e) => ({ x: Number(e.getAttribute('x')), y: Number(e.getAttribute('y')), w: Number(e.getAttribute('width')) }))
+          // The straight line through every tick (least squares), moved so that zero is on the axis line.
+          const n = ticks.length
+          const mv = ticks.reduce((a, t) => a + t.v, 0) / n
+          const my = ticks.reduce((a, t) => a + t.y, 0) / n
+          const slope = ticks.reduce((a, t) => a + (t.v - mv) * (t.y - my), 0) / ticks.reduce((a, t) => a + (t.v - mv) ** 2, 0)
+          const rule = document.querySelector('[data-pool-chart] .limit-line-rule')
+          const r = rule?.getBoundingClientRect()
+          const curves = [...svg.querySelectorAll('.ui-pareto-chart-curve')].map((p) => p.getBoundingClientRect())
+          return {
+            labels: [...(bar?.querySelectorAll('label') ?? [])].map((l) => l.textContent),
+            value: /** @type {HTMLInputElement | null} */ (bar?.querySelector('[role="spinbutton"]'))?.value ?? null,
+            rules: document.querySelectorAll('.limit-line-rule').length,
+            words: document.querySelector('.limit-line[data-placed] .limit-line-words[data-shown]')?.textContent ?? null,
+            line: r ? { y: ((r.top + r.bottom) / 2 - box.top) / px, left: (r.left - box.left) / px, right: (r.right - box.left) / px } : null,
+            plot: { left: (level?.x ?? 0) + 1, right: (level?.x ?? 0) + (level?.w ?? 0), top: upright?.y ?? 0, bottom: level?.y ?? 0 },
+            slope,
+            curves: curves.length,
+            top: Math.min(...curves.map((c) => (c.top - box.top) / px)),
+            inKit: /limit/i.test(chart.textContent ?? ''),
+            keys: chart.querySelectorAll('.ui-pareto-chart-legend').length,
+          }
+        })
+      let placed = 0
+      let furthest = 0
+      /** @type {string[]} */
+      const unnamed = []
+      const check = async (/** @type {Page} */ page, /** @type {string} */ where, /** @type {string} */ y, /** @type {string} */ eslo) => {
+        const f = await blob(page)
+        const seen = await lineOf(page)
+        const lower = LOWER.includes(y)
+        const name = `E2EL limit ${eslo} s`
+        // Under a phone's width there may be no clear place for the words: the line then stands alone.
+        const narrow = (page.viewportSize()?.width ?? 0) < 640
+        if (lower && seen.words === null) unnamed.push(where)
+        if (seen.labels.join('|') !== (lower ? 'Metric|E2EL limit (s)' : 'Metric') || seen.value !== (lower ? eslo : null)) bad.push(`${where}: bar ${JSON.stringify(seen.labels)}, value ${seen.value}`)
+        if (JSON.stringify(f.limit) !== JSON.stringify(lower ? { value: Number(eslo), name } : null) || seen.rules !== (lower ? 1 : 0) || (seen.words !== (lower ? name : null) && !(narrow && seen.words === null))) bad.push(`${where}: ${JSON.stringify(f.limit)}, ${seen.rules} drawn, named ${seen.words}`)
+        if (seen.inKit || seen.curves !== f.series.length || seen.keys > f.series.length) bad.push(`${where}: the kit's chart names it, or draws ${seen.curves} lines and ${seen.keys} legend entries for ${f.series.length} runs`)
+        const highest = Math.max(...f.series.flatMap((/** @type {any} */ l) => l.points.map((/** @type {number[]} */ p) => p[2])))
+        const at = (/** @type {number} */ v) => seen.plot.bottom + v * seen.slope
+        // The scale read from the ticks holds for the runs' lines too: the highest value is at their top.
+        if (Math.abs(at(highest) - seen.top) > 0.5) cuts.push(`${where}: the highest value is at ${seen.top}, by the ticks ${at(highest)}`)
+        if (seen.top < seen.plot.top - 0.5 || (f.yMax !== null && !(lower && Number(eslo) > highest && f.yMax > Number(eslo)))) cuts.push(`${where}: yMax ${f.yMax}, highest ${highest}, top ${seen.top}`)
+        if (lower && seen.line) {
+          const apart = Math.abs(seen.line.y - at(Number(eslo)))
+          furthest = Math.max(furthest, apart)
+          placed++
+          if (apart > 0.5 || seen.line.y < seen.plot.top || seen.line.y > seen.plot.bottom || Math.abs(seen.line.left - seen.plot.left) > 0.5 || Math.abs(seen.line.right - seen.plot.right) > 0.5) off.push(`${where}: ${JSON.stringify(seen.line)}, by the ticks ${at(Number(eslo))}, plot ${JSON.stringify(seen.plot)}`)
+          const worn = await dress(page, '.limit-line-rule')
+          if (!guide || JSON.stringify(worn) !== JSON.stringify(guide)) like.push(`${where}: ${JSON.stringify(worn)}, Text's ${JSON.stringify(guide)}`)
+        }
+      }
       for (const task of /** @type {const} */ (['embedding', 'rerank'])) {
-        for (const y of METRICS[task]) {
-          // Below every value, among them, and far above.
+        for (const [width, height] of [[1440, 900], [1280, 720], [375, 812]]) {
+          // Under every value, among them, and far over.
           for (const eslo of ['0.0001', '0.02', '50']) {
-            const page = await open(`#explorer?task=${task}&y=${y}&eslo=${eslo}`)
-            const f = await blob(page)
-            const seen = await page.evaluate(() => {
-              const bar = document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
-              const svg = /** @type {SVGSVGElement} */ (document.querySelector('[data-pool-chart] svg'))
-              const axis = [...svg.querySelectorAll('.ui-pareto-chart-tick')].map((t) => ({ text: t.textContent ?? '', x: Number(t.getAttribute('x')), y: Number(t.getAttribute('y')) }))
-              const box = svg.getBoundingClientRect()
-              return {
-                labels: [...(bar?.querySelectorAll('label') ?? [])].map((l) => l.textContent),
-                value: /** @type {HTMLInputElement | null} */ (bar?.querySelector('[role="spinbutton"]'))?.value ?? null,
-                names: [...svg.querySelectorAll('.ui-pareto-chart-name, [class*="legend-name"]')].map((t) => t.textContent),
-                curves: [...svg.querySelectorAll('.ui-pareto-chart-curve')].map((p) => {
-                  const b = p.getBoundingClientRect()
-                  return { stroke: getComputedStyle(p).stroke, top: b.top - box.top, bottom: b.bottom - box.top, height: b.height }
-                }),
-                dots: [...svg.querySelectorAll('.ui-pareto-chart-marker')].length,
-                plotTop: Math.min(...axis.map((t) => t.y)),
-              }
-            })
-            const where = `${task} ${y} ${eslo}`
-            const lower = LOWER.includes(y)
-            const field = seen.labels.join('|') === (lower ? 'Y axis · metric|E2EL limit (s)' : 'Y axis · metric')
-            const name = `E2EL limit ${eslo} s`
-            if (!field || (lower ? seen.value !== eslo : seen.value !== null)) bad.push(`${where}: bar ${JSON.stringify(seen.labels)}, value ${seen.value}`)
-            if ((f.limit !== null) !== lower || seen.names.includes(name) !== lower) bad.push(`${where}: limit ${JSON.stringify(f.limit)}, names ${JSON.stringify(seen.names)}`)
-            if (seen.curves.length !== f.series.length + (lower ? 1 : 0)) bad.push(`${where}: ${seen.curves.length} lines`)
-            if (lower) {
-              if (f.limit.value !== Number(eslo) || f.limit.points.some((/** @type {number[]} */ p) => p[1] !== Number(eslo))) bad.push(`${where}: ${JSON.stringify(f.limit)}`)
-              if (seen.names[seen.names.length - 1] !== name) bad.push(`${where}: the limit is not last: ${JSON.stringify(seen.names)}`)
+            const page = await open(`#explorer?task=${task}&y=${width === 1440 ? METRICS[task][0] : 'e2el50'}&eslo=${eslo}`, width, height)
+            // Each metric chosen in the bar, not opened afresh, so the line is the one placed again.
+            const names = (await facts(page)).metrics.map((/** @type {string} */ y) => [y, oracle.POOL_METRIC_FACTS[y].name])
+            for (const [y, name] of names) {
+              if (width !== 1440 && !LOWER.includes(y)) continue
+              if ((await facts(page)).y !== y) await choose(page, 'Metric', name)
+              await check(page, `${task} ${y} ${eslo} at ${width}`, y, eslo)
             }
-            // No value is cut: an axis end, where one is given, is above every value; every line drawn lies in the plot.
-            const highest = Math.max(...f.series.flatMap((/** @type {any} */ l) => l.points.map((/** @type {number[]} */ p) => p[2])), f.limit?.value ?? 0)
-            const above = f.yMax === null || f.yMax > highest
-            // The plot starts 12 px above the axis's end; nothing drawn may pass it.
-            const outside = seen.curves.filter((c) => c.top < 10)
-            if (!above || outside.length) cuts.push({ where, yMax: f.yMax, highest, outside })
             await page.close()
           }
         }
+        // The window made narrower, then wider, on the same page.
+        const page = await open(`#explorer?task=${task}&y=e2el50&eslo=0.02`, 1440, 900)
+        for (const width of [1280, 900, 375, 1440]) {
+          await page.setViewportSize({ width, height: 900 })
+          await page.waitForTimeout(300)
+          await settle(page)
+          await check(page, `${task} resized to ${width}`, 'e2el50', '0.02')
+        }
+        await page.close()
       }
-      verdict('limit "E2EL limit (s)" and its line are there on E2EL p50, E2EL p99 and Run duration alone, right after the metric, the line last and named with its value', !bad.length, bad.length ? bad : 'every metric, three limits')
-      verdict('limit the Y axis cuts no value, whatever the limit', !cuts.length, cuts.length ? cuts : 'every metric, three limits')
+      verdict('limit "E2EL limit (s)" is there on E2EL p50, E2EL p99 and Run duration alone, right after the metric, and so is its line, named on the plot; no legend entry, no marker, nothing in the kit\'s chart', !bad.length, bad.length ? bad.slice(0, 8) : { withoutWords: unnamed })
+      verdict('limit its line is where the Y axis\'s ticks put its value (0.5 px), across the plot, at 1440, 1280 and 375, after a metric change and a resize, whatever the limit', !off.length && placed > 50, off.length ? off.slice(0, 8) : { placed, furthest })
+      verdict('limit its line is dressed as the SLO guide on Text\'s chart: colour, width, dash', !like.length && placed > 0, like.length ? like.slice(0, 4) : guide)
+      verdict('limit the Y axis cuts no value, whatever the limit', !cuts.length, cuts.length ? cuts.slice(0, 8) : 'every metric, three limits')
+
+      // Heard once, in the chart's name; and the pointer on the line itself opens the read-out.
+      {
+        const page = await open('#explorer?task=embedding&y=e2el50&eslo=0.02')
+        const cdp = await page.context().newCDPSession(page)
+        const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+        const said = nodes.filter((n) => !n.ignored && String(n.name?.value ?? '').includes('E2EL limit 0.02 s')).map((n) => ({ role: n.role?.value, name: n.name?.value }))
+        const spot = await page.evaluate(() => {
+          const b = /** @type {Element} */ (document.querySelector('.limit-line-rule')).getBoundingClientRect()
+          return { x: b.left + b.width * 0.4, y: b.top }
+        })
+        await page.mouse.move(spot.x, spot.y)
+        await page.waitForTimeout(300)
+        const title = await page.evaluate(() => document.querySelector('[data-pool-chart] .ui-pareto-chart-card-title')?.textContent ?? null)
+        // Across the plot, a step at a time: the card opens beside the pointer, and the words go while it is over them.
+        const plot = await page.locator('.limit-line-rule').boundingBox()
+        let hidden = 0
+        for (let i = 1; plot && i < 20; i++) {
+          await page.mouse.move(plot.x + (plot.width * i) / 20, plot.y + 20)
+          await page.waitForTimeout(60)
+          await readState(page)
+          if (await page.evaluate(() => !document.querySelector('.limit-line-words[data-shown]'))) hidden++
+        }
+        await page.mouse.move(4, 4)
+        await page.waitForTimeout(100)
+        const back = await page.evaluate(() => !!document.querySelector('.limit-line-words[data-shown]'))
+        verdict('limit its words go while the read-out\'s card is over them, and come back', hidden > 0 && hidden < 19 && back, { readings: 19, hidden, back })
+        verdict('limit a screen reader hears it once, in the chart\'s name, and the pointer on its line opens the read-out',
+          said.length === 1 && String(said[0]?.name).split('E2EL limit 0.02 s').length === 2 && /^At concurrency /.test(title ?? ''), { said, title })
+        await page.close()
+      }
 
       const page = await open('#explorer?task=embedding&y=e2el50')
       const field = page.getByRole('spinbutton', { name: 'E2EL limit (s)' })
@@ -1036,29 +1181,30 @@ await run(async () => {
         let reached = false
         for (let i = 0; i < 12 && !reached; i++) {
           await page.keyboard.press('Tab')
-          reached = await page.evaluate(() => document.activeElement?.matches('[data-pool-chart] svg') ?? false)
+          reached = await page.evaluate(() => document.activeElement?.matches('[data-pool-chart] [data-slot="pareto-chart"] svg') ?? false)
         }
         await page.waitForTimeout(300)
         const card = await page.evaluate(() => {
           const c = document.querySelector('[data-pool-chart] .ui-pareto-chart-card')
           const line = (/** @type {Element} */ e) => ({ name: e.querySelector('[class*="card-row-name"]')?.textContent ?? '', value: e.querySelector('[class*="card-value"]')?.textContent ?? '' })
           return {
-            // With a limit there are four lines: the card is taller than the plot, and the kit shows its strip instead,
-            // which gives the first multiple alone (a kit gap, pooling-chart.css). The card's figures are still read.
             shown: c?.hasAttribute('data-shown') ? 'card' : 'strip',
             strip: document.querySelector('[data-pool-chart] .ui-pareto-chart-strip [data-closing] [class*="card-value"]')?.textContent ?? null,
             title: c?.querySelector('.ui-pareto-chart-card-title')?.textContent ?? null,
+            limit: /limit/i.test(c?.textContent ?? ''),
             ratios: [...(c?.querySelector('.ui-pareto-chart-card-ratio')?.querySelectorAll('[class*="card-row"]') ?? [])].filter((e) => e.querySelector('[class*="card-value"]')).map(line),
           }
         })
+        await readState(page)
         if (shots) await page.screenshot({ path: join(shots, `explorer-${task}-${y}-readout-${width}.png`) })
         const f = await blob(page)
         const higher = oracle.POOL_METRIC_FACTS[y].higher
         // The read-out opens at the first concurrency: each value there is the point's own.
-        const all = [...f.series.map((/** @type {any} */ l) => ({ name: l.name, v: l.points[0][2] })), ...(f.limit ? [{ name: f.limit.name, v: f.limit.value }] : [])]
+        // The limit is no run: the card has the room it has without one, and no row for it.
+        const all = f.series.map((/** @type {any} */ l) => ({ name: l.name, v: l.points[0][2] }))
         const base = all[0]
-        const want = all.slice(1).map((o) => ({ name: higher ? `${base.name} ÷ ${o.name}` : `${o.name} ÷ ${base.name}`, value: `${(higher ? base.v / o.v : o.v / base.v).toFixed(1)}×` }))
-        const good = reached && card.shown === (eslo ? 'strip' : 'card') && card.strip === want[0]?.value && card.title === 'At concurrency 1' && base.name.startsWith('RNGD') && JSON.stringify(card.ratios) === JSON.stringify(want)
+        const want = all.slice(1).map((/** @type {any} */ o) => ({ name: higher ? `${base.name} ÷ ${o.name}` : `${o.name} ÷ ${base.name}`, value: `${(higher ? base.v / o.v : o.v / base.v).toFixed(1)}×` }))
+        const good = reached && card.shown === 'card' && !card.limit && (f.limit !== null) === (eslo !== '') && card.strip === want[0]?.value && card.title === 'At concurrency 1' && base.name.startsWith('RNGD') && JSON.stringify(card.ratios) === JSON.stringify(want)
         ok &&= good
         saw[`${task} ${y} ${width}`] = good ? card : { reached, card, want }
         await page.close()
@@ -1072,7 +1218,7 @@ await run(async () => {
       const first = {}
       for (const width of [1440, 1280]) {
         const page = await open('#explorer?task=embedding', width)
-        const box = await page.locator('[data-pool-chart] svg').first().boundingBox()
+        const box = await page.locator('[data-pool-chart] [data-slot="pareto-chart"] svg').boundingBox()
         if (box) await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2)
         await page.waitForTimeout(300)
         first[width] = await page.evaluate(() => (document.querySelector('[data-pool-chart] .ui-pareto-chart-card')?.hasAttribute('data-shown') ? 'card' : 'strip'))
@@ -1101,6 +1247,39 @@ await run(async () => {
         }
       }
       verdict('note three lines, the RPS sent, the wait and the falling behind said for queries alone; the caption names the runs, the failed points and the dates', !bad.length, bad.length ? bad : '16 states')
+    }
+
+    // ---- dots ---------------------------------------------------------------------------------------------------------
+    if (parts.includes('dots')) {
+      const hashes = set === 'six' ? [SIX_HASH(), '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding&y=e2el50&eslo=0.02', '#explorer?task=rerank']
+      for (const hash of hashes) {
+        const page = await open(`${hash}&newest=off`)
+        const closed = page.locator('.run-list [data-slot="collapsible-trigger"][aria-expanded="false"]')
+        for (let i = 0; i < 10 && (await closed.count()) > 0; i++) await closed.first().click()
+        await page.waitForTimeout(300)
+        await readState(page)
+        // Each list open in turn: the Model combobox, then every select.
+        await page.getByRole('combobox', { name: 'Model' }).click()
+        await page.waitForTimeout(300)
+        await readState(page)
+        await page.keyboard.press('Escape')
+        for (const name of ['Request', 'Input length', 'Metric', 'Run']) {
+          await page.getByRole('combobox', { name, exact: true }).click()
+          await page.getByRole('listbox', { name, exact: true }).getByRole('option').first().waitFor({ state: 'visible' })
+          await readState(page)
+          await page.keyboard.press('Escape')
+          await page.waitForTimeout(150)
+        }
+        // The read-out with the pointer in the plot, and the method note.
+        const box = await page.locator('[data-pool-chart] [data-slot="pareto-chart"] svg').boundingBox()
+        if (box) await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2)
+        await page.waitForTimeout(300)
+        await readState(page)
+        await page.locator('[data-pool-chart]').locator('xpath=ancestor::*[@data-slot="card"]').locator('[data-method-note]').hover()
+        await page.waitForTimeout(500)
+        await readState(page)
+        await page.close()
+      }
     }
 
     // ---- empty --------------------------------------------------------------------------------------------------------
@@ -1140,6 +1319,8 @@ await run(async () => {
       await page.close()
     }
 
+    verdict('no "·" in any text seen or read aloud, in any Embedding or Rerank state opened', !dotted.size && read > 0, dotted.size ? Object.fromEntries([...dotted].slice(0, 12)) : { states: read })
+    if (limits) verdict('the limit\'s words lie on no line, marker, label or read-out, in any state opened', !crowded.size, crowded.size ? Object.fromEntries(crowded) : { states: limits })
     verdict('no page error on any page opened', !errors.length, errors.join(' / ') || 'none')
   } catch (e) {
     verdict('explorer-pooling', false, { threw: e instanceof Error ? e.message.split('\n').slice(0, 3).join(' / ') : String(e) })

@@ -5,6 +5,7 @@ import type { ParetoChartCallout, ParetoChartSeries } from '@furiosa-ai/ui-kit/c
 import type { Point, RunSummary } from '../../data/types'
 import type { AxisId, MetricContext, MetricDef, Scale } from '../metrics'
 import { backendLabel, family, hardwareLabel } from '../platforms'
+import { SEPARATOR, type Separator } from '../separator'
 import { curveOf, type CurvePoint, type Multiple } from '../slo'
 import { cmpVer } from '../versions'
 import type { TextOnly } from './image-text'
@@ -103,7 +104,8 @@ function partValue(run: RunSummary, part: NamePart): string {
 
 // A run's name with the parts given, always in one order: "RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 · max-num-seqs=64 ·
 // measured 24 Nov 2026 03:00 UTC". `base` 'version' starts from the version alone (D38), so the version is not added.
-export function runName(run: RunSummary, parts: ReadonlySet<NamePart>, base: 'run' | 'version' = 'run'): string {
+// `separator` 'comma' writes "RNGD ×4, furiosa-llm 2026.4.0" (separator.ts), here and in the functions under it.
+export function runName(run: RunSummary, parts: ReadonlySet<NamePart>, base: 'run' | 'version' = 'run', separator: Separator = 'dot'): string {
   const out = [base === 'version' ? run.ver : runShortName(run)]
   const platform = [parts.has('backend') ? backendLabel(run.backend) : '', base === 'run' && parts.has('version') ? run.ver : '']
     .filter((x) => x !== '')
@@ -114,7 +116,7 @@ export function runName(run: RunSummary, parts: ReadonlySet<NamePart>, base: 'ru
     const at = measuredAt(run.date)
     out.push(at ? `measured ${dayText(at)}${parts.has('time') ? ` ${timeText(at)}` : ''}` : 'no date recorded')
   }
-  return out.join(' · ')
+  return out.join(SEPARATOR[separator])
 }
 
 // The parts each run's name needs (Codex 15): starting from `always`, each part in NAME_PARTS order is added to the runs
@@ -139,9 +141,9 @@ export function nameParts(runs: readonly RunSummary[], always: readonly NamePart
 }
 
 // Each run's name, told apart from the others (D47): the short name, with what it needs added.
-export function distinctNames(runs: readonly RunSummary[], always: readonly NamePart[] = []): string[] {
+export function distinctNames(runs: readonly RunSummary[], always: readonly NamePart[] = [], separator: Separator = 'dot'): string[] {
   const parts = nameParts(runs, always)
-  return runs.map((r, i) => runName(r, parts[i] as Set<NamePart>))
+  return runs.map((r, i) => runName(r, parts[i] as Set<NamePart>, 'run', separator))
 }
 
 // The hardware colours a chart has (D39): RNGD's red, or a family's pinned hue. Runs in one take its two shades.
@@ -183,10 +185,10 @@ export function seriesIdentities(runs: readonly RunSummary[]): SeriesIdentity[] 
 // Each run's name on its line (D47): "RNGD ×4 · 2026.4.0", always with the version, and a changed server option, as
 // the old legend wrote it (explorer.js:273): a run measured with an option changed is another measurement, not only a
 // name to tell apart (task 7, parity). 'version' names a line by its version alone (D38).
-export function lineNames(runs: readonly RunSummary[], base: 'run' | 'version' = 'run'): string[] {
+export function lineNames(runs: readonly RunSummary[], base: 'run' | 'version' = 'run', separator: Separator = 'dot'): string[] {
   const byVersion = base === 'version'
   const parts = nameParts(runs, byVersion ? [] : ['version', 'variant'], base)
-  return runs.map((run, i) => runName(run, parts[i] as Set<NamePart>, base))
+  return runs.map((run, i) => runName(run, parts[i] as Set<NamePart>, base, separator))
 }
 
 export interface SeriesOptions {
@@ -242,16 +244,27 @@ export function buildSeries(
 }
 
 // 'a', 'a and b', 'a, b and c'.
-export function andList(xs: readonly string[]): string {
+function andList(xs: readonly string[]): string {
   return xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+}
+
+// The same for runs' names under 'comma', where a name can hold commas of its own: three or more are then told apart by
+// ";", "RNGD ×4, 2026.5.0; RNGD ×8, 2026.5.0; and H100 80GB HBM3 ×1, 0.12.0".
+export function nameList(names: readonly string[], word: 'and' | 'or' = 'and'): string {
+  if (names.length < 3) return names.join(` ${word} `)
+  const last = names[names.length - 1]
+  return names.some((n) => n.includes(','))
+    ? `${names.slice(0, -1).join('; ')}; ${word} ${last}`
+    : `${names.slice(0, -1).join(', ')} ${word} ${last}`
 }
 
 // The line under the chart when two or more lines end up in one colour (D39): the pinned kit has two shades for each
 // hardware (K2). Each colour shared is named by the lines' own names, in chart order; undefined when none is. A
 // text-only line (D69) is not in Batches, so where one shares a colour the last sentence says Batches names the runs.
 // In an exported file (task 13) the last sentence is left out: the file holds neither the read-out nor Batches. On
-// Embedding and Rerank (slice 8, D157: 'no-batches') the page has no Batches, so the read-out alone is named.
-export function colourNote(series: readonly Pick<ExplorerSeries, 'name' | 'identity' | 'textOnly'>[], where: 'page' | 'file' | 'no-batches' = 'page'): string | undefined {
+// Embedding and Rerank (slice 8, D157: 'no-batches') the page has no Batches, so the read-out alone is named. Under
+// 'comma' the names hold commas, so each colour has a sentence of its own.
+export function colourNote(series: readonly Pick<ExplorerSeries, 'name' | 'identity' | 'textOnly'>[], where: 'page' | 'file' | 'no-batches' = 'page', separator: Separator = 'dot'): string | undefined {
   const same = new Map<string, Pick<ExplorerSeries, 'name' | 'identity' | 'textOnly'>[]>()
   for (const s of series) {
     const key = swatchColor(s.identity)
@@ -259,7 +272,7 @@ export function colourNote(series: readonly Pick<ExplorerSeries, 'name' | 'ident
   }
   const groups = [...same.values()].filter((g) => g.length > 1)
   if (!groups.length) return undefined
-  const [first, ...rest] = groups.map((g) => andList(g.map((s) => s.name)))
+  const [first, ...rest] = groups.map((g) => (separator === 'comma' ? nameList : andList)(g.map((s) => s.name)))
   const others = rest.length ? `, ${rest.map((x) => `as are ${x}`).join(', ')}` : ''
   const named =
     where === 'no-batches'
@@ -267,7 +280,10 @@ export function colourNote(series: readonly Pick<ExplorerSeries, 'name' | 'ident
       : groups.some((g) => g.some((s) => s.textOnly))
         ? 'The read-out names each line, and Batches each run.'
         : 'The read-out and Batches name each.'
-  const shades = `${first} are drawn in the same colour${others}; the chart has two shades for each hardware.`
+  const shades =
+    separator === 'comma'
+      ? `${first} are drawn in the same colour.${rest.map((x) => ` So are ${x}.`).join('')} The chart has two shades for each hardware.`
+      : `${first} are drawn in the same colour${others}; the chart has two shades for each hardware.`
   return where === 'file' ? shades : `${shades} ${named}`
 }
 

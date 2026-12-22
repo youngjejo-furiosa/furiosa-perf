@@ -1,7 +1,8 @@
 // Embedding and Rerank's chart card (slice 8 task 3, D156-D158, D163): the kit's ParetoChart with the props Text's chart
 // panel gives it, the metric against concurrency, and the caption under it. A sibling of chart-panel.tsx, not that panel:
 // Text's takes the SLO, its multiple and the three basis lines, none of which these tasks have. Every number and
-// word comes from domain/pooling (chart.ts, words.ts). What waits for kit 0.3.0 is in kit-stand-ins.ts.
+// word comes from domain/pooling (chart.ts, words.ts). What waits for kit 0.3.0 is in kit-stand-ins.ts, and the E2EL
+// limit's line, which waits for K12, in limit-line.tsx.
 import { ParetoChart, type ParetoChartLabels } from '@furiosa-ai/ui-kit/components'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Loadable, LoadedRun } from '../../data'
@@ -9,8 +10,9 @@ import { formatNumber, joinUnits } from '../../domain/format'
 import { poolChart, poolChartFacts, poolLines } from '../../domain/pooling/chart'
 import { POOL_SETTING, POOL_X } from '../../domain/pooling/kit-stand-ins'
 import type { PoolingView } from '../../domain/pooling/state'
-import { poolCaption, poolHead, poolMethod } from '../../domain/pooling/words'
+import { poolCaption, poolChartName, poolHead, poolMethod } from '../../domain/pooling/words'
 import { MethodNote, PageEmpty, PageFailed, Panel, PanelCaption } from '../../shell'
+import { LimitLine } from './limit-line'
 import './pooling-chart.css'
 
 // What the chart's place shows (D163): the files on their way, nothing ticked, or the runs.
@@ -24,7 +26,7 @@ export const NO_RUN_TICKED = 'No run ticked.'
 const NOTHING: ReadonlyMap<string, LoadedRun> = new Map()
 
 // The chart's whole height, read from the room the style sheet keeps for it (.pooling-chart-room). The kit's own height
-// grows by a row of names whenever the legend needs one more, as the limit's name does, and pushes the grid down; given
+// grows by a row of names whenever the legend needs one more, and pushes the grid down; given
 // a height, it takes that row from the plot instead (D168). undefined before the first layout, and on a narrow page,
 // where the room is none and the kit's own height is used: there the names would leave the plot too little.
 function useRoom(room: RefObject<HTMLElement | null>, mounted: boolean): number | undefined {
@@ -61,6 +63,7 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing }: Pool
   const lines = useMemo(() => poolLines(s, loaded), [s, loaded])
   const chart = useMemo(() => poolChart(s, lines, loaded), [s, lines, loaded])
   const facts = useMemo(() => JSON.stringify(poolChartFacts(s, lines, chart)), [s, lines, chart])
+  const name = useMemo(() => poolChartName(s, lines, chart), [s, lines, chart])
   const method = useMemo(() => poolMethod(s), [s])
   const caption = useMemo(() => poolCaption(s, lines, loaded, generated), [s, lines, loaded, generated])
   const yAxis = useMemo(() => ({ title: s.metric.label, ...(chart.yMax === undefined ? {} : { max: chart.yMax }) }), [s.metric, chart.yMax])
@@ -99,19 +102,23 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing }: Pool
           {state === 'none' ? (
             <PageEmpty title={NO_RUN_TICKED} />
           ) : (
-            <ParetoChart
-              series={chart.series}
-              x={POOL_X}
-              y={yAxis}
-              palette="coloured"
-              markers
-              setting={POOL_SETTING}
-              better={chart.better}
-              formatValue={formatNumber}
-              height={height}
-              labels={labels}
-              loading={state === 'loading'}
-            />
+            <>
+              {chart.limit && <LimitLine limit={chart.limit} />}
+              <ParetoChart
+                aria-label={state === 'loading' ? undefined : name}
+                series={chart.series}
+                x={POOL_X}
+                y={yAxis}
+                palette="coloured"
+                markers
+                setting={POOL_SETTING}
+                better={chart.better}
+                formatValue={formatNumber}
+                height={height}
+                labels={labels}
+                loading={state === 'loading'}
+              />
+            </>
           )}
         </div>
       </div>
@@ -121,7 +128,7 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing }: Pool
             <span key="runs" data-caption="runs">
               {caption.runs.map((r, i) => (
                 <span key={r.id}>
-                  {i > 0 && ', '}
+                  {i > 0 && '; '}
                   <span data-pool-run={r.id}>{r.text}</span>
                 </span>
               ))}

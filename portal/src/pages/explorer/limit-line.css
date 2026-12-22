@@ -1,0 +1,33 @@
+/* ui-kit-gap: K12 (limit-line.tsx). The E2EL limit over Embedding and Rerank's chart, in the dress the kit gives a
+ * reference line: the stroke is ParetoChart's own SLO guide (the axis colour, a hairline, 2 on 3 off), the words its
+ * reference label (a tick's type, in the label colour, cased in the chart's surface). Measured against Text's guide by
+ * scripts/explorer-pooling.mjs `limit`. The px are the drawing's own units, as the kit's. */
+.limit-line {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  max-inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+  pointer-events: none;
+}
+.limit-line:not([data-placed]),
+.limit-line-words:not([data-shown]) {
+  visibility: hidden;
+}
+.limit-line-rule {
+  fill: none;
+  stroke: var(--ui-color-chart-axis);
+  stroke-width: 1px;
+  stroke-dasharray: 2 3;
+}
+.limit-line-words {
+  fill: var(--ui-color-chart-label);
+  stroke: var(--ui-chart-surface, var(--ui-color-surface));
+  stroke-width: 4px;
+  paint-order: stroke;
+  font-family: var(--ui-font-mono);
+  font-weight: var(--ui-font-weight-regular);
+  font-size: 12px;
+  letter-spacing: 0.24px;
+}

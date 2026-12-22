@@ -2,8 +2,8 @@
 // "8192"). The "·" rule (reports/separator-audit.md): a comma between facts about one thing.
 import { describe, expect, it } from 'vitest'
 import type { SiteIndex } from '../../data/types'
-import { poolLines } from './chart'
-import { lengthOption, lengthWords, poolCaption, poolHead, poolMethod, requestOption } from './words'
+import { poolChart, poolLimit, poolLines, type PoolLine } from './chart'
+import { lengthOption, lengthWords, poolCaption, poolChartName, poolHead, poolMethod, requestOption } from './words'
 import { readPooling, resolvePooling, type PoolingScenario } from './state'
 
 const run = (task: string, shapes: string[]) => ({ id: `${task}-r`, kind: 'baseline', task, model: 'bge-m3', model_id: 'BAAI/bge-m3', hw: 'RNGD', n: 4, layout: '', backend: 'furiosa-llm', ver: '2026.4.0', date: null, flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes })
@@ -69,10 +69,22 @@ describe('poolCaption (D158)', () => {
     const s = resolvePooling(two, readPooling({ task: 'embedding' })) as PoolingScenario
     const c = poolCaption(s, poolLines(s, new Map()), new Map(), two.generated)
     expect(c).toEqual({
-      runs: [{ id: 'embedding-r', text: 'RNGD ×4 · furiosa-llm 2026.4.0' }, { id: 'g', text: 'RTX PRO 6000 ×1 · vLLM 0.12.0' }],
+      runs: [{ id: 'embedding-r', text: 'RNGD ×4, furiosa-llm 2026.4.0' }, { id: 'g', text: 'RTX PRO 6000 ×1, vLLM 0.12.0' }],
       failed: 'Failed points are left off the lines.',
-      dates: 'Run measured 3 Nov 2026. No date recorded for RTX PRO 6000 ×1 · vLLM 0.12.0. Data as of 14 Dec 2026.',
+      dates: 'Run measured 3 Nov 2026. No date recorded for RTX PRO 6000 ×1, vLLM 0.12.0. Data as of 14 Dec 2026.',
       colour: undefined, overlap: undefined, room: undefined,
     })
+  })
+})
+
+describe('poolChartName', () => {
+  it('the metric, the lines told apart by ";", the concurrencies, and the limit once, last; the empty sentence where nothing is drawn', () => {
+    const line = (name: string, ...concs: number[]) => ({ name, points: concs.map((c) => [c, 1, c]) }) as unknown as PoolLine
+    const lines = [line('RNGD ×4, 2026.4.0', 1, 8), line('H100 80GB HBM3 ×1, 0.12.0', 2, 64)]
+    const s = at({ task: 'embedding', y: 'e2el50', eslo: '0.02' })
+    const chart = { ...poolChart(s, [], new Map()), empty: undefined, limit: poolLimit(s, lines) }
+    expect(poolChartName(s, lines, chart)).toBe('E2EL p50 (s) by Concurrency. Lines: RNGD ×4, 2026.4.0; H100 80GB HBM3 ×1, 0.12.0. Points are Concurrency b1 to b64. E2EL limit 0.02 s.')
+    expect(poolChartName(s, lines, { ...chart, limit: undefined })).not.toContain('limit')
+    expect(poolChartName(s, [], poolChart(s, [], new Map()))).toBe('E2EL p50 (s) by Concurrency. No ticked run was measured at this input length.')
   })
 })

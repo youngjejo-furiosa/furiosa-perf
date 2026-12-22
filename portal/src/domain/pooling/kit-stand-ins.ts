@@ -9,6 +9,9 @@
 // K96: a gap in a line (an empty value at an x). Until then a failed point is left out (poolPoint), so the line joins the
 //   points either side of it, and FAILED_LEFT_OFF says so in the caption. With K96: poolPoint gives the gap, and the
 //   sentence goes.
+//
+// K12: a labelled horizontal reference line, for the E2EL limit. Its stand-in draws, so it is a component of its own:
+//   pages/explorer/limit-line.tsx and .css, placed by limit-line.ts here.
 import type { ParetoChartAxis, ParetoChartPoint, ParetoChartSetting } from '@furiosa-ai/ui-kit/components'
 import { AXES } from '../metrics'
 

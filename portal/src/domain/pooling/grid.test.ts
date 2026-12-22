@@ -79,7 +79,7 @@ describe('the multiple', () => {
     expect(tps.g?.note).toBe('Each multiple is RNGD ×4 over H100 80GB HBM3 ×1.')
     const e2el = grid(files, { y: 'e2el50' })
     expect(cells(e2el.g)[0]).toMatchObject({ multiple: { k: 0.5, text: '0.50×', below: true } })
-    expect(e2el.g?.note).toBe('Each multiple is RNGD ×4 over H100 80GB HBM3 ×1, turned so that above 1× is better.')
+    expect(e2el.g?.note).toBe('Each multiple is RNGD ×4 over H100 80GB HBM3 ×1. It is turned so that above 1× is better.')
   })
   it('is there only where both points are measured and above zero', () => {
     const { g } = grid({

@@ -70,10 +70,10 @@ describe('metricBar on Embedding and Rerank', () => {
     if (s === undefined) throw new Error('no pooling view')
     return metricBar(s)
   }
-  it('the task’s metrics as one list under Text’s label, the one shown; one X choice and no option row', () => {
+  it('the task’s metrics as one list under "Metric", the one shown; one X choice and no option row', () => {
     const bar = pooled({ task: 'rerank', y: 'e2el99' })
     expect(bar.metric).toEqual({
-      label: 'Y axis · metric',
+      label: 'Metric',
       value: 'e2el99',
       groups: [{ choices: [
         { value: 'tok', label: 'Total TPS' }, { value: 'seq', label: 'Pairs / s' }, { value: 'reqps', label: 'RPS' },

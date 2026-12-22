@@ -4,6 +4,7 @@
 // before: the Y list by group (metrics.ts), both axes, and Y scale, the rack chart and Scale from options.ts. Pure.
 import { AXES, metricGroups, type AxisId } from '../metrics'
 import { isPooling, type PoolingScenario } from '../pooling/state'
+import { POOL_SEPARATOR, type Separator } from '../separator'
 import { chartOptions, type OptionKey, type OptionRow } from './options'
 import type { ExplorerScenario } from './state'
 
@@ -36,7 +37,8 @@ export function barRows(s: ExplorerScenario): OptionRow[] {
   return chartOptions(s).filter((r) => BAR_KEYS.has(r.key))
 }
 
-const METRIC_LABEL = 'Y axis · metric'
+// Under 'comma', round 4's settled name (separator.ts).
+const METRIC_LABEL: Readonly<Record<Separator, string>> = { dot: 'Y axis · metric', comma: 'Metric' }
 // Embedding and Rerank (slice 8, D155): the task's metrics as one list; X is Concurrency alone, so ChartBar draws no X
 // chips; no option row (Y scale, the rack chart and Scale don't apply: D168). The limit's unit goes in its label (the
 // designer, 22 Dec).
@@ -46,7 +48,7 @@ const ONE_X: MetricBar['x'] = { label: 'X axis', value: 'conc', choices: [{ valu
 export function metricBar(s: ExplorerScenario | PoolingScenario): MetricBar {
   if (isPooling(s)) {
     return {
-      metric: { label: METRIC_LABEL, value: s.metric.id, groups: [{ choices: s.metrics.map((m) => ({ value: m.id, label: m.label })) }] },
+      metric: { label: METRIC_LABEL[POOL_SEPARATOR], value: s.metric.id, groups: [{ choices: s.metrics.map((m) => ({ value: m.id, label: m.label })) }] },
       x: ONE_X,
       rows: [],
       ...(s.limit.applies ? { limit: { label: LIMIT_LABEL, value: s.limit.asked } } : {}),
@@ -54,7 +56,7 @@ export function metricBar(s: ExplorerScenario | PoolingScenario): MetricBar {
   }
   return {
     metric: {
-      label: METRIC_LABEL,
+      label: METRIC_LABEL.dot,
       value: s.y.id,
       groups: metricGroups().map((g) => {
         const choices = g.metrics.map((m) => ({ value: m.id, label: m.label }))

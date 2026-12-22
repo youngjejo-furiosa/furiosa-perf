@@ -6,6 +6,7 @@ import type { RunSummary, SiteIndex } from '../../data/types'
 import type { Patch, RawSettings } from '../../settings/types'
 import { readCustomY } from '../custom-y'
 import { family, famOrder } from '../platforms'
+import { SEPARATOR, type Separator } from '../separator'
 import { powerFigures } from '../server-power'
 import { cmpVer, generationRuns, latestRuns, measurementKey } from '../versions'
 import { sideOf } from './compare'
@@ -95,7 +96,7 @@ const newestKey = (r: RunSummary) => [r.hw, r.n, r.layout, r.backend].join('|')
 // A row's name within its hardware group: the run's name with the version and any changed option always, and what
 // else it needs to be told apart from the group's other rows (D47; Codex 15), without the hardware the trigger names.
 // A measurement made again is always named with its day (D43).
-function rowLabels(rows: readonly { run: RunSummary; olderMeasurement: boolean }[]): string[] {
+function rowLabels(rows: readonly { run: RunSummary; olderMeasurement: boolean }[], separator: Separator): string[] {
   const parts = nameParts(
     rows.map((r) => r.run),
     ['version', 'variant'],
@@ -104,7 +105,7 @@ function rowLabels(rows: readonly { run: RunSummary; olderMeasurement: boolean }
     const p = new Set<NamePart>(parts[i])
     if (row.olderMeasurement) p.add('date')
     const prefix = `${hardwareLabel(row.run.hw)} `
-    const name = runName(row.run, p)
+    const name = runName(row.run, p, 'run', separator)
     return name.startsWith(prefix) ? name.slice(prefix.length) : name
   })
 }
@@ -116,7 +117,7 @@ const runsWord = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
 // each group of `listed`, its rows are the runs "Newest
 // only" leaves (D40: the newest version of each hardware, count, layout and backend, and any run ticked), named within
 // the group; `inBase` holds the runs the live list has, so any other is named with its day (D43). `referenceId`: the run
-// marked "reference", if any.
+// marked "reference", if any. `separator`: what the heads and the rows' names are written with (separator.ts).
 export function listedOf(sorted: readonly RunSummary[]): RunSummary[] {
   const hws = [...new Set(sorted.map((r) => r.hw))]
   return hws.flatMap((hw) => sorted.filter((r) => r.hw === hw))
@@ -127,6 +128,7 @@ export function listGroups(
   inBase: ReadonlySet<string>,
   newestOnly: boolean,
   referenceId?: string,
+  separator: Separator = 'dot',
 ): RunGroup[] {
   const hws = [...new Set(listed.map((r) => r.hw))]
   const newest = new Map<string, string>()
@@ -138,12 +140,13 @@ export function listGroups(
     const all = listed.filter((r) => r.hw === hw)
     const kept = all.filter((r) => !newestOnly || tickedIds.has(r.id) || cmpVer(r.ver, newest.get(newestKey(r)) as string) === 0)
     const rows = kept.map((run) => ({ run, olderMeasurement: !inBase.has(run.id) }))
-    const labels = rowLabels(rows)
+    const labels = rowLabels(rows, separator)
     const name = hardwareLabel(hw)
+    const count = kept.length < all.length ? `${kept.length} of ${runsWord(all.length)} shown` : runsWord(all.length)
     return {
       hw,
       name,
-      label: kept.length < all.length ? `${name} · ${kept.length} of ${runsWord(all.length)} shown` : `${name} · ${runsWord(all.length)}`,
+      label: `${name}${SEPARATOR[separator]}${count}`,
       runs: rows.map((row, i) => ({
         ...row,
         label: labels[i] as string,

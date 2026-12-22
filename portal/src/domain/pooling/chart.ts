@@ -3,7 +3,8 @@
 // (series.ts: D39's two shades for each hardware, all lines solid). Pure: pooling-chart.tsx only hands these to the kit.
 import type { ParetoChartSeries } from '@furiosa-ai/ui-kit/components'
 import type { LoadedRun, RunSummary } from '../../data/types'
-import { andList, distinctNames, lineNames, seriesIdentities, swatchColor, type SeriesIdentity } from '../explorer/series'
+import { distinctNames, lineNames, nameList, seriesIdentities, swatchColor, type SeriesIdentity } from '../explorer/series'
+import { POOL_SEPARATOR } from '../separator'
 import { failReason, pointsOf, type PoolMetric } from './points'
 import { poolPoint } from './kit-stand-ins'
 import type { PoolingScenario } from './state'
@@ -11,7 +12,7 @@ import type { PoolingScenario } from './state'
 export interface PoolLine {
   run: RunSummary
   id: string
-  name: string // "RNGD ×4 · 2026.4.0", in the legend and the read-out
+  name: string // "RNGD ×4, 2026.4.0", in the legend and the read-out
   shortName: string // "RNGD ×4", told apart from the other lines (D47): the sentences and the narrow read-out
   identity: SeriesIdentity
   points: ParetoChartSeries['points']
@@ -29,8 +30,8 @@ export function poolIdentities(s: Pick<PoolingScenario, 'drawn'>): ReadonlyMap<s
 // The runs whose files are in, in list order. A failed point, or one without the metric, is no point: never zero.
 export function poolLines(s: PoolingScenario, loaded: Loaded, metric: PoolMetric = s.metric): PoolLine[] {
   const identities = poolIdentities(s)
-  const names = lineNames(s.drawn)
-  const short = distinctNames(s.drawn)
+  const names = lineNames(s.drawn, 'run', POOL_SEPARATOR)
+  const short = distinctNames(s.drawn, [], POOL_SEPARATOR)
   return s.drawn.flatMap((run, i) => {
     const file = loaded.get(run.id)
     if (!file) return []
@@ -41,24 +42,22 @@ export function poolLines(s: PoolingScenario, loaded: Loaded, metric: PoolMetric
   })
 }
 
-// ui-kit-gap: a reference line on ParetoChart (K12). Until then the limit is one more line, flat, named in the legend, in
-// a hue no hardware has (Q15). Its points carry no concurrency, so no "b1" is written beside them.
-export const LIMIT_SLOT = 5
-const LIMIT_ID = 'e2el-limit'
-export function limitLine(s: PoolingScenario, lines: readonly PoolLine[]): ParetoChartSeries | undefined {
+// The E2EL limit (D157; the designer, 22 Dec): a reference line, not a run. It is no series, so it has no legend entry, no
+// colour of a run's, no markers and no row in the read-out; limit-line.ts and limit-line.tsx draw it over the kit's
+// chart until K12. None on a metric where higher is better, and none where no run has a value.
+export interface PoolLimit {
+  value: number
+  name: string // "E2EL limit 0.02 s", written beside the line and said with the chart
+}
+export function poolLimit(s: PoolingScenario, lines: readonly PoolLine[]): PoolLimit | undefined {
   const { asked, applies } = s.limit
-  const xs = lines.flatMap((l) => l.points.map((p) => p[0]))
-  if (!applies || asked === null || !xs.length) return undefined
-  const last = Math.max(...xs)
-  const first = Math.min(...xs)
-  // One concurrency: from the axis to it, so the limit is a line and not a dot like a run's.
-  return { id: LIMIT_ID, name: `E2EL limit ${asked} s`, points: [[first === last ? 0 : first, asked], [last, asked]], slot: LIMIT_SLOT, shade: 1 }
+  if (!applies || asked === null || !lines.some((l) => l.points.length)) return undefined
+  return { value: asked, name: `E2EL limit ${asked} s` }
 }
 
 export interface PoolChart {
-  // The runs' lines, then the limit's.
   series: ParetoChartSeries[]
-  limit: ParetoChartSeries | undefined
+  limit: PoolLimit | undefined
   better: 'higher' | 'lower'
   // The Y axis's end, only where the limit is above every value: 5 % above it, as the old page left (embed.js:93), so the
   // limit is not drawn on the plot's edge. Anywhere else the kit's own, which holds every value.
@@ -70,25 +69,21 @@ export interface PoolChart {
 const LIMIT_ROOM = 1.05
 
 export function poolChart(s: PoolingScenario, lines: readonly PoolLine[], loaded: Loaded): PoolChart {
-  const limit = limitLine(s, lines)
+  const limit = poolLimit(s, lines)
   const highest = Math.max(...lines.flatMap((l) => l.points.map((p) => p[1])))
-  const asked = s.limit.asked
   return {
-    series: [
-      ...lines.map((l) => ({
-        id: l.id,
-        name: l.name,
-        shortName: l.shortName,
-        points: l.points,
-        brand: l.identity.brand,
-        ...(l.identity.slot === undefined ? {} : { slot: l.identity.slot }),
-        shade: l.identity.shade,
-      })),
-      ...(limit ? [limit] : []),
-    ],
+    series: lines.map((l) => ({
+      id: l.id,
+      name: l.name,
+      shortName: l.shortName,
+      points: l.points,
+      brand: l.identity.brand,
+      ...(l.identity.slot === undefined ? {} : { slot: l.identity.slot }),
+      shade: l.identity.shade,
+    })),
     limit,
     better: s.metric.higher ? 'higher' : 'lower',
-    yMax: limit && asked !== null && asked > highest ? asked * LIMIT_ROOM : undefined,
+    yMax: limit && limit.value > highest ? limit.value * LIMIT_ROOM : undefined,
     empty: lines.some((l) => l.points.length) ? undefined : emptyText(s, loaded),
   }
 }
@@ -115,9 +110,9 @@ export function overlapNote(lines: readonly PoolLine[]): string | undefined {
     const key = JSON.stringify(l.points)
     same.set(key, [...(same.get(key) ?? []), l.shortName])
   }
-  const [first, ...rest] = [...same.values()].filter((g) => g.length > 1).map(andList)
+  const [first, ...rest] = [...same.values()].filter((g) => g.length > 1).map((g) => nameList(g))
   if (first === undefined) return undefined
-  return `${first} have the same values here${rest.map((g) => `, as do ${g}`).join('')}, so their lines overlap.`
+  return `${first} have the same values here, so their lines overlap.${rest.map((g) => ` So do ${g}.`).join('')}`
 }
 
 // The longest overlap sentence any metric of the task brings: its room is kept in the caption on every metric, so
@@ -136,7 +131,7 @@ export interface PoolChartFacts {
   y: string
   better: 'higher' | 'lower'
   series: { run: string; name: string; color: string; brand: boolean; points: [conc: number, x: number, y: number][] }[]
-  limit: { name: string; value: number; color: string; points: (readonly [number, number])[] } | null
+  limit: PoolLimit | null
   yMax: number | null
   empty: string | null
 }
@@ -149,9 +144,7 @@ export function poolChartFacts(s: PoolingScenario, lines: readonly PoolLine[], c
     y: s.metric.id,
     better: c.better,
     series: lines.map((l) => ({ run: l.id, name: l.name, color: swatchColor(l.identity), brand: l.identity.brand, points: l.points.map((p) => [p[2] ?? p[0], p[0], p[1]]) })),
-    limit: c.limit
-      ? { name: c.limit.name, value: s.limit.asked as number, color: swatchColor({ brand: false, slot: LIMIT_SLOT, shade: 1 }), points: c.limit.points.map((p) => [p[0], p[1]] as const) }
-      : null,
+    limit: c.limit ?? null,
     yMax: c.yMax ?? null,
     empty: c.empty ?? null,
   }

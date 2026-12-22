@@ -16,6 +16,9 @@ import {
   distinctNames,
   figureOnChart,
   hardwareLabel,
+  lineNames,
+  seriesIdentities,
+  type SeriesIdentity,
   slotOf,
   swatchColor,
   toParetoSeries,
@@ -261,6 +264,17 @@ describe('distinctNames: the fewest parts that tell runs apart (D47, Codex 15)',
 })
 
 describe('buildSeries: names', () => {
+  // Slice 8 task 4b: the one switch (separator.ts), asked for by Embedding and Rerank alone.
+  it('under "comma" a name is its facts with commas, and the shared-colour sentence one sentence for each colour', () => {
+    const runs = [fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0'), fake('RNGD', 8, '2026.3.0'), fake('RNGD', 2, '2026.4.0')]
+    const names = lineNames(runs, 'run', 'comma')
+    expect(names).toEqual(['RNGD ×4, 2026.4.0', 'RNGD ×8, 2026.4.0', 'RNGD ×8, 2026.3.0', 'RNGD ×2, 2026.4.0'])
+    expect(distinctNames(runs, [], 'comma')).toEqual(['RNGD ×4', 'RNGD ×8, 2026.4.0', 'RNGD ×8, 2026.3.0', 'RNGD ×2'])
+    const identities = seriesIdentities(runs)
+    expect(colourNote(runs.map((_, i) => ({ name: names[i] as string, identity: identities[i] as SeriesIdentity })), 'no-batches', 'comma')).toBe(
+      'RNGD ×8, 2026.4.0; RNGD ×8, 2026.3.0; and RNGD ×2, 2026.4.0 are drawn in the same colour. The chart has two shades for each hardware. The read-out names each line.',
+    )
+  })
   it('names: "RNGD ×4 · 2026.4.0" on the line, "RNGD ×4" short; a layout run names its layout', () => {
     const s = seriesOf(link('the default pair'))
     expect(s.map((x) => [x.name, x.shortName])).toEqual([

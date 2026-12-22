@@ -16,6 +16,7 @@ import type { HistoryMode, Patch, RawSettings } from '../../settings/types'
 import { listedOf, listGroups, listOrder, type GoneRun, type RunPick } from '../explorer/run-list'
 import { batchParam, explorerTasks, isPoolingTask, modelOrder, VIEWS, type ModelChoice, type ViewId } from '../explorer/state'
 import type { TaskId } from '../scenario'
+import { POOL_SEPARATOR } from '../separator'
 import { newestVersions, poolingRuns } from '../versions'
 import { poolMetrics, type PoolMetric } from './points'
 
@@ -159,7 +160,7 @@ export function resolvePooling(index: SiteIndex, asked: PoolingAsked): PoolingSc
   const ticked = listed.filter((r) => tickedIds.has(r.id))
   const newestOnly = asked.newest !== 'off'
   const pick: RunPick = {
-    groups: listGroups(listed, tickedIds, inBase, newestOnly),
+    groups: listGroups(listed, tickedIds, inBase, newestOnly, undefined, POOL_SEPARATOR),
     listed,
     ticked,
     gone,

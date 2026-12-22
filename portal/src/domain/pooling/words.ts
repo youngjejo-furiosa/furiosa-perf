@@ -3,10 +3,12 @@
 // string keeps the "·" rule (reports/separator-audit.md): a comma between facts about one thing.
 import type { LoadedRun } from '../../data/types'
 import { requestWords } from '../../data/shapes'
-import { dayList, list, measuredDay } from '../explorer/basis'
-import { colourNote, nameParts, runName } from '../explorer/series'
+import { AXES } from '../metrics'
+import { dayList, measuredDay } from '../explorer/basis'
+import { colourNote, nameList, nameParts, runName } from '../explorer/series'
 import { taskName } from '../scenario'
-import { overlapNote, overlapRoom, type PoolLine } from './chart'
+import { POOL_SEPARATOR } from '../separator'
+import { overlapNote, overlapRoom, type PoolChart, type PoolLine } from './chart'
 import { FAILED_LEFT_OFF } from './kit-stand-ins'
 import type { PoolMetricId } from './points'
 import type { PoolingScenario } from './state'
@@ -70,7 +72,7 @@ export function poolMethod(s: PoolingScenario): string[] {
 // the caption's names, and the grid's Run select's.
 export function poolRunNames(s: Pick<PoolingScenario, 'drawn'>): string[] {
   const parts = nameParts(s.drawn, ['version', 'backend'])
-  return s.drawn.map((r, i) => runName(r, parts[i] as (typeof parts)[number]))
+  return s.drawn.map((r, i) => runName(r, parts[i] as (typeof parts)[number], 'run', POOL_SEPARATOR))
 }
 
 // The caption under the chart (D158): the runs drawn, each a part of its own (task 5 makes them links); that failed
@@ -92,15 +94,30 @@ export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], load
   const asOf = measuredDay(generated)
   const dates = [
     dated.length ? `${dated.length > 1 ? 'Runs' : 'Run'} measured ${dayList(dated)}.` : undefined,
-    undated.length ? `No date recorded for ${list(undated, 'or')}.` : undefined,
+    undated.length ? `No date recorded for ${nameList(undated, 'or')}.` : undefined,
     asOf ? `Data as of ${dayList([asOf])}.` : undefined,
   ]
   return {
     runs: s.drawn.map((r, i) => ({ id: r.id, text: names[i] as string })),
     failed: FAILED_LEFT_OFF,
     dates: dates.filter((x) => x !== undefined).join(' '),
-    colour: colourNote(lines, 'no-batches'),
+    colour: colourNote(lines, 'no-batches', POOL_SEPARATOR),
     overlap: overlapNote(lines),
     room: overlapRoom(s, loaded),
   }
+}
+
+// The chart's name for a screen reader, in the kit's own words for it, but for two things: the lines' names, which hold
+// commas, are told apart by ";" (the kit joins them with commas), and the limit, which the kit doesn't know of
+// (limit-line.ts), is said last, once.
+export function poolChartName(s: PoolingScenario, lines: readonly PoolLine[], c: PoolChart): string {
+  const head = `${s.metric.label} by ${AXES.conc.axisTitle}.`
+  if (c.empty !== undefined) return `${head} ${c.empty}`
+  const concs = lines.flatMap((l) => l.points.map((p) => p[0]))
+  return [
+    head,
+    `Lines: ${lines.map((l) => l.name).join('; ')}.`,
+    `Points are ${AXES.conc.axisTitle} b${Math.min(...concs)} to b${Math.max(...concs)}.`,
+    ...(c.limit ? [`${c.limit.name}.`] : []),
+  ].join(' ')
 }

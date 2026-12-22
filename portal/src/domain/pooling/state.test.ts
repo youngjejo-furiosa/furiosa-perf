@@ -141,7 +141,7 @@ describe('the runs listed and ticked (D152, D154)', () => {
   it('"Newest only" hides an older version of a hardware, count, layout and backend unless ticked', () => {
     const rngd = at(emb).pick.groups[0]
     expect(ids((rngd?.runs ?? []).map((r) => r.run))).toEqual(ids([R4, R8]))
-    expect(rngd?.label).toBe('RNGD · 2 of 3 runs shown')
+    expect(rngd?.label).toBe('RNGD, 2 of 3 runs shown')
     expect(ids((at({ ...emb, newest: 'off' }).pick.groups[0]?.runs ?? []).map((r) => r.run))).toEqual(ids([R4, R4_OLD, R8]))
   })
   it('no lead and no reference: Embedding and Rerank have no Reference run', () => {

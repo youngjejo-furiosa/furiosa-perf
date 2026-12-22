@@ -4,6 +4,7 @@
 import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { family } from '../platforms'
+import { POOL_SEPARATOR } from '../separator'
 import { distinctNames, type SeriesIdentity } from '../explorer/series'
 import { poolIdentities } from './chart'
 import { failReason, missedLoad, pointAt, truncatedTo } from './points'
@@ -134,13 +135,13 @@ export function poolGrid(s: PoolingScenario, loaded: Loaded): PoolGrid | undefin
     return { len, label: lengthWords(len), selected: len === s.len, cells, ...(whole === undefined ? {} : { failedWhole: whole }) }
   })
   const note = against
-    ? `Each multiple is ${names.get(run.id)} over ${over}${s.metric.higher ? '' : ', turned so that above 1× is better'}.`
+    ? `Each multiple is ${names.get(run.id)} over ${over}.${s.metric.higher ? '' : ' It is turned so that above 1× is better.'}`
     : 'No run of another hardware is drawn, so there is no multiple.'
   return { run, against, concs, heads: concs.map(concHead), rows, note }
 }
 
 function shortNames(s: Pick<PoolingScenario, 'drawn'>): Map<string, string> {
-  const names = distinctNames(s.drawn)
+  const names = distinctNames(s.drawn, [], POOL_SEPARATOR)
   return new Map(s.drawn.map((r, i) => [r.id, names[i] as string]))
 }
 
@@ -196,7 +197,7 @@ function sentencesOf(s: PoolingScenario, p: Point | undefined, name?: string): s
   if (!p) return [name === undefined ? 'Not measured here.' : `${name} was not measured here.`]
   const { missed, truncated } = marksOf(s, p)
   const reason = failReason(p)
-  const server = name === undefined ? 'The server' : `The ${name} server`
+  const server = name === undefined ? 'The server' : `On ${name}, the server`
   return [
     p.ok ? undefined : `${name === undefined ? 'Failed' : `${name} failed`}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`,
     missed && `${server} answered ${formatNumber(missed.achieved)} of the ${missed.sent} requests sent each second.`,

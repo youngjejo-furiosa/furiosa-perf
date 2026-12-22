@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 import type { LoadedRun, RunSummary, SiteIndex, Value } from '../../data/types'
 import { toPoint } from '../../data/point'
 import { colourNote, swatchColor } from '../explorer/series'
-import { limitLine, LIMIT_SLOT, overlapNote, overlapRoom, poolChart, poolChartFacts, poolIdentities, poolLines } from './chart'
+import { POOL_SEPARATOR } from '../separator'
+import { overlapNote, overlapRoom, poolChart, poolChartFacts, poolIdentities, poolLimit, poolLines } from './chart'
 import { poolingView, readPooling, resolvePooling, type PoolingView } from './state'
 
 const run = (id: string, hw: string, n: number, ver: string, task = 'embedding'): RunSummary => ({
@@ -56,34 +57,30 @@ describe('poolLines', () => {
   })
 })
 
-describe('the limit line (D157)', () => {
+describe('the E2EL limit (D157; a reference line since 22 Dec)', () => {
   const files = { r4: file({ conc: 1 }, { conc: 16 }), rtx: file({ conc: 2 }, { conc: 64 }) }
-  it('flat, first to last concurrency drawn, named with its value, on slot 5, last', () => {
-    const { v, lines } = view(files, { y: 'e2el50', eslo: '0.02' })
-    expect(limitLine(v, lines)).toEqual({ id: 'e2el-limit', name: 'E2EL limit 0.02 s', points: [[1, 0.02], [64, 0.02]], slot: LIMIT_SLOT, shade: 1 })
-    expect(LIMIT_SLOT).toBe(5)
-    expect(poolChart(v, lines, new Map(Object.entries(files))).series.map((s) => s.id)).toEqual(['r4', 'rtx', 'e2el-limit'])
+  it('its value and its name, and no series: the kit is handed the runs alone', () => {
+    const { v, lines, loaded } = view(files, { y: 'e2el50', eslo: '0.02' })
+    const c = poolChart(v, lines, loaded)
+    expect(c.limit).toEqual({ value: 0.02, name: 'E2EL limit 0.02 s' })
+    expect(c.series.map((s) => s.id)).toEqual(['r4', 'rtx'])
   })
   it('on the three lower-is-better metrics, Run duration included, and on no other; none without a limit', () => {
     for (const y of ['e2el50', 'e2el99', 'duration']) {
       const { v, lines } = view(files, { y, eslo: '0.02' })
-      expect(limitLine(v, lines)?.name, y).toBe('E2EL limit 0.02 s')
+      expect(poolLimit(v, lines)?.name, y).toBe('E2EL limit 0.02 s')
     }
     for (const y of ['tok', 'reqps']) {
       const { v, lines } = view(files, { y, eslo: '0.02' })
-      expect(limitLine(v, lines), y).toBeUndefined()
+      expect(poolLimit(v, lines), y).toBeUndefined()
     }
     const { v, lines } = view(files, { y: 'e2el50' })
-    expect(limitLine(v, lines)).toBeUndefined()
+    expect(poolLimit(v, lines)).toBeUndefined()
   })
   it('never alone: left out when no run has a value', () => {
     const { v, lines, loaded } = view({ r4: file({ conc: 1, ok: false }) }, { y: 'e2el50', eslo: '0.02' })
-    expect(limitLine(v, lines)).toBeUndefined()
+    expect(poolLimit(v, lines)).toBeUndefined()
     expect(poolChart(v, lines, loaded).empty).toBeDefined()
-  })
-  it('with one concurrency drawn it starts at the axis, so it is a line and not a dot', () => {
-    const { v, lines } = view({ r4: file({ conc: 8 }) }, { y: 'e2el50', eslo: '0.02' })
-    expect(limitLine(v, lines)?.points).toEqual([[0, 0.02], [8, 0.02]])
   })
   it('the Y axis’s end is given only where the limit is above every value, and is above the limit', () => {
     const high = view(files, { y: 'e2el50', eslo: '2' })
@@ -133,10 +130,14 @@ describe('overlapNote (D156)', () => {
     expect(overlapNote(view({ r4: same, rtx: file({ conc: 1 }, { conc: 2, rps: 1.9 }) }, { y: 'reqps' }).lines)).toBeUndefined()
     expect(overlapNote(view({ r4: same, rtx: file({ conc: 1 }) }, { y: 'reqps' }).lines)).toBeUndefined()
   })
-  it('two groups in one sentence; runs with nothing drawn overlap nothing', () => {
+  it('three names that hold commas are told apart by ";"', () => {
+    const { lines } = view({ r4: same, r4old: same, rtx: same }, { y: 'reqps' })
+    expect(overlapNote(lines)).toBe('RNGD ×4, 2026.5.0; RNGD ×4, 2026.4.0; and RTX PRO 6000 ×1 have the same values here, so their lines overlap.')
+  })
+  it('two groups, a sentence each; runs with nothing drawn overlap nothing', () => {
     const other = file({ conc: 1, rps: 9 })
     expect(overlapNote(view({ r4: same, r8: other, rtx: same, h100: other }, { y: 'reqps' }).lines)).toBe(
-      'RNGD ×4 and RTX PRO 6000 ×1 have the same values here, as do RNGD ×8 and H100 80GB HBM3 ×1, so their lines overlap.',
+      'RNGD ×4 and RTX PRO 6000 ×1 have the same values here, so their lines overlap. So do RNGD ×8 and H100 80GB HBM3 ×1.',
     )
     const failed = file({ conc: 1, ok: false })
     expect(overlapNote(view({ r4: failed, rtx: failed }).lines)).toBeUndefined()
@@ -152,10 +153,10 @@ describe('the shared-colour sentence with no Batches on the page', () => {
   it('names exactly the runs that share a shade, and the read-out alone', () => {
     const f = file({ conc: 1 })
     const { lines } = view({ r4: f, r8: f, r4old: f, rtx: f })
-    expect(colourNote(lines, 'no-batches')).toBe(
-      'RNGD ×4 · 2026.4.0 and RNGD ×8 · 2026.5.0 are drawn in the same colour; the chart has two shades for each hardware. The read-out names each line.',
+    expect(colourNote(lines, 'no-batches', POOL_SEPARATOR)).toBe(
+      'RNGD ×4, 2026.4.0 and RNGD ×8, 2026.5.0 are drawn in the same colour. The chart has two shades for each hardware. The read-out names each line.',
     )
-    expect(colourNote(view({ r4: f, rtx: f }).lines, 'no-batches')).toBeUndefined()
+    expect(colourNote(view({ r4: f, rtx: f }).lines, 'no-batches', POOL_SEPARATOR)).toBeUndefined()
   })
 })
 
@@ -163,8 +164,8 @@ describe('poolChartFacts', () => {
   it('each run with its colour and its points as [concurrency, x, y]; the limit apart from the runs', () => {
     const { v, lines, loaded } = view({ r4: file({ conc: 1 }, { conc: 2 }) }, { y: 'e2el50', eslo: '5' })
     const facts = poolChartFacts(v, lines, poolChart(v, lines, loaded))
-    expect(facts.series).toEqual([{ run: 'r4', name: 'RNGD ×4 · 2026.5.0', color: swatchColor({ brand: true, shade: 1 }), brand: true, points: [[1, 1, 0.01], [2, 2, 0.02]] }])
-    expect(facts).toMatchObject({ task: 'embedding', model: 'emb', len: 512, batch: 1, y: 'e2el50', better: 'lower', limit: { name: 'E2EL limit 5 s', value: 5, color: 'var(--ui-color-chart-5)', points: [[1, 5], [2, 5]] } })
+    expect(facts.series).toEqual([{ run: 'r4', name: 'RNGD ×4, 2026.5.0', color: swatchColor({ brand: true, shade: 1 }), brand: true, points: [[1, 1, 0.01], [2, 2, 0.02]] }])
+    expect(facts).toMatchObject({ task: 'embedding', model: 'emb', len: 512, batch: 1, y: 'e2el50', better: 'lower', limit: { name: 'E2EL limit 5 s', value: 5 } })
     expect(facts.yMax).toBeCloseTo(5.25, 12)
   })
 })
