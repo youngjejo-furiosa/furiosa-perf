@@ -2,15 +2,14 @@
 // The frame itself (the column's cards, the chart card, the grid card, the drawer) is ExplorerView's, so a change of
 // task between Text and Embedding keeps the column mounted and focus where it was; this file gives what goes in it.
 // - poolRow: the column's Request and Input length (D153).
-// - PoolingMain: the main column. Above the chart, the ticked runs that cannot be drawn (D154); the chart card with its
-//   bar (the metric) and its head (D158); then the grid card (D159). Task 2 leaves a plain box of the chart's final
-//   height where the chart goes, and a line where the grid goes: the chart is task 3, the grid task 4.
+// - PoolingMain: the main column. Above the chart, the ticked runs that cannot be drawn (D154); the chart card
+//   (pooling-chart.tsx); then the grid card (D159), whose grid is task 4's: a line stands in its place.
 // - poolingFacts: the resolved facts as one blob, for the checks, as Text's `data-resolved`.
-import type { Loadable, LoadedRun } from '../../data'
-import { LENGTH_LABEL, lengthOption, poolHead, requestOption } from '../../domain/pooling/words'
+import { LENGTH_LABEL, lengthOption, requestOption } from '../../domain/pooling/words'
 import type { PoolingKey, PoolingView } from '../../domain/pooling/state'
-import { PageEmpty, PageFailed, PageLoading, Panel } from '../../shell'
+import { Panel } from '../../shell'
 import type { PoolRow } from './model-scenario-group'
+import { NO_RUN_TICKED, PoolingChart, type PoolingChartProps } from './pooling-chart'
 import { GoneRuns } from './run-list'
 import './pooling-view.css'
 
@@ -22,46 +21,17 @@ export function poolRow(s: PoolingView | Omit<PoolingView, 'concs'>, onChange: (
   }
 }
 
-// What the chart's place shows (D163): the files on their way, nothing ticked, or the runs (task 3 draws them).
-export type PoolChartState = 'loading' | 'none' | 'ready'
-export function poolChartState(s: PoolingView, runs: Loadable<ReadonlyMap<string, LoadedRun>>['state']): PoolChartState {
-  if (!s.drawn.length) return 'none'
-  return runs === 'ready' ? 'ready' : 'loading'
-}
-
-export const NO_RUN_TICKED = 'No run ticked.'
 const GRID_TITLE = 'Every length × concurrency'
 const GRID_STAND_IN = 'The grid comes here.'
 
-export interface PoolingMainProps {
-  view: PoolingView
-  runs: Loadable<ReadonlyMap<string, LoadedRun>>
-  // The chart bar (ChartBar on metricBar): the metric.
-  bar: React.ReactNode
-  refreshing?: boolean
-}
+export type PoolingMainProps = PoolingChartProps
 
-export function PoolingMain({ view: s, runs, bar, refreshing = false }: PoolingMainProps): React.JSX.Element {
-  const head = poolHead(s)
-  const state = poolChartState(s, runs.state)
+export function PoolingMain(props: PoolingMainProps): React.JSX.Element {
+  const s = props.view
   return (
     <>
       <GoneRuns asked={s.pick.ticked.length + s.pick.gone.length} gone={s.pick.gone} />
-      {runs.state === 'failed' && s.drawn.length > 0 ? (
-        <Panel title={head.title} description={head.line} bar={bar} raised>
-          <PageFailed message={runs.message} />
-        </Panel>
-      ) : (
-        <Panel title={head.title} description={<span data-basis="1">{head.line}</span>} bar={bar} raised busy={state === 'loading'}>
-          {/* ui-kit-gap: a stand-in for the chart (slice 8 task 2; the chart is task 3). A plain box of the chart's
-              final height, so nothing under it moves when the chart comes in (pooling-view.css). */}
-          <div className="pooling-chart-figure">
-            <div className="pooling-chart-stand-in" data-pool-chart={state} aria-busy={refreshing || undefined}>
-              {state === 'loading' ? <PageLoading /> : state === 'none' ? <PageEmpty title={NO_RUN_TICKED} /> : <div className="pooling-chart-box" />}
-            </div>
-          </div>
-        </Panel>
-      )}
+      <PoolingChart {...props} />
       <Panel title={GRID_TITLE} raised>
         {/* ui-kit-gap: a stand-in for the grid (slice 8 task 4). */}
         <p className="pooling-grid-stand-in" data-pool-grid="">

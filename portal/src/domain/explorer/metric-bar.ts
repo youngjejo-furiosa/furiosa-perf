@@ -25,6 +25,9 @@ export interface MetricBar {
   metric: { label: string; value: string; groups: readonly { heading?: string; single?: true; choices: readonly Choice[] }[] }
   x: { label: string; value: string; choices: readonly (Choice & Applies)[] }
   rows: readonly OptionRow[]
+  // Embedding and Rerank's E2EL limit (slice 8, D157), right after the metric: only while the metric takes one (lower is
+  // better). null: the field is empty.
+  limit?: { label: string; value: number | null }
 }
 
 // The bar's option rows: options.ts's, but for the text-only run, which is Compare's on Image + text.
@@ -35,12 +38,19 @@ export function barRows(s: ExplorerScenario): OptionRow[] {
 
 const METRIC_LABEL = 'Y axis · metric'
 // Embedding and Rerank (slice 8, D155): the task's metrics as one list; X is Concurrency alone, so ChartBar draws no X
-// chips; no option row (Y scale, the rack chart and Scale don't apply: D168). The limit field is task 3's.
+// chips; no option row (Y scale, the rack chart and Scale don't apply: D168). The limit's unit goes in its label (the
+// designer, 22 Dec).
+const LIMIT_LABEL = 'E2EL limit (s)'
 const ONE_X: MetricBar['x'] = { label: 'X axis', value: 'conc', choices: [{ value: 'conc', label: AXES.conc.label, applies: true, reason: undefined }] }
 
 export function metricBar(s: ExplorerScenario | PoolingScenario): MetricBar {
   if (isPooling(s)) {
-    return { metric: { label: METRIC_LABEL, value: s.metric.id, groups: [{ choices: s.metrics.map((m) => ({ value: m.id, label: m.label })) }] }, x: ONE_X, rows: [] }
+    return {
+      metric: { label: METRIC_LABEL, value: s.metric.id, groups: [{ choices: s.metrics.map((m) => ({ value: m.id, label: m.label })) }] },
+      x: ONE_X,
+      rows: [],
+      ...(s.limit.applies ? { limit: { label: LIMIT_LABEL, value: s.limit.asked } } : {}),
+    }
   }
   return {
     metric: {

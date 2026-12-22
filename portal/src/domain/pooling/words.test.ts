@@ -2,7 +2,8 @@
 // "8192"). The "·" rule (reports/separator-audit.md): a comma between facts about one thing.
 import { describe, expect, it } from 'vitest'
 import type { SiteIndex } from '../../data/types'
-import { lengthOption, lengthWords, poolHead, requestOption } from './words'
+import { poolLines } from './chart'
+import { lengthOption, lengthWords, poolCaption, poolHead, poolMethod, requestOption } from './words'
 import { readPooling, resolvePooling, type PoolingScenario } from './state'
 
 const run = (task: string, shapes: string[]) => ({ id: `${task}-r`, kind: 'baseline', task, model: 'bge-m3', model_id: 'BAAI/bge-m3', hw: 'RNGD', n: 4, layout: '', backend: 'furiosa-llm', ver: '2026.4.0', date: null, flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes })
@@ -26,5 +27,52 @@ describe('poolHead: the chart card’s title and line (D158)', () => {
     expect(poolHead(at({ task: 'embedding' }))).toEqual({ title: 'Total TPS', line: 'bge-m3, Embedding, ISL 512, 1 text / request' })
     expect(poolHead(at({ task: 'embedding', batch: '16', y: 'e2el50' }))).toEqual({ title: 'E2EL p50 (s)', line: 'bge-m3, Embedding, ISL 512, 16 texts / request' })
     expect(poolHead(at({ task: 'rerank', batch: '50' }))).toEqual({ title: 'Pairs / s', line: 'bge-m3, Rerank, ISL 4096, 50 documents / query' })
+  })
+})
+
+describe('poolMethod: "How this is calculated" (D158)', () => {
+  const lines = (settings: Record<string, string>) => poolMethod(at(settings))
+  it('queries: the axis is also the RPS sent, a latency holds the wait, a longer run means the server fell behind', () => {
+    expect(lines({ task: 'embedding' })).toEqual([
+      'Concurrency: requests in flight at once. It is also the RPS sent: each user sends one request per second.',
+      'Total TPS: input tokens embedded per second. There are no output tokens.',
+      'Each request is one text of 512 tokens. When a server cannot keep up, the RPS achieved falls below the RPS sent, and the run takes longer.',
+    ])
+    expect(lines({ task: 'embedding', y: 'reqps' })[1]).toBe('RPS: requests completed per second. A request is one text.')
+    expect(lines({ task: 'embedding', y: 'e2el50' })[1]).toBe('E2EL p50 (s): the median time from sending a request to its full response, any wait in the server included.')
+    expect(lines({ task: 'embedding', y: 'e2el99' })[1]).toBe('E2EL p99 (s): the 99th percentile time from sending a request to its full response, any wait in the server included.')
+    expect(lines({ task: 'embedding', y: 'duration' })[1]).toBe('Run duration (s): how long the point ran. Requests are sent for 30 s, so a longer run means the server fell behind.')
+  })
+  it('batches of texts: sent one after another, so none of that', () => {
+    expect(lines({ task: 'embedding', batch: '16', y: 'reqps' })).toEqual([
+      'Concurrency: requests in flight at once.',
+      'RPS: requests completed per second. A request is a batch of 16 texts.',
+      'Each request is 16 texts of 512 tokens, as when indexing documents. The next request is sent as soon as one returns.',
+    ])
+    expect(lines({ task: 'embedding', batch: '16', y: 'duration' })[1]).toBe('Run duration (s): how long the point ran.')
+  })
+  it('Rerank: pairs, the total from the pair length, and never the RPS sent (the old page said it: a fault)', () => {
+    expect(lines({ task: 'rerank' })).toEqual([
+      'Concurrency: requests in flight at once.',
+      'Pairs / s: pairs of a query and a document scored per second.',
+      'Each request is one query with 10 documents, each pair 512 tokens long. The next request is sent as soon as one returns.',
+    ])
+    expect(lines({ task: 'rerank', y: 'tok' })[1]).toBe('Total TPS: input tokens scored per second. The server reports no token count for Rerank, so this is pairs per second × input length.')
+    expect(lines({ task: 'rerank', y: 'reqps' })[1]).toBe('RPS: requests completed per second. A request is one query with its documents.')
+    for (const y of ['tok', 'seq', 'reqps', 'e2el50', 'e2el99', 'duration']) expect(lines({ task: 'rerank', y }).join(' ')).not.toMatch(/quer(y|ies) rows|RPS sent|wait in the server|fell behind/)
+  })
+})
+
+describe('poolCaption (D158)', () => {
+  it('the runs, that failed points are left off, the dates; no sentence that does not apply', () => {
+    const two = { generated: '2026-12-14T03:00:00+00:00', runs: [{ ...run('embedding', ['512/0#1']), date: '2026-11-03T03:00:00+00:00' }, { ...run('embedding', ['512/0#1']), id: 'g', hw: 'RTX-PRO-6000', n: 1, backend: 'vllm', ver: '0.12.0' }] } as SiteIndex
+    const s = resolvePooling(two, readPooling({ task: 'embedding' })) as PoolingScenario
+    const c = poolCaption(s, poolLines(s, new Map()), new Map(), two.generated)
+    expect(c).toEqual({
+      runs: [{ id: 'embedding-r', text: 'RNGD ×4 · furiosa-llm 2026.4.0' }, { id: 'g', text: 'RTX PRO 6000 ×1 · vLLM 0.12.0' }],
+      failed: 'Failed points are left off the lines.',
+      dates: 'Run measured 3 Nov 2026. No date recorded for RTX PRO 6000 ×1 · vLLM 0.12.0. Data as of 14 Dec 2026.',
+      colour: undefined, overlap: undefined, room: undefined,
+    })
   })
 })

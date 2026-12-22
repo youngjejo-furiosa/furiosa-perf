@@ -229,6 +229,16 @@ export function poolingPatch(s: PoolingScenario, key: PoolingKey, value: string 
   }
 }
 
+// What the E2EL limit field writes (D152, D157): a limit above zero, else the key goes. It replaces the entry; the limit
+// already shown writes nothing. A step from the empty field lands on the field's lowest value, zero, which is no limit,
+// so it starts at one step instead (`typed`: whether the figure was typed).
+export const LIMIT_STEP = 0.01
+export function limitPatch(s: PoolingScenario, value: number | null, typed: boolean): { patch: Patch; history: HistoryMode } | undefined {
+  const next = value === 0 && !typed && s.limit.asked === null ? LIMIT_STEP : value
+  const valid = next !== null && next > 0 ? next : null
+  return valid === s.limit.asked ? undefined : { patch: { eslo: valid }, history: 'replace' }
+}
+
 // "Copy link to these exact runs" (D152; C-61): the address with every key that decides what is drawn written out,
 // defaults included: task, model, request, length, view=runs, the runs drawn, the metric and the grid's run; the limit
 // when one is asked. Every other key stays as it is (Text's among them); the drawer does not.

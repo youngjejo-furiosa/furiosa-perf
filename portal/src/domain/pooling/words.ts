@@ -1,8 +1,14 @@
 // The words of Embedding and Rerank's column and chart head (slice 8, D153, D158). Lengths are whole numbers, "8192"
 // (the designer, 22 Dec; the old view wrote "8K"); a request in the old words (shapes.ts requestWords). Every new
 // string keeps the "·" rule (reports/separator-audit.md): a comma between facts about one thing.
+import type { LoadedRun } from '../../data/types'
 import { requestWords } from '../../data/shapes'
+import { dayList, list, measuredDay } from '../explorer/basis'
+import { colourNote, nameParts, runName } from '../explorer/series'
 import { taskName } from '../scenario'
+import { overlapNote, overlapRoom, type PoolLine } from './chart'
+import { FAILED_LEFT_OFF } from './kit-stand-ins'
+import type { PoolMetricId } from './points'
 import type { PoolingScenario } from './state'
 
 export function lengthWords(len: number): string {
@@ -25,4 +31,71 @@ export function poolHead(s: PoolingScenario): { title: string; line: string } {
     s.batch === undefined ? undefined : requestOption(s.task, s.batch),
   ].filter((x): x is string => x !== undefined)
   return { title: s.metric.label, line: parts.join(', ') }
+}
+
+// "How this is calculated" (D158): the old page's three notes, one line each (embed.js:33-47, 148-152): what the axis is,
+// what the metric is, what a request is. What holds only for queries (Embedding at one text per request, sent at a set
+// rate) is said only there: the old page said it on Rerank and on batches of texts too.
+export function poolMethod(s: PoolingScenario): string[] {
+  const { task, batch, len, metric } = s
+  if (batch === undefined || len === undefined) return []
+  const queries = task === 'embedding' && batch === 1
+  const wait = queries ? ', any wait in the server included' : ''
+  const request = task === 'rerank' ? 'one query with its documents' : queries ? 'one text' : `a batch of ${batch} texts`
+  const what: Readonly<Record<PoolMetricId, string>> = {
+    tok:
+      task === 'rerank'
+        ? 'input tokens scored per second. The server reports no token count for Rerank, so this is pairs per second × input length.'
+        : 'input tokens embedded per second. There are no output tokens.',
+    seq: 'pairs of a query and a document scored per second.',
+    reqps: `requests completed per second. A request is ${request}.`,
+    e2el50: `the median time from sending a request to its full response${wait}.`,
+    e2el99: `the 99th percentile time from sending a request to its full response${wait}.`,
+    duration: `how long the point ran.${queries ? ' Requests are sent for 30 s, so a longer run means the server fell behind.' : ''}`,
+  }
+  const length = lengthWords(len)
+  const next = 'The next request is sent as soon as one returns.'
+  return [
+    `Concurrency: requests in flight at once.${queries ? ' It is also the RPS sent: each user sends one request per second.' : ''}`,
+    `${metric.label}: ${what[metric.id]}`,
+    task === 'rerank'
+      ? `Each request is one query with ${batch} documents, each pair ${length} tokens long. ${next}`
+      : queries
+        ? `Each request is one text of ${length} tokens. When a server cannot keep up, the RPS achieved falls below the RPS sent, and the run takes longer.`
+        : `Each request is ${batch} texts of ${length} tokens, as when indexing documents. ${next}`,
+  ]
+}
+
+// The caption under the chart (D158): the runs drawn, each a part of its own (task 5 makes them links); that failed
+// points are left off; the runs' dates and the data's; then, where they apply, the shared-colour and the overlap
+// sentence. `room`: the longest overlap sentence another metric brings, whose place is kept (chart.ts overlapRoom).
+export interface PoolCaption {
+  runs: { id: string; text: string }[]
+  failed: string
+  dates: string
+  colour: string | undefined
+  overlap: string | undefined
+  room: string | undefined
+}
+export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], loaded: ReadonlyMap<string, LoadedRun>, generated: string): PoolCaption {
+  // The shared run name with its backend and version, and what else tells two runs apart (series.ts).
+  const parts = nameParts(s.drawn, ['version', 'backend'])
+  const names = s.drawn.map((r, i) => runName(r, parts[i] as (typeof parts)[number]))
+  const days = s.drawn.map((r) => measuredDay(r.date))
+  const dated = days.filter((d) => d !== undefined)
+  const undated = names.filter((_, i) => days[i] === undefined)
+  const asOf = measuredDay(generated)
+  const dates = [
+    dated.length ? `${dated.length > 1 ? 'Runs' : 'Run'} measured ${dayList(dated)}.` : undefined,
+    undated.length ? `No date recorded for ${list(undated, 'or')}.` : undefined,
+    asOf ? `Data as of ${dayList([asOf])}.` : undefined,
+  ]
+  return {
+    runs: s.drawn.map((r, i) => ({ id: r.id, text: names[i] as string })),
+    failed: FAILED_LEFT_OFF,
+    dates: dates.filter((x) => x !== undefined).join(' '),
+    colour: colourNote(lines, 'no-batches'),
+    overlap: overlapNote(lines),
+    room: overlapRoom(s, loaded),
+  }
 }

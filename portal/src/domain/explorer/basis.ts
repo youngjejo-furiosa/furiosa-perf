@@ -147,12 +147,13 @@ export function measuredDay(stamp: string | null | undefined): Day | undefined {
 }
 
 // 'a', 'a and b', 'a, b and c' (or 'or').
-function list(xs: readonly string[], word: 'and' | 'or'): string {
+export function list(xs: readonly string[], word: 'and' | 'or'): string {
   return xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${word} ${xs[xs.length - 1]}`
 }
 
 // '3 Nov and 10 Nov 2026' within one year; '30 Dec 2025 and 3 Nov 2026' across years. Each day once, in run order.
-function dayList(days: readonly Day[]): string {
+// Also Embedding and Rerank's caption (pooling/words.ts).
+export function dayList(days: readonly Day[]): string {
   const seen = new Map<string, Day>()
   for (const d of days) seen.set(`${d.year}-${d.month}-${d.day}`, d)
   const unique = [...seen.values()]

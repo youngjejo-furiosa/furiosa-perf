@@ -11,11 +11,14 @@
 // `scale=8card` stays in the address and works again once Y is one of those. Export is in the bar's end slot, so
 // nothing moves when "More" comes or goes. Pure drawing: what a choice writes is the page's (CHANGES).
 // Embedding and Rerank (slice 8, D155, D168): one X axis is no choice, so no X chips are drawn; and no option row.
+// Their E2EL limit (D157) comes right after the metric, only while the metric takes one; nothing follows it but the
+// actions, which keep to the far end, so nothing moves when it comes or goes.
 import { SelectGroup, SelectItem, SelectLabel, SelectSeparator } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, type ReactNode } from 'react'
-import { ViewBar, ViewBarChips, ViewBarMenu, ViewBarSelect, ViewBarSwitch } from '../../blocks/view-bar'
+import { ViewBar, ViewBarChips, ViewBarMenu, ViewBarNumber, ViewBarSelect, ViewBarSwitch } from '../../blocks/view-bar'
 import type { MetricBar } from '../../domain/explorer/metric-bar'
 import type { OptionKey } from '../../domain/explorer/options'
+import { LIMIT_STEP } from '../../domain/pooling/state'
 
 export interface ChartBarProps {
   // What the bar holds (metricBar): the metric select, the X chips and the option rows (Y scale, the rack chart and
@@ -25,6 +28,10 @@ export interface ChartBarProps {
   onMetric(metric: string): void
   onX(axis: string): void
   onOption(key: OptionKey, value: string): void
+  // Embedding and Rerank's E2EL limit; null: the field was emptied. With a typed figure, the address it was typed on.
+  onLimit?(limit: number | null, typedAt?: string): void
+  // The address the bar is drawn on (TypedNumberField).
+  at?: string
   // At the bar's far end: the Export menu.
   end?: ReactNode
 }
@@ -40,8 +47,8 @@ const IN_MORE: ReadonlySet<OptionKey> = new Set<OptionKey>(['scale'])
 // and off.
 const SWITCHES: Readonly<Partial<Record<OptionKey, string>>> = { rackview: 'show' }
 
-export function ChartBar({ bar, onMetric, onX, onOption, end }: ChartBarProps): React.JSX.Element {
-  const { metric, x, rows } = bar
+export function ChartBar({ bar, onMetric, onX, onOption, onLimit, at, end }: ChartBarProps): React.JSX.Element {
+  const { metric, x, rows, limit } = bar
   // Only the rows that apply (F15): a menu of nothing but disabled items is not drawn.
   const more = rows.filter((r) => IN_MORE.has(r.key) && r.applies)
   // An axis that does not apply is a disabled chip, the first such reason under the chips. Every axis applies on Text.
@@ -57,6 +64,7 @@ export function ChartBar({ bar, onMetric, onX, onOption, end }: ChartBarProps): 
       >
         <MetricItems groups={metric.groups} />
       </ViewBarSelect>
+      {limit && <ViewBarNumber label={limit.label} value={limit.value} step={LIMIT_STEP} at={at} marker="eslo" placeholder="None" onValueChange={(v, typedAt) => onLimit?.(v, typedAt)} />}
       {x.choices.length > 1 && (
         <ViewBarChips
           label={x.label}

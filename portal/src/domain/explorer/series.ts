@@ -242,16 +242,17 @@ export function buildSeries(
 }
 
 // 'a', 'a and b', 'a, b and c'.
-function andList(xs: readonly string[]): string {
+export function andList(xs: readonly string[]): string {
   return xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
 }
 
 // The line under the chart when two or more lines end up in one colour (D39): the pinned kit has two shades for each
 // hardware (K2). Each colour shared is named by the lines' own names, in chart order; undefined when none is. A
 // text-only line (D69) is not in Batches, so where one shares a colour the last sentence says Batches names the runs.
-// In an exported file (task 13) the last sentence is left out: the file holds neither the read-out nor Batches.
-export function colourNote(series: readonly ExplorerSeries[], where: 'page' | 'file' = 'page'): string | undefined {
-  const same = new Map<string, ExplorerSeries[]>()
+// In an exported file (task 13) the last sentence is left out: the file holds neither the read-out nor Batches. On
+// Embedding and Rerank (slice 8, D157: 'no-batches') the page has no Batches, so the read-out alone is named.
+export function colourNote(series: readonly Pick<ExplorerSeries, 'name' | 'identity' | 'textOnly'>[], where: 'page' | 'file' | 'no-batches' = 'page'): string | undefined {
+  const same = new Map<string, Pick<ExplorerSeries, 'name' | 'identity' | 'textOnly'>[]>()
   for (const s of series) {
     const key = swatchColor(s.identity)
     same.set(key, [...(same.get(key) ?? []), s])
@@ -260,7 +261,12 @@ export function colourNote(series: readonly ExplorerSeries[], where: 'page' | 'f
   if (!groups.length) return undefined
   const [first, ...rest] = groups.map((g) => andList(g.map((s) => s.name)))
   const others = rest.length ? `, ${rest.map((x) => `as are ${x}`).join(', ')}` : ''
-  const named = groups.some((g) => g.some((s) => s.textOnly)) ? 'The read-out names each line, and Batches each run.' : 'The read-out and Batches name each.'
+  const named =
+    where === 'no-batches'
+      ? 'The read-out names each line.'
+      : groups.some((g) => g.some((s) => s.textOnly))
+        ? 'The read-out names each line, and Batches each run.'
+        : 'The read-out and Batches name each.'
   const shades = `${first} are drawn in the same colour${others}; the chart has two shades for each hardware.`
   return where === 'file' ? shades : `${shades} ${named}`
 }

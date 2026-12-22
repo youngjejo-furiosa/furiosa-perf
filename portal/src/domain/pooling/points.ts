@@ -42,3 +42,25 @@ export function poolMetrics(task: TaskId): readonly PoolMetric[] {
   if (task !== 'embedding' && task !== 'rerank') return []
   return POOL_METRICS.filter((m) => m.only === undefined || m.only === task)
 }
+
+// Why a failed point failed, in the run's own words; undefined where it recorded none (D160).
+export function failReason(p: Point): string | undefined {
+  const v = p.raw.fail_reason
+  return v === undefined || v === null || v === '' ? undefined : String(v)
+}
+
+// The point at one length, request and concurrency: of two records of one, the first is read (D160).
+export function pointAt(points: readonly Point[], at: { len: number; batch: number; conc: number }): Point | undefined {
+  return points.find((p) => Number(p.isl) === at.len && Number(p.batch) === at.batch && Number(p.conc) === at.conc)
+}
+
+// The points of one length and request, one for each concurrency, in order of concurrency.
+export function pointsOf(points: readonly Point[], at: { len: number | undefined; batch: number | undefined }): Point[] {
+  const { len, batch } = at
+  if (len === undefined || batch === undefined) return []
+  const concs = [...new Set(points.filter((p) => Number(p.isl) === len && Number(p.batch) === batch).map((p) => Number(p.conc)))]
+  return concs
+    .filter((c) => Number.isFinite(c))
+    .sort((a, b) => a - b)
+    .map((conc) => pointAt(points, { len, batch, conc }) as Point)
+}

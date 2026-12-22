@@ -27,7 +27,8 @@ import { resolveShown, shownChanges, shownMultiple, shownPoints, viewPatch, type
 import { optionPatch, type OptionKey } from '../../domain/explorer/options'
 import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
-import { poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingKey, type PoolingView } from '../../domain/pooling/state'
+import { poolIdentities } from '../../domain/pooling/chart'
+import { limitPatch, poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingKey, type PoolingView } from '../../domain/pooling/state'
 import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
@@ -351,9 +352,11 @@ export interface ExplorerViewProps {
   // only" come through Text's own handlers, which the page points at the pooling rules.
   pooling?: PoolingView
   onPool?(key: 'batch' | 'len', value: string): void
+  // Their E2EL limit (D157), on the chart bar; null: the field was emptied. With a typed figure, the address it was
+  // typed on.
+  onLimit?(limit: number | null, typedAt?: string): void
 }
 const NOTHING_TO_DO = () => {}
-const NO_IDENTITIES: ReadonlyMap<string, SeriesIdentity> = new Map()
 // Text's parts draw nothing while Embedding or Rerank is shown (Resolved's `line`).
 const POOLING_SHOWN = ''
 
@@ -420,6 +423,7 @@ function Resolved({
   onNotice = NOTHING_TO_DO,
   pooling,
   onPool = NOTHING_TO_DO,
+  onLimit = NOTHING_TO_DO,
 }: { scenario: ExplorerScenario } & Omit<ExplorerViewProps, 'state'>) {
   // A model of a rebuilt task with no fixed-length shape draws nothing: the old page's words (explorer.js:261), so the
   // main column does not wait for a pair that cannot come (Codex, task 11). On Embedding and Rerank, Text's parts are
@@ -436,7 +440,7 @@ function Resolved({
   // chart's words when it draws nothing.
   const params = useMemo(() => (s.custom && line === undefined ? parameterRows(waitingFor(shown, compare) ? [] : (shown?.runs ?? []), s.custom) : []), [s.custom, line, shown, compare])
   const chart = useShownChart(s, shown, compare, loaded, ctx, rackKw, index)
-  const identities = useMemo(() => new Map<string, SeriesIdentity>(chart.series.map((x) => [x.id, x.identity])), [chart])
+  const identities = useMemo(() => (pooling ? poolIdentities(pooling) : new Map<string, SeriesIdentity>(chart.series.map((x) => [x.id, x.identity]))), [chart, pooling])
   const pick = s.view === 'runs' && line === undefined ? shown?.pick : undefined
   const drawerModel = line === undefined && runs.state === 'ready' && !waitingFor(shown, compare) ? drawerOf(shown, loaded, drawer, s.shape, selected, ctx, s.metrics) : undefined
   const drawerRuns = useMemo(() => {
@@ -504,14 +508,14 @@ function Resolved({
   )
   // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title; the
   // Export menu at its end (D71).
-  const chartBar = (end?: React.ReactNode) => <ChartBar bar={metricBar(pooling ?? s)} onMetric={onY} onX={onX} onOption={onOption} end={end} />
+  const chartBar = (end?: React.ReactNode) => <ChartBar bar={metricBar(pooling ?? s)} onMetric={onY} onX={onX} onOption={onOption} onLimit={onLimit} at={at} end={end} />
   const use = settingUse(pooling ?? s)
   const textOnly = pooling === undefined ? textOnlyRow(s) : undefined
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
   )
   // Embedding and Rerank (D153, D154): Request and Input length in Shape's place; Compare holds the run list alone,
-  // with no view switch and no Reference run. The swatches come with the chart (task 3).
+  // with no view switch and no Reference run; each ticked run's swatch is its line's colour, by the chart's own rule.
   const modelGroup =
     pooling === undefined ? (
       <ModelScenarioGroup scenario={s} use={use} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />
@@ -538,7 +542,7 @@ function Resolved({
         children: {
           model: modelGroup,
           compare: pooling ? (
-            <RunList pick={pooling.pick} identities={NO_IDENTITIES} exactHref={exactHref} onTick={onTick} onNewestOnly={onNewestOnly} />
+            <RunList pick={pooling.pick} identities={identities} exactHref={exactHref} onTick={onTick} onNewestOnly={onNewestOnly} />
           ) : (
             <CompareGroup
               view={s.view}
@@ -561,7 +565,7 @@ function Resolved({
     <div data-resolved={JSON.stringify(pooling ? poolingFacts(pooling) : facts(s, shown))}>
       <SidePage title={TITLE} controls={controls}>
         {pooling !== undefined ? (
-          <PoolingMain view={pooling} runs={runs} bar={chartBar()} refreshing={refreshing} />
+          <PoolingMain view={pooling} runs={runs} generated={generated} bar={chartBar()} refreshing={refreshing} />
         ) : line !== undefined ? (
           <PageEmpty title={line} />
         ) : (
@@ -1057,6 +1061,7 @@ export function ExplorerPage(): React.JSX.Element {
       onNotice={toast}
       pooling={pooling}
       onPool={(key, value) => pool(key)(value)}
+      onLimit={(limit, typedAt) => pooled && typedHere(typedAt, hrefWith({})) && apply(limitPatch(pooled, limit, typedAt !== undefined))}
     />
   )
 }

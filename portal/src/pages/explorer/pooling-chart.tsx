@@ -1,0 +1,147 @@
+// Embedding and Rerank's chart card (slice 8 task 3, D156-D158, D163): the kit's ParetoChart with the props Text's chart
+// panel gives it, the metric against concurrency, and the caption under it. A sibling of chart-panel.tsx, not that panel:
+// Text's takes the SLO, its multiple and the three basis lines, none of which these tasks have. Every number and
+// word comes from domain/pooling (chart.ts, words.ts). What waits for kit 0.3.0 is in kit-stand-ins.ts.
+import { ParetoChart, type ParetoChartLabels } from '@furiosa-ai/ui-kit/components'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { Loadable, LoadedRun } from '../../data'
+import { formatNumber, joinUnits } from '../../domain/format'
+import { poolChart, poolChartFacts, poolLines } from '../../domain/pooling/chart'
+import { POOL_SETTING, POOL_X } from '../../domain/pooling/kit-stand-ins'
+import type { PoolingView } from '../../domain/pooling/state'
+import { poolCaption, poolHead, poolMethod } from '../../domain/pooling/words'
+import { MethodNote, PageEmpty, PageFailed, Panel, PanelCaption } from '../../shell'
+import './pooling-chart.css'
+
+// What the chart's place shows (D163): the files on their way, nothing ticked, or the runs.
+export type PoolChartState = 'loading' | 'none' | 'ready'
+export function poolChartState(s: PoolingView, runs: Loadable<ReadonlyMap<string, LoadedRun>>['state']): PoolChartState {
+  if (!s.drawn.length) return 'none'
+  return runs === 'ready' ? 'ready' : 'loading'
+}
+
+export const NO_RUN_TICKED = 'No run ticked.'
+const NOTHING: ReadonlyMap<string, LoadedRun> = new Map()
+
+// The chart's whole height, read from the room the style sheet keeps for it (.pooling-chart-room). The kit's own height
+// grows by a row of names whenever the legend needs one more, as the limit's name does, and pushes the grid down; given
+// a height, it takes that row from the plot instead (D168). undefined before the first layout, and on a narrow page,
+// where the room is none and the kit's own height is used: there the names would leave the plot too little.
+function useRoom(room: RefObject<HTMLElement | null>, mounted: boolean): number | undefined {
+  const [height, setHeight] = useState(0)
+  useLayoutEffect(() => {
+    const el = room.current
+    if (!mounted || !el) return
+    const read = () => setHeight(Math.round(el.clientHeight))
+    read()
+    const watch = new ResizeObserver(read)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [room, mounted])
+  return height || undefined
+}
+
+export interface PoolingChartProps {
+  view: PoolingView
+  runs: Loadable<ReadonlyMap<string, LoadedRun>>
+  // data/index.json's `generated` stamp.
+  generated: string
+  // The chart bar (ChartBar on metricBar): the metric, and the E2EL limit while it takes one.
+  bar: ReactNode
+  // Some files are still on their way and the lines already in are drawn.
+  refreshing: boolean
+}
+
+export function PoolingChart({ view: s, runs, generated, bar, refreshing }: PoolingChartProps): React.JSX.Element {
+  const head = poolHead(s)
+  const state = poolChartState(s, runs.state)
+  const room = useRef<HTMLSpanElement>(null)
+  const height = useRoom(room, runs.state !== 'failed')
+  const loaded = runs.state === 'ready' ? runs.value : NOTHING
+  const lines = useMemo(() => poolLines(s, loaded), [s, loaded])
+  const chart = useMemo(() => poolChart(s, lines, loaded), [s, lines, loaded])
+  const facts = useMemo(() => JSON.stringify(poolChartFacts(s, lines, chart)), [s, lines, chart])
+  const method = useMemo(() => poolMethod(s), [s])
+  const caption = useMemo(() => poolCaption(s, lines, loaded, generated), [s, lines, loaded, generated])
+  const yAxis = useMemo(() => ({ title: s.metric.label, ...(chart.yMax === undefined ? {} : { max: chart.yMax }) }), [s.metric, chart.yMax])
+  const labels = useMemo<ParetoChartLabels>(
+    () => ({ readout: (v) => `At concurrency ${Number(v.toFixed(1))}`, unit: s.metric.unit, ratio: s.metric.label, empty: chart.empty, loading: 'Loading chart' }),
+    [s.metric, chart.empty],
+  )
+  if (runs.state === 'failed' && s.drawn.length > 0) {
+    return (
+      <Panel title={head.title} description={head.line} bar={bar} raised>
+        <PageFailed message={runs.message} />
+      </Panel>
+    )
+  }
+  // `data-pool-facts`, not Text's `data-facts`: the checks take a chart with that one to be Text's, with its basis lines.
+  return (
+    <Panel
+      title={head.title}
+      description={<span data-basis="1">{head.line}</span>}
+      bar={bar}
+      raised
+      busy={state === 'loading'}
+      note={
+        method.length > 0 ? (
+          <MethodNote>
+            {method.map((line, i) => (
+              <span key={i}>{joinUnits(line)}</span>
+            ))}
+          </MethodNote>
+        ) : undefined
+      }
+    >
+      <div className="pooling-chart-figure">
+        <div className="pooling-chart" data-pool-chart={state} aria-busy={refreshing || undefined} {...(state === 'ready' ? { 'data-pool-facts': facts } : {})}>
+          <span ref={room} className="pooling-chart-room" aria-hidden="true" />
+          {state === 'none' ? (
+            <PageEmpty title={NO_RUN_TICKED} />
+          ) : (
+            <ParetoChart
+              series={chart.series}
+              x={POOL_X}
+              y={yAxis}
+              palette="coloured"
+              markers
+              setting={POOL_SETTING}
+              better={chart.better}
+              formatValue={formatNumber}
+              height={height}
+              labels={labels}
+              loading={state === 'loading'}
+            />
+          )}
+        </div>
+      </div>
+      {state !== 'none' && (
+        <PanelCaption data-chart-caption="">
+          {[
+            <span key="runs" data-caption="runs">
+              {caption.runs.map((r, i) => (
+                <span key={r.id}>
+                  {i > 0 && ', '}
+                  <span data-pool-run={r.id}>{r.text}</span>
+                </span>
+              ))}
+              . {caption.failed}
+            </span>,
+            <span key="dates" data-caption="dates">
+              {caption.dates}
+            </span>,
+            ...(caption.colour === undefined ? [] : [<span key="colour" data-chart-note="colour">{caption.colour}</span>]),
+            // Last, its place kept on every metric while any metric brings it (D158, D168): nothing under it moves.
+            ...(caption.room === undefined
+              ? []
+              : [
+                  <span key="overlap" className="pooling-chart-overlap" data-chart-note="overlap" data-room={caption.room}>
+                    <span>{caption.overlap}</span>
+                  </span>,
+                ]),
+          ]}
+        </PanelCaption>
+      )}
+    </Panel>
+  )
+}

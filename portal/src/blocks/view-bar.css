@@ -12,6 +12,11 @@
 .view-bar-select {
   inline-size: calc(var(--ui-space-48) + var(--ui-space-4));
 }
+/* A number field's width in the row, set here for the same reason: room for its two buttons and a figure such as
+ * "0.0025". */
+.view-bar-number {
+  inline-size: calc(var(--ui-space-32) + var(--ui-space-4));
+}
 /* ui-kit-gap: a Switch that takes a control's height in a row of labelled controls (kit ask candidate, task 11b).
  * An on/off choice's box (ViewBarSwitch, F27): as tall as the bar's other controls, the kit's Switch at its start and
  * centred in that height, so its label sits level with the others' and its middle with theirs. The Switch keeps its own

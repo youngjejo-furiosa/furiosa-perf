@@ -84,4 +84,14 @@ describe('metricBar on Embedding and Rerank', () => {
     expect(bar.rows).toEqual([])
     expect(pooled({ task: 'embedding' }).metric.groups[0]?.choices.map((c) => c.value)).toEqual(['tok', 'reqps', 'e2el50', 'e2el99', 'duration'])
   })
+  it('the E2EL limit on the three lower-is-better metrics alone, empty until one is asked (D157, D168)', () => {
+    for (const task of ['embedding', 'rerank']) {
+      for (const y of ['e2el50', 'e2el99', 'duration']) {
+        expect(pooled({ task, y }).limit, `${task} ${y}`).toEqual({ label: 'E2EL limit (s)', value: null })
+        expect(pooled({ task, y, eslo: '0.02' }).limit, `${task} ${y}`).toEqual({ label: 'E2EL limit (s)', value: 0.02 })
+      }
+      for (const y of ['tok', 'seq', 'reqps']) expect(pooled({ task, y, eslo: '0.02' }), `${task} ${y}`).not.toHaveProperty('limit')
+    }
+    expect(metricBar(scenario({ y: 'ttft50' }))).not.toHaveProperty('limit')
+  })
 })

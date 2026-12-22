@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-// Embedding and Rerank in Explorer's frame (slice 8 task 2; D151-D155, D163, D168): the address, the column, the bar,
-// the head, the states and `#embed`. The chart's place is a stand-in box until task 3 (`data-pool-chart`). Run by
+// Embedding and Rerank in Explorer's frame (slice 8 tasks 2 and 3; D151-D158, D163, D168): the address, the column, the
+// bar, the head, the states, `#embed` and the chart (its place says what it shows: `data-pool-chart`). Run by
 // `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
 // explorerApp). With `--set six`, on the six set's site (served by browser-checks.mjs beside the main one), its own
 // parts; every verdict then starts "six: ". Exit 1 on any FAIL.
@@ -21,7 +21,20 @@
 //   selects   no select cuts its words at 1440 or 1280, on either task: every option's words fit its trigger
 //   boxes     at 1440 x 900 and 1280 x 720, the boxes of Task, Model, the scenario row, the Compare card's top and the
 //             metric select across task changes (Text, Embedding, Rerank) and metric changes: 0 px
+//   still     with a limit set, every metric of each task in turn: the same boxes, the limit field's while it is drawn, and
+//             the top of the card under the chart: 0 px, also where the overlap sentence comes and goes
+//   chart     every metric of each task: each point in the chart's blob is the served file's, read again (12 digits), a
+//             failed or unmeasured one absent; each line's stroke is D39's colour for its run and its swatch's in the run
+//             list; no line is dashed
+//   limit     the E2EL limit field and its line on the three lower-is-better metrics alone, right after the metric; a
+//             typed limit replaces the entry and survives a reload; the line is flat and on the plot; no value is cut
+//   readout   by keyboard: the read-out opens, its multiples the first RNGD run over each other line, on show with three
+//             runs at 1440 and 1280
+//   note      "How this is calculated": three lines, the RPS sent on queries alone; the caption's words
+//   empty     Rerank at 4096: "Every run failed at this input length", with its reason, and no limit line alone
 // Six set (s8-embed, s8-one, s8-rerank):
+//   chart     as above: six runs, three of them RNGD and three RTX PRO 6000, a failed point between two measured ones
+//   still     as above, on six runs
 //   exact     an exact link still draws a run after a newer measurement of it is listed; a ticked ID of another model
 //             or none on the site named above the chart
 //   onelen    a model measured without 512 shows its first length by default
@@ -33,9 +46,9 @@ import { explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes']
-const SIX_PARTS = ['exact', 'onelen', 'selects']
-const READY = () => !!document.querySelector('[data-pool-chart="ready"], [data-pool-chart="none"]')
+const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'limit', 'readout', 'note', 'empty']
+const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart']
+const READY = () => !!document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="none"]')
 const TEXT_READY = () => !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
 
 await run(async () => {
@@ -413,6 +426,328 @@ await run(async () => {
           !moved.length && Object.values(first).every((v) => v !== null), moved.length ? moved : { steps: seen.length, boxes: first })
         await page.close()
       }
+    }
+
+    // ---- the chart's own helpers -------------------------------------------------------------------------------------
+    const METRICS = { embedding: ['tok', 'reqps', 'e2el50', 'e2el99', 'duration'], rerank: ['tok', 'seq', 'reqps', 'e2el50', 'e2el99', 'duration'] }
+    const LOWER = ['e2el50', 'e2el99', 'duration']
+    /** @type {Map<string, Promise<any>>} */
+    const files = new Map()
+    const servedRun = (/** @type {string} */ id) => {
+      if (!files.has(id)) files.set(id, fetch(new URL(`data/runs/${encodeURIComponent(id)}.json`, app.base)).then((r) => r.json()))
+      return /** @type {Promise<any>} */ (files.get(id))
+    }
+    const blob = async (/** @type {Page} */ page) => JSON.parse((await page.locator('[data-pool-chart]').getAttribute('data-pool-facts')) ?? 'null')
+    // Six runs at one request: every run of s8-embed but the older measurement and H100's.
+    const sixRuns = () => index.runs.filter((r) => r.model === 's8-embed' && !r.hw.startsWith('H100') && !String(r.date).startsWith('2026-11-28')).map((r) => r.id)
+    const SIX_HASH = () => `#explorer?task=embedding&model=s8-embed&view=runs&on=${encodeURIComponent(sixRuns().join('~'))}`
+
+    // ---- still --------------------------------------------------------------------------------------------------------
+    if (parts.includes('still')) {
+      for (const [w, h] of [[1440, 900], [1280, 720]]) {
+        /** @type {unknown[]} */
+        const moved = []
+        let steps = 0
+        let overlaps = 0
+        const seenOverlap = new Set()
+        const starts = set === 'six' ? [['embedding', SIX_HASH()]] : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['rerank', '#explorer?task=rerank']]
+        for (const [task, hash] of starts) {
+          const page = await open(`${hash}&eslo=0.02`, w, h)
+          /** @type {Record<string, string>} */
+          const first = {}
+          const words = await page.evaluate(() => [...document.querySelectorAll('[role="toolbar"] [role="listbox"] [role="option"]')].map((o) => o.textContent ?? ''))
+          const names = words.length ? words : (/** @type {string} */ (task) === 'rerank' ? ['Total TPS', 'Pairs / s', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'] : ['Total TPS', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'])
+          for (const y of ['', ...names]) {
+            if (y) await choose(page, 'Y axis · metric', y)
+            const now = await page.evaluate(() => {
+              const main = document.querySelector('.side-page-main')
+              const scrolled = main?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0
+              const r = (/** @type {Element | null | undefined} */ e, whole = true) => {
+                if (!e) return null
+                const b = e.getBoundingClientRect()
+                const top = main?.contains(e) ? b.top + scrolled : b.top
+                return (whole ? [b.left, top, b.width, b.height] : [b.left, top]).map((v) => Math.round(v * 2) / 2).join(',')
+              }
+              const group = document.querySelector('[data-group="model"]')
+              const grid = document.querySelector('[data-pool-grid]')?.closest('[data-slot="card"]')
+              return {
+                overlap: (document.querySelector('[data-chart-note="overlap"]')?.textContent ?? '') !== '',
+                boxes: {
+                  task: r(group?.querySelector('[data-slot="toggle-group"]')),
+                  model: r(group?.querySelector('[role="combobox"]')),
+                  row: r(group?.querySelector('[data-slot="grid"]')),
+                  compareTop: r(document.querySelector('[data-group="compare"] [data-slot="card-header"]')),
+                  metric: r(document.querySelector('[role="toolbar"] [role="combobox"]')),
+                  limit: r(document.querySelector('[data-control="eslo"]')),
+                  head: r(document.querySelector('[data-pool-chart]')?.closest('[data-slot="card"]')?.querySelector('h2'), false),
+                  gridCard: r(grid, false),
+                },
+              }
+            })
+            steps++
+            if (now.overlap) overlaps++
+            seenOverlap.add(now.overlap)
+            for (const [k, v] of Object.entries(now.boxes)) {
+              if (v === null) {
+                if (k !== 'limit') moved.push({ at: `${hash.slice(0, 60)} ${y}`, control: k, missing: true })
+              } else if (first[k] === undefined) first[k] = v
+              else if (first[k] !== v) moved.push({ at: `${hash.slice(0, 60)} ${y}`, control: k, from: first[k], to: v })
+            }
+          }
+          if (first.limit === undefined) moved.push({ at: hash, control: 'limit', missing: true })
+          await page.close()
+        }
+        verdict(`still at ${w} x ${h} with a limit set, no control and no card moves on any metric change${set === 'six' ? ', on six runs' : ', the overlap sentence coming and going'} (0 px)`,
+          !moved.length && (set === 'six' || seenOverlap.size === 2), moved.length ? moved : { steps, overlaps })
+      }
+    }
+
+    // ---- chart --------------------------------------------------------------------------------------------------------
+    if (parts.includes('chart')) {
+      const states = set === 'six'
+        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ['rerank', '#explorer?task=rerank&model=s8-rerank']]
+        : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&batch=16'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['embedding', '#explorer?task=embedding&model=s5-one-batch'], ['rerank', '#explorer?task=rerank'], ['rerank', '#explorer?task=rerank&batch=50&len=1024']]
+      /** @type {string[]} */
+      const badValues = []
+      /** @type {string[]} */
+      const badColours = []
+      /** @type {string[]} */
+      const badWords = []
+      let overlapped = 0
+      let points = 0
+      let absent = 0
+      let lines = 0
+      let sixColours
+      for (const [task, hash] of /** @type {['embedding' | 'rerank', string][]} */ (states)) {
+        const page = await open(hash)
+        for (const y of METRICS[task]) {
+          await page.goto(app.base + `${hash}&y=${y}`)
+          await page.waitForFunction((want) => JSON.parse(document.querySelector('[data-pool-chart]')?.getAttribute('data-pool-facts') ?? '{}').y === want, y, { timeout: 15000 })
+          await settle(page)
+          const f = await blob(page)
+          const r = await facts(page)
+          const where = `${hash.slice(0, 70)} ${y}`
+          if (f?.y !== y || JSON.stringify(f.series.map((/** @type {any} */ x) => x.run)) !== JSON.stringify(r.drawn)) badValues.push(`${where}: draws ${f?.y} of ${f?.series.length} runs`)
+          /** @type {[number, number][][]} */
+          const curves = []
+          for (const line of f.series) {
+            const file = await servedRun(line.run)
+            const want = oracle.poolCurveOf(file, { len: f.len, batch: f.batch, y })
+            curves.push(want)
+            const same = want.length === line.points.length && want.every((/** @type {[number, number]} */ p, /** @type {number} */ i) => p[0] === line.points[i][0] && p[0] === line.points[i][1] && oracle.agree(p[1], line.points[i][2]))
+            if (!same) badValues.push(`${where} ${line.name}: ${JSON.stringify(line.points)}, source ${JSON.stringify(want)}`)
+            points += want.length
+            absent += oracle.poolFailuresOf(file, { len: f.len, batch: f.batch }).points - want.length
+          }
+          const drawn = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id))
+          const colours = oracle.poolColoursOf(drawn)
+          // The two sentences: as many runs named as share a line, or a colour, by the served files and D39's rule.
+          const said = await page.evaluate(() => ['overlap', 'colour'].map((k) => document.querySelector(`[data-chart-note="${k}"]`)?.textContent ?? ''))
+          const named = (/** @type {string} */ t) => (t.split(/ have the same values here| are drawn in the same colour/).join('').match(/ ×\d+/g) ?? []).length
+          const twins = oracle.sameLines(curves).flat().length
+          const shared = colours.filter((/** @type {string} */ c) => colours.filter((/** @type {string} */ o) => o === c).length > 1).length
+          if (twins) overlapped++
+          if (named(said[0] ?? '') !== twins || named(said[1] ?? '') !== shared) badWords.push(`${where}: ${twins} the same, ${shared} in a shared colour; said ${JSON.stringify(said)}`)
+          const seen = await page.evaluate((/** @type {{ colours: string[], series: { run: string, brand: boolean, points: unknown[] }[] }} */ a) => {
+            const host = /** @type {HTMLElement} */ (document.querySelector('[data-pool-chart]'))
+            const probe = document.createElement('span')
+            host.append(probe)
+            const resolved = a.colours.map((c) => {
+              probe.style.color = c
+              return getComputedStyle(probe).color
+            })
+            probe.remove()
+            const paths = [...host.querySelectorAll('.ui-pareto-chart-curve')].map((p) => ({ stroke: getComputedStyle(p).stroke, dash: getComputedStyle(p).strokeDasharray }))
+            const inPaint = a.series.map((x, i) => ({ ...x, i })).filter((x) => x.points.length)
+            const painted = [...inPaint.filter((x) => x.brand), ...inPaint.filter((x) => !x.brand)].reverse()
+            return {
+              paths: paths.length,
+              expected: painted.length,
+              dashed: paths.filter((p) => p.dash !== 'none').length,
+              strokes: painted.map((x, k) => ({ run: x.run, want: resolved[x.i], got: paths[k]?.stroke })),
+              swatches: a.series.map((x, i) => {
+                const key = document.querySelector(`.run-list-row[data-run="${x.run}"] .series-swatch`)
+                return { run: x.run, want: resolved[i], got: key ? getComputedStyle(key).backgroundColor : null }
+              }),
+            }
+          }, { colours, series: f.series })
+          lines += seen.paths
+          if (seen.paths !== seen.expected || seen.dashed) badColours.push(`${where}: ${seen.paths} lines of ${seen.expected}, ${seen.dashed} dashed`)
+          for (const c of [...seen.strokes, ...seen.swatches]) if (c.want !== c.got) badColours.push(`${where} ${c.run.slice(0, 40)}: ${c.got}, not ${c.want}`)
+          if (r.drawn.length === 6 && !sixColours) sixColours = f.series.map((/** @type {any} */ x, /** @type {number} */ i) => `${x.name} ${colours[i]}`)
+        }
+        await page.close()
+      }
+      verdict('chart every point drawn is the served file\'s to 12 digits, on every metric; a failed or unmeasured one is absent, never zero', !badValues.length && points > 0 && (set === 'main' || absent > 0), badValues.length ? badValues : { points, absent })
+      verdict('chart the overlap sentence names the runs whose values are the same at every concurrency and no other, the shared-colour sentence those in one colour', !badWords.length && overlapped > 0, badWords.length ? badWords : { overlapped })
+      verdict('chart each line is solid, in its run\'s colour by D39, and so is its swatch in the run list', !badColours.length && lines > 0, badColours.length ? badColours : { lines, ...(sixColours ? { sixColours } : {}) })
+    }
+
+    // ---- limit --------------------------------------------------------------------------------------------------------
+    if (parts.includes('limit')) {
+      /** @type {string[]} */
+      const bad = []
+      /** @type {unknown[]} */
+      const cuts = []
+      for (const task of /** @type {const} */ (['embedding', 'rerank'])) {
+        for (const y of METRICS[task]) {
+          // Below every value, among them, and far above.
+          for (const eslo of ['0.0001', '0.02', '50']) {
+            const page = await open(`#explorer?task=${task}&y=${y}&eslo=${eslo}`)
+            const f = await blob(page)
+            const seen = await page.evaluate(() => {
+              const bar = document.querySelector('[role="toolbar"]')
+              const svg = /** @type {SVGSVGElement} */ (document.querySelector('[data-pool-chart] svg'))
+              const axis = [...svg.querySelectorAll('.ui-pareto-chart-tick')].map((t) => ({ text: t.textContent ?? '', x: Number(t.getAttribute('x')), y: Number(t.getAttribute('y')) }))
+              const box = svg.getBoundingClientRect()
+              return {
+                labels: [...(bar?.querySelectorAll('label') ?? [])].map((l) => l.textContent),
+                value: /** @type {HTMLInputElement | null} */ (bar?.querySelector('[role="spinbutton"]'))?.value ?? null,
+                names: [...svg.querySelectorAll('.ui-pareto-chart-name, [class*="legend-name"]')].map((t) => t.textContent),
+                curves: [...svg.querySelectorAll('.ui-pareto-chart-curve')].map((p) => {
+                  const b = p.getBoundingClientRect()
+                  return { stroke: getComputedStyle(p).stroke, top: b.top - box.top, bottom: b.bottom - box.top, height: b.height }
+                }),
+                dots: [...svg.querySelectorAll('.ui-pareto-chart-marker')].length,
+                plotTop: Math.min(...axis.map((t) => t.y)),
+              }
+            })
+            const where = `${task} ${y} ${eslo}`
+            const lower = LOWER.includes(y)
+            const field = seen.labels.join('|') === (lower ? 'Y axis · metric|E2EL limit (s)' : 'Y axis · metric')
+            const name = `E2EL limit ${eslo} s`
+            if (!field || (lower ? seen.value !== eslo : seen.value !== null)) bad.push(`${where}: bar ${JSON.stringify(seen.labels)}, value ${seen.value}`)
+            if ((f.limit !== null) !== lower || seen.names.includes(name) !== lower) bad.push(`${where}: limit ${JSON.stringify(f.limit)}, names ${JSON.stringify(seen.names)}`)
+            if (seen.curves.length !== f.series.length + (lower ? 1 : 0)) bad.push(`${where}: ${seen.curves.length} lines`)
+            if (lower) {
+              if (f.limit.value !== Number(eslo) || f.limit.points.some((/** @type {number[]} */ p) => p[1] !== Number(eslo))) bad.push(`${where}: ${JSON.stringify(f.limit)}`)
+              if (seen.names[seen.names.length - 1] !== name) bad.push(`${where}: the limit is not last: ${JSON.stringify(seen.names)}`)
+            }
+            // No value is cut: an axis end, where one is given, is above every value; every line drawn lies in the plot.
+            const highest = Math.max(...f.series.flatMap((/** @type {any} */ l) => l.points.map((/** @type {number[]} */ p) => p[2])), f.limit?.value ?? 0)
+            const above = f.yMax === null || f.yMax > highest
+            // The plot starts 12 px above the axis's end; nothing drawn may pass it.
+            const outside = seen.curves.filter((c) => c.top < 10)
+            if (!above || outside.length) cuts.push({ where, yMax: f.yMax, highest, outside })
+            await page.close()
+          }
+        }
+      }
+      verdict('limit "E2EL limit (s)" and its line are there on E2EL p50, E2EL p99 and Run duration alone, right after the metric, the line last and named with its value', !bad.length, bad.length ? bad : 'every metric, three limits')
+      verdict('limit the Y axis cuts no value, whatever the limit', !cuts.length, cuts.length ? cuts : 'every metric, three limits')
+
+      const page = await open('#explorer?task=embedding&y=e2el50')
+      const field = page.getByRole('spinbutton', { name: 'E2EL limit (s)' })
+      const before = await at(page)
+      const empty = { value: await field.inputValue(), limit: (await blob(page)).limit }
+      await field.fill('0.0125')
+      await field.press('Enter')
+      await settle(page)
+      const typed = await at(page)
+      const reloaded = await reload(page)
+      const kept = { value: await field.inputValue(), limit: (await blob(page)).limit?.value, asked: reloaded.limit }
+      await field.fill('')
+      await field.press('Enter')
+      await settle(page)
+      const cleared = await at(page)
+      await page.locator('[role="toolbar"]').getByRole('button', { name: 'Increase' }).click()
+      await settle(page)
+      const stepped = query((await at(page)).hash).eslo
+      verdict('limit a typed limit replaces the entry and survives a reload; emptying the field removes it; + starts it at 0.01',
+        empty.value === '' && empty.limit === null && typed.length === before.length && query(typed.hash).eslo === '0.0125' && kept.value === '0.0125' && kept.limit === 0.0125 && query(cleared.hash).eslo === undefined && stepped === '0.01',
+        { empty, typed, kept, cleared, stepped })
+      await page.close()
+    }
+
+    // ---- readout ------------------------------------------------------------------------------------------------------
+    if (parts.includes('readout')) {
+      /** @type {Record<string, unknown>} */
+      const saw = {}
+      let ok = true
+      for (const [task, y, eslo, width] of /** @type {const} */ ([['embedding', 'tok', '', 1440], ['embedding', 'tok', '', 1280], ['embedding', 'e2el50', '&eslo=0.02', 1440], ['rerank', 'seq', '', 1440], ['rerank', 'e2el99', '', 1280]])) {
+        const page = await open(`#explorer?task=${task}&y=${y}${eslo}`, width)
+        await page.locator('[role="toolbar"] [role="combobox"]').focus()
+        let reached = false
+        for (let i = 0; i < 12 && !reached; i++) {
+          await page.keyboard.press('Tab')
+          reached = await page.evaluate(() => document.activeElement?.matches('[data-pool-chart] svg') ?? false)
+        }
+        await page.waitForTimeout(300)
+        const card = await page.evaluate(() => {
+          const c = document.querySelector('[data-pool-chart] .ui-pareto-chart-card')
+          const line = (/** @type {Element} */ e) => ({ name: e.querySelector('[class*="card-row-name"]')?.textContent ?? '', value: e.querySelector('[class*="card-value"]')?.textContent ?? '' })
+          return {
+            // With a limit there are four lines: the card is taller than the plot, and the kit shows its strip instead,
+            // which gives the first multiple alone (a kit gap, pooling-chart.css). The card's figures are still read.
+            shown: c?.hasAttribute('data-shown') ? 'card' : 'strip',
+            strip: document.querySelector('[data-pool-chart] .ui-pareto-chart-strip [data-closing] [class*="card-value"]')?.textContent ?? null,
+            title: c?.querySelector('.ui-pareto-chart-card-title')?.textContent ?? null,
+            ratios: [...(c?.querySelector('.ui-pareto-chart-card-ratio')?.querySelectorAll('[class*="card-row"]') ?? [])].filter((e) => e.querySelector('[class*="card-value"]')).map(line),
+          }
+        })
+        if (shots) await page.screenshot({ path: join(shots, `explorer-${task}-${y}-readout-${width}.png`) })
+        const f = await blob(page)
+        const higher = oracle.POOL_METRIC_FACTS[y].higher
+        // The read-out opens at the first concurrency: each value there is the point's own.
+        const all = [...f.series.map((/** @type {any} */ l) => ({ name: l.name, v: l.points[0][2] })), ...(f.limit ? [{ name: f.limit.name, v: f.limit.value }] : [])]
+        const base = all[0]
+        const want = all.slice(1).map((o) => ({ name: higher ? `${base.name} ÷ ${o.name}` : `${o.name} ÷ ${base.name}`, value: `${(higher ? base.v / o.v : o.v / base.v).toFixed(1)}×` }))
+        const good = reached && card.shown === (eslo ? 'strip' : 'card') && card.strip === want[0]?.value && card.title === 'At concurrency 1' && base.name.startsWith('RNGD') && JSON.stringify(card.ratios) === JSON.stringify(want)
+        ok &&= good
+        saw[`${task} ${y} ${width}`] = good ? card : { reached, card, want }
+        await page.close()
+      }
+      verdict('readout opens by keyboard, its multiples the first RNGD run over each other line, turned so above 1 is better, on show with three runs at 1440 and 1280', ok, saw)
+
+      // The first thing done on a fresh page: one move of the pointer into the plot. The card's brand row is in a face
+      // nothing else on the page uses; unless it is loaded with the chart, the row wraps, the card reads 20 px too
+      // tall, and the kit shows its strip until the pointer moves again.
+      /** @type {Record<string, unknown>} */
+      const first = {}
+      for (const width of [1440, 1280]) {
+        const page = await open('#explorer?task=embedding', width)
+        const box = await page.locator('[data-pool-chart] svg').first().boundingBox()
+        if (box) await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2)
+        await page.waitForTimeout(300)
+        first[width] = await page.evaluate(() => (document.querySelector('[data-pool-chart] .ui-pareto-chart-card')?.hasAttribute('data-shown') ? 'card' : 'strip'))
+        await page.close()
+      }
+      verdict('readout the first move of the pointer on a fresh page shows the card with its multiples, with three runs', Object.values(first).every((x) => x === 'card'), first)
+    }
+
+    // ---- note ---------------------------------------------------------------------------------------------------------
+    if (parts.includes('note')) {
+      /** @type {string[]} */
+      const bad = []
+      for (const [hash, task, batch] of /** @type {[string, string, number][]} */ ([['#explorer?task=embedding', 'embedding', 1], ['#explorer?task=embedding&batch=16', 'embedding', 16], ['#explorer?task=rerank', 'rerank', 10]])) {
+        for (const y of METRICS[/** @type {'embedding' | 'rerank'} */ (task)]) {
+          const page = await open(`${hash}&y=${y}`)
+          const seen = await page.evaluate(() => ({
+            note: [...document.querySelectorAll('[data-method-lines] .method-note-body > *')].map((l) => l.textContent ?? ''),
+            caption: document.querySelector('[data-chart-caption]')?.textContent ?? '',
+            runs: [...document.querySelectorAll('[data-chart-caption] [data-pool-run]')].map((r) => r.getAttribute('data-pool-run')),
+          }))
+          const want = oracle.poolNoteFactsOf(task, batch, y)
+          const text = seen.note.join(' ')
+          if (seen.note.length !== 3 || /RPS sent:/.test(text) !== want.rpsSent || /wait in the server/.test(text) !== want.wait || /fell behind/.test(text) !== want.behind || /query rows|·/.test(text)) bad.push(`${hash} ${y}: ${text}`)
+          if (!seen.caption.includes('Failed points are left off the lines.') || !/Data as of \d+ \w+ \d{4}\./.test(seen.caption) || JSON.stringify(seen.runs) !== JSON.stringify((await facts(page)).drawn)) bad.push(`${hash} ${y} caption: ${seen.caption}`)
+          await page.close()
+        }
+      }
+      verdict('note three lines, the RPS sent, the wait and the falling behind said for queries alone; the caption names the runs, the failed points and the dates', !bad.length, bad.length ? bad : '16 states')
+    }
+
+    // ---- empty --------------------------------------------------------------------------------------------------------
+    if (parts.includes('empty')) {
+      const page = await open('#explorer?task=rerank&len=4096&y=e2el50&eslo=0.02')
+      const seen = await page.evaluate(() => ({
+        words: document.querySelector('[data-pool-chart]')?.textContent ?? '',
+        lines: document.querySelectorAll('[data-pool-chart] .ui-pareto-chart-curve').length,
+      }))
+      verdict('empty every run failed: said in the plot with the one reason, and no limit line alone',
+        seen.words.replace(/\s+/g, '').includes("Everyrunfailedatthisinputlength:inputlongerthanthemodel'slimit.") && seen.lines === 0 && (await blob(page)).limit === null, seen)
+      if (shots) await fullShot(page, { path: join(shots, 'explorer-rerank-4096-failed-1440.png') })
+      await page.close()
     }
 
     // ---- exact (six) --------------------------------------------------------------------------------------------

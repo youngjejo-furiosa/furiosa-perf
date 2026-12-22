@@ -9,6 +9,8 @@ import { poolingView, readPooling, resolvePooling } from '../../domain/pooling/s
 import { powerFigures, serverPower } from '../../domain/server-power'
 import { decodeRunFile } from '../../data/point'
 import type { RunFile } from '../../data/types'
+import POOL_INDEX from '../../data/samples/pooling-index.sample.json'
+import POOL_FILES from '../../data/samples/pooling-runs.sample.json'
 import runsSample from '../../data/samples/explorer-runs.sample.json'
 import { createFakeWindow } from '../../settings/fake-window'
 import { createSettingsStore } from '../../settings/store'
@@ -285,6 +287,34 @@ describe('ExplorerView', () => {
     const none = drawPooled({ task: 'rerank', view: 'runs', on: '' })
     expect(none).toMatch(/data-pool-chart="none"/)
     expect(none.split('side-page-main')[1] ?? '').toContain('No run ticked.')
+  })
+
+  // Slice 8 task 3 (D156-D158): the chart, on the run files the site serves (pooling-runs.sample.json).
+  describe('Embedding and Rerank’s chart', () => {
+    const files = new Map(Object.entries(POOL_FILES.main as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)]))
+    const pool = (settings: Record<string, string>) => {
+      const p = resolvePooling(POOL_INDEX.main as unknown as SiteIndex, readPooling(settings))
+      if (!p) throw new Error('no pooling view')
+      const v = poolingView(p, files)
+      return { v, html: renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={{ state: 'ready', value: files }} compare={undefined} shown={undefined} power={powerFigures(settings)} ctx={CTX} pooling={v} {...NOOP} />) }
+    }
+    it('its blob, its note of three lines, its caption with a name for each run drawn', () => {
+      const { v, html } = pool({ task: 'embedding', y: 'e2el50', eslo: '0.02' })
+      const f = JSON.parse((/data-pool-chart="ready"[^>]*data-pool-facts="([^"]*)"/.exec(html)?.[1] ?? 'null').replace(/&quot;/g, '"'))
+      expect(f.series.map((x: { run: string }) => x.run)).toEqual(ids(v.drawn))
+      expect(f.limit).toMatchObject({ name: 'E2EL limit 0.02 s', value: 0.02 })
+      expect(/<div class="method-note-body">(.*?)<\/div>/.exec(html)?.[1]?.match(/<span>/g)).toHaveLength(3)
+      expect([...html.matchAll(/data-pool-run="([^"]*)"/g)].map((m) => m[1])).toEqual(ids(v.drawn))
+      expect(html).toContain('Failed points are left off the lines.')
+    })
+    it('each ticked run’s swatch in the list has its line’s colour', () => {
+      const { v, html } = pool({ task: 'embedding', model: 's5-embed' })
+      const f = JSON.parse((/data-pool-chart="ready"[^>]*data-pool-facts="([^"]*)"/.exec(html)?.[1] ?? 'null').replace(/&quot;/g, '"'))
+      const column = html.split('side-page-main')[0] ?? ''
+      const keys = [...column.matchAll(/class="series-swatch"[^>]*style="background-color:([^"]*)"/g)].map((m) => m[1])
+      expect(v.drawn.length).toBeGreaterThan(1)
+      expect([...keys].sort()).toEqual(f.series.map((x: { color: string }) => x.color).sort())
+    })
   })
 
   it('says so when the site has no task, as the old page does (explorer.js:261)', () => {

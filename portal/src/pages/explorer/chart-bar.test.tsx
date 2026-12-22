@@ -228,4 +228,15 @@ describe('ChartBar on Embedding and Rerank', () => {
     expect(list).not.toContain('data-slot="select-separator"')
     expect(h).toMatch(new RegExp(`<button [^>]*id="${labelFor(h, 'Y axis · metric')}"[^>]*>.*?RPS`))
   })
+  // Slice 8 task 3 (D157, D168): the limit comes last before the actions, so nothing moves when it comes or goes.
+  it('the E2EL limit right after the metric on the three lower-is-better metrics, with the figure asked; on no other', () => {
+    for (const y of ['e2el50', 'e2el99', 'duration']) {
+      const h = pooled({ task: 'embedding', y, eslo: '0.0125' })
+      expect(along(h), y).toEqual(['Y axis · metric', 'E2EL limit (s)', 'EXPORT'])
+      expect(h).toMatch(/data-control="eslo"/)
+      expect(h).toMatch(/value="0.0125"/)
+    }
+    expect(pooled({ task: 'embedding', y: 'e2el50' })).toMatch(/placeholder="None"/)
+    for (const y of ['tok', 'reqps']) expect(along(pooled({ task: 'embedding', y, eslo: '0.02' })), y).toEqual(['Y axis · metric', 'EXPORT'])
+  })
 })

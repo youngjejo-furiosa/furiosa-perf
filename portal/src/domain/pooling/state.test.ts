@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RunSummary, SiteIndex } from '../../data/types'
 import { tickPatch } from '../explorer/run-list'
-import { poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingScenario } from './state'
+import { LIMIT_STEP, limitPatch, poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingScenario } from './state'
 
 let seq = 0
 const run = (o: Partial<RunSummary> & Pick<RunSummary, 'hw' | 'n' | 'ver'>): RunSummary => {
@@ -213,5 +213,21 @@ describe('poolExactLink: the link to these exact runs (D152, C-61)', () => {
   it('writes the limit when one is asked, and none otherwise', () => {
     expect(poolExactLink({ task: 'embedding', eslo: '0.5' }, at({ task: 'embedding', eslo: '0.5' })).eslo).toBe('0.5')
     expect(poolExactLink({ task: 'embedding', eslo: 'x' }, at({ task: 'embedding', eslo: 'x' })).eslo).toBeUndefined()
+  })
+})
+
+describe('limitPatch: the E2EL limit field (D152, D157)', () => {
+  it('a limit above zero is written, zero, below or an emptied field removes it; each replaces; no change writes nothing', () => {
+    const none = at({ task: 'embedding', y: 'e2el50' })
+    const set = at({ task: 'embedding', y: 'e2el50', eslo: '0.02' })
+    expect(limitPatch(none, 0.02, true)).toEqual({ patch: { eslo: 0.02 }, history: 'replace' })
+    expect(limitPatch(set, 0.05, true)).toEqual({ patch: { eslo: 0.05 }, history: 'replace' })
+    for (const v of [null, 0, -1]) expect(limitPatch(set, v, true)).toEqual({ patch: { eslo: null }, history: 'replace' })
+    expect(limitPatch(set, 0.02, true)).toBeUndefined()
+    for (const v of [null, 0]) expect(limitPatch(none, v, true)).toBeUndefined()
+  })
+  it('a press of + in the empty field starts at one step, not at zero, which is no limit', () => {
+    expect(limitPatch(at({ task: 'embedding', y: 'e2el50' }), 0, false)).toEqual({ patch: { eslo: LIMIT_STEP }, history: 'replace' })
+    expect(limitPatch(at({ task: 'embedding', y: 'e2el50', eslo: '0.01' }), 0, false)).toEqual({ patch: { eslo: null }, history: 'replace' })
   })
 })

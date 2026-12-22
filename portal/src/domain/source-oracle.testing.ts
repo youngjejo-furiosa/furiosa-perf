@@ -402,3 +402,106 @@ export function poolingSelectionOf(
     ticked: listed.filter((r) => (any ? named.includes(r.id) : r.ver === top.get(r.hw))).map((r) => r.id),
   }
 }
+
+// ---- Embedding and Rerank's chart (slice 8 task 3, D155-D158) -------------------------------------------------------------
+
+/** The metrics Embedding and Rerank draw, by the address's `y`: name, unit, which way is better. */
+export const POOL_METRIC_FACTS: Readonly<Record<string, { name: string; higher: boolean }>> = {
+  tok: { name: 'Total TPS', higher: true },
+  seq: { name: 'Pairs / s', higher: true },
+  reqps: { name: 'RPS', higher: true },
+  e2el50: { name: 'E2EL p50 (s)', higher: false },
+  e2el99: { name: 'E2EL p99 (s)', higher: false },
+  duration: { name: 'Run duration (s)', higher: false },
+}
+
+/** A run file as the site serves it. */
+export interface ServedRun {
+  cols: readonly string[]
+  rows: readonly (readonly unknown[])[]
+}
+
+const POOL_COLUMN: Readonly<Record<string, string>> = {
+  seq: 'Sequence Throughput(seq/s)',
+  reqps: 'Request Throughput(req/s)',
+  e2el50: 'Median E2EL(s)',
+  e2el99: 'P99 E2EL(s)',
+  duration: 'active_s',
+}
+
+/** The rows a run recorded at one input length and request size, by column name, in the file's order. */
+function poolRows(run: ServedRun, at: { len: number; batch: number }): Record<string, unknown>[] {
+  return run.rows
+    .map((row) => Object.fromEntries(run.cols.map((c, i) => [c, row[i]])))
+    .filter((r) => r['Input Tokens'] === at.len && (r['Inputs per Request'] ?? 1) === at.batch)
+}
+
+/** Whether a recorded row counts as measured: not said to have failed, a request completed, and some throughput. */
+const poolMeasured = (r: Record<string, unknown>) =>
+  (!('ok' in r) || r.ok === true) && r.completed !== 0 && (Number(r['Total Throughput(tok/s)']) > 0 || Number(r['Sequence Throughput(seq/s)']) > 0)
+
+/**
+ * The line a run draws: [concurrency, value] in order of concurrency, read from the served file. A concurrency
+ * recorded twice is read at its first record. A failed point, or one with no value, is left out, never zero. Total TPS
+ * is the server's total, or, where it reports none (Rerank), pairs per second times the pair's length.
+ */
+export function poolCurveOf(run: ServedRun, at: { len: number; batch: number; y: string }): [number, number][] {
+  const seen = new Set<unknown>()
+  const out: [number, number][] = []
+  for (const r of poolRows(run, at)) {
+    const conc = r.Concurrent
+    if (seen.has(conc)) continue
+    seen.add(conc)
+    if (!poolMeasured(r)) continue
+    const total = Number(r['Total Throughput(tok/s)'])
+    const pairs = Number(r['Sequence Throughput(seq/s)'])
+    const v = at.y === 'tok' ? (total > 0 ? total : pairs * at.len) : r[POOL_COLUMN[at.y] as string]
+    if (typeof v === 'number' && Number.isFinite(v)) out.push([Number(conc), v])
+  }
+  return out.sort((a, b) => a[0] - b[0])
+}
+
+/** What a run recorded there that isn't drawn: how many concurrencies it has, and the reasons its failed ones give. */
+export function poolFailuresOf(run: ServedRun, at: { len: number; batch: number }): { points: number; reasons: (string | undefined)[] } {
+  const seen = new Set<unknown>()
+  const rows = poolRows(run, at).filter((r) => !seen.has(r.Concurrent) && seen.add(r.Concurrent))
+  return { points: rows.length, reasons: rows.filter((r) => !poolMeasured(r)).map((r) => (r.fail_reason ? String(r.fail_reason) : undefined)) }
+}
+
+/**
+ * The colour of each run drawn (D39), in the order given: the kit's token. One colour for each hardware: RNGD red, H100
+ * the first hue, RTX the second, H200 the third, any other the fourth. In each, the first run at its hardware's newest
+ * version drawn has the full colour; every other run the second shade.
+ */
+export function poolColoursOf(runs: readonly RunSummary[]): string[] {
+  const HUE: Readonly<Record<string, string>> = { rngd: 'brand', h100: '1', rtx: '2', h200: '3', other: '4' }
+  const taken = new Set<string>()
+  return runs.map((r) => {
+    const hue = HUE[familyOf(r.hw)] as string
+    const older = runs.some((o) => o.hw === r.hw && olderFirst(o.ver, r.ver) > 0)
+    const full = !older && !taken.has(hue)
+    if (full) taken.add(hue)
+    return `var(--ui-color-chart-${hue}${full ? '' : '-second'})`
+  })
+}
+
+/** The runs drawn over one another: groups of two or more whose lines have the same points, in the order given. */
+export function sameLines(curves: readonly (readonly (readonly [number, number])[])[]): number[][] {
+  const groups: number[][] = []
+  curves.forEach((c, i) => {
+    if (!c.length) return
+    const twin = groups.find((g) => {
+      const o = curves[g[0] as number] as readonly (readonly [number, number])[]
+      return o.length === c.length && o.every((p, k) => p[0] === c[k]?.[0] && p[1] === c[k]?.[1])
+    })
+    if (twin) twin.push(i)
+    else groups.push([i])
+  })
+  return groups.filter((g) => g.length > 1)
+}
+
+/** What "How this is calculated" must and must not say for a task, request size and metric (embed.js:33-47, 148-152). */
+export function poolNoteFactsOf(task: string, batch: number, y: string): { rpsSent: boolean; wait: boolean; behind: boolean; pairLength: boolean } {
+  const queries = task === 'embedding' && batch === 1
+  return { rpsSent: queries, wait: queries && y.startsWith('e2el'), behind: queries && y === 'duration', pairLength: task === 'rerank' && y === 'tok' }
+}

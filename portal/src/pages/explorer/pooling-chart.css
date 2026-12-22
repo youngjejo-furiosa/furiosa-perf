@@ -1,0 +1,61 @@
+/* Embedding and Rerank's chart (slice 8 task 3): its place is never lower than the kit ParetoChart with a one-row
+ * legend, at the figure's own width (a container query, as chart-figure.css), so nothing under it moves while the files
+ * load, when no run is ticked, or when the kit writes the names on the plot instead of in a legend: 12 px above the
+ * plot; the plot, 400 px from 1,200 px wide, else 36.1 % of the width less 92 px, never under 240 px, a whole pixel as
+ * the kit rounds it; 58 px of axis and title under it; and the legend's 16 px gap and 23 px row. From 640 px wide the chart
+ * is exactly this high (pooling-chart.tsx useRoom), more rows of names taking from the plot, and the plot is 322 px at
+ * least.
+ * ui-kit-gap: the read-out's strip gives one multiple. The kit shows its card, which has them all, only where the plot is
+ * as tall as the card, 319 px with three runs; with more lines it shows a strip under the chart, which has the first. */
+.pooling-chart-figure {
+  container-type: inline-size;
+}
+.pooling-chart {
+  display: grid;
+  align-items: start;
+  --pooling-chart-plot: 240px;
+  --pooling-chart-room: calc(12px + round(nearest, clamp(var(--pooling-chart-plot), (100cqi - 92px) * 0.361, 400px), 1px) + 58px + 39px);
+  min-block-size: var(--pooling-chart-room);
+}
+.pooling-chart > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+.pooling-chart-room {
+  overflow: hidden;
+  visibility: hidden;
+}
+/* ui-kit-gap: the kit sizes its read-out card before the card's own font is in. The brand's row is in Medium, which
+ * nothing else on the page uses, so on the first reading it wraps in the fallback font, the card reads 20 px too tall,
+ * and the strip shows instead. Written here, never shown, the face loads with the chart. */
+.pooling-chart-room::before {
+  content: "RNGD ×4 0123456789 ÷";
+  position: absolute;
+  font-family: var(--ui-font-sans);
+  font-weight: var(--ui-font-weight-medium);
+}
+@container (min-width: 640px) {
+  .pooling-chart {
+    --pooling-chart-plot: 322px;
+  }
+  .pooling-chart-room {
+    block-size: var(--pooling-chart-room);
+  }
+}
+.pooling-chart[data-pool-chart="none"] {
+  align-items: stretch;
+}
+
+/* The overlap sentence over the room of the longest one another metric brings (chart.ts overlapRoom), which is laid out
+ * and never shown, so choosing a metric moves nothing under the chart (D168). */
+.pooling-chart-overlap {
+  display: grid;
+}
+.pooling-chart-overlap > *,
+.pooling-chart-overlap::after {
+  grid-area: 1 / 1;
+}
+.pooling-chart-overlap::after {
+  content: attr(data-room);
+  visibility: hidden;
+}

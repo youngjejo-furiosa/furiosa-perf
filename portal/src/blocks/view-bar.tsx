@@ -42,6 +42,8 @@ import { Fragment, useId, useState, type ReactNode } from 'react'
 import type { SelectControl } from '../domain/controls'
 import { ChipRow, type ChipOption } from './chip-row'
 import { NO_CHOICE } from './control-select'
+import { EVERY_DIGIT } from './server-power-fields'
+import { TypedNumberField } from './typed-number-field'
 import './hidden-text.css'
 import './view-bar.css'
 
@@ -164,6 +166,31 @@ export function ViewBarSelect({ label, value, onValueChange, children, marker, d
           {reason}
         </span>
       )}
+    </Field>
+  )
+}
+
+export interface ViewBarNumberProps {
+  label: string
+  // null: the field is empty, and `placeholder` shows.
+  value: number | null
+  step: number
+  placeholder?: string
+  // The address the field is drawn on, and the one a figure was typed on (TypedNumberField).
+  at: string | undefined
+  onValueChange(value: number | null, typedAt?: string): void
+  // Written on the field as `data-control`, for the checks.
+  marker?: string
+}
+
+// A figure of zero or more (slice 8, D157: Embedding and Rerank's E2EL limit): the kit's NumberField at a fixed width, its
+// label above it, every digit shown as typed.
+export function ViewBarNumber({ label, value, step, placeholder, at, onValueChange, marker }: ViewBarNumberProps): React.JSX.Element {
+  const id = useId()
+  return (
+    <Field className="view-bar-item">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <TypedNumberField className="view-bar-number" data-control={marker} formatOptions={EVERY_DIGIT} id={id} min={0} step={step} placeholder={placeholder} value={value} at={at} onValueChange={onValueChange} />
     </Field>
   )
 }
