@@ -88,23 +88,30 @@ export interface PoolCaption {
 }
 export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], loaded: ReadonlyMap<string, LoadedRun>, generated: string): PoolCaption {
   const names = poolRunNames(s)
-  const days = s.drawn.map((r) => measuredDay(r.date))
-  const dated = days.filter((d) => d !== undefined)
-  const undated = names.filter((_, i) => days[i] === undefined)
-  const asOf = measuredDay(generated)
-  const dates = [
-    dated.length ? `${dated.length > 1 ? 'Runs' : 'Run'} measured ${dayList(dated)}.` : undefined,
-    undated.length ? `No date recorded for ${nameList(undated, 'or')}.` : undefined,
-    asOf ? `Data as of ${dayList([asOf])}.` : undefined,
-  ]
   return {
     runs: s.drawn.map((r, i) => ({ id: r.id, text: names[i] as string })),
     failed: FAILED_LEFT_OFF,
-    dates: dates.filter((x) => x !== undefined).join(' '),
+    dates: poolDates(s.drawn.map((r, i) => ({ date: r.date, name: names[i] as string })), generated),
     colour: colourNote(lines, 'no-batches', POOL_SEPARATOR),
     overlap: overlapNote(lines),
     room: overlapRoom(s, loaded),
   }
+}
+
+// "Runs measured 3 Nov and 10 Nov 2026. Data as of 14 Dec 2026.", a run with no date named: the caption's, and the CSV's
+// for its one run (export.ts).
+export function poolDates(runs: readonly { date: string | null | undefined; name: string }[], generated: string): string {
+  const days = runs.map((r) => measuredDay(r.date))
+  const dated = days.filter((d) => d !== undefined)
+  const undated = runs.filter((_, i) => days[i] === undefined).map((r) => r.name)
+  const asOf = measuredDay(generated)
+  return [
+    dated.length ? `${dated.length > 1 ? 'Runs' : 'Run'} measured ${dayList(dated)}.` : undefined,
+    undated.length ? `No date recorded for ${nameList(undated, 'or')}.` : undefined,
+    asOf ? `Data as of ${dayList([asOf])}.` : undefined,
+  ]
+    .filter((x) => x !== undefined)
+    .join(' ')
 }
 
 // The chart's name for a screen reader, in the kit's own words for it, but for two things: the lines' names, which hold

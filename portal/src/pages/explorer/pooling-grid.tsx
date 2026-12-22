@@ -1,9 +1,9 @@
 // Embedding and Rerank's second card (slice 8 task 4, D159), where Text has Batches: the Run select on its bar, then every
 // length × concurrency of that run on the chart's metric (length-grid.tsx), and under it what each multiple compares. One
 // card through loading, failure and the grid, so the select keeps its place and its focus. Beside the select, "Open this
-// run" opens the run drawer on the grid's run (task 5, D161). The grid's cells are tab stops, so it is the card's last
-// thing. "Export CSV" (task 6) joins the bar with its job.
-import { Field, FieldLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@furiosa-ai/ui-kit/components'
+// run" opens the run drawer on the grid's run (task 5, D161), and at the bar's end "Export CSV" saves the table (task 6,
+// D162), as on Batches. The grid's cells are tab stops, so it is the card's last thing.
+import { Button, Field, FieldLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@furiosa-ai/ui-kit/components'
 import { useId, useMemo } from 'react'
 import { NO_CHOICE } from '../../blocks/control-select'
 import { LengthGrid } from '../../blocks/length-grid'
@@ -26,9 +26,13 @@ export interface PoolingGridProps extends Pick<PoolingChartProps, 'runHref' | 'o
   view: PoolingView
   runs: Loadable<ReadonlyMap<string, LoadedRun>>
   onRun(runId: string): void
+  // "Export CSV": whether the CSV can be written now, and what "Table as CSV" in the Export menu runs too. Without onCsv
+  // it is not drawn (a failed file: the chart's card drops its Export too).
+  csvReady?: boolean
+  onCsv?(): void
 }
 
-export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen }: PoolingGridProps): React.JSX.Element {
+export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen, csvReady = false, onCsv }: PoolingGridProps): React.JSX.Element {
   const loaded = runs.state === 'ready' ? runs.value : NOTHING
   const grid = useMemo(() => poolGrid(s, loaded), [s, loaded])
   const facts = useMemo(() => grid && JSON.stringify(poolGridFacts(s, grid)), [s, grid])
@@ -38,7 +42,16 @@ export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen }: Poolin
   // The run its link opens: none with no run ticked, or where the files failed, since the drawer needs the run's.
   const open = runs.state === 'failed' ? undefined : s.gridRun?.id
   const bar = (
-    <ViewBar label="Grid controls">
+    <ViewBar
+      label="Grid controls"
+      end={
+        onCsv && (
+          <Button type="button" variant="outline" data-control="csv" disabled={!csvReady} onClick={onCsv}>
+            Export CSV
+          </Button>
+        )
+      }
+    >
       <RunSelect
         runs={s.drawn.map((r, i) => ({ id: r.id, name: names[i] as string, identity: identities.get(r.id) as SeriesIdentity }))}
         value={s.gridRun?.id}

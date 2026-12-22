@@ -2,17 +2,15 @@
 // "Export CSV". The picture is made from the kit's own drawing, drawn once more off the screen at the file's width
 // (ExportStage), copied (export/copy-drawing.ts), laid out under the three basis lines (export/compose.ts), and saved
 // as SVG, or drawn on a canvas at twice the size with the page's fonts written in (export/files.ts, fonts.ts) and saved
-// as PNG. Every word in a file comes from domain/explorer/export.ts. What an action did is told by `onNotice` (a toast,
-// D75): a copied link, a copy refused, a picture that could not be made. A file that downloads says nothing.
+// as PNG. Every word in a file comes from domain/explorer/export.ts, or on Embedding and Rerank (slice 8 task 6) from
+// domain/pooling/export.ts; their picture also holds the E2EL limit's line, laid under the kit's drawing. What an action
+// did is told by `onNotice` (a toast, D75): a copied link, a copy refused, a picture that could not be made. A file that
+// downloads says nothing.
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { batchesCsv, csvName, pictureName, pictureText } from '../../domain/explorer/export'
-import type { Basis } from '../../domain/explorer/basis'
-import type { BatchesModel } from '../../domain/explorer/batches'
-import type { RackModel } from '../../domain/explorer/rack'
-import type { ExplorerScenario } from '../../domain/explorer/state'
+import type { PictureText } from '../../domain/explorer/export'
 import { composePicture, PICTURE, type PictureStyle, type TextType } from '../../export/compose'
-import { copyDrawing, findDrawing } from '../../export/copy-drawing'
+import { copyDrawing, findDrawing, findLimit, LIMIT_WORDS_HIDDEN } from '../../export/copy-drawing'
 import { canvasMeasure, pngOf, save } from '../../export/files'
 import { fontCss, type UsedFont } from '../../export/fonts'
 import './use-export.css'
@@ -29,21 +27,28 @@ export const NOTICES = {
   pictureFailed: { title: 'Could not make the picture', description: 'The chart could not be drawn for the file. Try again.', variant: 'error' },
 } as const satisfies Record<string, Notice>
 
-export interface ExportInputs {
-  scenario: ExplorerScenario
-  // The three basis lines as the chart's head shows them; none while the page draws no chart.
-  basis: Basis | undefined
-  // The same lines as the CSV has them: line 3 also names the server power the table's metric divides by (portal-orch,
-  // 14 Dec). Defaults to `basis`.
-  csvBasis?: Basis | undefined
-  // The rack chart while it is on.
-  rack: RackModel | undefined
-  // The lines under the chart, in the page's order (the text-only line, the shared-colour line).
-  notes: readonly (string | undefined)[]
+// The picture as the page it is on would have it: Text's from explorer/export.ts, Embedding and Rerank's from
+// pooling/export.ts.
+export interface PictureInput {
+  fileName(kind: 'png' | 'svg'): string
+  // The lines over the chart, the rack column's words and the lines under it.
+  text: PictureText
   // Whether the curve has a point to draw (the picture then needs the kit's curve in the drawing).
   curveDrawn: boolean
-  // Batches as shown, for the CSV.
-  batches: BatchesModel | undefined
+  // Whether the rack chart draws bars beside it.
+  bars?: boolean
+  // Embedding and Rerank's E2EL limit is set, so its line must be in the picture (slice 8 task 6): the portal's own
+  // drawing, which the kit's does not hold (limit-line.tsx, K12). No picture is made without it.
+  limit?: boolean
+  // What else the drawing is drawn with, where the words do not say it (Text's Y scale).
+  drawnWith?: string
+}
+
+export interface ExportInputs {
+  // None while the page draws no chart.
+  picture: PictureInput | undefined
+  // The table as shown; none while there is none.
+  csv: { fileName: string; text(): string } | undefined
   // Which files can be written now (exportReady).
   ready: { picture: boolean; csv: boolean }
   // The address Copy link copies (D75): the page's own, or in Pick runs… the link to these exact runs.
@@ -63,9 +68,11 @@ const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done
 // The most frames the off-screen drawing is given to reach the file's width (about two seconds).
 const MAX_FRAMES = 120
 
-// The off-screen box once the kit's charts in it are laid out at its width: the curve's `svg` as wide as its box, and
-// the bars' too while they are drawn. How many frames it took is kept on the box, for the browser check (question 1).
-async function laidOut(ref: RefObject<HTMLDivElement | null>, bars: boolean): Promise<HTMLDivElement> {
+// The off-screen box once the kit's charts in it are laid out at its width: the curve's `svg` as wide as its box, the
+// bars' too while they are drawn, and the limit's line placed on that curve while one is set. How many frames it took is
+// kept on the box, for the browser check (question 1).
+async function laidOut(ref: RefObject<HTMLDivElement | null>, bars: boolean, limit: boolean): Promise<HTMLDivElement> {
+  let missing = "the kit's chart was not laid out"
   for (let n = 1; n <= MAX_FRAMES; n++) {
     await frame()
     const box = ref.current
@@ -75,11 +82,15 @@ async function laidOut(ref: RefObject<HTMLDivElement | null>, bars: boolean): Pr
       return !!at && !!drawn && Number(drawn.getAttribute('width')) === at.clientWidth
     }
     if (box && fits('curve', 'svg.ui-pareto-chart-svg') && (!bars || fits('rack', 'svg.ui-bar-chart-svg'))) {
-      box.dataset.frames = String(n)
-      return box
+      const curve = box.querySelector<SVGSVGElement>('[data-stage="curve"] svg.ui-pareto-chart-svg')
+      if (!limit || (curve && findLimit(box, curve))) {
+        box.dataset.frames = String(n)
+        return box
+      }
+      missing = 'a limit is set, but its line was not placed'
     }
   }
-  throw new Error(`the kit's chart was not laid out off the screen in ${MAX_FRAMES} frames`)
+  throw new Error(`${missing} off the screen in ${MAX_FRAMES} frames`)
 }
 
 const px = (v: string) => Number.parseFloat(v) || 0
@@ -113,8 +124,8 @@ function pictureStyle(box: HTMLElement): PictureStyle {
 // what the drawing is drawn with. The page keeps drawing while the picture waits for the fonts and the layout, so a
 // reader's change in that time would put one chart's words over another chart's drawing; a change refuses the picture.
 function said(x: ExportInputs): string {
-  const words = x.basis === undefined ? null : pictureText(x.basis, x.rack, x.notes)
-  return JSON.stringify([pictureName(x.scenario, x.rack, 'svg'), x.scenario.yScale, x.curveDrawn, words])
+  const p = x.picture
+  return JSON.stringify(p === undefined ? null : [p.fileName('svg'), p.drawnWith, p.curveDrawn, p.bars, p.limit, p.text])
 }
 
 export function useExport(inputs: ExportInputs): ExportActions {
@@ -127,27 +138,31 @@ export function useExport(inputs: ExportInputs): ExportActions {
 
   const picture = useCallback(async (kind: 'png' | 'svg') => {
     const i = now.current
-    const basis = i.basis
-    if (!i.ready.picture || basis === undefined || busy.current) return
+    const asked = i.picture
+    if (!i.ready.picture || asked === undefined || busy.current) return
     busy.current = true
     setStaging(true)
     try {
-      const rack = i.rack
-      const bars = rack !== undefined && rack.bars.length > 0
+      const bars = asked.bars === true
       await document.fonts.ready
-      const box = await laidOut(ref, bars)
-      const curve = copyDrawing(findDrawing(box.querySelector('[data-stage="curve"]') ?? box, 'curve', i.curveDrawn))
+      const box = await laidOut(ref, bars, asked.limit === true)
+      const drawing = findDrawing(box.querySelector('[data-stage="curve"]') ?? box, 'curve', asked.curveDrawn)
+      const curve = copyDrawing(drawing)
+      const line = asked.limit === true ? findLimit(box, drawing) : undefined
+      if (asked.limit === true && line === undefined) throw new Error('a limit is set, but its line is not on the chart')
+      const under = line && copyDrawing(line, LIMIT_WORDS_HIDDEN)
       const rackDrawing = bars ? copyDrawing(findDrawing(box.querySelector('[data-stage="rack"]') ?? box, 'bars', true)) : undefined
       if (said(now.current) !== said(i)) throw new Error('the chart changed while the picture was being made')
       const style = pictureStyle(box)
-      const made = composePicture(pictureText(basis, rack, i.notes), { curve, ...(rackDrawing ? { rack: rackDrawing } : {}) }, style, canvasMeasure(style.font))
-      const name = pictureName(i.scenario, rack, kind)
+      const made = composePicture(asked.text, { curve, ...(under ? { under } : {}), ...(rackDrawing ? { rack: rackDrawing } : {}) }, style, canvasMeasure(style.font))
+      const name = asked.fileName(kind)
       if (kind === 'svg') {
         save(name, new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${made.svg}`], { type: 'image/svg+xml' }))
         return
       }
       const used: UsedFont[] = [
         ...curve.fonts,
+        ...(under?.fonts ?? []),
         ...(rackDrawing?.fonts ?? []),
         ...[style.title, style.body, style.caption].map((t) => ({ family: style.font, weight: t.weight })),
       ]
@@ -163,9 +178,8 @@ export function useExport(inputs: ExportInputs): ExportActions {
 
   const csv = useCallback(() => {
     const i = now.current
-    const basis = i.csvBasis ?? i.basis
-    if (!i.ready.csv || i.batches === undefined || basis === undefined) return
-    save(csvName(i.scenario), new Blob([batchesCsv(basis, i.batches)], { type: 'text/csv;charset=utf-8' }))
+    if (!i.ready.csv || i.csv === undefined) return
+    save(i.csv.fileName, new Blob([i.csv.text()], { type: 'text/csv;charset=utf-8' }))
   }, [])
 
   const copyLink = useCallback(async () => {

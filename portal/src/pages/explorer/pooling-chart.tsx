@@ -14,6 +14,7 @@ import type { PoolingView } from '../../domain/pooling/state'
 import { poolCaption, poolChartName, poolHead, poolMethod } from '../../domain/pooling/words'
 import { MethodNote, PageEmpty, PageFailed, Panel, PanelCaption } from '../../shell'
 import { LimitLine } from './limit-line'
+import { ExportStage } from './use-export'
 import './pooling-chart.css'
 
 // What the chart's place shows (D163): the files on their way, nothing ticked, or the runs.
@@ -57,9 +58,11 @@ export interface PoolingChartProps {
   // (D161). A plain click is handed to onRunOpen, which opens it in the page.
   runHref(runId: string): string
   onRunOpen?(runId: string, event: React.MouseEvent<HTMLAnchorElement>): void
+  // While a picture is being made: where the chart is drawn once more, off the screen (use-export.tsx).
+  stage?: RefObject<HTMLDivElement | null>
 }
 
-export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHref, onRunOpen }: PoolingChartProps): React.JSX.Element {
+export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHref, onRunOpen, stage }: PoolingChartProps): React.JSX.Element {
   const head = poolHead(s)
   const state = poolChartState(s, runs.state)
   const room = useRef<HTMLSpanElement>(null)
@@ -83,6 +86,27 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
       </Panel>
     )
   }
+  // The limit's line and the kit's chart over it, as given: in the card at the height of its room, and while a picture is
+  // made, off the screen at the kit's own height for that width, however many rows of names it has (D73).
+  const drawing = (height: number | undefined) => (
+    <>
+      {chart.limit && <LimitLine limit={chart.limit} />}
+      <ParetoChart
+        aria-label={state === 'loading' ? undefined : name}
+        series={chart.series}
+        x={POOL_X}
+        y={yAxis}
+        palette="coloured"
+        markers
+        setting={POOL_SETTING}
+        better={chart.better}
+        formatValue={formatNumber}
+        height={height}
+        labels={labels}
+        loading={state === 'loading'}
+      />
+    </>
+  )
   // `data-pool-facts`, not Text's `data-facts`: the checks take a chart with that one to be Text's, with its basis lines.
   return (
     <Panel
@@ -107,23 +131,7 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
           {state === 'none' ? (
             <PageEmpty title={NO_RUN_TICKED} />
           ) : (
-            <>
-              {chart.limit && <LimitLine limit={chart.limit} />}
-              <ParetoChart
-                aria-label={state === 'loading' ? undefined : name}
-                series={chart.series}
-                x={POOL_X}
-                y={yAxis}
-                palette="coloured"
-                markers
-                setting={POOL_SETTING}
-                better={chart.better}
-                formatValue={formatNumber}
-                height={height}
-                labels={labels}
-                loading={state === 'loading'}
-              />
-            </>
+            drawing(height)
           )}
         </div>
       </div>
@@ -158,6 +166,7 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
           ]}
         </PanelCaption>
       )}
+      {stage && state === 'ready' && <ExportStage stage={stage} curve={<div className="pooling-chart-copy">{drawing(undefined)}</div>} />}
     </Panel>
   )
 }

@@ -23,8 +23,8 @@
 //   boxes     at 1440 x 900 and 1280 x 720, the boxes of Task, Model, the scenario row, the Compare card's top and the
 //             metric select across task changes (Text, Embedding, Rerank) and metric changes: 0 px
 //   still     with a limit set, every metric of each task in turn: the same boxes, the limit field's while it is drawn, and
-//             the top of the card under the chart, the Run select, "Open this run" and the grid's columns: 0 px, also where the overlap
-//             sentence comes and goes
+//             the top of the card under the chart, the Run select, "Open this run", Export, "Export CSV" and the grid's
+//             columns: 0 px, also where the overlap sentence comes and goes
 //   chart     every metric of each task: each point in the chart's blob is the served file's, read again (12 digits), a
 //             failed or unmeasured one absent; each line's stroke is D39's colour for its run and its swatch's in the run
 //             list; no line is dashed
@@ -47,7 +47,7 @@
 //   readout   by keyboard: the read-out opens, its multiples the first RNGD run over each other line, on show with three
 //             runs at 1440 and 1280
 //   note      "How this is calculated": three lines, the RPS sent on queries alone; the caption's words
-//   dots      the lists opened: every hardware's runs, the Model list, the four selects, the method note; the drawer on a
+//   dots      the lists opened: every hardware's runs, the Model list, the four selects, Export, the method note; the drawer on a
 //             query, an indexing, a Rerank and a failed point, with its Environment and its run list open
 //   empty     Rerank at 4096: "Every run failed at this input length", with its reason, and no limit line alone
 // Six set (s8-embed, s8-one, s8-rerank):
@@ -553,6 +553,8 @@ await run(async () => {
                   gridCard: r(grid, false),
                   runSelect: r(document.querySelector('[data-control="table"]')),
                   openRun: r(document.querySelector('[data-control="drawer"]')),
+                  exportMenu: r([...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] button')].find((b) => b.textContent === 'Export')),
+                  exportCsv: r(document.querySelector('[data-control="csv"]')),
                   columns: [...document.querySelectorAll('[data-pool-grid] thead th')].map((t) => {
                     const b = t.getBoundingClientRect()
                     return `${Math.round(b.left * 2) / 2}+${Math.round(b.width * 2) / 2}`
@@ -1513,6 +1515,10 @@ await run(async () => {
 
     // ---- dots ---------------------------------------------------------------------------------------------------------
     if (parts.includes('dots')) {
+      const openExport = async (/** @type {Page} */ page) => {
+        await page.getByRole('button', { name: 'Export', exact: true }).click()
+        await page.getByRole('menu', { name: 'Export' }).waitFor({ state: 'visible' })
+      }
       const hashes = set === 'six' ? [SIX_HASH(), '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding&y=e2el50&eslo=0.02', '#explorer?task=rerank']
       for (const hash of hashes) {
         const page = await open(`${hash}&newest=off`)
@@ -1532,6 +1538,9 @@ await run(async () => {
           await page.keyboard.press('Escape')
           await page.waitForTimeout(150)
         }
+        await openExport(page)
+        await readState(page)
+        await page.keyboard.press('Escape')
         // The read-out with the pointer in the plot, and the method note.
         const box = await page.locator('[data-pool-chart] [data-slot="pareto-chart"] svg').boundingBox()
         if (box) await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2)
@@ -1548,6 +1557,10 @@ await run(async () => {
       for (const hash of drawers) {
         const page = await open(hash)
         const { drawn } = await facts(page)
+        // The Export menu too: at Rerank's 4096, where every point failed, with its line saying why.
+        await openExport(page)
+        await readState(page)
+        await page.keyboard.press('Escape')
         await captionLink(page, drawn[drawn.length - 1]).click()
         await waitDrawer(page)
         const environment = page.locator('dialog.run-drawer').getByRole('button', { name: 'Environment' })

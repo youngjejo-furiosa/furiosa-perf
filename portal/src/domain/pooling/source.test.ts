@@ -5,7 +5,8 @@
 // Then the chart (task 3), on every model, request, length and metric of both sets: the values of every line, its
 // colour, the sentences under it and the method note, against the run files the site serves. Then the grid (task 4), on
 // the same states with every drawn run as its run: each cell, and each cell's tooltip. Then the drawer (task 5): every
-// run at every length, request and concurrency.
+// run at every length, request and concurrency. Then the CSV (task 6), on the grid's states: its cells, and what it says
+// under them.
 import { describe, expect, it } from 'vitest'
 import { decodeRunFile } from '../../data/point'
 import type { RunFile, SiteIndex } from '../../data/types'
@@ -15,6 +16,7 @@ import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConc
 import { swatchColor } from '../explorer/series'
 import { poolChart, poolChartFacts, poolLines } from './chart'
 import { poolDrawer } from './drawer'
+import { poolFiles } from './export'
 import { cellTip, poolGrid, poolGridFacts } from './grid'
 import { poolingView, readPooling, resolvePooling } from './state'
 import { poolCaption, poolMethod } from './words'
@@ -279,6 +281,54 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
   }, 30_000)
 
   // ---- the drawer (task 5) -------------------------------------------------------------------------------------------------
+  // A file's rows, read back by a reader of its own (RFC 4180).
+  const readCsv = (text: string): string[][] =>
+    text.replace(/^\uFEFF/, '').split('\r\n').slice(0, -1).map((line) => line === '' ? [''] : [...line.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].slice(0, line.endsWith(',') ? undefined : -1).map((m) => (m[1]?.startsWith('"') ? m[1].slice(1, -1).replace(/""/g, '"') : (m[1] ?? ''))))
+  it('the CSV: every cell the served point’s value, unrounded, "failed" for a failed one and empty for none; each reason, cut and missed load said for its own concurrencies', () => {
+    const count = { files: 0, values: 0, failed: 0, empty: 0, said: 0 }
+    for (const at of states)
+      for (const y of metricsOf(at.task))
+        for (const run of viewOf(at).drawn) {
+          const v = viewOf({ ...at, y, table: run.id })
+          const where = JSON.stringify({ ...at, y, table: run.id })
+          const rows = readCsv(poolFiles(v, loaded, index.generated, { files: 'ready', refreshing: false }).csv.text())
+          const batch = Number(at.batch)
+          const file = served[run.id] as ServedRun
+          const concs = poolConcurrenciesOf(v.drawn.map((r) => served[r.id] as ServedRun), batch)
+          const words = at.task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
+          expect([rows[0], rows[3], rows[4], rows[5]], where).toEqual([[`${at.model}, ${at.task === 'rerank' ? 'Rerank' : 'Embedding'}, ${words}`], [`Every length × concurrency: ${POOL_METRIC_FACTS[y]?.name}`], [''], ['Input length', ...concs.map((c) => `b${c}`)]])
+          const under = rows.slice(6 + v.lens.length).map((r) => r[0] ?? '')
+          let sentences = 0
+          v.lens.forEach((len, i) => {
+            const row = rows[6 + i] ?? []
+            expect([row[0], row.length], where).toEqual([`${len}`, concs.length + 1])
+            concs.forEach((conc, k) => {
+              const want = poolCellOf(file, { task: at.task, len, batch, conc, y })
+              const cell = row[k + 1] ?? ''
+              const point = `${where} ISL ${len} b${conc}: ${JSON.stringify(cell)}, source ${JSON.stringify(want)}`
+              if (want.kind === 'failed') expect(cell, point).toBe('failed')
+              else if (want.value === null) expect(cell, point).toBe('')
+              // To the source's own digits: a value the page would round is not.
+              else expect(cell !== '' && agree(Number(cell), want.value), point).toBe(true)
+              count[want.kind === 'failed' ? 'failed' : want.value === null ? 'empty' : 'values']++
+              const says = [
+                want.kind === 'failed' && `Failed${want.reason ? `: ${want.reason.replace(/\.$/, '')}` : ''}.`,
+                want.fellTo !== undefined && `The server answered ${written(want.fellTo)} of the ${conc} requests sent each second.`,
+                want.cutTo !== undefined && `The server cut each text to ${want.cutTo} tokens.`,
+              ].filter((x) => x !== false)
+              const own = under.filter((l) => l.startsWith(`ISL ${len} at `) && (l.includes(' at every concurrency. ') || new RegExp(` b${conc}\\b`).test(l.slice(0, l.indexOf('. ')))))
+              expect(own.map((l) => l.slice(l.indexOf('. ') + 2)).sort(), point).toEqual(says.sort())
+              sentences += says.length
+            })
+          })
+          expect(under.filter((l) => l !== '').length > 0, where).toBe(sentences > 0)
+          count.said += sentences
+          count.files++
+        }
+    expect(Math.min(count.values, count.failed, count.said)).toBeGreaterThan(0)
+    if (name === 'six') expect(count.empty).toBeGreaterThan(0)
+  }, 30_000)
+
   it('the drawer: every figure of every run at every length, request and concurrency, once each; the rate sent on queries alone, the cut only where there is one, a failed point its reason', () => {
     const count = { drawers: 0, figures: 0, sent: 0, cut: 0, failed: 0, failedMarked: 0, nothing: 0 }
     const covered = new Set<string>()

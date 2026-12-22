@@ -18,8 +18,9 @@ import { inflateSync } from 'node:zlib'
 // gradient's generated id one place on in the 10 drawings with an arrow (the method note's Popover in the chart's head
 // mounts before the chart); and again at task 7 (explorer-exports-fr1t7), whose only change was that id two places on in
 // the 2 drawings on Output TPS (the Batches bar's "Copy all metrics" now mounts with the card, before the chart's arrow;
-// "More" no longer mounts on the others).
-export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-fr1t7')
+// "More" no longer mounts on the others); and again at slice 8 task 6 (explorer-exports-s8t6), which adds the 13 files of
+// Embedding and Rerank (19-22) and changes none of the 59 before them.
+export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-s8t6')
 
 // ---- the plan (tooling task 2; the Codex review of tooling task 1b, #12) -------------------------------------------
 // The count of files a full comparison reaches, and their names, written by hand in tests/exports-plan.txt, apart from

@@ -9,7 +9,7 @@ import { LENGTH_LABEL, lengthOption, requestOption } from '../../domain/pooling/
 import type { PoolingKey, PoolingView } from '../../domain/pooling/state'
 import type { PoolRow } from './model-scenario-group'
 import { PoolingChart, type PoolingChartProps } from './pooling-chart'
-import { PoolingGrid } from './pooling-grid'
+import { PoolingGrid, type PoolingGridProps } from './pooling-grid'
 import { GoneRuns } from './run-list'
 
 export function poolRow(s: PoolingView | Omit<PoolingView, 'concs'>, onChange: (key: 'batch' | 'len', value: string) => void): PoolRow {
@@ -20,18 +20,18 @@ export function poolRow(s: PoolingView | Omit<PoolingView, 'concs'>, onChange: (
   }
 }
 
-export interface PoolingMainProps extends PoolingChartProps {
+export interface PoolingMainProps extends PoolingChartProps, Pick<PoolingGridProps, 'csvReady' | 'onCsv'> {
   // The grid's run chosen (`table`).
   onGridRun(runId: string): void
 }
 
-export function PoolingMain({ onGridRun, ...props }: PoolingMainProps): React.JSX.Element {
+export function PoolingMain({ onGridRun, csvReady, onCsv, ...props }: PoolingMainProps): React.JSX.Element {
   const s = props.view
   return (
     <>
       <GoneRuns asked={s.pick.ticked.length + s.pick.gone.length} gone={s.pick.gone} />
       <PoolingChart {...props} />
-      <PoolingGrid view={s} runs={props.runs} onRun={onGridRun} runHref={props.runHref} onRunOpen={props.onRunOpen} />
+      <PoolingGrid view={s} runs={props.runs} onRun={onGridRun} runHref={props.runHref} onRunOpen={props.onRunOpen} csvReady={csvReady} onCsv={onCsv} />
     </>
   )
 }

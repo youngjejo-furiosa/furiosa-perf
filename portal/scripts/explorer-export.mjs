@@ -46,6 +46,11 @@
 //             the figures depend on (server power, rack power, the formula and its parameters, image tokens, the
 //             scaling). Its three lines equal the screen's, character for character. The PNG is twice its size and not
 //             one colour; with --shots both are kept for the orchestrator to read without the page
+//   pooling   (slice 8 task 6; D162) Embedding and Rerank: seven views saved each way. The picture's head, conditions,
+//             legend, line colours and notes are the page's, no control's words in it; the E2EL limit's line, the portal's
+//             own drawing, is in it at its value by the file's own ticks, and no picture is saved without it; the CSV's
+//             cells are the served file's (source-oracle.testing.ts); the names; when each item is off and why; one
+//             picture at 1440 and 375; Copy link; no "·"
 //
 //   node scripts/explorer-export.mjs [--base <url>] [--only menu,svg] [--shots dir]
 //   --shots also saves task 11's pictures and the exported files into dir.
@@ -102,7 +107,7 @@ await run(async () => {
   const shots = shotsArg ? resolve(shotsArg) : undefined
   if (shots) mkdirSync(shots, { recursive: true })
   const only = arg('--only')
-  const parts = only ? only.split(',') : ['guard', 'menu', 'svg', 'png', 'size', 'csv', 'csvpower', 'link', 'blocked', 'toast', 'loading', 'inert', 'releases', 'rack', 'empty', 'exact', 'race', 'gate']
+  const parts = only ? only.split(',') : ['guard', 'menu', 'svg', 'png', 'size', 'csv', 'csvpower', 'link', 'blocked', 'toast', 'loading', 'inert', 'releases', 'rack', 'empty', 'exact', 'race', 'gate', 'pooling']
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -871,6 +876,271 @@ await run(async () => {
       verdict(`gate ${g.name}: the SVG alone says what was compared, on which release and when; its three lines are the screen's; the PNG is twice its size and not flat`, r.error === null && missing.length === 0 && lines && pngOk, { file: svgFile.name, png: png.name, missing, lines: lines ? 'equal' : { file: r.lines, screen: seen.lines, differs: seen.differs }, size: { svg: ss, png: ps, flat } })
       await close(page)
     }
+  }
+
+  if (parts.includes('pooling')) {
+    const oracle = await app.load('/src/domain/source-oracle.testing.ts')
+    const generated = (await (await fetch(new URL('data/index.json', app.base))).json()).generated
+    const day = new Date(generated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+    const unquote = (/** @type {string} */ c) => (c.startsWith('"') ? c.slice(1, -1).replace(/""/g, '"') : c)
+    const settlePool = async (/** @type {Page} */ page) => {
+      await page.waitForFunction(() => !!document.querySelector('[data-pool-facts] [data-slot="pareto-chart"]:not([aria-busy])') && !document.querySelector('[data-pool-chart][aria-busy="true"]'), null, { timeout: 15000 })
+      await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))))
+      await page.waitForTimeout(300)
+    }
+    const openPool = async (/** @type {string} */ hash, width = 1440) => {
+      const page = await open(hash, width, 'keep', false)
+      await settlePool(page)
+      return page
+    }
+    const menuState = (/** @type {Page} */ page) => page.evaluate(() => ({
+      items: [...document.querySelectorAll('[role="menu"][aria-label="Export"] [role="menuitem"]')].map((i) => `${i.textContent}${i.getAttribute('aria-disabled') ? ' (disabled)' : ''}`),
+      why: document.querySelector('[data-export-why]')?.textContent ?? null,
+      button: /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-control="csv"]'))?.disabled ?? null,
+    }))
+    /** What the page shows of what a picture must hold. */
+    const shown = (/** @type {Page} */ page) => page.evaluate(() => {
+      const chart = /** @type {HTMLElement} */ (document.querySelector('[data-pool-chart]'))
+      const card = /** @type {Element} */ (chart.closest('[data-slot="card"]'))
+      const said = (/** @type {string} */ sel) => card.querySelector(sel)?.textContent ?? ''
+      const rule = chart.querySelector('.limit-line-rule')
+      const dress = rule && getComputedStyle(rule)
+      const grid = JSON.parse(document.querySelector('[data-grid-facts]')?.getAttribute('data-grid-facts') ?? 'null')
+      return {
+        facts: JSON.parse(chart.dataset.poolFacts ?? 'null'),
+        grid,
+        run: document.querySelector('[data-control="table"] [data-slot="select-value"]')?.textContent ?? '',
+        head: [said('h2'), said('[data-basis="1"]')],
+        conditions: `${said('[data-caption="runs"]')} ${said('[data-caption="dates"]')}`,
+        colour: said('[data-chart-note="colour"]'),
+        overlap: said('[data-chart-note="overlap"] > span'),
+        curves: [...chart.querySelectorAll('.ui-pareto-chart-curve')].map((p) => getComputedStyle(p).stroke),
+        dress: dress ? { stroke: dress.stroke, width: dress.strokeWidth, dash: dress.strokeDasharray } : null,
+        words: [...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] :is(label, button)')].map((e) => (e.textContent ?? '').trim()).filter((w) => w !== ''),
+      }
+    })
+    /** The limit's line in a file, and where the file's own ticks put its value, in the drawing's px. */
+    const limitIn = async (/** @type {string} */ svg) => {
+      const page = await browser.newPage()
+      const got = await page.evaluate((s) => {
+        const doc = new DOMParser().parseFromString(s, 'image/svg+xml')
+        const drawings = [...doc.querySelectorAll('[data-chart="curve"] > svg')]
+        const kit = /** @type {Element} */ (drawings.find((d) => d.querySelector('.ui-pareto-chart-tick')))
+        const own = drawings.filter((d) => d !== kit)
+        const rule = own[0]?.querySelector('.limit-line-rule')
+        const at = (/** @type {Element} */ d) => ['x', 'y', 'width', 'height', 'viewBox'].map((a) => d.getAttribute(a)).join(' ')
+        const m = /^M ([\d.]+) ([\d.]+) L ([\d.]+) ([\d.]+)$/.exec(rule?.getAttribute('d') ?? '')
+        const ticks = [...kit.querySelectorAll('.ui-pareto-chart-tick[text-anchor="end"]')].map((t) => ({ v: Number((t.textContent ?? '').replace(/,/g, '')), y: Number(t.getAttribute('y')) }))
+        // The straight line through every tick (least squares), moved so that zero is on the axis line.
+        const mv = ticks.reduce((a, t) => a + t.v, 0) / ticks.length
+        const my = ticks.reduce((a, t) => a + t.y, 0) / ticks.length
+        const slope = ticks.reduce((a, t) => a + (t.v - mv) * (t.y - my), 0) / ticks.reduce((a, t) => a + (t.v - mv) ** 2, 0)
+        const level = [...kit.querySelectorAll('.ui-pareto-chart-axis')][1]
+        const css = rule && /** @type {SVGElement} */ (rule).style
+        return {
+          count: own.length,
+          under: own.length === 1 && drawings[0] === own[0],
+          samePlace: own.length === 1 && at(/** @type {Element} */ (own[0])) === at(kit),
+          line: m && { y: Number(m[2]), level: m[2] === m[4], left: Number(m[1]), right: Number(m[3]) },
+          plot: { left: Number(level?.getAttribute('x')) + 1, right: Number(level?.getAttribute('x')) + Number(level?.getAttribute('width')), bottom: Number(level?.getAttribute('y')) },
+          slope,
+          dress: css ? { stroke: css.stroke, width: css.strokeWidth, dash: css.strokeDasharray } : null,
+          words: own[0]?.querySelector('text')?.textContent ?? null,
+        }
+      }, svg)
+      await page.close()
+      return got
+    }
+    const E = '#explorer?task=embedding'
+    const R = '#explorer?task=rerank'
+    /** @type {{ name: string, hash: string, file: string, limit?: number }[]} */
+    const STATES = [
+      { name: 'embedding', hash: E, file: 'bge-m3_embedding_isl512_b1_tok_vs_conc' },
+      { name: 'embedding-limit', hash: `${E}&y=e2el50&eslo=0.02`, file: 'bge-m3_embedding_isl512_b1_e2el50_vs_conc', limit: 0.02 },
+      { name: 'embedding-indexing-limit-high', hash: `${E}&batch=16&len=8192&y=e2el99&eslo=50`, file: 'bge-m3_embedding_isl8192_b16_e2el99_vs_conc', limit: 50 },
+      { name: 'embedding-rps', hash: `${E}&y=reqps&eslo=0.02`, file: 'bge-m3_embedding_isl512_b1_reqps_vs_conc' },
+      { name: 'embedding-many', hash: `${E}&model=s5-embed`, file: 's5-embed_embedding_isl512_b1_tok_vs_conc' },
+      { name: 'rerank', hash: R, file: 'bge-reranker-v2-m3_rerank_isl512_b10_seq_vs_conc' },
+      { name: 'rerank-limit', hash: `${R}&y=duration&eslo=20`, file: 'bge-reranker-v2-m3_rerank_isl512_b10_duration_vs_conc', limit: 20 },
+    ]
+    /** @type {Record<string, string[]>} */
+    const bad = { picture: [], limit: [], names: [], csv: [], dots: [] }
+    const count = { pictures: 0, curves: 0, limits: 0, furthest: 0, cells: 0, failed: 0, said: 0 }
+    const dots = (/** @type {string} */ where, /** @type {string} */ words) => words.includes('·') && bad.dots?.push(`${where}: ${words.slice(Math.max(0, words.indexOf('·') - 30), words.indexOf('·') + 30)}`)
+    /** The CSV against the served file of the grid's run. */
+    const csvIs = async (/** @type {string} */ name, /** @type {Awaited<ReturnType<typeof shown>>} */ seen, /** @type {Buffer} */ bytes) => {
+      const text = bytes.toString('utf8')
+      dots(`${name}.csv`, text)
+      const rows = text.replace(/^\uFEFF/, '').split('\r\n')
+      const g = seen.grid
+      const file = await (await fetch(new URL(`data/runs/${encodeURIComponent(g.run)}.json`, app.base))).json()
+      const head = rows.findIndex((r) => r.startsWith('Input length,'))
+      if (rows[head] !== `Input length,${g.concs.map((/** @type {number} */ c) => `b${c}`).join(',')}`) bad.csv?.push(`${name}: head ${rows[head]}`)
+      if (unquote(rows[1] ?? '') !== seen.run || !new RegExp(`^Run measured \\d+ \\w+ \\d{4}\\. Data as of ${day}\\.$`).test(rows[2] ?? '')) bad.csv?.push(`${name}: names ${rows.slice(1, 3).join(' / ')}, the grid's run is ${seen.run}`)
+      const marks = new Set()
+      for (const [i, row] of g.rows.entries()) {
+        const cells = (rows[head + 1 + i] ?? '').split(',')
+        if (Number(cells[0]) !== row.len) bad.csv?.push(`${name}: row ${cells[0]}, not ${row.len}`)
+        for (const [k, conc] of g.concs.entries()) {
+          const want = oracle.poolCellOf(file, { task: seen.facts.task, len: row.len, batch: g.batch, conc, y: g.y })
+          const cell = cells[k + 1] ?? 'no cell'
+          const ok = want.kind === 'failed' ? cell === 'failed' : want.value === null ? cell === '' : cell !== '' && oracle.agree(Number(cell), want.value)
+          if (!ok) bad.csv?.push(`${name} ISL ${row.len} b${conc}: ${JSON.stringify(cell)}, source ${JSON.stringify(want)}`)
+          if (want.kind === 'failed') {
+            count.failed++
+            marks.add(`ISL ${row.len} Failed${want.reason ? `: ${want.reason.replace(/\.$/, '')}` : ''}.`)
+          }
+          if (want.cutTo !== undefined) marks.add(`ISL ${row.len} The server cut each text to ${want.cutTo} tokens.`)
+          count.cells++
+        }
+      }
+      const under = rows.slice(head + 1 + g.rows.length).map(unquote).filter((l) => l !== '' && !l.includes('requests sent each second')).map((l) => l.replace(/ at [^.]*\. /, ' '))
+      if (JSON.stringify([...under].sort()) !== JSON.stringify([...marks].sort())) bad.csv?.push(`${name}: says ${JSON.stringify(under)}, source ${JSON.stringify([...marks])}`)
+      count.said += marks.size
+    }
+    for (const s of STATES) {
+      const page = await openPool(s.hash)
+      const seen = await shown(page)
+      const svgFile = await viaMenu(page, 'Chart as SVG')
+      const pngFile = await viaMenu(page, 'Chart as PNG')
+      const csvItem = await viaMenu(page, 'Table as CSV')
+      const csvButton = await catchFile(page, () => page.getByRole('button', { name: 'Export CSV' }).click())
+      keep(`pooling-${s.name}.svg`, svgFile.bytes)
+      keep(`pooling-${s.name}.png`, pngFile.bytes)
+      keep(`pooling-${s.name}.csv`, csvItem.bytes)
+      const svg = svgFile.bytes.toString('utf8')
+      const r = await readSvg(svg)
+      const named = [svgFile.name, pngFile.name, csvItem.name, csvButton.name]
+      if (JSON.stringify(named) !== JSON.stringify([`${s.file}.svg`, `${s.file}.png`, `${s.file}.csv`, `${s.file}.csv`])) bad.names?.push(`${s.name}: ${named.join(', ')}`)
+      // The picture: the head, the runs and dates, the lines under the chart, the legend, each line in its colour.
+      // A run with no point at this request has its name in the legend and no line, as on the page (s5-embed's RTX PRO 6000 ×2).
+      const lines = [...seen.head, `${seen.conditions}${s.limit === undefined ? '' : ` E2EL limit ${s.limit} s.`}`]
+      const notes = [seen.colour.replace(/ The read-out names each line\.$/, ''), seen.overlap].filter((n) => n !== '')
+      const words = r.texts.join('\n')
+      const unnamed = seen.facts.series.map((/** @type {{ name: string }} */ x) => x.name).filter((/** @type {string} */ n) => !r.texts.slice(3).some((t) => t.includes(n)))
+      const controls = seen.words.filter((w) => w !== seen.head[0] && !lines.join(' ').includes(w) && r.texts.some((t) => t.trim() === w))
+      const paints = svg.match(/var\(|currentcolor/gi) ?? []
+      const [ps, ss] = [pngSize(pngFile.bytes), svgSize(svg)]
+      if (r.error !== null || !/Runs? measured .*Data as of /.test(r.lines[2]) || JSON.stringify(r.lines) !== JSON.stringify(lines) || JSON.stringify(r.notes) !== JSON.stringify(notes) || unnamed.length || controls.length || paints.length) bad.picture?.push(`${s.name}: ${JSON.stringify({ error: r.error, lines: r.lines, page: lines, notes: r.notes, pageNotes: notes, unnamed, controls, paints: paints.length })}`)
+      if (JSON.stringify(r.curves) !== JSON.stringify(seen.curves) || r.curves.length !== seen.facts.series.filter((/** @type {{ points: unknown[] }} */ x) => x.points.length).length) bad.picture?.push(`${s.name} lines: ${JSON.stringify(r.curves)}, the page's ${JSON.stringify(seen.curves)}`)
+      if (ss.w !== 960 || ps.w !== 2 * ss.w || ps.h !== 2 * ss.h) bad.picture?.push(`${s.name}: png ${JSON.stringify(ps)}, svg ${JSON.stringify(ss)}`)
+      count.pictures++
+      count.curves += r.curves.length
+      dots(`${s.name}.svg`, svg)
+      dots(`${s.name} names`, named.join(' '))
+      // The limit.
+      const l = await limitIn(svg)
+      if (s.limit === undefined) {
+        if (l.count || /limit/i.test(words)) bad.limit?.push(`${s.name}: a limit drawn or named where none applies (${l.count})`)
+      } else {
+        const off = l.line ? Math.abs(l.line.y - (l.plot.bottom + l.slope * s.limit)) : Number.POSITIVE_INFINITY
+        const across = l.line && l.line.level && Math.abs(l.line.left - l.plot.left) < 0.5 && Math.abs(l.line.right - l.plot.right) < 0.5
+        if (!(off <= 0.5) || !across || !l.under || !l.samePlace || JSON.stringify(l.dress) !== JSON.stringify(seen.dress) || seen.dress === null || (l.words !== null && l.words !== `E2EL limit ${s.limit} s`)) bad.limit?.push(`${s.name}: ${JSON.stringify({ off, ...l, page: seen.dress })}`)
+        count.limits++
+        count.furthest = Math.max(count.furthest, off)
+      }
+      // The CSV, both ways.
+      if (!csvItem.bytes.equals(csvButton.bytes) || csvItem.bytes[0] !== 0xef) bad.csv?.push(`${s.name}: the menu's file and the button's differ`)
+      await csvIs(s.name, seen, csvItem.bytes)
+      await close(page)
+    }
+    verdict('pooling each picture holds the head, the runs with their dates and the data\'s, the legend, each line in its colour on the page and the lines under the chart, and none of the bar\'s words; the PNG is twice its size', !bad.picture?.length, bad.picture?.length ? bad.picture : count)
+    verdict('pooling the E2EL limit is in the picture: its line where the file\'s own ticks put it (0.5 px), under the runs\' lines, dressed as on the page, its value in the conditions; none where it does not apply', !bad.limit?.length && count.limits === 3, bad.limit?.length ? bad.limit : { limits: count.limits, furthest: count.furthest })
+    verdict('pooling every file is named by model, task, input length, request and metric', !bad.names?.length, bad.names?.length ? bad.names : STATES.map((s) => s.file))
+
+    // Every point failed at a length, on another run's grid; and no run ticked. The table alone, then neither.
+    {
+      const page = await openPool(`${R}&len=4096`)
+      await openMenu(page)
+      const whole = await menuState(page)
+      dots('the menu', JSON.stringify(whole))
+      await shot(page, 'pooling-menu-no-picture-1440.png')
+      const csv = await viaMenu(page, 'Table as CSV')
+      await csvIs('rerank-failed', await shown(page), csv.bytes)
+      await close(page)
+      const none = await open(`${R}&view=runs&on=`, 1440, 'keep', false)
+      await trigger(none).waitFor()
+      await openMenu(none)
+      const unticked = await menuState(none)
+      await close(none)
+      // Cold, with every run file held back; a click then saves nothing.
+      const ctx = await context(1440)
+      const cold = await ctx.newPage()
+      /** @type {(() => void)[]} */
+      const held = []
+      await cold.route('**/data/runs/*.json', (route) => new Promise((done) => held.push(() => done(route.continue()))))
+      let saved = 0
+      cold.on('download', () => saved++)
+      await cold.goto(app.base + E)
+      await trigger(cold).waitFor()
+      await openMenu(cold)
+      const waiting = await menuState(cold)
+      await item(cold, 'Chart as PNG').click({ force: true })
+      await cold.keyboard.press('Escape')
+      await cold.getByRole('button', { name: 'Export CSV' }).click({ force: true })
+      await cold.waitForTimeout(500)
+      for (const h of held.splice(0)) h()
+      await settlePool(cold)
+      await openMenu(cold)
+      const after = await menuState(cold)
+      await shot(cold, 'pooling-menu-1440.png')
+      await ctx.close()
+      const [P, S, T, C] = ['Chart as PNG', 'Chart as SVG', 'Table as CSV', 'Copy link']
+      const off = (/** @type {string | undefined} */ x) => `${x} (disabled)`
+      const is = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b)
+      verdict('pooling while the run files load no file can be saved, with no run ticked none either, with every point failed the table alone; the menu says why, and "Export CSV" follows it',
+        is(waiting, { items: [off(P), off(S), off(T), C], why: 'Waiting for the run files.', button: true }) && saved === 0 && is(after, { items: [P, S, T, C], why: null, button: false }) &&
+          is(unticked, { items: [off(P), off(S), off(T), C], why: 'No run is drawn.', button: true }) && is(whole, { items: [off(P), off(S), T, C], why: 'No measured point to draw.', button: false }), { waiting, saved, after, unticked, whole })
+    }
+    verdict('pooling "Table as CSV" and "Export CSV" save the same file: every length and concurrency of the grid\'s run, each value the served file\'s, unrounded, "failed" for a failed point, with each reason and cut under them', !bad.csv?.length && count.failed > 0 && count.said > 0, bad.csv?.length ? bad.csv.slice(0, 8) : count)
+
+    // A limit whose line is not placed: no picture, and the page says so.
+    {
+      const page = await openPool(`${E}&y=e2el50&eslo=0.02`)
+      await page.evaluate(() => {
+        new MutationObserver(() => document.querySelector('[data-export-stage] .limit-line[data-placed]')?.removeAttribute('data-placed')).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-placed'] })
+      })
+      let saved = 0
+      page.on('download', () => saved++)
+      await openMenu(page)
+      await item(page, 'Chart as SVG').click()
+      const told = await waitToast(page, 'Could not make the picture')
+      await page.waitForTimeout(300)
+      verdict('pooling with a limit set and its line not placed, no picture is saved, and a toast says it could not be made', told && saved === 0, { told, saved })
+      await close(page)
+    }
+
+    // One picture at every window, a phone's too, where the page itself has no room for the limit's words.
+    {
+      /** @type {Record<string, unknown>} */
+      const sizes = {}
+      /** @type {Buffer[]} */
+      const files = []
+      for (const width of [1440, 375]) {
+        const page = await openPool(`${E}&y=e2el50&eslo=0.02`, width)
+        const f = await viaMenu(page, 'Chart as PNG')
+        files.push(f.bytes)
+        sizes[width] = pngSize(f.bytes)
+        await close(page)
+      }
+      verdict('pooling one picture at 1440 and 375 px windows, byte for byte, the limit in it', files[0]?.equals(/** @type {Buffer} */ (files[1])) === true, sizes)
+    }
+
+    // Copy link: these exact runs, on the same view.
+    {
+      const page = await openPool(`${E}&batch=16&len=2048&y=e2el50&eslo=0.5`)
+      const before = await shown(page)
+      await openMenu(page)
+      await item(page, 'Copy link').click()
+      const told = await waitToast(page, 'Link copied')
+      const link = await page.evaluate(() => /** @type {any} */ (window).__copied.at(-1))
+      await close(page)
+      const fresh = await openPool(typeof link === 'string' && link.startsWith(app.base) ? new URL(link).hash : E)
+      const again = await shown(fresh)
+      await close(fresh)
+      verdict('pooling Copy link copies the link to these exact runs; opened fresh it draws the same chart and grid', told && new URL(link).hash.includes('on=') && JSON.stringify([again.facts, again.grid]) === JSON.stringify([before.facts, before.grid]), { link: String(link).slice(0, 160) })
+    }
+    verdict('pooling no "·" in a file, its name or the menu', !bad.dots?.length, bad.dots?.length ? bad.dots : { files: count.pictures * 3 + 1 })
   }
 
   verdict('no page error', errors.length === 0, errors)

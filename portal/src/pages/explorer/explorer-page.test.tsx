@@ -346,6 +346,23 @@ describe('ExplorerView', () => {
       expect(open(drawn({ task: 'rerank', view: 'runs', on: '' }))).toBeUndefined()
       expect(open(drawn({ task: 'embedding' }, { state: 'failed', message: 'x' }))).toBeUndefined()
     })
+    // Slice 8 task 6 (D162): the downloads.
+    it('Export at the end of the chart’s bar and "Export CSV" on the grid’s, after "Open this run" and before the grid; both off with no run ticked, "Export CSV" while files load; neither where a run file failed', () => {
+      const items = (h: string) => [...h.matchAll(/<div[^>]*role="menuitem"[^>]*>([^<]*)<\/div>/g)].map((m) => `${m[1]}${/aria-disabled="true"/.test(m[0]) ? ' (off)' : ''}`)
+      const csv = (h: string) => /<button[^>]*data-control="csv"[^>]*>Export CSV</.exec(h)?.[0]
+      const html = drawn({ task: 'embedding' })
+      expect(items(html)).toEqual(['Chart as PNG', 'Chart as SVG', 'Table as CSV', 'Copy link'])
+      expect(csv(html)).not.toContain('disabled')
+      const order = ['aria-label="Chart controls"', 'aria-label="Export"', 'data-pool-chart', 'data-control="table"', 'data-control="drawer"', 'data-control="csv"', 'data-cell='].map((x) => html.indexOf(x))
+      expect(order).toEqual([...order].sort((a, b) => a - b))
+      const none = drawn({ task: 'rerank', view: 'runs', on: '' })
+      expect(items(none)).toEqual(['Chart as PNG (off)', 'Chart as SVG (off)', 'Table as CSV (off)', 'Copy link'])
+      expect(none).toContain('No run is drawn.')
+      expect(csv(none)).toContain('disabled=""')
+      expect(csv(drawn({ task: 'embedding' }, { state: 'loading' }))).toContain('disabled=""')
+      const failed = drawn({ task: 'embedding' }, { state: 'failed', message: 'x' })
+      expect([items(failed), csv(failed)]).toEqual([[], undefined])
+    })
     it('the drawer on a drawn run, at the chart’s length and request; its switcher names every run drawn, with commas; none for a run not drawn', () => {
       const { v } = pool({ task: 'embedding', len: '8192', batch: '16' })
       const run = v.drawn[1]?.id ?? ''

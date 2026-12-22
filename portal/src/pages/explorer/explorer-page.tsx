@@ -15,7 +15,7 @@ import { typedHere } from '../../blocks/typed-number-field'
 import { buildBasis, type Basis } from '../../domain/explorer/basis'
 import { compareOf, countPatch, shortcutPatch, swapPatch, swapsOf, withSwaps, type CompareModel, type Side, type Swaps } from '../../domain/explorer/compare'
 import { buildBatches, copyRowText, type BatchesModel } from '../../domain/explorer/batches'
-import { curveDrawn, exportReady, exportWhy } from '../../domain/explorer/export'
+import { batchesCsv, csvName, curveDrawn, exportReady, exportWhy, pictureName, pictureText } from '../../domain/explorer/export'
 import type { ReleaseChanges } from '../../domain/explorer/releases'
 import { buildRack, type RackModel } from '../../domain/explorer/rack'
 import { buildSeries, colourNote, figureOnChart, viewCallout, type ChangeFacts, type ExplorerSeries, type SeriesIdentity } from '../../domain/explorer/series'
@@ -29,6 +29,7 @@ import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
 import { poolIdentities } from '../../domain/pooling/chart'
 import { poolDrawer } from '../../domain/pooling/drawer'
+import { poolFileName, poolFiles } from '../../domain/pooling/export'
 import { limitPatch, poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingKey, type PoolingView } from '../../domain/pooling/state'
 import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
@@ -363,6 +364,7 @@ export interface ExplorerViewProps {
 const NOTHING_TO_DO = () => {}
 // Text's parts draw nothing while Embedding or Rerank is shown (Resolved's `line`).
 const POOLING_SHOWN = ''
+const NO_FILES: ReadonlyMap<string, LoadedRun> = new Map()
 
 export function ExplorerView({ state, ...rest }: ExplorerViewProps): React.JSX.Element {
   if (state.state !== 'ready' || state.value.task === undefined) {
@@ -490,16 +492,26 @@ function Resolved({
   // The lines under the chart as the file has them: the colour line names no read-out or Batches (task 13).
   const notes = [chart.textOnlyNote, colourNote(chart.series, 'file')]
   const exportIn = { files: runs.state, refreshing, waiting, series: chart.series, rackBars: chart.rack?.bars.length ?? 0, batches, yScale: s.yScale }
-  const ready = basis === undefined ? { picture: false, csv: false } : exportReady(exportIn)
-  const why = exportWhy(exportIn)
+  // Embedding and Rerank's own files, by the same rules (slice 8 task 6, D162).
+  const poolExport = useMemo(() => pooling && poolFiles(pooling, loaded ?? NO_FILES, generated, { files: runs.state, refreshing }), [pooling, loaded, generated, runs.state, refreshing])
+  const ready = poolExport?.ready ?? (basis === undefined ? { picture: false, csv: false } : exportReady(exportIn))
+  const why = poolExport ? poolExport.why : exportWhy(exportIn)
   const exporting = useExport({
-    scenario: s,
-    basis,
-    csvBasis,
-    rack: chart.rack,
-    notes,
-    curveDrawn: curveDrawn(chart.series, s.yScale),
-    batches,
+    ...(pooling && poolExport
+      ? {
+          picture: { fileName: (kind) => poolFileName(pooling, kind), text: poolExport.picture.text, curveDrawn: poolExport.picture.curveDrawn, limit: poolExport.picture.limit !== undefined },
+          csv: { fileName: poolFileName(pooling, 'csv'), text: poolExport.csv.text },
+        }
+      : {
+          picture: basis && {
+            fileName: (kind) => pictureName(s, chart.rack, kind),
+            text: pictureText(basis, chart.rack, notes),
+            curveDrawn: curveDrawn(chart.series, s.yScale),
+            bars: (chart.rack?.bars.length ?? 0) > 0,
+            drawnWith: s.yScale,
+          },
+          csv: csvBasis && batches && { fileName: csvName(s), text: () => batchesCsv(csvBasis, batches) },
+        }),
     ready,
     link,
     onNotice,
@@ -572,7 +584,20 @@ function Resolved({
     <div data-resolved={JSON.stringify(pooling ? poolingFacts(pooling) : facts(s, shown))}>
       <SidePage title={TITLE} controls={controls}>
         {pooling !== undefined ? (
-          <PoolingMain view={pooling} runs={runs} generated={generated} bar={chartBar()} refreshing={refreshing} runHref={(id) => runHref(id, undefined)} onRunOpen={onRunOpen} onGridRun={onGridRun} />
+          // Export and "Export CSV" go where a run file failed, as Text's do.
+          <PoolingMain
+            view={pooling}
+            runs={runs}
+            generated={generated}
+            bar={chartBar(runs.state === 'failed' ? undefined : menu)}
+            refreshing={refreshing}
+            runHref={(id) => runHref(id, undefined)}
+            onRunOpen={onRunOpen}
+            onGridRun={onGridRun}
+            stage={exporting.stage}
+            csvReady={ready.csv}
+            {...(runs.state === 'failed' ? {} : { onCsv: exporting.csv })}
+          />
         ) : line !== undefined ? (
           <PageEmpty title={line} />
         ) : (

@@ -57,7 +57,7 @@ const TEXT: PictureText = {
 }
 const NO_RACK: PictureText = { ...TEXT, rack: undefined }
 
-const svgOf = (t: PictureText = TEXT, charts: { curve: Placed; rack?: Placed } = { curve: CURVE, rack: RACK }) => composePicture(t, charts, STYLE, measure)
+const svgOf = (t: PictureText = TEXT, charts: { curve: Placed; under?: Placed; rack?: Placed } = { curve: CURVE, rack: RACK }) => composePicture(t, charts, STYLE, measure)
 const els = (root: XmlElement) => allElements(root)
 const texts = (root: XmlElement) => els(root).filter((e) => e.name === 'text')
 const num = (v: string | undefined) => Number(v)
@@ -213,5 +213,14 @@ describe('composePicture', () => {
 
   it('one size, whatever the window: the options are the picture’s, and the PNG has twice its pixels each way', () => {
     expect(PICTURE).toEqual({ theme: 'dark', width: 960, rackWidth: 480, pixelRatio: 2 })
+  })
+
+  // Slice 8 task 6: Embedding and Rerank's limit line, which the portal draws beside the kit's chart.
+  it('a drawing under the curve is on the curve’s own place, before it, so the curve is painted over it; one of another size is refused', () => {
+    const p = svgOf(NO_RACK, { curve: CURVE, under: drawing(CURVE.width, CURVE.height, 'limit') })
+    const curve = els(parseXml(p.svg)).find((e) => e.attrs['data-chart'] === 'curve') as XmlElement
+    expect(curve.children.filter((c): c is XmlElement => typeof c !== 'string').map((c) => c.attrs['data-made-up'])).toEqual(['limit', 'curve'])
+    expect(p.height).toBe(svgOf(NO_RACK, { curve: CURVE }).height)
+    expect(() => svgOf(NO_RACK, { curve: CURVE, under: drawing(CURVE.width, CURVE.height - 1, 'limit') })).toThrow(/under the curve/)
   })
 })

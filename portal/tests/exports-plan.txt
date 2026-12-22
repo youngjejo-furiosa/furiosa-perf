@@ -3,7 +3,7 @@
 // their names, in order. Written apart from the baseline's manifest and from export-baseline.mjs's CASES, so a case
 // dropped from both, with the baseline saved again without it, fails both comparisons instead of passing 56 of 56.
 // A change to the exports changes this file on purpose, with its count, in the same commit.
-count 59
+count 72
 01-default.svg
 01-default.png
 01-default.csv
@@ -63,3 +63,16 @@ count 59
 18-slo-81.4-number-no-arrow.svg
 18-slo-81.4-number-no-arrow.png
 18-slo-81.4-number-no-arrow.csv
+19-embedding.svg
+19-embedding.png
+19-embedding.csv
+19-embedding@375.png
+20-embedding-latency-limit.svg
+20-embedding-latency-limit.png
+20-embedding-latency-limit.csv
+21-rerank.svg
+21-rerank.png
+21-rerank.csv
+22-embedding-one-run.svg
+22-embedding-one-run.png
+22-embedding-one-run.csv

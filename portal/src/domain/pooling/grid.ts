@@ -192,8 +192,9 @@ export function cellTip(s: PoolingScenario, loaded: Loaded, at: { len: number; c
   }
 }
 
-// A sentence for each thing a point's figures don't say; under a run's name where it is not the grid's own.
-function sentencesOf(s: PoolingScenario, p: Point | undefined, name?: string): string[] {
+// A sentence for each thing a point's figures don't say; under a run's name where it is not the grid's own. The CSV's
+// too, under the table (export.ts).
+export function sentencesOf(s: PoolingScenario, p: Point | undefined, name?: string): string[] {
   if (!p) return [name === undefined ? 'Not measured here.' : `${name} was not measured here.`]
   const reason = failReason(p)
   const failed = `${name === undefined ? 'Failed' : `${name} failed`}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`

@@ -87,7 +87,8 @@
 //               (Codex 14); the off-screen copy inert (Codex 17); every release named in the five-release file;
 //               task 12: the picture items off where nothing is drawn (a log axis with no value above zero among them),
 //               the exact-runs link with D77's keys opened fresh, and the slice's own gate on eight addresses, read off
-//               the downloaded SVG and PNG
+//               the downloaded SVG and PNG; slice 8 task 6: Embedding and Rerank's files on seven views, the E2EL
+//               limit's line and the CSV's cells against the served files among them
 //
 // RNGD vs GPU (slice 5 task 6), on the same assembled site:
 //   summary-checks    scripts/summary-checks.mjs: every select's list against the page's blob; each control through a

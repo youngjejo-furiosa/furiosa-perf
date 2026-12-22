@@ -3,8 +3,8 @@
 // another's, so a change to the page that should not touch the exports is shown not to.
 //
 // On each address below, at 1440 px, "Chart as SVG", "Chart as PNG" and "Table as CSV" are saved from the Export menu
-// as a reader saves them (caught as the browser downloads them); on the default, rack, releases and custom addresses
-// the PNG is saved again from a 375 px window (the plan's Codex review, #12). The files go into the baseline folder with
+// as a reader saves them (caught as the browser downloads them); on the default, rack, releases, custom and
+// Embedding addresses the PNG is saved again from a 375 px window (the plan's Codex review, #12). The files go into the baseline folder with
 // a manifest (manifest.json: each file's SHA-256, the SVG's three lines, the CSV's first three, the site's date) and
 // hashes.txt (`shasum -a 256 -c hashes.txt` reads it). In either mode each 375 px PNG must have the 1440 px one's pixels.
 //
@@ -24,7 +24,7 @@
 //   --base <url>      a site already served there, rather than .local/site-new on 5184 (the new site's fixed port)
 //   --delta <n>, --pixels <n>   another PNG tolerance (the default is the lib's PNG_TOLERANCE)
 //
-// Default <dir>: .local/parity/explorer-exports-fr1t7. Run `npm run build` and `npm run site` first.
+// Default <dir>: .local/parity/explorer-exports-s8t6. Run `npm run build` and `npm run site` first.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -48,7 +48,8 @@ const ODD = ['RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-odd-hardware--2026
 /**
  * The addresses. 1-8 are slice 4's gate (explorer-export.mjs GATE, the same hashes); then Across releases with five
  * releases, two more formulas, X as Concurrency in each view, the CSV that names a server power its picture does not
- * (#13), kw_other, and the two SLOs where the kit keeps the number and leaves the arrow out (#6).
+ * (#13), kw_other, and the two SLOs where the kit keeps the number and leaves the arrow out (#6). 19-22 are slice 8
+ * task 6's: Embedding, a latency with its E2EL limit's line, Rerank, and one run alone.
  * `narrow`: the PNG is saved from a 375 px window too. `csvPower`: the CSV's line 3 is the picture's plus this.
  * @type {{ name: string, hash: string, narrow?: boolean, csvPower?: string }[]}
  */
@@ -71,6 +72,10 @@ const CASES = [
   { name: '16-kw-other', hash: `#explorer?model=s3-odd-hardware&scen=1024%2F1024&on=${ODD.map(enc).join('~')}&vs=${enc(ODD[1] ?? '')}&kw_other=4` },
   { name: '17-slo-76-number-no-arrow', hash: '#explorer?slo=76' },
   { name: '18-slo-81.4-number-no-arrow', hash: '#explorer?counts=hand&rn=8&gn=2&slo=81.4' },
+  { name: '19-embedding', hash: '#explorer?task=embedding', narrow: true },
+  { name: '20-embedding-latency-limit', hash: '#explorer?task=embedding&y=e2el50&eslo=0.02' },
+  { name: '21-rerank', hash: '#explorer?task=rerank' },
+  { name: '22-embedding-one-run', hash: `#explorer?task=embedding&view=runs&on=${enc('RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300')}` },
 ]
 
 const sha = (/** @type {Buffer | string} */ b) => createHash('sha256').update(b).digest('hex')
@@ -149,7 +154,7 @@ await run(async () => {
     const page = await ctx.newPage()
     page.on('pageerror', (e) => errors.push(`${hash.slice(0, 60)}: ${e.message}`))
     await page.goto(new URL(hash, base).href)
-    await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') && !document.querySelector('[data-facts][aria-busy="true"]'), null, { timeout: 20000 })
+    await page.waitForFunction(() => !!document.querySelector(':is([data-facts], [data-pool-facts]) [data-slot="pareto-chart"]:not([aria-busy]) svg') && !document.querySelector(':is([data-facts], [data-pool-facts])[aria-busy="true"]'), null, { timeout: 20000 })
     await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))))
     await page.waitForTimeout(300)
     return page

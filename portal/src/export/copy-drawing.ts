@@ -26,6 +26,16 @@ export function findDrawing(box: Element, kind: DrawingKind, marked: boolean): S
   return svg
 }
 
+// ui-kit-gap: K12. Embedding and Rerank's E2EL limit, the portal's own drawing beside the kit's chart
+// (pages/explorer/limit-line.tsx): the line once it is placed on `curve`, the kit's drawing as it stands, at its size;
+// undefined until then. With K12 the kit's drawing holds the limit, and this goes.
+export function findLimit(box: Element, curve: SVGSVGElement): SVGSVGElement | undefined {
+  const line = box.querySelector<SVGSVGElement>('svg.limit-line[data-placed]')
+  return line && line.querySelector('.limit-line-rule') && ['width', 'height'].every((k) => line.getAttribute(k) === curve.getAttribute(k)) ? line : undefined
+}
+// Its words while they have no clear place: hidden on the page, left out of the copy.
+export const LIMIT_WORDS_HIDDEN = '.limit-line-words:not([data-shown])'
+
 // What is written into every element of the copy, from its computed style: paint, stroke and visibility.
 const PAINT = [
   'fill',
@@ -101,11 +111,13 @@ function writeStyles(from: Element, to: Element, inDefs: boolean, fonts: Map<str
   })
 }
 
-// A copy of one kit drawing as serialised SVG, with its own size, and the fonts its text is drawn in.
-export function copyDrawing(svg: SVGSVGElement): Placed & { fonts: UsedFont[] } {
+// A copy of one drawing as serialised SVG, with its own size, and the fonts its text is drawn in. `without`: what is
+// left out of the copy.
+export function copyDrawing(svg: SVGSVGElement, without?: string): Placed & { fonts: UsedFont[] } {
   const copy = svg.cloneNode(true) as SVGSVGElement
   const fonts = new Map<string, UsedFont>()
   writeStyles(svg, copy, false, fonts)
+  if (without !== undefined) for (const e of copy.querySelectorAll(without)) e.remove()
   // The kit's drawing lets its last tick reach past its box (overflow: visible on the page); a nested svg clips unless
   // told otherwise.
   copy.style.setProperty('overflow', getComputedStyle(svg).overflow)

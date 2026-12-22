@@ -61,13 +61,15 @@ const px = (v: number) => String(Math.round(v * 100) / 100)
 
 export function composePicture(
   text: PictureText,
-  charts: { curve: Placed; rack?: Placed },
+  // `under`: a drawing of the portal's own on the curve's place, laid under it (Embedding and Rerank's limit line).
+  charts: { curve: Placed; under?: Placed; rack?: Placed },
   style: PictureStyle,
   measure: FontMeasure,
   options: PictureOptions = PICTURE,
 ): { svg: string; width: number; height: number } {
   if (charts.curve.width > options.width) throw new Error(`the curve's drawing is ${charts.curve.width} px, wider than its ${options.width} px`)
   if (charts.rack && charts.rack.width > options.rackWidth) throw new Error(`the rack chart's drawing is ${charts.rack.width} px, wider than its ${options.rackWidth} px`)
+  if (charts.under && (charts.under.width !== charts.curve.width || charts.under.height !== charts.curve.height)) throw new Error(`the drawing under the curve is ${charts.under.width} × ${charts.under.height} px, the curve's ${charts.curve.width} × ${charts.curve.height} px`)
   const rackOn = text.rack !== undefined
   const width = options.width + (rackOn ? style.gap + options.rackWidth : 0)
   const out: string[] = []
@@ -102,7 +104,7 @@ export function composePicture(
   // the page draws it the padding narrower on each side, as the kit's last tick reaches past its box); a drawing as wide
   // as the slot sits at the left edge, as the old file placed it. The rack column beside it.
   const chartsTop = y + style.gap
-  out.push(`<g data-chart="curve" transform="translate(${px((options.width - charts.curve.width) / 2)} ${px(chartsTop)})">${charts.curve.svg}</g>`)
+  out.push(`<g data-chart="curve" transform="translate(${px((options.width - charts.curve.width) / 2)} ${px(chartsTop)})">${charts.under?.svg ?? ''}${charts.curve.svg}</g>`)
   let bottom = chartsTop + charts.curve.height
   if (text.rack) {
     const x = options.width + style.gap

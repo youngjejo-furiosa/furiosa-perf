@@ -11,26 +11,26 @@ import type { ExplorerScenario } from './state'
 type Named = Pick<ExplorerScenario, 'model' | 'shape' | 'x' | 'y' | 'slo' | 'tableMetric'>
 
 // Every run of characters other than letters, digits, ".", "_" and "-" turned into one "-", as the old names
-// (explorer.js:449).
-const safe = (name: string) => name.replace(/[^\w.-]+/g, '-')
+// (explorer.js:449). Embedding and Rerank's names too (pooling/export.ts).
+export const safeName = (name: string) => name.replace(/[^\w.-]+/g, '-')
 
 // "<model>_<ISL>-<OSL>[-<image>]": the old fileBase (explorer.js:447), the image kept in every name, the combined one's
 // too (Codex 15).
 export function fileBase(s: Pick<Named, 'model' | 'shape'>): string {
   const { isl, osl, img } = parseShape(s.shape ?? '')
-  return safe([s.model ?? '', `${isl}-${osl}${img ? `-${img}` : ''}`].join('_'))
+  return safeName([s.model ?? '', `${isl}-${osl}${img ? `-${img}` : ''}`].join('_'))
 }
 
 // The picture's file: the curve's, "<base>_<Y key>_vs_<X key>"; with the rack chart on, the one file of both (question
 // 3), "<base>_<Y key>_and_rack_slo<SLO>_<rack kW>kW". Numbers as JavaScript writes them, as the old names did.
 export function pictureName(s: Named, rack: Pick<RackModel, 'rackKw'> | undefined, kind: 'png' | 'svg'): string {
   const tail = rack === undefined ? `${s.y.id}_vs_${s.x}` : `${s.y.id}_and_rack_slo${s.slo}_${rack.rackKw}kW`
-  return `${safe(`${fileBase(s)}_${tail}`)}.${kind}`
+  return `${safeName(`${fileBase(s)}_${tail}`)}.${kind}`
 }
 
 // The CSV's file: "<base>_<Batches metric key>_batches.csv".
 export function csvName(s: Named): string {
-  return `${safe(`${fileBase(s)}_${s.tableMetric.id}_batches`)}.csv`
+  return `${safeName(`${fileBase(s)}_${s.tableMetric.id}_batches`)}.csv`
 }
 
 // The table as shown (D74, question 4): one row per basis line, then "Batches: <metric>", the metric named as the

@@ -47,6 +47,11 @@
   align-items: stretch;
 }
 
+/* The chart drawn once more for a picture (use-export.tsx): the limit's line is placed against it (limit-line.css). */
+.pooling-chart-copy {
+  position: relative;
+}
+
 /* The overlap sentence over the room of the longest one another metric brings (chart.ts overlapRoom), which is laid out
  * and never shown, so choosing a metric moves nothing under the chart (D168). */
 .pooling-chart-overlap {
