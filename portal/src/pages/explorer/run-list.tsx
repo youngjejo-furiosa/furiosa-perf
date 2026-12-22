@@ -48,8 +48,9 @@ export interface RunListProps {
   // "Copy link to these exact runs" (D43): the address it copies, resolved against the page's own when copied.
   exactHref: string
   onTick(runId: string, ticked: boolean): void
-  // The reference picked; '' is None.
-  onReference(runId: string): void
+  // The reference picked; '' is None. Without it the Reference run field and its line are not drawn (Embedding and
+  // Rerank, which have no Reference run: slice 8, D154).
+  onReference?(runId: string): void
   onNewestOnly(on: boolean): void
 }
 
@@ -178,37 +179,39 @@ export function RunList({ pick, identities, exactHref, onTick, onReference, onNe
           <Group key={g.hw} base={`${id}-g${i}`} group={g} identities={identities} onTick={onTick} />
         ))}
       </div>
-      <Field>
-        <FieldLabel htmlFor={`${id}-ref`}>Reference run</FieldLabel>
-        <Select
-          disabled={note.disabled}
-          value={pick.reference?.id ?? NONE}
-          onValueChange={(next) => {
-            if (next === NONE) onReference('')
-            else if (pick.referenceChoices.some((r) => r.id === next)) onReference(next)
-          }}
-        >
-          <SelectTrigger aria-describedby={`${id}-ref-note`} id={`${id}-ref`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent aria-label="Reference run">
-            <SelectItem textValue="None" value={NONE}>
-              None
-            </SelectItem>
-            {pick.referenceChoices.map((r) => {
-              const identity = identities.get(r.id)
-              return (
-                <SelectItem key={r.id} textValue={names.get(r.id)} value={r.id}>
-                  {/* ui-kit-gap: series key (K1), as on the list's rows. */}
-                  {identity && <SeriesSwatch identity={identity} />}
-                  {names.get(r.id)}
-                </SelectItem>
-              )
-            })}
-          </SelectContent>
-        </Select>
-        <FieldDescription id={`${id}-ref-note`}>{note.text}</FieldDescription>
-      </Field>
+      {onReference !== undefined && (
+        <Field>
+          <FieldLabel htmlFor={`${id}-ref`}>Reference run</FieldLabel>
+          <Select
+            disabled={note.disabled}
+            value={pick.reference?.id ?? NONE}
+            onValueChange={(next) => {
+              if (next === NONE) onReference('')
+              else if (pick.referenceChoices.some((r) => r.id === next)) onReference(next)
+            }}
+          >
+            <SelectTrigger aria-describedby={`${id}-ref-note`} id={`${id}-ref`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent aria-label="Reference run">
+              <SelectItem textValue="None" value={NONE}>
+                None
+              </SelectItem>
+              {pick.referenceChoices.map((r) => {
+                const identity = identities.get(r.id)
+                return (
+                  <SelectItem key={r.id} textValue={names.get(r.id)} value={r.id}>
+                    {/* ui-kit-gap: series key (K1), as on the list's rows. */}
+                    {identity && <SeriesSwatch identity={identity} />}
+                    {names.get(r.id)}
+                  </SelectItem>
+                )
+              })}
+            </SelectContent>
+          </Select>
+          <FieldDescription id={`${id}-ref-note`}>{note.text}</FieldDescription>
+        </Field>
+      )}
       <CopyExact disabled={!pick.ticked.length} href={exactHref} />
     </ControlStack>
   )

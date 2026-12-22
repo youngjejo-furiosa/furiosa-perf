@@ -40,7 +40,8 @@ export interface RunGroup {
 // A ticked ID that is not drawn, and why (D43): never replaced by another run, named in a warning above the chart.
 export interface GoneRun {
   id: string
-  why: 'not-on-site' | 'not-this-model-task-shape'
+  // Embedding and Rerank list a model's runs whatever their request and length: 'not-this-model-task' (slice 8, D152).
+  why: 'not-on-site' | 'not-this-model-task-shape' | 'not-this-model-task'
 }
 
 export interface RunPick {
@@ -70,8 +71,12 @@ export interface RunPick {
 // place of its newer measurement, just after it (older ones in index order), so measuring a run again moves nothing
 // else: the same ticks keep their order and their lead (Codex #1, slice 3 task 11). One with no newer measurement in
 // the list comes after them all, in index order.
-export function listOrder(index: SiteIndex): (a: RunSummary, b: RunSummary) => number {
-  const old = [...generationRuns(index), ...latestRuns(index.runs.filter((r) => r.kind === 'baseline' && r.variant))]
+// Embedding and Rerank (slice 8, D154) pass their own pool, `poolingRuns` (embed.js:55: the same sort over it).
+export function listOrder(
+  index: SiteIndex,
+  pool: readonly RunSummary[] = [...generationRuns(index), ...latestRuns(index.runs.filter((r) => r.kind === 'baseline' && r.variant))],
+): (a: RunSummary, b: RunSummary) => number {
+  const old = pool
   const rank = new Map(old.map((r, i) => [r.id, i]))
   const newer = new Map(old.map((r) => [measurementKey(r), rank.get(r.id) as number]))
   index.runs.forEach((r, i) => {
@@ -105,6 +110,52 @@ function rowLabels(rows: readonly { run: RunSummary; olderMeasurement: boolean }
 }
 
 const runsWord = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
+
+// The list grouped by hardware (D40), for Text's Pick runs… and Embedding and Rerank's run list (slice 8, D154). listedOf:
+// the runs in list order (`sorted`), grouped, the groups in the order the list first names their hardware. listGroups:
+// each group of `listed`, its rows are the runs "Newest
+// only" leaves (D40: the newest version of each hardware, count, layout and backend, and any run ticked), named within
+// the group; `inBase` holds the runs the live list has, so any other is named with its day (D43). `referenceId`: the run
+// marked "reference", if any.
+export function listedOf(sorted: readonly RunSummary[]): RunSummary[] {
+  const hws = [...new Set(sorted.map((r) => r.hw))]
+  return hws.flatMap((hw) => sorted.filter((r) => r.hw === hw))
+}
+export function listGroups(
+  listed: readonly RunSummary[],
+  tickedIds: ReadonlySet<string>,
+  inBase: ReadonlySet<string>,
+  newestOnly: boolean,
+  referenceId?: string,
+): RunGroup[] {
+  const hws = [...new Set(listed.map((r) => r.hw))]
+  const newest = new Map<string, string>()
+  for (const r of listed) {
+    const cur = newest.get(newestKey(r))
+    if (cur === undefined || cmpVer(r.ver, cur) > 0) newest.set(newestKey(r), r.ver)
+  }
+  const groups = hws.map((hw): RunGroup => {
+    const all = listed.filter((r) => r.hw === hw)
+    const kept = all.filter((r) => !newestOnly || tickedIds.has(r.id) || cmpVer(r.ver, newest.get(newestKey(r)) as string) === 0)
+    const rows = kept.map((run) => ({ run, olderMeasurement: !inBase.has(run.id) }))
+    const labels = rowLabels(rows)
+    const name = hardwareLabel(hw)
+    return {
+      hw,
+      name,
+      label: kept.length < all.length ? `${name} · ${kept.length} of ${runsWord(all.length)} shown` : `${name} · ${runsWord(all.length)}`,
+      runs: rows.map((row, i) => ({
+        ...row,
+        label: labels[i] as string,
+        ticked: tickedIds.has(row.run.id),
+        reference: referenceId !== undefined && row.run.id === referenceId,
+      })),
+      total: all.length,
+      openAtFirst: family(hw) === 'rngd' || sideOf(hw) === 'rtx' || all.some((r) => tickedIds.has(r.id)),
+    }
+  })
+  return groups
+}
 
 // What is ticked: the address's `on` (D34: `~`-joined IDs; present and empty means none), else the pair "vs RTX PRO
 // 6000" draws under Same count with its RTX PRO 6000 run as the reference (D41; the page passes it as `fallback`).
@@ -144,40 +195,13 @@ export function resolveRunPick(
   // The list: the old page's runs (the pool and the changed-option runs at this shape), plus any older measurement
   // ticked, in the old order; then grouped by hardware, the groups in the order the list first names them, so the
   // order differs from the old page's only where two hardware of one family interleave.
-  const sorted = [...base, ...extra].sort(listOrder(index))
-  const hws = [...new Set(sorted.map((r) => r.hw))]
-  const listed = hws.flatMap((hw) => sorted.filter((r) => r.hw === hw))
+  const listed = listedOf([...base, ...extra].sort(listOrder(index)))
   const ticked = listed.filter((r) => tickedIds.has(r.id))
   const lead = ticked.find((r) => family(r.hw) === 'rngd')
   const vs = fromAddress ? asked.vs : fallback.reference?.id
   const reference = lead && vs !== lead.id ? ticked.find((r) => r.id === vs) : undefined
   const newestOnly = asked.newest !== 'off'
-  const newest = new Map<string, string>()
-  for (const r of listed) {
-    const cur = newest.get(newestKey(r))
-    if (cur === undefined || cmpVer(r.ver, cur) > 0) newest.set(newestKey(r), r.ver)
-  }
-
-  const groups = hws.map((hw): RunGroup => {
-    const all = listed.filter((r) => r.hw === hw)
-    const kept = all.filter((r) => !newestOnly || tickedIds.has(r.id) || cmpVer(r.ver, newest.get(newestKey(r)) as string) === 0)
-    const rows = kept.map((run) => ({ run, olderMeasurement: !inBase.has(run.id) }))
-    const labels = rowLabels(rows)
-    const name = hardwareLabel(hw)
-    return {
-      hw,
-      name,
-      label: kept.length < all.length ? `${name} · ${kept.length} of ${runsWord(all.length)} shown` : `${name} · ${runsWord(all.length)}`,
-      runs: rows.map((row, i) => ({
-        ...row,
-        label: labels[i] as string,
-        ticked: tickedIds.has(row.run.id),
-        reference: row.run.id === reference?.id,
-      })),
-      total: all.length,
-      openAtFirst: family(hw) === 'rngd' || sideOf(hw) === 'rtx' || all.some((r) => tickedIds.has(r.id)),
-    }
-  })
+  const groups = listGroups(listed, tickedIds, inBase, newestOnly, reference?.id)
 
   return {
     groups,
@@ -306,5 +330,5 @@ export function goneTitle(asked: number, gone: number): string {
   return `${gone} of ${asked} ticked runs ${gone === 1 ? 'is' : 'are'} not drawn`
 }
 export function goneWhy(why: GoneRun['why']): string {
-  return why === 'not-on-site' ? 'not on this site' : 'not a run of this model, task and shape'
+  return why === 'not-on-site' ? 'not on this site' : why === 'not-this-model-task' ? 'not a run of this model and task' : 'not a run of this model, task and shape'
 }

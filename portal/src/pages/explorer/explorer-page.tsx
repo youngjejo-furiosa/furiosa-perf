@@ -4,7 +4,9 @@
 // runs are drawn comes from one resolver, whatever the view (shown.ts, D33; slice 3 task 3). Pick runs… (slice 3 task
 // 7) adds its run list under the chosen row and, above the chart, the warning for ticked runs that cannot be drawn.
 // The run drawer (task 9) opens from a run's name in header line 2 or a Batches column head, and is in the address
-// (`drawer`, with the selected batch `b`).
+// (`drawer`, with the selected batch `b`). Embedding and Rerank (slice 8, D151) are drawn in the same frame: the page
+// resolves their view (pooling/state.ts) and Resolved puts its parts in place of Text's (pooling-view.tsx), so the
+// column stays mounted across a change of task.
 import { useToast } from '@furiosa-ai/ui-kit/components'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keptRuns, useFeatured, useIndex, useRunsKeeping, type KeptRuns, type Loadable, type LoadedRun } from '../../data'
@@ -25,6 +27,7 @@ import { resolveShown, shownChanges, shownMultiple, shownPoints, viewPatch, type
 import { optionPatch, type OptionKey } from '../../domain/explorer/options'
 import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
+import { poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingKey, type PoolingView } from '../../domain/pooling/state'
 import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
@@ -45,6 +48,7 @@ import { PowerCostGroup } from './power-cost-group'
 import { RunDrawer } from './run-drawer'
 import { TextOnlyRun, textOnlyRow } from './text-only-run'
 import { GoneRuns, RunList } from './run-list'
+import { PoolingMain, poolingFacts, poolRow } from './pooling-view'
 import { useSelectedBatch } from './use-selected-batch'
 
 const TITLE = 'Explorer'
@@ -342,8 +346,16 @@ export interface ExplorerViewProps {
   // and where a toast goes (the kit's ToastProvider in the shell).
   link?: string
   onNotice?(notice: Notice): void
+  // Embedding and Rerank (slice 8, D151): their view, resolved by the page (pooling/state.ts), drawn in this frame in
+  // place of Text's parts; and what their Request and Input length report. Task, Model, the metric, a tick and "Newest
+  // only" come through Text's own handlers, which the page points at the pooling rules.
+  pooling?: PoolingView
+  onPool?(key: 'batch' | 'len', value: string): void
 }
 const NOTHING_TO_DO = () => {}
+const NO_IDENTITIES: ReadonlyMap<string, SeriesIdentity> = new Map()
+// Text's parts draw nothing while Embedding or Rerank is shown (Resolved's `line`).
+const POOLING_SHOWN = ''
 
 export function ExplorerView({ state, ...rest }: ExplorerViewProps): React.JSX.Element {
   if (state.state !== 'ready' || state.value.task === undefined) {
@@ -406,10 +418,13 @@ function Resolved({
   refreshing = false,
   link = '',
   onNotice = NOTHING_TO_DO,
+  pooling,
+  onPool = NOTHING_TO_DO,
 }: { scenario: ExplorerScenario } & Omit<ExplorerViewProps, 'state'>) {
   // A model of a rebuilt task with no fixed-length shape draws nothing: the old page's words (explorer.js:261), so the
-  // main column does not wait for a pair that cannot come (Codex, task 11).
-  const line = notRebuilt(s) ?? (s.shape === undefined ? NO_SHAPE : undefined)
+  // main column does not wait for a pair that cannot come (Codex, task 11). On Embedding and Rerank, Text's parts are
+  // given nothing to draw, as for a task not rebuilt, and theirs are drawn instead.
+  const line = pooling !== undefined ? POOLING_SHOWN : (notRebuilt(s) ?? (s.shape === undefined ? NO_SHAPE : undefined))
   // The swaps the page keeps after rewriting the address go back on the rows: the column, the basis lines and
   // "copy all metrics" all read them there.
   const compare = asResolved && swapped ? withSwaps(asResolved, swapped) : asResolved
@@ -489,12 +504,31 @@ function Resolved({
   )
   // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title; the
   // Export menu at its end (D71).
-  const chartBar = (end?: React.ReactNode) => <ChartBar bar={metricBar(s)} onMetric={onY} onX={onX} onOption={onOption} end={end} />
-  const use = settingUse(s)
-  const textOnly = textOnlyRow(s)
+  const chartBar = (end?: React.ReactNode) => <ChartBar bar={metricBar(pooling ?? s)} onMetric={onY} onX={onX} onOption={onOption} end={end} />
+  const use = settingUse(pooling ?? s)
+  const textOnly = pooling === undefined ? textOnlyRow(s) : undefined
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
   )
+  // Embedding and Rerank (D153, D154): Request and Input length in Shape's place; Compare holds the run list alone,
+  // with no view switch and no Reference run. The swatches come with the chart (task 3).
+  const modelGroup =
+    pooling === undefined ? (
+      <ModelScenarioGroup scenario={s} use={use} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />
+    ) : (
+      <ModelScenarioGroup
+        scenario={{ ...s, tasks: pooling.tasks, task: pooling.task, models: pooling.models, model: pooling.model }}
+        pool={poolRow(pooling, onPool)}
+        use={use}
+        onTask={onTask}
+        onModel={onModel}
+        onShape={onShape}
+        onSlo={onSlo}
+        at={at}
+      />
+    )
+  // Power and cost is not drawn while neither figure is used (D168): its values stay in the address.
+  const powerUsed = use.serverPower.applies || use.rackPower.applies
   const controls = (
     <ControlGroups
       label="Controls"
@@ -502,8 +536,10 @@ function Resolved({
         ...GROUPS.map((g) => ({
         ...g,
         children: {
-          model: <ModelScenarioGroup scenario={s} use={use} onTask={onTask} onModel={onModel} onShape={onShape} onSlo={onSlo} at={at} />,
-          compare: (
+          model: modelGroup,
+          compare: pooling ? (
+            <RunList pick={pooling.pick} identities={NO_IDENTITIES} exactHref={exactHref} onTick={onTick} onNewestOnly={onNewestOnly} />
+          ) : (
             <CompareGroup
               view={s.view}
               compare={compare}
@@ -517,14 +553,16 @@ function Resolved({
         }[g.id],
         })),
         // Power and cost, last, always open (F11): the server rows and rack power as one set of rows, each with "kW".
-        { ...POWER, children: <PowerCostGroup power={power} use={use} onPower={onPower} at={at} onRack={onRack} /> },
+        ...(powerUsed ? [{ ...POWER, children: <PowerCostGroup power={power} use={use} onPower={onPower} at={at} onRack={onRack} /> }] : []),
       ]}
     />
   )
   return (
-    <div data-resolved={JSON.stringify(facts(s, shown))}>
+    <div data-resolved={JSON.stringify(pooling ? poolingFacts(pooling) : facts(s, shown))}>
       <SidePage title={TITLE} controls={controls}>
-        {line !== undefined ? (
+        {pooling !== undefined ? (
+          <PoolingMain view={pooling} runs={runs} bar={chartBar()} refreshing={refreshing} />
+        ) : line !== undefined ? (
           <PageEmpty title={line} />
         ) : (
           <>
@@ -894,15 +932,19 @@ export function ExplorerPage(): React.JSX.Element {
     return { state: 'ready', value: resolveScenario(index.value, featured.value, readExplorer(route.settings), route.settings) }
   }, [index, featured, route.settings])
   const asked = useMemo(() => readExplorer(route.settings), [route.settings])
+  // Embedding and Rerank (slice 8, D151): resolved from the address and the index alone; undefined on Text and Image +
+  // text. Text's resolver and loads are then not used: no Compare model, no swap written, none of Text's files.
+  const pooled = useMemo(() => (index.state === 'ready' ? resolvePooling(index.value, readPooling(route.settings)) : undefined), [index, route.settings])
   const ctx = useMemo<MetricContext>(() => metricContext(route.settings, state.state === 'ready' ? state.value : undefined), [route.settings, state])
   const power = useMemo(() => powerFigures(route.settings), [route.settings])
   // Compare's rows need no run file, except Best per side, which scores every candidate: only then are those files
   // asked for; otherwise the pair's two.
   const ready = state.state === 'ready' && index.state === 'ready' ? { s: state.value, index: index.value } : undefined
-  const first = ready ? explorerLoads(ready.index, ready.s, asked, ctx, undefined) : undefined
-  // In Pick runs… a tick keeps the curves already drawn while the new file loads (task 7).
-  const keep = ready?.s.view === 'runs'
-  const kept = useRunsKeeping(first?.runs ?? [], keep)
+  const first = ready && pooled === undefined ? explorerLoads(ready.index, ready.s, asked, ctx, undefined) : undefined
+  // In Pick runs… a tick keeps the curves already drawn while the new file loads (task 7); Embedding and Rerank's run
+  // list likewise.
+  const keep = pooled !== undefined || ready?.s.view === 'runs'
+  const kept = useRunsKeeping(pooled ? [...pooled.toLoad] : (first?.runs ?? []), keep)
   // Compare's model and the runs drawn (D33), from the first files once Best per side has scored them.
   const loads = ready && first?.compare?.pending && kept.runs.state === 'ready' ? explorerLoads(ready.index, ready.s, asked, ctx, kept.runs.value) : first
   const compare = loads?.compare
@@ -921,15 +963,16 @@ export function ExplorerPage(): React.JSX.Element {
     if (files.runs.state === 'ready') onScreen.current = files.runs.value
   }, [files])
   const runs = files.runs
+  const pooling = useMemo(() => (pooled ? poolingView(pooled, runs.state === 'ready' ? runs.value : new Map()) : undefined), [pooled, runs])
   const swapped = useSwapNote(route.settings, compare, setSettings)
-  const pick = ready?.s.view === 'runs' ? shown?.pick : undefined
+  const pick = pooled ? pooled.pick : ready?.s.view === 'runs' ? shown?.pick : undefined
   // "Copy link to these exact runs" (D43): every key that decides what is drawn written out; any key exactLink leaves
   // out (the drawer, a reference that is not drawn) removed.
   const exactHref = useMemo(() => {
     if (!ready || !pick) return ''
-    const exact = exactLink(route.settings, ready.s, pick)
+    const exact = pooled ? poolExactLink(route.settings, pooled) : exactLink(route.settings, ready.s, pick)
     return hrefWith({ ...Object.fromEntries(Object.keys(route.settings).map((k) => [k, null])), ...exact })
-  }, [ready?.s, pick, route.settings, hrefWith])
+  }, [ready?.s, pooled, pick, route.settings, hrefWith])
   const apply = (change: Change | undefined) => {
     if (change !== undefined) setSettings(change.patch, { history: change.history, ...(change.mark === undefined ? {} : { mark: change.mark }) })
   }
@@ -950,6 +993,12 @@ export function ExplorerPage(): React.JSX.Element {
   const on = <T,>(rule: (value: T, s: ExplorerScenario) => Change | undefined) => (value: T) => {
     if (state.state === 'ready') apply(rule(value, state.value))
   }
+  // Embedding and Rerank: Task, Model, the metric, Request and Input length by their own rules (poolingPatch).
+  const pool = (key: PoolingKey) => (value: string) => {
+    if (pooled) apply(poolingPatch(pooled, key, value))
+  }
+  const either = <T extends string>(key: PoolingKey, rule: (value: T, s: ExplorerScenario) => Change | undefined) => (value: T) =>
+    pooled ? pool(key)(value) : on(rule)(value)
   return (
     <ExplorerView
       state={state}
@@ -977,8 +1026,8 @@ export function ExplorerPage(): React.JSX.Element {
       onOption={(key, value) => {
         if (state.state === 'ready') apply(CHANGES.option(key, value, state.value))
       }}
-      onTask={on(CHANGES.task)}
-      onModel={on(CHANGES.model)}
+      onTask={either('task', CHANGES.task)}
+      onModel={either('model', CHANGES.model)}
       onShape={on(CHANGES.shape)}
       // A typed SLO, server power or rack power is written on the address it was typed on, and nowhere else (task 13,
       // follow-up 14 Dec): after a Back, a late blur of a figure typed before it writes nothing. A step is written.
@@ -986,7 +1035,7 @@ export function ExplorerPage(): React.JSX.Element {
       onView={(view) => shown && apply(CHANGES.view(view, shown))}
       onShortcut={(clicked) => compare && apply(CHANGES.shortcut(clicked, compare))}
       onCount={(side, clicked) => compare && apply(CHANGES.count(side, clicked, compare))}
-      onY={on(CHANGES.y)}
+      onY={either('y', CHANGES.y)}
       onX={on(CHANGES.x)}
       onTable={on(CHANGES.table)}
       selected={selected}
@@ -1004,8 +1053,10 @@ export function ExplorerPage(): React.JSX.Element {
       exactHref={exactHref}
       refreshing={files.refreshing}
       // "Copy link" (D75): the address as it stands; in Pick runs… the link to these exact runs.
-      link={ready?.s.view === 'runs' && exactHref !== '' ? exactHref : hrefWith({})}
+      link={(pooled !== undefined || ready?.s.view === 'runs') && exactHref !== '' ? exactHref : hrefWith({})}
       onNotice={toast}
+      pooling={pooling}
+      onPool={(key, value) => pool(key)(value)}
     />
   )
 }

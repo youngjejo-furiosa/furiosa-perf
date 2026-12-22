@@ -23,7 +23,12 @@
 //    above zero (Output TPS / W with no power), two releases with no shared batch (the single-value fallback), and three
 //    releases whose steps share fewer batches than their Total, so Total is not the product of the steps;
 //  - 22 models on two releases, so Top 10 and Top 20 are steps of Show;
-//  - its own featured.json, a list for 2026.5.0b5, the newest RNGD version (the main set has only "default").
+//  - its own featured.json, a list for 2026.5.0b5, the newest RNGD version (the main set has only "default");
+//  - Embedding and Rerank's cases the main set lacks (slice 8, D165), in POOLING below: three runs of one hardware at
+//    one request, a failed point between two measured ones, missed load, a row truncated in part, a failed point
+//    carrying a mark, a failed point with no reason, a row failed whole, an uneven concurrency set, a doubled record,
+//    an older measurement of a run, and a model with one run. The RNGD runs use the six releases above and the counts
+//    ×4 and ×8 only, and Releases reads generation runs alone, so its options and columns do not move.
 // The exact values are read back from the old page by scripts/releases-old.mjs, never from this file. Standard library
 // only; the same input gives the same bytes.
 //
@@ -140,6 +145,87 @@ for (let i = 0; i < 22; i++) {
   MODELS[`s6-pair-${String(i + 1).padStart(2, '0')}`] = releases(8, { '2026.5.0b4': 200, '2026.5.0b5': Math.round(200 * (0.86 + 0.012 * i) * 10) / 10 })
 }
 
+// Embedding and Rerank (slice 8, D165). Each run: its platform, when it was measured, and its shapes: a length, a
+// request (texts, or documents per query), the concurrencies, a rate (pairs/s on Rerank and texts/s on Embedding at one
+// in flight, when sent closed loop) and E2EL p50 at one in flight. Per concurrency a shape may mark a point: failed
+// (with its reason, or none), RPS achieved below the RPS sent (missed), truncated by the server to some tokens per text,
+// or recorded twice (folder "<point>_2").
+/**
+ * @typedef {{ failed?: true, zero?: true, reason?: string, missed?: number, tokens?: number, again?: true }} PoolMark
+ *   zero: recorded ok with nothing completed, as real rerank points past the model's length were (failed, site.py _failed)
+ * @typedef {{ isl: number, batch: number, concs: number[], rate: number, latency: number, marks?: Record<number, PoolMark> }} PoolShape
+ * @typedef {{ hw: 'RNGD' | 'RTX-PRO-6000' | 'H100-80GB-HBM3', n: number, ver: string, started: string, folder?: string, shapes: PoolShape[] }} PoolRun
+ */
+const GPU_STARTED = { '0.11.0': '2026-10-01T03:00:00+00:00', '0.12.0': '2026-11-25T03:00:00+00:00' }
+const POOL_WATTS = { RNGD: 150, 'RTX-PRO-6000': 550, 'H100-80GB-HBM3': 700 }
+const POOL_HARDWARE = { RNGD: 'RNGD', 'RTX-PRO-6000': 'RTX', 'H100-80GB-HBM3': 'H100' }
+const ALL_CONCS = [1, 2, 4, 8, 16, 32, 64]
+const LIMIT = "The input is longer than the model's limit."
+/** @param {string} ver */
+const rngd = (n, ver, shapes, started = RELEASES[/** @type {Ver} */ (ver)].started, folder) => ({ hw: /** @type {const} */ ('RNGD'), n, ver, started, folder, shapes })
+const gpu = (hw, n, ver, shapes) => ({ hw, n, ver, started: GPU_STARTED[/** @type {keyof typeof GPU_STARTED} */ (ver)], shapes })
+/** @type {Record<string, { task: 'embedding' | 'rerank', runs: PoolRun[] }>} */
+const POOLING = {
+  's8-embed': {
+    task: 'embedding',
+    runs: [
+      // The newest measurement at RNGD ×4: four lengths at one text, two at sixteen. At 512 the point at 8 in flight
+      // failed between two measured ones; at 128, 4 in flight is recorded twice; at 8192 the server truncated from 4
+      // in flight on (4916, then 4915 tokens per text), and the point at 64 failed carrying the truncation.
+      rngd(4, '2026.5.0b5', [
+        { isl: 128, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.002, marks: { 4: { again: true } } },
+        { isl: 512, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.0035, marks: { 8: { failed: true, reason: 'Server returned HTTP 503 during the run.' } } },
+        { isl: 2048, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.009 },
+        {
+          isl: 8192,
+          batch: 1,
+          concs: ALL_CONCS,
+          rate: 0,
+          latency: 0.03,
+          marks: { 4: { tokens: 4916 }, 8: { tokens: 4915 }, 16: { tokens: 4915 }, 32: { tokens: 4915 }, 64: { tokens: 4915, failed: true, reason: 'Timed out after 600 s.' } },
+        },
+        { isl: 512, batch: 16, concs: [1, 4, 16, 64], rate: 5200, latency: 0.08 },
+        { isl: 2048, batch: 16, concs: [1, 4, 16, 64], rate: 1500, latency: 0.3 },
+      ]),
+      // The same platform measured three days before: an older measurement, listed only when an exact link names it.
+      rngd(4, '2026.5.0b5', [{ isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.0037 }], '2026-11-28T03:00:00+00:00', 'earlier'),
+      // Three runs of RNGD at one request: ×4 and ×8 at the newest release, ×4 at the one before.
+      rngd(8, '2026.5.0b5', [{ isl: 512, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.003 }]),
+      rngd(4, '2026.5.0b4', [{ isl: 512, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.004 }]),
+      // RTX PRO 6000 ×1: missed load at 32 and 64 in flight (0.7 and 0.5 of the RPS sent); a failed point with no
+      // reason at 2048, sixteen texts, 64 in flight.
+      gpu('RTX-PRO-6000', 1, '0.12.0', [
+        { isl: 512, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.003, marks: { 32: { missed: 0.7 }, 64: { missed: 0.5 } } },
+        { isl: 2048, batch: 16, concs: [1, 4, 16, 64], rate: 1100, latency: 0.35, marks: { 64: { failed: true } } },
+      ]),
+      // An uneven concurrency set.
+      gpu('RTX-PRO-6000', 2, '0.12.0', [{ isl: 512, batch: 1, concs: [1, 3, 8, 24, 64], rate: 0, latency: 0.0028 }]),
+      gpu('RTX-PRO-6000', 1, '0.11.0', [{ isl: 512, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.0034 }]),
+      // H100 ×1: its 8192 row failed whole, every point for one reason.
+      gpu('H100-80GB-HBM3', 1, '0.12.0', [
+        { isl: 512, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.0026 },
+        { isl: 8192, batch: 1, concs: ALL_CONCS, rate: 0, latency: 0.03, marks: Object.fromEntries(ALL_CONCS.map((c) => [c, { failed: true, reason: LIMIT }])) },
+      ]),
+    ],
+  },
+  // A model with one run, measured at 256 and 1024 only: no 512, so the length shown by default is the first.
+  's8-one': { task: 'embedding', runs: [rngd(4, '2026.5.0b5', [256, 1024].map((isl) => ({ isl, batch: 1, concs: [1, 4, 16], rate: 0, latency: 0.002 * (isl / 256) })))] },
+  's8-rerank': {
+    task: 'rerank',
+    runs: [
+      // At 4096 the server completed nothing at any concurrency (recorded ok, 0 completed: failed, site.py _failed).
+      rngd(4, '2026.5.0b5', [
+        { isl: 256, batch: 10, concs: [1, 4, 16], rate: 260, latency: 0.05 },
+        { isl: 512, batch: 10, concs: [1, 4, 16], rate: 210, latency: 0.07 },
+        { isl: 4096, batch: 10, concs: [1, 4, 16], rate: 0, latency: 0, marks: Object.fromEntries([1, 4, 16].map((c) => [c, { zero: true }])) },
+        { isl: 512, batch: 50, concs: [1, 4, 16], rate: 230, latency: 0.3 },
+      ]),
+      gpu('RTX-PRO-6000', 1, '0.12.0', [256, 512, 1024].map((isl) => ({ isl, batch: 10, concs: [1, 4, 16], rate: (80 * 512) / isl, latency: (0.11 * isl) / 512 }))),
+      gpu('H100-80GB-HBM3', 1, '0.12.0', [{ isl: 1024, batch: 10, concs: [1, 4, 16], rate: 70, latency: 0.15 }]),
+    ],
+  },
+}
+
 const r4 = (/** @type {number} */ v) => Math.round(v * 1e4) / 1e4
 const r3 = (/** @type {number} */ v) => Math.round(v * 1e3) / 1e3
 
@@ -168,6 +254,41 @@ function textSummary(/** @type {number} */ n, /** @type {Row} */ row, /** @type 
     active_s: 60 + conc * 0.5,
     completed: 4 * conc + 8,
     ok: true,
+  }
+}
+
+/**
+ * One Embedding or Rerank point's summary, in the columns the reference data's bge runs record (as make-slice-5-runs.mjs
+ * writes them). Embedding at one text per request is sent as queries, one request per user a second (embed.js:151):
+ * the RPS achieved is the concurrency, or a share of it where the load was missed. Otherwise sent closed loop, the
+ * rate growing with concurrency and levelling off. A truncated point counts fewer tokens per text than the length.
+ * @param {'embedding' | 'rerank'} task @param {PoolRun} run @param {PoolShape} s @param {number} conc @param {PoolMark} mark
+ */
+function poolPoint(task, run, s, conc, mark) {
+  const queries = task === 'embedding' && s.batch === 1
+  const gain = Math.min(conc, 1 + 3 * Math.log2(conc))
+  const reqps = queries ? conc * (mark.missed ?? 1) : (s.rate * gain) / s.batch
+  const seq = reqps * s.batch
+  const tokens = mark.tokens ?? s.isl
+  const latency = s.latency * (1 + 0.15 * Math.log2(conc))
+  // A point that failed whole measured nothing; one that failed carrying a truncation recorded its counts first.
+  const none = (mark.failed && mark.tokens === undefined) || mark.zero === true
+  return {
+    'Input Tokens': s.isl,
+    'Output Tokens': 0,
+    Concurrent: conc,
+    'Inputs per Request': s.batch,
+    'Output Throughput(tok/s)': 0,
+    'Total Throughput(tok/s)': none || task === 'rerank' ? 0 : r3(seq * tokens),
+    'Sequence Throughput(seq/s)': none ? 0 : r3(seq),
+    'Request Throughput(req/s)': none ? 0 : r3(reqps),
+    'Median E2EL(s)': none ? null : r4(latency),
+    'P99 E2EL(s)': none ? null : r4(latency * 1.7),
+    active_s: queries && mark.missed ? r3(30 / mark.missed) : 30.0,
+    completed: none ? 0 : mark.failed ? 37 : 100,
+    ok: !mark.failed,
+    ...(mark.reason ? { fail_reason: mark.reason } : {}),
+    mean_power: Math.round(POOL_WATTS[run.hw] * run.n * 0.8 * 10) / 10,
   }
 }
 
@@ -231,6 +352,73 @@ for (const [name, specs] of Object.entries(MODELS)) {
       server: { backend: 'furiosa-llm', model: modelId, port: 8000, command },
       num_points: count,
       num_invalid: 0,
+    })
+    runs++
+  }
+}
+for (const [name, { task, runs: specs }] of Object.entries(POOLING)) {
+  const modelId = `six/${name}`
+  for (const run of specs) {
+    const isRngd = run.hw === 'RNGD'
+    const backend = isRngd ? 'furiosa-llm' : 'vllm'
+    const platform = `${run.hw}_${run.n}_${backend}_${run.ver}`
+    const folder = `six--${name}${run.folder ? `--${run.folder}` : ''}`
+    const dir = join(HERE, 'baseline', platform, task, folder)
+    const flags = isRngd ? RELEASES[/** @type {Ver} */ (run.ver)].flags.join(' ') : ''
+    const command = isRngd
+      ? `furiosa-llm serve ${modelId} --host 0.0.0.0 --port 8000 --devices npu:0-${run.n - 1} ${flags}`
+      : `vllm serve ${modelId} --host 0.0.0.0 --port 8000 --tensor-parallel-size ${run.n}`
+    let count = 0
+    let invalid = 0
+    for (const shape of run.shapes) {
+      for (const conc of shape.concs) {
+        const mark = shape.marks?.[conc] ?? {}
+        for (const again of mark.again ? [false, true] : [false]) {
+          const point = `i${shape.isl}-b${shape.batch}-c${conc}${again ? '_2' : ''}`
+          const options = { 'random-input-len': shape.isl, 'random-batch-size': shape.batch, 'max-concurrency': conc, 'num-prompts': Math.max(16, 4 * conc) }
+          // The second record of a doubled point measured a little faster: the grid reads the first (common.js:338).
+          const summary = poolPoint(task, run, again ? { ...shape, rate: shape.rate * 1.1, latency: shape.latency * 0.9 } : shape, conc, mark)
+          write(join(dir, point, 'record.json'), {
+            model: modelId,
+            hardware_product: run.hw,
+            backend_version: run.ver,
+            point: options,
+            command:
+              `vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model ${modelId} --dataset-name random ` +
+              Object.entries(options).map(([k, v]) => `--${k} ${v}`).join(' ') +
+              ` --save-result --result-dir /home/bench/results/baseline/${platform}/${task}/${folder}/${point}`,
+            ok: !mark.failed,
+            summary,
+          })
+          points++
+          count++
+          if (mark.failed || mark.zero) invalid++
+        }
+      }
+    }
+    write(join(dir, 'run.json'), {
+      kind: 'baseline',
+      task,
+      model: modelId,
+      hardware: POOL_HARDWARE[run.hw],
+      hardware_product: run.hw,
+      num_devices: run.n,
+      layout: '',
+      backend,
+      backend_version: run.ver,
+      status: 'complete',
+      started: run.started,
+      finished: run.started.replace('T03:', 'T05:'),
+      client: 'vllm-bench',
+      environment: {
+        host: isRngd
+          ? { os: 'Ubuntu 22.04.5 LTS', kernel: '5.15.0-131-generic', python: '3.12.3', cpu: 'AMD EPYC 9354 32-Core Processor', memory_gb: 1024 }
+          : { os: 'Ubuntu 22.04.5 LTS', kernel: '5.15.0-131-generic', python: '3.12.3', cpu: 'Intel Xeon Platinum 8480+', memory_gb: 2048 },
+        devices: { count: run.n, product: run.hw, driver: isRngd ? run.ver : '575.57.08', power_limit_w: isRngd ? null : POOL_WATTS[run.hw] },
+      },
+      server: { backend, model: modelId, port: 8000, command },
+      num_points: count,
+      num_invalid: invalid,
     })
     runs++
   }

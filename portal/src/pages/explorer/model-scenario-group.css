@@ -1,0 +1,7 @@
+/* Embedding and Rerank's Request and Input length (slice 8, D153): fixed widths, so neither moves or cuts its words
+ * whatever is chosen. Input length is 6rem, room for five digits ("32768") beside the trigger's padding and caret;
+ * Request takes the rest of the row, room for its longest words ("50 documents / query", 143 px at 16 px; measured at
+ * 1440 and 1280, reports/slice-8-task-2.md). The two share the column's row, the kit Grid's small gap between. */
+.model-scenario-pool-row {
+  grid-template-columns: minmax(0, 1fr) 6rem;
+}

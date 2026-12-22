@@ -5,6 +5,8 @@ import { shapeLabel } from '../../data/shapes'
 import sample from '../../data/samples/explorer-scenario.sample.json'
 import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario } from '../../domain/explorer/state'
+import { readPooling, resolvePooling } from '../../domain/pooling/state'
+import { poolRow } from './pooling-view'
 import { ModelScenarioGroup } from './model-scenario-group'
 
 // Model and scenario (structure doc, D28): Task chips, the Model combobox, Shape beside SLO. Drawn from a resolved
@@ -80,27 +82,48 @@ describe('ModelScenarioGroup', () => {
     }
   })
 
-  // Slice 8, the seam for round 4: an SLO not used by what the page draws stays in place, keeps its value and still
-  // works, marked data-unused; one in use (every task today) is unmarked.
-  it('SLO not used (settingUse): marked data-unused in place, its value kept and its field enabled; used, unmarked', () => {
-    const fieldOf = (html: string) => {
-      const label = html.search(/<label [^>]*>SLO · tok\/s per user<\/label>/)
-      return html.slice(html.lastIndexOf('<div data-slot="field"', label), label)
-    }
-    for (const settings of [{}, { task: 'image-text' }, { task: 'embedding' }] as Record<string, string>[]) expect(draw(settings), JSON.stringify(settings)).not.toContain('data-unused')
+  // Slice 8 task 2 (D168; the designer, 22 Dec): an SLO not used by what the page draws is not drawn; one in use (Text
+  // and Image + text) is. Rewritten from task 1's "marked data-unused in place".
+  it('SLO not used (settingUse): not drawn, Shape alone in the row; used, drawn', () => {
+    for (const settings of [{}, { task: 'image-text' }] as Record<string, string>[]) expect(draw(settings), JSON.stringify(settings)).toContain('SLO · tok/s per user')
     const html = draw({ slo: '35' }, { slo: UNUSED })
-    expect(html.match(/data-unused/g)?.length).toBe(1)
-    expect(fieldOf(html)).toMatch(/data-unused=""/)
-    const id = labelled(html, 'SLO · tok/s per user')
-    const input = new RegExp(`<input [^>]*id="${id}"[^>]*>`).exec(html)?.[0] ?? ''
-    expect(input).toMatch(/value="35"/)
-    expect(input).not.toMatch(/\sdisabled=""/)
+    expect(html).not.toContain('SLO · tok/s per user')
+    expect(html).not.toContain('data-unused')
+    expect(html).toContain('Shape · ISL / OSL')
   })
+})
 
-  it('Embedding: no shape yet (slice 8), the rest as for Text', () => {
-    const html = draw({ task: 'embedding' })
+// Embedding and Rerank (slice 8 task 2, D153): Request and Input length in Shape's place, no SLO.
+describe('ModelScenarioGroup on Embedding and Rerank', () => {
+  const pooled = (settings: Record<string, string>) => {
+    const s = resolvePooling(INDEX, readPooling(settings))
+    if (s === undefined) throw new Error('no pooling view')
+    return renderToStaticMarkup(
+      <ModelScenarioGroup
+        scenario={{ ...s, shapes: [], shape: undefined, slo: 20 }}
+        pool={poolRow(s, () => {})}
+        use={settingUse(s)}
+        onTask={() => {}}
+        onModel={() => {}}
+        onShape={() => {}}
+        onSlo={() => {}}
+      />,
+    )
+  }
+  it('in order: Task, Model, then Request and Input length side by side; no Shape, no SLO', () => {
+    const html = pooled({ task: 'embedding' })
+    const at = (x: string) => html.indexOf(x)
+    expect(at('>Model<')).toBeLessThan(at('>Request<'))
+    expect(at('>Request<')).toBeLessThan(at('>Input length<'))
+    expect(html).toMatch(/class="ui-grid model-scenario-pool-row"/)
     expect(html).not.toContain('Shape · ISL / OSL')
-    expect(html).toContain('>Model<')
-    expect(html).toContain('SLO · tok/s per user')
+    expect(html).not.toContain('SLO · tok/s per user')
+    expect(html).toMatch(/data-control="batch"/)
+    expect(html).toMatch(/data-control="len"/)
+  })
+  it('each select shows the one asked, in the old words; lengths as whole numbers', () => {
+    const html = pooled({ task: 'embedding', len: '2048' })
+    expect(html).toMatch(/data-control="batch"[^>]*>[\s\S]*?1 text \/ request/)
+    expect(html).toMatch(/data-control="len"[^>]*>[\s\S]*?2048</)
   })
 })

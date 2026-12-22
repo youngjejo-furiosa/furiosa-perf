@@ -5,6 +5,7 @@ import sample from '../../data/samples/explorer-scenario.sample.json'
 import { compareOf, withSwaps, type CompareModel } from '../../domain/explorer/compare'
 import { resolveShown } from '../../domain/explorer/shown'
 import { readExplorer, resolveScenario, type ExplorerScenario } from '../../domain/explorer/state'
+import { poolingView, readPooling, resolvePooling } from '../../domain/pooling/state'
 import { powerFigures, serverPower } from '../../domain/server-power'
 import { decodeRunFile } from '../../data/point'
 import type { RunFile } from '../../data/types'
@@ -50,6 +51,16 @@ const extras = (state: Loadable<ExplorerScenario>, settings: Record<string, stri
 const draw = (state: Loadable<ExplorerScenario>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = NO_RUNS, settings: Record<string, string> = {}) =>
   renderToStaticMarkup(<ExplorerView state={state} runs={runs} {...extras(state, settings)} {...NOOP} />)
 const ids = (xs: readonly { id: string }[]) => xs.map((x) => x.id)
+// Embedding and Rerank (slice 8 task 2): what ExplorerPage hands the view, its pooling view and no Compare model.
+const pooledOf = (settings: Record<string, string>) => {
+  const p = resolvePooling(INDEX, readPooling(settings))
+  if (p === undefined) throw new Error(`no pooling view for ${JSON.stringify(settings)}`)
+  return poolingView(p, new Map())
+}
+const drawPooled = (settings: Record<string, string>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = { state: 'loading' }) =>
+  renderToStaticMarkup(
+    <ExplorerView state={scenario(settings)} runs={runs} compare={undefined} shown={undefined} power={powerFigures(settings)} ctx={CTX} pooling={pooledOf(settings)} {...NOOP} />,
+  )
 // The words a line draws, with the narrow no-break space each number and its unit are joined by read as a space (B2
 // task 6): these tests are about the words; 'a number and its unit are joined on the page' is about the space.
 const words = (t: string) => t.replace(/\u202F/g, ' ')
@@ -231,42 +242,49 @@ describe('ExplorerView', () => {
     expect(html).toMatch(/aria-checked="true"[^>]*>Image \+ text|>Image \+ text<\/button>/)
   })
 
-  // Codex 21: the deferred-view message is one line in the page, not a second page head.
-  // Pick runs… is drawn from slice 3 task 7 (Codex 1), and Image + text from slice 4 task 9 (Codex 1 on the slice 4
-  // build): only the tasks not rebuilt say so.
-  it('says a task not rebuilt yet in one line, with no second page title; Pick runs… and Image + text are drawn', () => {
+  // Codex 21: the deferred-view message is one line in the page, not a second page head. Slice 8 task 2 builds the
+  // last two tasks: no task says it is not rebuilt. Rewritten from "says a task not rebuilt yet in one line".
+  it('no task says it is not rebuilt: Text, Pick runs…, Image + text, Embedding and Rerank are each drawn, under one title', () => {
     expect(draw(scenario({ view: 'runs' }))).not.toContain('is not rebuilt yet')
     const image = draw(scenario({ task: 'image-text' }))
     expect(image).not.toContain('is not rebuilt yet')
     expect(image.split('side-page-main')[1] ?? '').toMatch(/data-facts=/)
-    for (const [settings, words] of [
-      [{ task: 'embedding' }, 'Embedding is not rebuilt yet.'],
-      [{ task: 'rerank' }, 'Rerank is not rebuilt yet.'],
-    ] as const) {
-      const html = draw(scenario(settings))
-      expect(html).toContain(words)
+    for (const task of ['embedding', 'rerank']) {
+      const html = drawPooled({ task })
+      expect(html).not.toContain('is not rebuilt yet')
       expect(headings(html)).toBe(1)
-      // The line is in the main column, in place of the chart and Batches; the column stays.
       const [column = '', main = ''] = html.split('side-page-main')
-      expect(main).toContain(words)
-      expect(main).not.toMatch(/>Chart<\/h2>|>Batches<\/h2>/)
+      expect(main).toMatch(/data-pool-chart="(loading|ready)"/)
+      expect(main).not.toMatch(/>Batches<\/h2>/)
       expect(column).toContain('>Model and scenario<')
     }
   })
 
-  // Codex #15 on the slice 5 plan: the Task row is the shared TaskChips since slice 5 task 2, and the lift turns on no
-  // task Explorer has not rebuilt. Both pooling tasks still say so, still offer every chip, and load no run file.
-  it('after the Task row’s lift, Embedding and Rerank still say they are not rebuilt and load nothing', () => {
-    for (const [task, words] of [
-      ['embedding', 'Embedding is not rebuilt yet.'],
-      ['rerank', 'Rerank is not rebuilt yet.'],
-    ] as const) {
-      const s = scenario({ task })
-      const html = draw(s)
-      expect(html.split('side-page-main')[1] ?? '').toContain(words)
-      expect(html.match(/role="radio"[^>]*aria-checked="true"[^>]*>[^<]*</g)?.some((m) => m.includes(`>${words.split(' ')[0]}<`))).toBe(true)
-      expect(runsToLoad(s.state === 'ready' ? s.value : undefined, extras(s, { task }).shown)).toEqual([])
+  // Slice 8 task 2 (D151-D154, D168): Embedding and Rerank in Explorer's frame. Rewritten from "after the Task row's
+  // lift, Embedding and Rerank still say they are not rebuilt and load nothing": they now load the runs ticked.
+  it('Embedding and Rerank: their chip pressed, Request and Input length, the run list; no SLO, no view switch, no Power and cost; Text loads nothing', () => {
+    for (const task of ['embedding', 'rerank'] as const) {
+      const html = drawPooled({ task })
+      const [column = ''] = html.split('side-page-main')
+      expect(html.match(/role="radio"[^>]*aria-checked="true"[^>]*>[^<]*</g)?.some((m) => m.includes(task === 'embedding' ? '>Embedding<' : '>Rerank<'))).toBe(true)
+      expect(column).toMatch(/data-control="batch"/)
+      expect(column).toMatch(/data-control="len"/)
+      expect(column).toContain('Runs for this model and shape')
+      for (const gone of ['SLO · tok/s per user', 'Shape · ISL / OSL', 'vs RTX PRO 6000', 'Reference run', 'data-group="power"', 'Power and cost', 'Server power', 'Rack power']) expect(column).not.toContain(gone)
+      for (const gone of ['>X axis<', '>Y scale<', '>Rack chart<']) expect(html).not.toContain(gone)
+      const p = pooledOf({ task })
+      expect(resolved(html)).toMatchObject({ task, drawn: ids(p.drawn), toLoad: p.toLoad, view: 'runs' })
+      expect(p.toLoad.length).toBeGreaterThan(0)
     }
+  })
+
+  it('Embedding and Rerank: the head is the metric over "model, task, ISL, request"; nothing ticked says "No run ticked."', () => {
+    const html = drawPooled({ task: 'embedding', len: '2048', batch: '16' })
+    expect(html).toMatch(/<h2 [^>]*>Total TPS<\/h2>/)
+    expect(drawnHtml(html, '1')).toBe('bge-m3, Embedding, ISL 2048, 16 texts / request')
+    const none = drawPooled({ task: 'rerank', view: 'runs', on: '' })
+    expect(none).toMatch(/data-pool-chart="none"/)
+    expect(none.split('side-page-main')[1] ?? '').toContain('No run ticked.')
   })
 
   it('says so when the site has no task, as the old page does (explorer.js:261)', () => {
@@ -322,9 +340,11 @@ describe('the chart of the pair (plan task 7)', () => {
     const loads = runsToLoad(bestReleases.state === 'ready' ? bestReleases.value : undefined, waiting.shown)
     expect(loads.slice(0, waiting.compare!.toLoad.length)).toEqual(waiting.compare!.toLoad)
     for (const r of drawn.runs) expect(loads).toContain(r.id)
-    // A task not rebuilt loads nothing, whatever its runs; Image + text, rebuilt in slice 4 task 9, loads its pair.
+    // A task not rebuilt loads nothing, whatever its runs; Image + text, rebuilt in slice 4 task 9, loads its pair. Slice 8
+    // task 2 builds Embedding and Rerank, whose files the page asks for by their own rule (pooling/state.ts toLoad), so
+    // the rule is read here with a task marked not rebuilt.
     const embedding = scenario({ task: 'embedding' })
-    expect(runsToLoad(embedding.state === 'ready' ? embedding.value : undefined, extras(embedding, { task: 'embedding' }).shown)).toEqual([])
+    expect(runsToLoad(embedding.state === 'ready' ? embedding.value : undefined, extras(embedding, { task: 'embedding' }).shown, (t) => t !== 'embedding')).toEqual([])
     const image = scenario({ task: 'image-text' })
     const imageShown = extras(image, { task: 'image-text' }).shown!
     expect(imageShown.runs.length).toBe(2)

@@ -144,7 +144,7 @@ await run(async () => {
       const first = await at(page)
 
       // Task: replaces; survives a reload. Image + text is drawn (slice 4 task 9): its default pair, each run with its
-      // text-only line (D69). Embedding, not rebuilt, says so in the main column.
+      // text-only line (D69). Embedding opens its own view (slice 8 task 2): the chart card, headed by its metric.
       const chartIn = () => page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'), null, { timeout: 15000 })
       const drawnNow = () => page.evaluate(() => {
         const f = JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{"series":[]}')
@@ -165,9 +165,14 @@ await run(async () => {
         { hash: task.hash, historyAdded: task.length - first.length, reloaded: taskReloaded, drawn: imageDrawn, afterReload: imageReloaded })
       await page.getByRole('radio', { name: 'Embedding', exact: true }).click()
       await page.waitForFunction(() => location.hash.includes('task=embedding'))
-      await page.waitForTimeout(300)
-      const embedLine = (await page.locator('.side-page-main').innerText()).trim()
-      verdict('a task not rebuilt (Embedding) says so in the main column', embedLine === 'Embedding is not rebuilt yet.', embedLine)
+      await page.waitForFunction(() => !!document.querySelector('[data-pool-chart="ready"]'), null, { timeout: 15000 })
+      const embedMain = await page.evaluate(() => ({
+        text: document.querySelector('.side-page-main')?.textContent ?? '',
+        title: document.querySelector('.side-page-main h2')?.textContent ?? '',
+        task: JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').task,
+      }))
+      verdict('Embedding opens its own view in the main column (the chart card headed by its metric), not a "not rebuilt" line',
+        embedMain.task === 'embedding' && embedMain.title === 'Total TPS' && !/is not rebuilt yet/.test(embedMain.text), embedMain)
       await page.getByRole('radio', { name: 'Text', exact: true }).click()
       await page.waitForFunction(() => location.hash.includes('task=text'))
 
@@ -1503,8 +1508,11 @@ await run(async () => {
             expectShown.push({ label: 'Device counts', note: undefined, chips: [{ text: 'Same count', pressed: sc === 'same', disabled: false }, { text: 'Best per side · TPS/kW', pressed: sc === 'best', disabled: false }] })
           } else expectShown.push(rowOf(want.model.rows[r === 'rngd' ? 0 : 1]))
         }
+        // Embedding and Rerank (slice 8 task 2, D154): Compare holds their run list, with no view switch and no rows.
+        const task = await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').task)
+        const pooled = task === 'embedding' || task === 'rerank'
         const a = JSON.stringify({ view: shown.view, rows: shown.rows })
-        const b = JSON.stringify({ view: want.view, rows: expectShown })
+        const b = JSON.stringify(pooled ? { view: undefined, rows: [] } : { view: want.view, rows: expectShown })
         compared++
         if (a !== b) wrong.push(`${name}\n      page: ${a}\n      want: ${b}`)
       }

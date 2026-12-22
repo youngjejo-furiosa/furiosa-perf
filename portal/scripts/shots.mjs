@@ -201,9 +201,10 @@ await run(async () => {
   await shot('focus-batch-row-1440.png', {})
 
   // ---- Explorer ---------------------------------------------------------------------------------------------------
+  // On Embedding and Rerank (slice 8 task 2), the chart's stand-in once its files are in, or "No run ticked.".
   const DRAWN = () =>
     !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') ||
-    /is not rebuilt yet/.test(document.querySelector('main')?.textContent ?? '')
+    !!document.querySelector('[data-pool-chart="ready"], [data-pool-chart="none"]')
   const explorer = { ready: DRAWN }
   /** The element's box, for a picture of part of the page. @param {string} selector */
   const box = async (selector) => {
@@ -286,7 +287,8 @@ await run(async () => {
   await page.waitForTimeout(450)
   await shot('explorer-batches-more-failed-selected-1440.png')
 
-  // A task not rebuilt (Embedding); Image + text is drawn from slice 4 task 9, with its text-only lines.
+  // Embedding (slice 8 task 2: its own view, the chart's stand-in until task 3); Image + text is drawn from slice 4 task
+  // 9, with its text-only lines.
   await open(NEW + '#explorer?task=embedding', explorer)
   await shot('explorer-other-task-1440.png')
   await open(NEW + '#explorer?task=image-text', explorer)

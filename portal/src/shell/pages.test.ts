@@ -33,8 +33,9 @@ describe('the current link', () => {
     expect(currentNavPage('run')).toBeNull()
   })
 
-  it('is none on an old #embed link, which shows Explorer under another name (common.js:319)', () => {
-    expect(currentNavPage('embed')).toBeNull()
+  // Slice 8 task 2 (the designer, 22 Dec): an old #embed link shows Explorer on Embedding, and marks it.
+  it('is Explorer on an old #embed link, which shows Explorer under another name', () => {
+    expect(currentNavPage('embed')).toBe('explorer')
   })
 
   it('is none for a name that is no page', () => {

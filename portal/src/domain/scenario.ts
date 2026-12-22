@@ -5,12 +5,12 @@ import type { RunSummary } from '../data/types'
 export type TaskId = 'text' | 'image-text' | 'embedding' | 'rerank'
 
 // Every task Explorer shows, in its order: generation first, then the pooling tasks (common.js:94). Text is rebuilt in
-// slice 2 (D13), Image + text in slice 4 task 9 (D66).
+// slice 2 (D13), Image + text in slice 4 task 9 (D66), Embedding and Rerank in slice 8 (task 2, D151).
 export const TASKS: readonly { id: TaskId; label: string; built: boolean }[] = [
   { id: 'text', label: 'Text', built: true },
   { id: 'image-text', label: 'Image + text', built: true },
-  { id: 'embedding', label: 'Embedding', built: false },
-  { id: 'rerank', label: 'Rerank', built: false },
+  { id: 'embedding', label: 'Embedding', built: true },
+  { id: 'rerank', label: 'Rerank', built: true },
 ]
 
 // A task's name (slice 7 D112): the portal's where it has one ("Image + text"); every other task by its raw id, as

@@ -10,6 +10,7 @@
 // elsewhere it is not drawn at all, and the Scale row stays in the rows with its asked value and reason, so
 // `scale=8card` stays in the address and works again once Y is one of those. Export is in the bar's end slot, so
 // nothing moves when "More" comes or goes. Pure drawing: what a choice writes is the page's (CHANGES).
+// Embedding and Rerank (slice 8, D155, D168): one X axis is no choice, so no X chips are drawn; and no option row.
 import { SelectGroup, SelectItem, SelectLabel, SelectSeparator } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, type ReactNode } from 'react'
 import { ViewBar, ViewBarChips, ViewBarMenu, ViewBarSelect, ViewBarSwitch } from '../../blocks/view-bar'
@@ -56,13 +57,15 @@ export function ChartBar({ bar, onMetric, onX, onOption, end }: ChartBarProps): 
       >
         <MetricItems groups={metric.groups} />
       </ViewBarSelect>
-      <ViewBarChips
-        label={x.label}
-        options={x.choices.map((c) => (c.applies ? { value: c.value, label: c.label } : { value: c.value, label: c.label, disabled: true }))}
-        value={x.value}
-        reason={xOff?.reason}
-        onChange={onX}
-      />
+      {x.choices.length > 1 && (
+        <ViewBarChips
+          label={x.label}
+          options={x.choices.map((c) => (c.applies ? { value: c.value, label: c.label } : { value: c.value, label: c.label, disabled: true }))}
+          value={x.value}
+          reason={xOff?.reason}
+          onChange={onX}
+        />
+      )}
       {rows
         .filter((r) => ON_BAR.has(r.key))
         .map((r) => {
@@ -127,7 +130,7 @@ function MetricItems({ groups }: { groups: MetricBar['metric']['groups'] }): Rea
           </Fragment>
         ) : (
           <Fragment key={`rule-${i}`}>
-            <SelectSeparator />
+            {i > 0 && <SelectSeparator />}
             {g.choices.map((c) => (
               <SelectItem key={c.value} value={c.value}>
                 {c.label}

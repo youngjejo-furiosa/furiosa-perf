@@ -50,12 +50,13 @@ describe('TaskChips', () => {
     const html = renderToStaticMarkup(<TaskChips tasks={ALL} value="text" onChange={() => {}} />)
     expect(chips(html).some((m) => /\sdisabled=""/.test(m[0]))).toBe(false)
   })
-  it('the task list keeps Explorer’s built flags as they are: Text and Image + text built, Embedding and Rerank not', () => {
+  // Slice 8 task 2 builds Embedding and Rerank (D151): all four built. Rewritten from "Embedding and Rerank not".
+  it('the task list keeps Explorer’s built flags as they are: all four built (Embedding and Rerank in slice 8 task 2)', () => {
     expect(TASKS.map((t) => [t.id, t.built])).toEqual([
       ['text', true],
       ['image-text', true],
-      ['embedding', false],
-      ['rerank', false],
+      ['embedding', true],
+      ['rerank', true],
     ])
   })
 

@@ -31,18 +31,19 @@ export interface PowerRowProps {
   describedBy?: string | undefined
   // null: the field was emptied.
   onChange(kw: number | null, typedAt?: string): void
-  // The figure is not used by what the page draws (Explorer's settingUse; slice 8): the row is marked data-unused and
-  // still works. Unmarked by default.
+  // The figure is not used by what the page draws (Explorer's settingUse; slice 8): the row is not drawn (D168). Drawn
+  // by default.
   unused?: boolean
 }
 
 // One row: the label, the number field, and "kW" after it. ui-kit-gap: the kit's NumberField has no unit of its own
 // (its formatOptions take only the units ECMA-402 sanctions, and a kilowatt is not one), so the unit is a span after
 // the field, in the place the field-rows pattern gives a read-out, and it describes the field (kit ask K70).
-export function PowerRow({ id, label, kw, at, describedBy, onChange, unused = false }: PowerRowProps): React.JSX.Element {
+export function PowerRow({ id, label, kw, at, describedBy, onChange, unused = false }: PowerRowProps): React.JSX.Element | null {
   const unitId = `${id}-unit`
+  if (unused) return null
   return (
-    <Field orientation="horizontal" data-unused={unused ? '' : undefined}>
+    <Field orientation="horizontal">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <TypedNumberField
         aria-describedby={describedBy ? `${unitId} ${describedBy}` : unitId}
@@ -74,34 +75,35 @@ export interface ServerPowerFieldsProps {
   after?: ReactNode
   // Notes after the placeholder line (Explorer's rack power and cost lines).
   notes?: ReactNode
-  // The server figures are not used by what the page draws (Explorer's settingUse; slice 8): each server row is marked
-  // data-unused and still works. Unmarked by default.
+  // The server figures are not used by what the page draws (Explorer's settingUse; slice 8): the server rows, their
+  // legend and the placeholder line are not drawn (D168); `after` and `notes` still are. Drawn by default.
   unused?: boolean
 }
 
 export function ServerPowerFields({ figures, at, onChange, labelledBy, after, notes, unused = false }: ServerPowerFieldsProps): React.JSX.Element {
   const id = useId()
-  const placeholders = figures.filter((f) => f.placeholder).map((f) => f.name)
+  const placeholders = unused ? [] : figures.filter((f) => f.placeholder).map((f) => f.name)
   const lineId = `${id}-line`
   return (
     <div className="server-power-fields">
-      <FieldSet aria-labelledby={labelledBy}>
-        {labelledBy === undefined && <FieldLegend variant="label">Server power</FieldLegend>}
-        <FieldGroup className="server-power-rows">
-          {figures.map((f) => (
-            <PowerRow
-              key={f.family}
-              id={`${id}-${f.family}`}
-              label={f.name}
-              kw={f.kw}
-              at={at}
-              describedBy={placeholders.length ? lineId : undefined}
-              unused={unused}
-              onChange={(kw, typedAt) => onChange(f.family, kw, typedAt)}
-            />
-          ))}
-        </FieldGroup>
-      </FieldSet>
+      {!unused && (
+        <FieldSet aria-labelledby={labelledBy}>
+          {labelledBy === undefined && <FieldLegend variant="label">Server power</FieldLegend>}
+          <FieldGroup className="server-power-rows">
+            {figures.map((f) => (
+              <PowerRow
+                key={f.family}
+                id={`${id}-${f.family}`}
+                label={f.name}
+                kw={f.kw}
+                at={at}
+                describedBy={placeholders.length ? lineId : undefined}
+                onChange={(kw, typedAt) => onChange(f.family, kw, typedAt)}
+              />
+            ))}
+          </FieldGroup>
+        </FieldSet>
+      )}
       {after}
       {placeholders.length > 0 && (
         <FieldDescription id={lineId}>

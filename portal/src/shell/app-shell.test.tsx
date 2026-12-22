@@ -74,10 +74,14 @@ describe('the shell', () => {
     }
   })
 
-  it('selects no tab on Run details or on an old #embed link', () => {
+  // Slice 8 task 2 (the designer, 22 Dec): an old #embed link marks Explorer, the page it shows; Run details none.
+  it('selects no tab on Run details, and Explorer on an old #embed link', () => {
     expect(render('#run?id=r')).not.toContain('aria-selected="true"')
-    expect(render('#embed?model=m')).not.toContain('aria-selected="true"')
     expect(render('#run?id=r')).not.toContain('aria-current')
+    for (const nav of navs(render('#embed?model=m'))) {
+      expect(selectedTexts(nav)).toEqual(['Explorer'])
+      expect(inTabOrder(nav)).toEqual(['Explorer'])
+    }
   })
 
   it('selects RNGD vs GPU for an unknown page, which shows it (common.js:301, 319)', () => {

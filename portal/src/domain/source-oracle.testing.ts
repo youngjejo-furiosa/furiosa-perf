@@ -357,3 +357,48 @@ export function serverKwOf(settings: Readonly<Record<string, string>>): (hw: str
     return Number.isNaN(v) ? undefined : v
   }
 }
+
+// ---- Embedding and Rerank's run list (slice 8, D152, D154) ---------------------------------------------------------------
+
+/** The runs Embedding or Rerank lists: as configured, of the task, and of runs that measured the same thing only the newest. */
+export function poolingRunsOf(runs: readonly RunSummary[], task: string): RunSummary[] {
+  const newest = new Map<string, RunSummary>()
+  for (const r of runs) {
+    if (r.kind !== 'baseline' || r.variant || r.task !== task) continue
+    const same = JSON.stringify([r.hw, r.n, r.layout, r.backend, r.ver, r.model])
+    const held = newest.get(same)
+    if (!held || (r.date ?? '') > (held.date ?? '')) newest.set(same, r)
+  }
+  return [...newest.values()]
+}
+
+const FAMILY_RANK: Readonly<Record<string, number>> = { rngd: 0, h100: 1, h200: 2, rtx: 3, other: 4 }
+
+/**
+ * What Embedding or Rerank selects with no exact link (embed.js:53-82): the models by name and the one asked or the
+ * first; that model's runs in the old order (hardware family RNGD, H100, H200, RTX, other; then count; then newest
+ * version first); ticked, the runs an old `on` names when it names any of them, else every run at the newest version
+ * measured on its own hardware.
+ */
+export function poolingSelectionOf(
+  runs: readonly RunSummary[],
+  task: string,
+  asked: { model?: string; on?: string } = {},
+): { models: string[]; model: string | undefined; listed: string[]; ticked: string[] } {
+  const pool = poolingRunsOf(runs, task)
+  const models = [...new Set(pool.map((r) => r.model))].sort((a, b) => a.localeCompare(b))
+  const model = asked.model !== undefined && models.includes(asked.model) ? asked.model : models[0]
+  const listed = pool
+    .filter((r) => r.model === model)
+    .sort((a, b) => (FAMILY_RANK[familyOf(a.hw)] as number) - (FAMILY_RANK[familyOf(b.hw)] as number) || a.n - b.n || olderFirst(b.ver, a.ver))
+  const top = new Map<string, string>()
+  for (const r of listed) if (!top.has(r.hw) || olderFirst(r.ver, top.get(r.hw) as string) > 0) top.set(r.hw, r.ver)
+  const named = (asked.on ?? '').split('~')
+  const any = listed.some((r) => named.includes(r.id))
+  return {
+    models,
+    model,
+    listed: listed.map((r) => r.id),
+    ticked: listed.filter((r) => (any ? named.includes(r.id) : r.ver === top.get(r.hw))).map((r) => r.id),
+  }
+}

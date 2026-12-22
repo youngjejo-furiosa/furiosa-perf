@@ -6,6 +6,7 @@ import sample from '../../data/samples/explorer-scenario.sample.json'
 import { barRows, metricBar } from '../../domain/explorer/metric-bar'
 import { chartOptions } from '../../domain/explorer/options'
 import { readExplorer, resolveScenario } from '../../domain/explorer/state'
+import { readPooling, resolvePooling } from '../../domain/pooling/state'
 import { findMetric, isYChoice, metricGroups } from '../../domain/metrics'
 import { ChartBar } from './chart-bar'
 
@@ -206,5 +207,25 @@ describe('ChartBar', () => {
     draw({ rackview: 'show' }, { onOption })
     kit.switches[0]!(false)
     expect(onOption.mock.calls).toEqual([['rackview', 'hide']])
+  })
+})
+
+// Slice 8 task 2 (D155, D168): on Embedding and Rerank the bar holds the metric alone: no X chips (Concurrency is the
+// one axis), no Y scale, no Rack chart, no "More".
+describe('ChartBar on Embedding and Rerank', () => {
+  const pooled = (settings: Record<string, string>) => {
+    const s = resolvePooling(INDEX, readPooling(settings))
+    if (s === undefined) throw new Error('no pooling view')
+    return renderToStaticMarkup(<ChartBar bar={metricBar(s)} onMetric={noop} onX={noop} onOption={noop} end={<span>EXPORT</span>} />)
+  }
+  it('Y axis · metric, then the actions; the task’s metrics as one list, no rule', () => {
+    const h = pooled({ task: 'rerank', y: 'reqps' })
+    expect(along(h)).toEqual(['Y axis · metric', 'EXPORT'])
+    expect(h).not.toContain('role="radio"')
+    expect(h).not.toContain('data-slot="switch"')
+    const list = h.slice(h.indexOf('role="listbox"'))
+    expect([...list.matchAll(/role="option"[^>]*>(?:<[^>]+>)*([^<]+)</g)].map((m) => m[1])).toEqual(['Total TPS', 'Pairs / s', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'])
+    expect(list).not.toContain('data-slot="select-separator"')
+    expect(h).toMatch(new RegExp(`<button [^>]*id="${labelFor(h, 'Y axis · metric')}"[^>]*>.*?RPS`))
   })
 })

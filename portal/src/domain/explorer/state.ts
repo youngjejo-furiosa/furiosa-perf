@@ -201,13 +201,21 @@ export interface ExplorerScenario {
 
 const GENERATION: ReadonlySet<TaskId> = new Set(['text', 'image-text'])
 
+// The tasks Explorer offers: those with runs in either pool, in the fixed order (explorer.js:238-242; embed.js:27-28).
+// Embedding and Rerank's view resolves its task from the same list (pooling/state.ts).
+export function explorerTasks(index: SiteIndex): TaskId[] {
+  const gen = generationRuns(index)
+  const pool = poolingRuns(index)
+  return TASKS.map((t) => t.id).filter((t) => gen.some((r) => r.task === t) || pool.some((r) => r.task === t))
+}
+export const isPoolingTask = (task: TaskId | undefined): task is 'embedding' | 'rerank' => task === 'embedding' || task === 'rerank'
+
 // `settings` is the address as read (the store's route): the custom formula, its name and its parameters are read from
 // it while Y is custom (D63). An address with none gives the old defaults.
 export function resolveScenario(index: SiteIndex, featured: Featured, asked: ExplorerAsked, settings: RawSettings = {}): ExplorerScenario {
-  // The tasks: those with runs in either pool, in the fixed order (explorer.js:238-242; embed.js:27-28).
   const gen = generationRuns(index)
   const pool = poolingRuns(index)
-  const tasks = TASKS.map((t) => t.id).filter((t) => gen.some((r) => r.task === t) || pool.some((r) => r.task === t))
+  const tasks = explorerTasks(index)
   const task = tasks.find((t) => t === asked.task) ?? tasks[0]
 
   let models: ModelChoice[] = []

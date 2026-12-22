@@ -23,14 +23,16 @@ function imageLabel(img: string): string {
   return !m ? img : m[1] === m[2] ? `${m[1]}²` : `${m[1]}×${m[2]}`
 }
 
+// What one request carries (common.js:62-63): '1 text / request', '16 texts / request', '10 documents / query'. Also
+// Explorer's Request select on Embedding and Rerank (slice 8, D153).
+export function requestWords(task: string, batch: number): string {
+  return task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
+}
+
 // '768/1024 · 512² image', 'ISL 512 · 16 texts / request', 'ISL 256 · 10 documents / query' (common.js:60-64).
 export function shapeLabel(key: string, task: string): string {
   const x = parseShape(key)
-  if (x.batch) {
-    const carried =
-      task === 'rerank' ? `${x.batch} documents / query` : x.batch === 1 ? '1 text / request' : `${x.batch} texts / request`
-    return `ISL ${x.isl} · ${carried}`
-  }
+  if (x.batch) return `ISL ${x.isl} · ${requestWords(task, x.batch)}`
   return `${x.isl}/${x.osl}` + (x.img ? ` · ${imageLabel(x.img)} image` : '')
 }
 

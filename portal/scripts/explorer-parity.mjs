@@ -666,7 +666,7 @@ async function openNew(page, /** @type {string} */ url) {
   await page.waitForFunction(
     () =>
       !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') ||
-      (!!document.querySelector('[data-resolved]') && /is not rebuilt yet/.test(document.querySelector('main')?.textContent ?? '')) ||
+      (!!document.querySelector('[data-resolved]') && !!document.querySelector('[data-pool-chart="ready"], [data-pool-chart="none"]')) ||
       /No fixed-length/.test(document.querySelector('main')?.textContent ?? ''),
     null,
     { timeout: 15000 },

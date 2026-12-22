@@ -119,6 +119,14 @@
 //               beside the main one on the preview port (5182, which no check uses) once site-sets.mjs confirms the
 //               folder holds the six set and its sentinel; every verdict starts "six: "
 //
+// Embedding and Rerank in Explorer (slice 8 task 2):
+//   explorer-pooling      scripts/explorer-pooling.mjs: arrival writing nothing and the defaults against the served
+//               index; each control's Back step and reload; unknown keys kept; Text's keys never written; the settings
+//               that never apply not drawn; old and empty ticks; #embed marking Explorer; no select cutting its words;
+//               the boxes gate across task and metric changes at 1440 x 900 and 1280 x 720
+//   explorer-pooling-six  the same script with --set six, on the six set's site: an exact link to an older measurement,
+//               ticked IDs that cannot be drawn, a model measured without 512; every verdict starts "six: "
+//
 // Scrolling (feedback round 1, F26; task 1), on the same assembled site:
 //   scroll-checks     scripts/scroll-checks.mjs --gated: the parts the round's gates hold by now (task 1: the page keys;
 //               task 2 adds fit, tab, wheel, back and narrow; task 4 jump and load; the overlay and 720 report edge,
@@ -686,14 +694,15 @@ await run(async () => {
 
   // ---- Explorer (slice 2, task 10) ---------------------------------------------------------------------------------
 
-  // The Explorer page, opened fresh, once the chart is drawn (or the line saying why there is none).
+  // The Explorer page, opened fresh, once the chart is drawn (on Embedding and Rerank, slice 8 task 2: the chart's
+  // stand-in, its files in, or "No run ticked.").
   const explorer = async (/** @type {string} */ hash, width = 1440) => {
     const page = await fresh(width)
     await page.goto(base + hash)
     await page.waitForFunction(
       () =>
         !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') ||
-        /is not rebuilt yet/.test(document.querySelector('main')?.textContent ?? ''),
+        !!document.querySelector('[data-pool-chart="ready"], [data-pool-chart="none"]'),
       null,
       { timeout: 15000 },
     )
@@ -819,7 +828,7 @@ await run(async () => {
     for (const hash of hashes) {
       await page.goto('about:blank')
       await page.goto(base + hash)
-      await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') || /is not rebuilt yet|No fixed-length/.test(document.querySelector('main')?.textContent ?? ''), null, { timeout: 15000 })
+      await page.waitForFunction(() => !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') || !!document.querySelector('[data-pool-chart="ready"], [data-pool-chart="none"]') || /No fixed-length/.test(document.querySelector('main')?.textContent ?? ''), null, { timeout: 15000 })
       await page.waitForTimeout(100)
       const seen = await read(page)
       if (seen.arrow !== null && seen.head !== null) both++

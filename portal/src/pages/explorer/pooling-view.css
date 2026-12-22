@@ -1,0 +1,26 @@
+/* Embedding and Rerank's chart stand-in (slice 8 task 2; ui-kit-gap until task 3 draws the kit's ParetoChart): a plain
+ * box of the chart's final height, so nothing under it moves when the chart comes in. The height is the kit
+ * ParetoChart's with a one-row legend, at the figure's own width (a container query, as chart-figure.css): 12 px above
+ * the plot; the plot, 400 px from 1,200 px wide, else 36.1 % of the width less 92 px, never under 240 px; 58 px of axis
+ * and title under it; and the legend's 16 px gap and 23 px row. The plot's height is a whole pixel, as the kit rounds
+ * it. Measured against Text's chart at 1440 (422 px) and 1280 (364 px): equal (reports/slice-8-task-2.md). */
+.pooling-chart-figure {
+  container-type: inline-size;
+}
+.pooling-chart-stand-in {
+  display: grid;
+  block-size: calc(12px + round(nearest, clamp(240px, (100cqi - 92px) * 0.361, 400px), 1px) + 58px + 39px);
+}
+.pooling-chart-stand-in > * {
+  block-size: 100%;
+}
+.pooling-chart-box {
+  border: 1px dashed var(--ui-color-border);
+  border-radius: var(--ui-radius-inner);
+}
+
+.pooling-grid-stand-in {
+  margin: 0;
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground-muted);
+}

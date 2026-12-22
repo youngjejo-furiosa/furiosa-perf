@@ -242,3 +242,18 @@ describe('GoneRuns (D43)', () => {
     expect(unescape(html.replace(/<[^>]+>/g, ''))).toContain('x--y: not a run of this model, task and shape')
   })
 })
+
+// Slice 8 task 2 (D154): without onReference (Embedding and Rerank) the Reference run field and its line are not
+// drawn; the rest is as drawn with it.
+describe('RunList with no Reference run', () => {
+  it('no Reference run field, no line under it; the heading, Newest only, the groups and the copy button as with it', () => {
+    const p = pickOf(PICKS)
+    const { onReference: _, ...rest } = NOOP
+    const html = renderToStaticMarkup(<RunList pick={p} identities={identitiesOf(p)} exactHref="#explorer?x=1" {...rest} />)
+    expect(html).not.toContain('Reference run')
+    expect(html).not.toContain('-ref-note')
+    expect(boxes(html)).toEqual(boxes(draw(p)))
+    expect(html).toContain('Newest only')
+    expect(html).toContain('Copy link to these exact runs')
+  })
+})

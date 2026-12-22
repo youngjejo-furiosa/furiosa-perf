@@ -14,8 +14,8 @@ import type { PowerFamily, PowerFigures } from '../../domain/server-power'
 
 export interface PowerCostGroupProps {
   power: PowerFigures
-  // Whether server power and rack power are used by what the page draws (settingUse; slice 8, the seam for round 4):
-  // a figure not used is marked data-unused in place and still works.
+  // Whether server power and rack power are used by what the page draws (settingUse; slice 8): a figure not used is not
+  // drawn, nor its note (D168); its value stays in the address. The page leaves the card out when neither is used.
   use: Pick<SettingUse, 'serverPower' | 'rackPower'>
   // null: the field was emptied. With a typed figure, the address it was typed on: the page writes it only there
   // (TypedNumberField; follow-up, 14 Dec).
@@ -52,7 +52,7 @@ export function PowerCostGroup({ power, use, onPower, at, onRack = NOTHING }: Po
       notes={
         <>
           {/* Under the rows, not under its field, so it names what it is about. */}
-          <FieldDescription id={`${id}-rack-why`}>Rack power is used by the rack capacity chart.</FieldDescription>
+          {use.rackPower.applies && <FieldDescription id={`${id}-rack-why`}>Rack power is used by the rack capacity chart.</FieldDescription>}
           {/* Question 12: the formula panel holds cost figures; no "Set up…" row here (TCO's own design is later work). */}
           <FieldDescription>Cost figures for a formula are entered under the chart, with Y set to Cost (TCO) or custom.</FieldDescription>
         </>

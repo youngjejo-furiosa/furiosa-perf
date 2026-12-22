@@ -19,9 +19,14 @@ export const PAGE_TITLES: Readonly<Record<PageId, string>> = {
   run: 'Run details',
 }
 
-// The link marked as the current page, from the page name the address holds (CurrentRoute.addressPage). As in the
-// old viewer, which compares each link with '#' + PAGE (common.js:319): none on Run details, none on an old #embed
-// link although it shows Explorer.
+// The page an old alias shows, whose link it marks: #embed is Explorer on Embedding or Rerank (slice 8, D152; the
+// designer, 22 Dec). The old viewer marked none there (common.js:319).
+const ALIAS_OF: Readonly<Record<string, PageId>> = { embed: 'explorer' }
+
+// The link marked as the current page, from the page name the address holds (CurrentRoute.addressPage), as the old
+// viewer compares each link with '#' + PAGE (common.js:319): none on Run details, which has no link; Explorer on an old
+// #embed link.
 export function currentNavPage(addressPage: string): PageId | null {
-  return NAV_PAGES.find((page) => page.id === addressPage)?.id ?? null
+  const page = Object.hasOwn(ALIAS_OF, addressPage) ? ALIAS_OF[addressPage] : addressPage
+  return NAV_PAGES.find((p) => p.id === page)?.id ?? null
 }

@@ -9,9 +9,9 @@ const OLDV = oldViewer()
 const withShapes = (...lists: string[][]) => lists.map((shapes) => ({ shapes }) as unknown as RunSummary)
 
 describe('TASKS: the tasks Explorer shows, in order (common.js:94)', () => {
-  it('ids and labels are the old ones, Text and Image + text built (slice 4 task 9) and the others not yet', () => {
+  it('ids and labels are the old ones, all four built (Embedding and Rerank in slice 8 task 2)', () => {
     expect(TASKS.map((t) => [t.id, t.label])).toEqual(Object.entries(OLDV.TASK_LABELS))
-    expect(TASKS.filter((t) => t.built).map((t) => t.id)).toEqual(['text', 'image-text'])
+    expect(TASKS.filter((t) => t.built).map((t) => t.id)).toEqual(['text', 'image-text', 'embedding', 'rerank'])
   })
 })
 

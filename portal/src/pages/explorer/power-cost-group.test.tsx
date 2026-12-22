@@ -100,19 +100,20 @@ describe('PowerCostGroup (F11)', () => {
     expect(onRack.mock.calls).toEqual([[20, undefined], [null, undefined]])
   })
 
-  // Slice 8, the seam for round 4: a figure not used by what the page draws stays in place, keeps its value and still
-  // works, marked data-unused; in use (every task today) nothing is marked.
-  it('server power and rack power not used (settingUse): each row marked data-unused, its value kept, its field enabled; used, unmarked', () => {
+  // Slice 8 task 2 (D168; the designer, 22 Dec): a figure not used by what the page draws is not drawn, nor its note;
+  // in use, every row is. Rewritten from task 1's "marked data-unused in place".
+  it('server power or rack power not used (settingUse): its rows and its note not drawn; used, drawn', () => {
     const NOT = { applies: false, reason: 'Not used here.' }
-    const rowsOf = (html: string) => [...html.matchAll(/<div data-slot="field"[^>]*>\s*<label [^>]*>([^<]+)<\/label>/g)].map((m) => [m[1], /data-unused=""/.test(m[0])])
-    expect(draw()).not.toContain('data-unused')
+    const labels = (html: string) => fields(html).map((f) => f.label)
+    expect(labels(draw())).toEqual([...labels(draw()).slice(0, 4), 'Rack power'])
     const server = draw({}, undefined, { ...ALL_USED, serverPower: NOT })
-    expect(rowsOf(server).filter(([, u]) => u).map(([l]) => l)).toEqual(fields(server).map((f) => f.label).slice(0, 4))
+    expect(labels(server)).toEqual(['Rack power'])
+    expect(server).not.toContain('Server power')
+    expect(server).not.toContain('Per 8-card server.')
+    expect(server).toContain('Rack power is used by the rack capacity chart.')
     const rack = draw({ rack: '20' }, undefined, { ...ALL_USED, rackPower: NOT })
-    expect(rowsOf(rack).filter(([, u]) => u).map(([l]) => l)).toEqual(['Rack power'])
-    for (const html of [server, rack]) {
-      expect(fields(html).every((f) => !f.disabled)).toBe(true)
-      expect(fields(html).map((f) => f.value)).toEqual(fields(draw({ rack: html === rack ? '20' : '15' })).map((f) => f.value))
-    }
+    expect(labels(rack)).toEqual(labels(draw()).slice(0, 4))
+    expect(rack).not.toContain('Rack power is used by the rack capacity chart.')
+    for (const html of [server, rack]) expect(html).not.toContain('data-unused')
   })
 })

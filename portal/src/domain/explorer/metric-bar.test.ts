@@ -8,6 +8,7 @@ import { AXES, isYChoice, metricGroups, METRICS } from '../metrics'
 import { barRows, metricBar } from './metric-bar'
 import { chartOptions } from './options'
 import { readExplorer, resolveScenario } from './state'
+import { readPooling, resolvePooling } from '../pooling/state'
 
 const INDEX = sample.index as unknown as SiteIndex
 const FEATURED = sample.featured as Featured
@@ -59,5 +60,28 @@ describe('metricBar on Text', () => {
         for (const r of metricBar(scenario({ y, task })).rows) {
           expect(typeof r.reason === 'string' && r.reason.length > 0, `${task} ${y} ${r.key}`).toBe(!r.applies)
         }
+  })
+})
+
+// Slice 8 task 2 (D155, D168): Embedding and Rerank's bar holds the metric alone.
+describe('metricBar on Embedding and Rerank', () => {
+  const pooled = (settings: Record<string, string>) => {
+    const s = resolvePooling(INDEX, readPooling(settings))
+    if (s === undefined) throw new Error('no pooling view')
+    return metricBar(s)
+  }
+  it('the task’s metrics as one list under Text’s label, the one shown; one X choice and no option row', () => {
+    const bar = pooled({ task: 'rerank', y: 'e2el99' })
+    expect(bar.metric).toEqual({
+      label: 'Y axis · metric',
+      value: 'e2el99',
+      groups: [{ choices: [
+        { value: 'tok', label: 'Total TPS' }, { value: 'seq', label: 'Pairs / s' }, { value: 'reqps', label: 'RPS' },
+        { value: 'e2el50', label: 'E2EL p50 (s)' }, { value: 'e2el99', label: 'E2EL p99 (s)' }, { value: 'duration', label: 'Run duration (s)' },
+      ] }],
+    })
+    expect(bar.x.choices.map((c) => c.value)).toEqual(['conc'])
+    expect(bar.rows).toEqual([])
+    expect(pooled({ task: 'embedding' }).metric.groups[0]?.choices.map((c) => c.value)).toEqual(['tok', 'reqps', 'e2el50', 'e2el99', 'duration'])
   })
 })

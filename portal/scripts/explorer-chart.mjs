@@ -83,7 +83,8 @@ async function openChart(page, /** @type {string} */ url) {
     .waitForFunction(
       () =>
         !!document.querySelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') ||
-        /is not rebuilt yet|No fixed-length/.test(document.querySelector('main')?.textContent ?? ''),
+        !!document.querySelector('[data-pool-chart="ready"], [data-pool-chart="none"]') ||
+        /No fixed-length/.test(document.querySelector('main')?.textContent ?? ''),
       null,
       { timeout: 15000 },
     )
