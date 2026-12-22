@@ -2,45 +2,36 @@
 // concurrency: the same drawer as Text's (explorer/run-drawer.ts), with these tasks' figures and words. Its commands and
 // its server are read as Run details reads them (run-method.ts). Pure: run-drawer.tsx only draws what this returns.
 // Called a concurrency here, not a batch: on these tasks a batch is the texts of one request.
-import { parseShape } from '../../data/shapes'
-import type { LoadedRun, Point, RunSummary } from '../../data/types'
+import type { LoadedRun, Point } from '../../data/types'
 import { drawerRunNames, measuredText, type DrawerNumbers, type RunDrawerModel } from '../explorer/run-drawer'
 import { formatNumber } from '../format'
 import { batchCommand, buildRunMethod } from '../run-method'
 import { POOL_SEPARATOR, SEPARATOR } from '../separator'
 import { markSentences } from './grid'
 import { failReason, pointsOf, truncatedTo, type PoolMetric } from './points'
+import { rateSent, shapeOf, type RateSent } from './rate'
 import type { PoolingAsked, PoolingScenario } from './state'
 import { poolHead } from './words'
 
-// The run's own name for a length and request ("512/0#1"), which its commands and Run details go by; undefined where it
-// has none.
-function shapeOf(run: RunSummary, at: { len: number; batch: number }): string | undefined {
-  return (run.shapes || []).find((k) => {
-    const s = parseShape(k)
-    return s.isl === at.len && (s.batch || 1) === at.batch
-  })
-}
-
-// One figure as the drawer writes it: RPS beside the rate sent where there is one (queries: each user sends one request
-// per second).
-function figure(m: PoolMetric, p: Point, s: PoolingScenario): string {
+// One figure as the drawer writes it: on queries (Embedding at one text per request), RPS beside the rate the point was
+// sent at, where it was sent at one.
+function figure(m: PoolMetric, p: Point, s: PoolingScenario, sent: RateSent): string {
   const v = m.value(p)
   const text = formatNumber(v)
-  return m.id === 'reqps' && v !== null && s.task === 'embedding' && s.batch === 1 ? `${text} of ${Number(p.conc)} sent` : text
+  return m.id === 'reqps' && v !== null && s.task === 'embedding' && s.batch === 1 && typeof sent === 'number' ? `${text} of ${sent} sent` : text
 }
 
 // Every metric of the task once, in the metric select's order, then the length the server cut each text to, where it
 // did. A failed point has no figures, only its reason and what it still says of the load and the cut, in the grid's words.
-function numbersOf(p: Point, s: PoolingScenario): DrawerNumbers {
+function numbersOf(p: Point, s: PoolingScenario, sent: RateSent): DrawerNumbers {
   const conc = Number(p.conc)
-  if (!p.ok) return { conc, failed: { reason: failReason(p) }, rows: [], notes: markSentences(s, p) }
+  if (!p.ok) return { conc, failed: { reason: failReason(p) }, rows: [], notes: markSentences(s, p, sent) }
   const cut = truncatedTo(p)
   return {
     conc,
     failed: undefined,
     rows: [
-      ...s.metrics.map((m) => ({ label: m.label, text: figure(m, p, s) })),
+      ...s.metrics.map((m) => ({ label: m.label, text: figure(m, p, s, sent) })),
       ...(cut === undefined ? [] : [{ label: 'Texts cut to', text: `${cut} tokens` }]),
     ],
   }
@@ -71,6 +62,7 @@ export function poolDrawer(s: PoolingScenario, loaded: ReadonlyMap<string, Loade
   const withCommand = buildRunMethod(measured, here, { shape }).picked
   const conc = has ? asked.b : withCommand ? Number(withCommand.conc) : concs[0]
   const at = conc === undefined ? -1 : concs.indexOf(conc)
+  const point = points[at]
   const method = buildRunMethod(measured, here, { shape, batch: conc === undefined ? undefined : String(conc) })
   const names = drawerRunNames(s.drawn, POOL_SEPARATOR)
   return {
@@ -83,7 +75,7 @@ export function poolDrawer(s: PoolingScenario, loaded: ReadonlyMap<string, Loade
     note: asked.b !== undefined && !has && conc !== undefined ? `This run has no b${asked.b}; b${conc} is shown.` : undefined,
     previous: at > 0 ? concs[at - 1] : undefined,
     next: at >= 0 && at < concs.length - 1 ? concs[at + 1] : undefined,
-    numbers: at >= 0 ? numbersOf(points[at] as Point, s) : undefined,
+    numbers: point && numbersOf(point, s, rateSent(run, file, point)),
     method,
     command: conc === undefined ? null : batchCommand(method, String(conc)),
     details: { id: run.id, ...(own === undefined ? {} : { scen: own }), ...(conc === undefined ? {} : { b: String(conc) }) },

@@ -87,28 +87,43 @@ export interface RunMethodModel {
   environment: [key: string, value: unknown][]
 }
 
+// What a run recorded of how each concurrency of one shape was measured: its client command, portable, and what the client
+// recorded about it. The one reader of both, for Run details and for the rate a point was sent at (pooling/rate.ts).
+//
+// Commands and parameters are keyed by shape and concurrency (site.py _point_key). Data written before that keyed them by
+// ISL, OSL and concurrency only; it is read that way when this shape is the run's only one at its ISL and OSL, since
+// otherwise the entry may be another shape's.
+export interface ShapeRecord {
+  commandOf(conc: Value | undefined): string | null
+  paramsOf(conc: Value | undefined): Record<string, unknown> | undefined
+}
+export function shapeRecord(run: RunSummary, loaded: LoadedRun, shape: string): ShapeRecord {
+  const details = loaded.details || {}
+  const commands = details.commands || {}
+  const params = details.params || {}
+  const { isl, osl } = parseShape(shape)
+  const alone = (run.shapes || []).filter((s) => parseShape(s).isl === isl && parseShape(s).osl === osl).length === 1
+  const entry = <T>(table: Record<string, T>, conc: Value | undefined): T | undefined => {
+    const own = table[detailsKey(shape, conc)]
+    return own !== undefined || !alone ? own : table[oldDetailsKey(shape, conc)]
+  }
+  return {
+    commandOf: (conc) => {
+      const recorded = entry(commands, conc)
+      return recorded ? portable(recorded) || null : null
+    },
+    paramsOf: (conc) => entry(params, conc),
+  }
+}
+
 // Everything Run details shows below its head, for the shape and batch the address asks for (run.js:43-79).
 // `asked.batch` is the raw text of `b`.
 export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shape?: string; batch?: string }): RunMethodModel {
   const details = loaded.details || {}
-  const commands = details.commands || {}
-  const params = details.params || {}
   const shape = runShape(run, asked.shape)
   // A run with no shape reads as 0/0, which no point has (run.js:46).
   const points = pointsAt(loaded.points, shape || '0/0')
-  // Commands and parameters are keyed by shape and concurrency (site.py _point_key). Data written before that keyed
-  // them by ISL, OSL and concurrency only; it is read that way when this shape is the run's only one at its ISL and
-  // OSL, since otherwise the entry may be another shape's.
-  const { isl, osl } = parseShape(shape || '0/0')
-  const alone = (run.shapes || []).filter((s) => parseShape(s).isl === isl && parseShape(s).osl === osl).length === 1
-  const entry = <T>(table: Record<string, T>, conc: Value | undefined): T | undefined => {
-    const own = table[detailsKey(shape || '0/0', conc)]
-    return own !== undefined || !alone ? own : table[oldDetailsKey(shape || '0/0', conc)]
-  }
-  const commandOf = (conc: Value | undefined): string | null => {
-    const recorded = entry(commands, conc)
-    return recorded ? portable(recorded) || null : null
-  }
+  const { commandOf, paramsOf } = shapeRecord(run, loaded, shape || '0/0')
 
   const rowCommands = points.map((p) => commandOf(p.conc))
   const recorded = rowCommands.filter((c): c is string => c !== null)
@@ -116,7 +131,7 @@ export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shap
   // The options of the first command that every other command also has (run.js:58).
   const shared = lists.length ? lists[0]!.filter((o) => lists.every((l) => l.includes(o))) : []
   // In the order first seen (run.js:59).
-  const paramColumns = [...new Set(points.flatMap((p) => Object.keys(entry(params, p.conc) || {})))]
+  const paramColumns = [...new Set(points.flatMap((p) => Object.keys(paramsOf(p.conc) || {})))]
 
   // The batch asked for if it has a command, else the first that has one (run.js:61).
   const withCommand = points.map((_, i) => i).filter((i) => rowCommands[i] !== null)
@@ -129,7 +144,7 @@ export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shap
       ok: p.ok,
       command,
       ownOptions: command ? splitOptions(command).filter((o) => !shared.includes(o)) : [],
-      params: entry(params, p.conc) || {},
+      params: paramsOf(p.conc) || {},
       picked: i === pickedIndex,
     }
   })

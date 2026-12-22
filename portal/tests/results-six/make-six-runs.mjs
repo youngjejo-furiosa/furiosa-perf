@@ -27,7 +27,9 @@
 //  - Embedding and Rerank's cases the main set lacks (slice 8, D165), in POOLING below: three runs of one hardware at
 //    one request, a failed point between two measured ones, missed load, a row truncated in part, a failed point
 //    carrying a mark, a failed point with no reason, a row failed whole, an uneven concurrency set, a doubled record,
-//    an older measurement of a run, and a model with one run. The RNGD runs use the six releases above and the counts
+//    an older measurement of a run, and a model with one run; and what each query point was sent at (task 6b): a rate of
+//    one request per user, another rate, none ("inf", or a command without the option), or nothing recorded, with a chart
+//    of each and one that mixes a run at a rate with one without. The RNGD runs use the six releases above and the counts
 //    ×4 and ×8 only, and Releases reads generation runs alone, so its options and columns do not move.
 // The exact values are read back from the old page by scripts/releases-old.mjs, never from this file. Standard library
 // only; the same input gives the same bytes.
@@ -147,13 +149,16 @@ for (let i = 0; i < 22; i++) {
 
 // Embedding and Rerank (slice 8, D165). Each run: its platform, when it was measured, and its shapes: a length, a
 // request (texts, or documents per query), the concurrencies, a rate (pairs/s on Rerank and texts/s on Embedding at one
-// in flight, when sent closed loop) and E2EL p50 at one in flight. Per concurrency a shape may mark a point: failed
+// in flight, when sent closed loop) and E2EL p50 at one in flight. `sent`: how a query point's requests were sent: at one
+// request per user a second unless given (the preset since 13 Nov 2026), else at the rates given by concurrency (one it
+// leaves out: per user; 'inf': the option given, and no rate), or 'closed' (the command has no such option, the preset
+// before), or 'unrecorded' (no command was kept). Per concurrency a shape may mark a point: failed
 // (with its reason, or none), RPS achieved below the RPS sent (missed), truncated by the server to some tokens per text,
 // or recorded twice (folder "<point>_2").
 /**
  * @typedef {{ failed?: true, zero?: true, reason?: string, missed?: number, tokens?: number, again?: true }} PoolMark
  *   zero: recorded ok with nothing completed, as real rerank points past the model's length were (failed, site.py _failed)
- * @typedef {{ isl: number, batch: number, concs: number[], rate: number, latency: number, marks?: Record<number, PoolMark> }} PoolShape
+ * @typedef {{ isl: number, batch: number, concs: number[], rate: number, latency: number, marks?: Record<number, PoolMark>, sent?: 'closed' | 'unrecorded' | Record<number, number | 'inf'> }} PoolShape
  * @typedef {{ hw: 'RNGD' | 'RTX-PRO-6000' | 'H100-80GB-HBM3', n: number, ver: string, started: string, folder?: string, shapes: PoolShape[] }} PoolRun
  */
 const GPU_STARTED = { '0.11.0': '2026-10-01T03:00:00+00:00', '0.12.0': '2026-11-25T03:00:00+00:00' }
@@ -210,6 +215,29 @@ const POOLING = {
   },
   // A model with one run, measured at 256 and 1024 only: no 512, so the length shown by default is the first.
   's8-one': { task: 'embedding', runs: [rngd(4, '2026.5.0b5', [256, 1024].map((isl) => ({ isl, batch: 1, concs: [1, 4, 16], rate: 0, latency: 0.002 * (isl / 256) })))] },
+  // What a query point was sent at (task 6b), a chart for each length. 512: RNGD ×4 and RTX PRO 6000 ×1 at one request per
+  // user beside H100 ×1 with no rate, whose RPS is far from its concurrency: the chart that mixes the two. 1024: RNGD ×8 at
+  // rates that are not its concurrency: 12 of 20 answered at 4 in flight (missed, though 12 is over 4), and 10 of 10 at 16
+  // and at 64 (met, though 10 is under both). 2048: RNGD ×4 at a rate beside RTX PRO 6000 ×2, whose commands were not kept,
+  // with RPS under its concurrency at 64. 4096: one run whose point at 64 was sent at "inf". 8192: H100 ×1 alone, no rate,
+  // with RPS under its concurrency at 64.
+  's8-rates': {
+    task: 'embedding',
+    runs: [
+      rngd(4, '2026.5.0b5', [
+        { isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.0035 },
+        { isl: 2048, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.009 },
+        { isl: 4096, batch: 1, concs: [1, 4, 16, 64], rate: 2.5, latency: 0.016, sent: { 64: 'inf' } },
+      ]),
+      rngd(8, '2026.5.0b5', [{ isl: 1024, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.004, sent: { 1: 0.5, 4: 20, 16: 10, 64: 10 }, marks: { 4: { missed: 0.6 } } }]),
+      gpu('RTX-PRO-6000', 1, '0.12.0', [{ isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.003, marks: { 64: { missed: 0.8 } } }]),
+      gpu('RTX-PRO-6000', 2, '0.12.0', [{ isl: 2048, batch: 1, concs: [1, 4, 16, 64], rate: 2.6, latency: 0.38, sent: 'unrecorded' }]),
+      gpu('H100-80GB-HBM3', 1, '0.12.0', [
+        { isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 310, latency: 0.0032, sent: 'closed' },
+        { isl: 8192, batch: 1, concs: [1, 4, 16, 64], rate: 2.4, latency: 0.42, sent: 'closed' },
+      ]),
+    ],
+  },
   's8-rerank': {
     task: 'rerank',
     runs: [
@@ -258,16 +286,26 @@ function textSummary(/** @type {number} */ n, /** @type {Row} */ row, /** @type 
 }
 
 /**
+ * The rate a point was sent at: a number of requests a second, 'inf' where the option says so, null where none was set or
+ * the command wasn't kept.
+ * @param {'embedding' | 'rerank'} task @param {PoolShape} s @param {number} conc
+ */
+function sentAt(task, s, conc) {
+  if (task !== 'embedding' || s.batch !== 1 || s.sent === 'closed' || s.sent === 'unrecorded') return null
+  return s.sent?.[conc] ?? conc
+}
+
+/**
  * One Embedding or Rerank point's summary, in the columns the reference data's bge runs record (as make-slice-5-runs.mjs
- * writes them). Embedding at one text per request is sent as queries, one request per user a second (embed.js:151):
- * the RPS achieved is the concurrency, or a share of it where the load was missed. Otherwise sent closed loop, the
- * rate growing with concurrency and levelling off. A truncated point counts fewer tokens per text than the length.
+ * writes them). A point sent at a rate (Embedding at one text per request, sentAt) answers that rate, or a share of it
+ * where the load was missed. Otherwise sent closed loop, the rate growing with concurrency and levelling off. A truncated
+ * point counts fewer tokens per text than the length.
  * @param {'embedding' | 'rerank'} task @param {PoolRun} run @param {PoolShape} s @param {number} conc @param {PoolMark} mark
  */
 function poolPoint(task, run, s, conc, mark) {
-  const queries = task === 'embedding' && s.batch === 1
+  const sent = sentAt(task, s, conc)
   const gain = Math.min(conc, 1 + 3 * Math.log2(conc))
-  const reqps = queries ? conc * (mark.missed ?? 1) : (s.rate * gain) / s.batch
+  const reqps = typeof sent === 'number' ? sent * (mark.missed ?? 1) : (s.rate * gain) / s.batch
   const seq = reqps * s.batch
   const tokens = mark.tokens ?? s.isl
   const latency = s.latency * (1 + 0.15 * Math.log2(conc))
@@ -284,7 +322,7 @@ function poolPoint(task, run, s, conc, mark) {
     'Request Throughput(req/s)': none ? 0 : r3(reqps),
     'Median E2EL(s)': none ? null : r4(latency),
     'P99 E2EL(s)': none ? null : r4(latency * 1.7),
-    active_s: queries && mark.missed ? r3(30 / mark.missed) : 30.0,
+    active_s: mark.missed ? r3(30 / mark.missed) : 30.0,
     completed: none ? 0 : mark.failed ? 37 : 100,
     ok: !mark.failed,
     ...(mark.reason ? { fail_reason: mark.reason } : {}),
@@ -374,8 +412,9 @@ for (const [name, { task, runs: specs }] of Object.entries(POOLING)) {
       for (const conc of shape.concs) {
         const mark = shape.marks?.[conc] ?? {}
         for (const again of mark.again ? [false, true] : [false]) {
+          const sent = sentAt(task, shape, conc)
           const point = `i${shape.isl}-b${shape.batch}-c${conc}${again ? '_2' : ''}`
-          const options = { 'random-input-len': shape.isl, 'random-batch-size': shape.batch, 'max-concurrency': conc, 'num-prompts': Math.max(16, 4 * conc) }
+          const options = { 'random-input-len': shape.isl, 'random-batch-size': shape.batch, 'max-concurrency': conc, 'num-prompts': Math.max(16, 4 * conc), ...(sent === null ? {} : { 'request-rate': sent }) }
           // The second record of a doubled point measured a little faster: the grid reads the first (common.js:338).
           const summary = poolPoint(task, run, again ? { ...shape, rate: shape.rate * 1.1, latency: shape.latency * 0.9 } : shape, conc, mark)
           write(join(dir, point, 'record.json'), {
@@ -383,10 +422,14 @@ for (const [name, { task, runs: specs }] of Object.entries(POOLING)) {
             hardware_product: run.hw,
             backend_version: run.ver,
             point: options,
-            command:
-              `vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model ${modelId} --dataset-name random ` +
-              Object.entries(options).map(([k, v]) => `--${k} ${v}`).join(' ') +
-              ` --save-result --result-dir /home/bench/results/baseline/${platform}/${task}/${folder}/${point}`,
+            ...(shape.sent === 'unrecorded'
+              ? {}
+              : {
+                  command:
+                    `vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model ${modelId} --dataset-name random ` +
+                    Object.entries(options).map(([k, v]) => `--${k} ${v}`).join(' ') +
+                    ` --save-result --result-dir /home/bench/results/baseline/${platform}/${task}/${folder}/${point}`,
+                }),
             ok: !mark.failed,
             summary,
           })

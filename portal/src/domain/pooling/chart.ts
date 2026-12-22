@@ -7,6 +7,7 @@ import { distinctNames, lineNames, nameList, seriesIdentities, swatchColor, type
 import { POOL_SEPARATOR } from '../separator'
 import { failReason, pointsOf, type PoolMetric } from './points'
 import { poolPoint } from './kit-stand-ins'
+import type { PoolRates } from './rate'
 import type { PoolingScenario } from './state'
 
 export interface PoolLine {
@@ -101,8 +102,8 @@ function emptyText(s: PoolingScenario, loaded: Loaded): string {
   return `Every run failed at this input length${reason === undefined || others.length ? '' : `: ${reason.replace(/\.$/, '')}`}.`
 }
 
-// Runs whose lines are the same at every concurrency hide one another (D156): RPS at one text per request is the RPS sent
-// for every run that keeps up. Each group named in list order; undefined where no two are the same.
+// Runs whose lines are the same at every concurrency hide one another (D156): RPS is the rate sent for every
+// run held to one that keeps up. Each group named in list order; undefined where no two are the same.
 export function overlapNote(lines: readonly PoolLine[]): string | undefined {
   const same = new Map<string, string[]>()
   for (const l of lines) {
@@ -134,8 +135,10 @@ export interface PoolChartFacts {
   limit: PoolLimit | null
   yMax: number | null
   empty: string | null
+  // Which runs were sent at a rate here, and whether the chart mixes them with runs sent without one (rate.ts).
+  rates: PoolRates
 }
-export function poolChartFacts(s: PoolingScenario, lines: readonly PoolLine[], c: PoolChart): PoolChartFacts {
+export function poolChartFacts(s: PoolingScenario, lines: readonly PoolLine[], c: PoolChart, rates: PoolRates): PoolChartFacts {
   return {
     task: s.task,
     model: s.model,
@@ -147,5 +150,6 @@ export function poolChartFacts(s: PoolingScenario, lines: readonly PoolLine[], c
     limit: c.limit ?? null,
     yMax: c.yMax ?? null,
     empty: c.empty ?? null,
+    rates,
   }
 }

@@ -128,7 +128,8 @@
 //               under it against the served files, a cell's tooltip, the Run select
 //   explorer-pooling-six  the same script with --set six, on the six set's site: an exact link to an older measurement,
 //               ticked IDs that cannot be drawn, a model measured without 512; the chart, grid and tooltip
-//               on failed, unmeasured and missed-load points; every verdict starts "six: "
+//               on failed, unmeasured and missed-load points; the rate each point was sent at, by its own command (slice
+//               8 task 6b); every verdict starts "six: "
 //
 // Scrolling (feedback round 1, F26; task 1), on the same assembled site:
 //   scroll-checks     scripts/scroll-checks.mjs --gated: the parts the round's gates hold by now (task 1: the page keys;

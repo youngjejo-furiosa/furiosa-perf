@@ -12,9 +12,14 @@ const run = (id: string, hw: string, n: number, ver: string, task: string, shape
   date: '2026-11-03T03:00:00+00:00', flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes,
 })
 // `text`: the tokens the server counted per text (the input length by default).
-interface P { conc: number; isl?: number; batch?: number; text?: number; rps?: number; e2el?: number | null; ok?: boolean; why?: string }
+// `rate`: what the point's own command sets, its concurrency by default; 'none', a command without a rate; null, no command.
+interface P { conc: number; isl?: number; batch?: number; text?: number; rps?: number; e2el?: number | null; ok?: boolean; why?: string; rate?: number | 'inf' | 'none' | null }
 const file = (...ps: P[]): LoadedRun => ({
-  details: {},
+  details: {
+    commands: Object.fromEntries(
+      ps.flatMap((p) => (p.rate === null ? [] : [[`${p.isl ?? 512}/0#${p.batch ?? 1}/${p.conc}`, `vllm bench serve --max-concurrency ${p.conc}${p.rate === 'none' ? '' : ` --request-rate ${p.rate ?? p.conc}`}`]])),
+    ),
+  },
   points: ps.map((p) => {
     const rps = p.rps ?? p.conc
     const seq = rps * (p.batch ?? 1)
@@ -107,6 +112,11 @@ describe('the marks (D160)', () => {
     expect(cells(grid({ r4: file(...ps.map((p) => ({ ...p, batch: 16 }))) }).g).every((c) => c.kind !== 'none' && !c.missed)).toBe(true)
     expect(cells(grid({ r4: file(...ps) }, {}, 'rerank').g).every((c) => c.kind !== 'none' && !c.missed)).toBe(true)
   })
+  it('missed load is read against the rate the point was sent at, never its concurrency; none where it was sent without one, or none is recorded', () => {
+    const { g } = grid({ r4: file({ conc: 4, rate: 20, rps: 12 }, { conc: 16, rate: 10, rps: 10 }, { conc: 32, rate: 'inf', rps: 5 }, { conc: 64, rate: 'none', rps: 5 }, { conc: 128, rate: null, rps: 5 }) })
+    expect(cells(g).map((c) => (c.kind === 'none' ? '' : c.missed))).toEqual([{ achieved: 12, sent: 20, text: '12 RPS' }, undefined, undefined, undefined, undefined])
+    expect(cells(g)[0]).toHaveProperty('said', '6,144, 12 of 20 RPS answered')
+  })
   it('are read on a failed point too, which gives its reason, or none, and no value', () => {
     const { g } = grid({ r4: file({ conc: 1 }, { conc: 20, rps: 5, isl: 512, text: 100, ok: false, why: 'Timed out.' }, { conc: 30, ok: false }) })
     expect(cells(g)[1]).toMatchObject({ kind: 'failed', reason: 'Timed out.', truncated: { to: 100 }, missed: { achieved: 5, sent: 20 } })
@@ -156,6 +166,15 @@ describe('cellTip', () => {
     const other = grid(files, { table: 'rtx' })
     expect(cellTip(other.v, other.loaded, { len: 512, conc: 40 })?.notes).toEqual(['RNGD ×4 failed: Timed out.'])
     expect(cellTip(v, loaded, { len: 512, conc: 60 })?.notes).toEqual(['RTX PRO 6000 ×1 was not measured here.'])
+  })
+  it('each run’s missed load is against its own rate: the compared run’s sentence is there only where that run had one', () => {
+    const own = (rtx: P) => {
+      const t = grid({ r4: file({ conc: 20, rps: 20, rate: 'none' }), rtx: file(rtx) })
+      return cellTip(t.v, t.loaded, { len: 512, conc: 20 })?.notes
+    }
+    expect(own({ conc: 20, rps: 10 })).toEqual(['On RTX PRO 6000 ×1, the server answered 10 of the 20 requests sent each second.'])
+    expect(own({ conc: 20, rps: 10, rate: 'none' })).toEqual([])
+    expect(own({ conc: 20, rps: 10, rate: null })).toEqual([])
   })
   it('says the same run by run; nothing where this run has no point', () => {
     expect(cellTip(v, loaded, { len: 512, conc: 40 })?.said).toBe(

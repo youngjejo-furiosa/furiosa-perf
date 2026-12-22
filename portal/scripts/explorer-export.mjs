@@ -990,11 +990,12 @@ await run(async () => {
             count.failed++
             marks.add(`ISL ${row.len} Failed${want.reason ? `: ${want.reason.replace(/\.$/, '')}` : ''}.`)
           }
+          if (want.fellTo !== undefined) marks.add(`ISL ${row.len} The server answered ${oracle.figure(want.fellTo)} of the ${want.sentAt} requests sent each second.`)
           if (want.cutTo !== undefined) marks.add(`ISL ${row.len} The server cut each text to ${want.cutTo} tokens.`)
           count.cells++
         }
       }
-      const under = rows.slice(head + 1 + g.rows.length).map(unquote).filter((l) => l !== '' && !l.includes('requests sent each second')).map((l) => l.replace(/ at [^.]*\. /, ' '))
+      const under = rows.slice(head + 1 + g.rows.length).map(unquote).filter((l) => l !== '').map((l) => l.replace(/ at [^.]*\. /, ' '))
       if (JSON.stringify([...under].sort()) !== JSON.stringify([...marks].sort())) bad.csv?.push(`${name}: says ${JSON.stringify(under)}, source ${JSON.stringify([...marks])}`)
       count.said += marks.size
     }

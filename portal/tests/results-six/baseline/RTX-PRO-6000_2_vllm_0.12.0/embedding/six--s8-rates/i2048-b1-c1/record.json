@@ -1,0 +1,28 @@
+{
+  "model": "six/s8-rates",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 2048,
+    "random-batch-size": 1,
+    "max-concurrency": 1,
+    "num-prompts": 16
+  },
+  "ok": true,
+  "summary": {
+    "Input Tokens": 2048,
+    "Output Tokens": 0,
+    "Concurrent": 1,
+    "Inputs per Request": 1,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 5324.8,
+    "Sequence Throughput(seq/s)": 2.6,
+    "Request Throughput(req/s)": 2.6,
+    "Median E2EL(s)": 0.38,
+    "P99 E2EL(s)": 0.646,
+    "active_s": 30,
+    "completed": 100,
+    "ok": true,
+    "mean_power": 880
+  }
+}

@@ -530,6 +530,31 @@
    },
    {
     "kind": "baseline",
+    "task": "embedding",
+    "model": "s8-rates",
+    "model_id": "six/s8-rates",
+    "hw": "H100-80GB-HBM3",
+    "n": 1,
+    "layout": "",
+    "backend": "vllm",
+    "ver": "0.12.0",
+    "date": "2026-11-25T03:00:00+00:00",
+    "flags": [],
+    "variant": "",
+    "source": "results-six/baseline/H100-80GB-HBM3_1_vllm_0.12.0/embedding/six--s8-rates",
+    "client": "vllm-bench",
+    "status": "complete",
+    "capacity": null,
+    "id": "H100-80GB-HBM3_1_vllm_0.12.0--baseline--embedding--s8-rates--202611250300",
+    "num_points": 8,
+    "failed": 0,
+    "shapes": [
+     "512/0#1",
+     "8192/0#1"
+    ]
+   },
+   {
+    "kind": "baseline",
     "task": "rerank",
     "model": "s8-rerank",
     "model_id": "six/s8-rerank",
@@ -671,6 +696,36 @@
    },
    {
     "kind": "baseline",
+    "task": "embedding",
+    "model": "s8-rates",
+    "model_id": "six/s8-rates",
+    "hw": "RNGD",
+    "n": 4,
+    "layout": "",
+    "backend": "furiosa-llm",
+    "ver": "2026.5.0b5",
+    "date": "2026-12-01T03:00:00+00:00",
+    "flags": [
+     "enable-chunked-prefill",
+     "enable-overlap-scheduling",
+     "experimental-enable-npu-sampling"
+    ],
+    "variant": "",
+    "source": "results-six/baseline/RNGD_4_furiosa-llm_2026.5.0b5/embedding/six--s8-rates",
+    "client": "vllm-bench",
+    "status": "complete",
+    "capacity": null,
+    "id": "RNGD_4_furiosa-llm_2026.5.0b5--baseline--embedding--s8-rates--202612010300",
+    "num_points": 12,
+    "failed": 0,
+    "shapes": [
+     "512/0#1",
+     "2048/0#1",
+     "4096/0#1"
+    ]
+   },
+   {
+    "kind": "baseline",
     "task": "rerank",
     "model": "s8-rerank",
     "model_id": "six/s8-rerank",
@@ -731,6 +786,34 @@
    {
     "kind": "baseline",
     "task": "embedding",
+    "model": "s8-rates",
+    "model_id": "six/s8-rates",
+    "hw": "RNGD",
+    "n": 8,
+    "layout": "",
+    "backend": "furiosa-llm",
+    "ver": "2026.5.0b5",
+    "date": "2026-12-01T03:00:00+00:00",
+    "flags": [
+     "enable-chunked-prefill",
+     "enable-overlap-scheduling",
+     "experimental-enable-npu-sampling"
+    ],
+    "variant": "",
+    "source": "results-six/baseline/RNGD_8_furiosa-llm_2026.5.0b5/embedding/six--s8-rates",
+    "client": "vllm-bench",
+    "status": "complete",
+    "capacity": null,
+    "id": "RNGD_8_furiosa-llm_2026.5.0b5--baseline--embedding--s8-rates--202612010300",
+    "num_points": 4,
+    "failed": 0,
+    "shapes": [
+     "1024/0#1"
+    ]
+   },
+   {
+    "kind": "baseline",
+    "task": "embedding",
     "model": "s8-embed",
     "model_id": "six/s8-embed",
     "hw": "RTX-PRO-6000",
@@ -775,6 +858,30 @@
     "shapes": [
      "512/0#1",
      "2048/0#16"
+    ]
+   },
+   {
+    "kind": "baseline",
+    "task": "embedding",
+    "model": "s8-rates",
+    "model_id": "six/s8-rates",
+    "hw": "RTX-PRO-6000",
+    "n": 1,
+    "layout": "",
+    "backend": "vllm",
+    "ver": "0.12.0",
+    "date": "2026-11-25T03:00:00+00:00",
+    "flags": [],
+    "variant": "",
+    "source": "results-six/baseline/RTX-PRO-6000_1_vllm_0.12.0/embedding/six--s8-rates",
+    "client": "vllm-bench",
+    "status": "complete",
+    "capacity": null,
+    "id": "RTX-PRO-6000_1_vllm_0.12.0--baseline--embedding--s8-rates--202611250300",
+    "num_points": 4,
+    "failed": 0,
+    "shapes": [
+     "512/0#1"
     ]
    },
    {
@@ -825,6 +932,30 @@
     "failed": 0,
     "shapes": [
      "512/0#1"
+    ]
+   },
+   {
+    "kind": "baseline",
+    "task": "embedding",
+    "model": "s8-rates",
+    "model_id": "six/s8-rates",
+    "hw": "RTX-PRO-6000",
+    "n": 2,
+    "layout": "",
+    "backend": "vllm",
+    "ver": "0.12.0",
+    "date": "2026-11-25T03:00:00+00:00",
+    "flags": [],
+    "variant": "",
+    "source": "results-six/baseline/RTX-PRO-6000_2_vllm_0.12.0/embedding/six--s8-rates",
+    "client": "vllm-bench",
+    "status": "complete",
+    "capacity": null,
+    "id": "RTX-PRO-6000_2_vllm_0.12.0--baseline--embedding--s8-rates--202611250300",
+    "num_points": 4,
+    "failed": 0,
+    "shapes": [
+     "2048/0#1"
     ]
    }
   ]

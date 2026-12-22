@@ -12,9 +12,14 @@ const run = (id: string, hw: string, n: number, ver: string, task: string, shape
   date: '2026-11-03T03:00:00+00:00', flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes, ...over,
 })
 // `text`: the tokens the server counted per text (the input length by default).
-interface P { conc: number; isl?: number; batch?: number; text?: number; rps?: number; ok?: boolean; why?: string }
+// `rate`: what the point's own command sets, its concurrency by default; 'none', a command without a rate; null, no command.
+interface P { conc: number; isl?: number; batch?: number; text?: number; rps?: number; ok?: boolean; why?: string; rate?: number | 'none' | null }
 const file = (...ps: P[]): LoadedRun => ({
-  details: {},
+  details: {
+    commands: Object.fromEntries(
+      ps.flatMap((p) => (p.rate === null ? [] : [[`${p.isl ?? 512}/0#${p.batch ?? 1}/${p.conc}`, `vllm bench serve --max-concurrency ${p.conc}${p.rate === 'none' ? '' : ` --request-rate ${p.rate ?? p.conc}`}`]])),
+    ),
+  },
   points: ps.map((p) => {
     const rps = p.rps ?? p.conc
     const seq = rps * (p.batch ?? 1)
@@ -107,6 +112,10 @@ describe('the CSV: the grid’s run at every length and concurrency', () => {
       'ISL 8192 at b2. The server answered 1.70 of the 2 requests sent each second.',
       '',
     ])
+  })
+  it('a missed load is said against the rate the point was sent at, and only where it was sent at one', () => {
+    const { f } = files({ r4: file({ conc: 8, rps: 12, rate: 20 }, { conc: 16, rps: 10, rate: 10 }, { conc: 32, rps: 5, rate: 'none' }, { conc: 64, rps: 5, rate: null }) })
+    expect(rows(f.csv.text()).slice(7)).toEqual(['', 'ISL 512 at b8. The server answered 12 of the 20 requests sent each second.', ''])
   })
   it('its run is the grid’s, with that run’s date alone', () => {
     const { f } = files(two, { table: 'rtx' })

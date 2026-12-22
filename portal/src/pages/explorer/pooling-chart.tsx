@@ -10,6 +10,7 @@ import type { Loadable, LoadedRun } from '../../data'
 import { formatNumber, joinUnits } from '../../domain/format'
 import { poolChart, poolChartFacts, poolLines } from '../../domain/pooling/chart'
 import { POOL_SETTING, POOL_X } from '../../domain/pooling/kit-stand-ins'
+import { poolRates } from '../../domain/pooling/rate'
 import type { PoolingView } from '../../domain/pooling/state'
 import { poolCaption, poolChartName, poolHead, poolMethod } from '../../domain/pooling/words'
 import { MethodNote, PageEmpty, PageFailed, Panel, PanelCaption } from '../../shell'
@@ -70,9 +71,10 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
   const loaded = runs.state === 'ready' ? runs.value : NOTHING
   const lines = useMemo(() => poolLines(s, loaded), [s, loaded])
   const chart = useMemo(() => poolChart(s, lines, loaded), [s, lines, loaded])
-  const facts = useMemo(() => JSON.stringify(poolChartFacts(s, lines, chart)), [s, lines, chart])
+  const rates = useMemo(() => poolRates(s, loaded), [s, loaded])
+  const facts = useMemo(() => JSON.stringify(poolChartFacts(s, lines, chart, rates)), [s, lines, chart, rates])
   const name = useMemo(() => poolChartName(s, lines, chart), [s, lines, chart])
-  const method = useMemo(() => poolMethod(s), [s])
+  const method = useMemo(() => poolMethod(s, rates), [s, rates])
   const caption = useMemo(() => poolCaption(s, lines, loaded, generated), [s, lines, loaded, generated])
   const yAxis = useMemo(() => ({ title: s.metric.label, ...(chart.yMax === undefined ? {} : { max: chart.yMax }) }), [s.metric, chart.yMax])
   const labels = useMemo<ParetoChartLabels>(

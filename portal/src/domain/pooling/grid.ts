@@ -8,6 +8,7 @@ import { POOL_SEPARATOR } from '../separator'
 import { distinctNames, type SeriesIdentity } from '../explorer/series'
 import { poolIdentities } from './chart'
 import { failReason, missedLoad, pointAt, truncatedTo } from './points'
+import { rateSent, type RateSent } from './rate'
 import type { PoolingScenario } from './state'
 import { lengthWords, requestOption } from './words'
 
@@ -73,9 +74,9 @@ function multipleOf(s: PoolingScenario, p: Point, q: Point | undefined): GridMul
   return { k, text: `${written}×`, below: Number(written) < 1 }
 }
 
-function marksOf(s: PoolingScenario, p: Point): GridMarks {
+function marksOf(s: PoolingScenario, p: Point, sent: RateSent): GridMarks {
   const to = truncatedTo(p)
-  const missed = missedLoad(p, s.task)
+  const missed = missedLoad(p, s.task, sent)
   return {
     ...(missed ? { missed: { ...missed, text: `${formatNumber(missed.achieved)} RPS` } } : {}),
     ...(to === undefined ? {} : { truncated: { to, text: `↓${to} tok` } }),
@@ -84,9 +85,9 @@ function marksOf(s: PoolingScenario, p: Point): GridMarks {
 
 const withoutStop = (words: string) => words.replace(/\.$/, '')
 
-function cellOf(s: PoolingScenario, conc: number, p: Point | undefined, q: Point | undefined, over: string): GridCell {
+function cellOf(s: PoolingScenario, conc: number, p: Point | undefined, sent: RateSent, q: Point | undefined, over: string): GridCell {
   if (!p) return { conc, kind: 'none' }
-  const marks = marksOf(s, p)
+  const marks = marksOf(s, p, sent)
   const saidMarks = [
     marks.missed && `${formatNumber(marks.missed.achieved)} of ${marks.missed.sent} RPS answered`,
     marks.truncated && `each text cut to ${marks.truncated.to} tokens`,
@@ -129,7 +130,8 @@ export function poolGrid(s: PoolingScenario, loaded: Loaded): PoolGrid | undefin
   const rows = s.lens.map((len): GridRow => {
     const cells = concs.map((conc) => {
       const at = { len, batch, conc }
-      return cellOf(s, conc, pointAt(file.points, at), other && pointAt(other, at), over)
+      const p = pointAt(file.points, at)
+      return cellOf(s, conc, p, p ? rateSent(run, file, p) : 'unknown', other && pointAt(other, at), over)
     })
     const whole = failedWhole(cells)
     return { len, label: lengthWords(len), selected: len === s.len, cells, ...(whole === undefined ? {} : { failedWhole: whole }) }
@@ -160,13 +162,17 @@ export function cellTip(s: PoolingScenario, loaded: Loaded, at: { len: number; c
   const { gridRun: run, batch } = s
   if (!run || batch === undefined) return undefined
   const spot = { ...at, batch }
-  const point = (r: RunSummary) => pointAt(loaded.get(r.id)?.points ?? [], spot)
-  const own = point(run)
-  if (!own) return undefined
+  const read = (r: RunSummary) => {
+    const file = loaded.get(r.id)
+    const p = file && pointAt(file.points, spot)
+    return { run: r, p, sent: file && p ? rateSent(r, file, p) : ('unknown' as const) }
+  }
+  const own = read(run)
+  if (!own.p) return undefined
   const against = gridAgainst(s)
   const names = shortNames(s)
   const identities = poolIdentities(s)
-  const shown = [{ run, p: own as Point | undefined }, ...(against ? [{ run: against, p: point(against) }] : [])].map((x) => ({
+  const shown = [own, ...(against ? [read(against)] : [])].map((x) => ({
     ...x,
     name: names.get(x.run.id) as string,
     identity: identities.get(x.run.id) as SeriesIdentity,
@@ -182,11 +188,11 @@ export function cellTip(s: PoolingScenario, loaded: Loaded, at: { len: number; c
     head,
     runs: shown.map(({ name, identity }) => ({ name, identity })),
     rows,
-    notes: shown.flatMap(({ name, p }, i) => sentencesOf(s, p, i === 0 ? undefined : name)),
+    notes: shown.flatMap(({ name, p, sent }, i) => sentencesOf(s, p, sent, i === 0 ? undefined : name)),
     said: [
       `${head}.`,
-      ...shown.map(({ name, p }, i) =>
-        [...(p?.ok ? [`${name}: ${rows.map((r) => `${r.label} ${r.values[i]}`).join(', ')}.`] : []), ...sentencesOf(s, p, name)].join(' '),
+      ...shown.map(({ name, p, sent }, i) =>
+        [...(p?.ok ? [`${name}: ${rows.map((r) => `${r.label} ${r.values[i]}`).join(', ')}.`] : []), ...sentencesOf(s, p, sent, name)].join(' '),
       ),
     ].join(' '),
   }
@@ -194,15 +200,15 @@ export function cellTip(s: PoolingScenario, loaded: Loaded, at: { len: number; c
 
 // A sentence for each thing a point's figures don't say; under a run's name where it is not the grid's own. The CSV's
 // too, under the table (export.ts).
-export function sentencesOf(s: PoolingScenario, p: Point | undefined, name?: string): string[] {
+export function sentencesOf(s: PoolingScenario, p: Point | undefined, sent: RateSent, name?: string): string[] {
   if (!p) return [name === undefined ? 'Not measured here.' : `${name} was not measured here.`]
   const reason = failReason(p)
   const failed = `${name === undefined ? 'Failed' : `${name} failed`}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`
-  return [...(p.ok ? [] : [failed]), ...markSentences(s, p, name)]
+  return [...(p.ok ? [] : [failed]), ...markSentences(s, p, sent, name)]
 }
 // The sentences of a point's marks alone, for the drawer too (drawer.ts).
-export function markSentences(s: PoolingScenario, p: Point, name?: string): string[] {
-  const { missed, truncated } = marksOf(s, p)
+export function markSentences(s: PoolingScenario, p: Point, sent: RateSent, name?: string): string[] {
+  const { missed, truncated } = marksOf(s, p, sent)
   const server = name === undefined ? 'The server' : `On ${name}, the server`
   return [
     missed && `${server} answered ${formatNumber(missed.achieved)} of the ${missed.sent} requests sent each second.`,

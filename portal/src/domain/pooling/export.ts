@@ -11,6 +11,7 @@ import { POOL_SEPARATOR } from '../separator'
 import { poolChart, poolLines, type PoolLimit } from './chart'
 import { GRID_TITLE, poolGrid, sentencesOf, type PoolGrid } from './grid'
 import { pointAt } from './points'
+import { rateSent } from './rate'
 import type { PoolingScenario } from './state'
 import { LENGTH_LABEL, poolCaption, poolDates, poolHead, poolRunNames, requestOption } from './words'
 
@@ -53,7 +54,7 @@ function gridCsv(s: PoolingScenario, grid: PoolGrid, file: LoadedRun, name: stri
     const at = new Map<string, string[]>()
     row.cells.forEach((c, i) => {
       const point = c.kind === 'none' || batch === undefined ? undefined : pointAt(file.points, { len: row.len, batch, conc: c.conc })
-      for (const sentence of point ? sentencesOf(s, point) : []) at.set(sentence, [...(at.get(sentence) ?? []), grid.heads[i] as string])
+      for (const sentence of point ? sentencesOf(s, point, rateSent(grid.run, file, point)) : []) at.set(sentence, [...(at.get(sentence) ?? []), grid.heads[i] as string])
     })
     return [...at].map(([sentence, heads]) => {
       const where = heads.length > 1 && heads.length === row.cells.length ? 'every concurrency' : [heads.slice(0, -1).join(', '), heads[heads.length - 1]].filter((x) => x).join(' and ')

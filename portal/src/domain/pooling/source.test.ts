@@ -12,12 +12,13 @@ import { decodeRunFile } from '../../data/point'
 import type { RunFile, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/pooling-index.sample.json'
 import files from '../../data/samples/pooling-runs.sample.json'
-import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, POOL_METRIC_FACTS, poolFailuresOf, poolingSelectionOf, poolNoteFactsOf, sameLines, type ServedRun } from '../source-oracle.testing'
+import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, POOL_METRIC_FACTS, poolFailuresOf, poolingSelectionOf, poolNoteFactsOf, poolRatesOf, sameLines, type ServedRun } from '../source-oracle.testing'
 import { swatchColor } from '../explorer/series'
 import { poolChart, poolChartFacts, poolLines } from './chart'
 import { poolDrawer } from './drawer'
 import { poolFiles } from './export'
 import { cellTip, poolGrid, poolGridFacts } from './grid'
+import { poolRates } from './rate'
 import { poolingView, readPooling, resolvePooling } from './state'
 import { poolCaption, poolMethod } from './words'
 
@@ -78,7 +79,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     const v = viewOf(settings)
     const lines = poolLines(v, loaded)
     const chart = poolChart(v, lines, loaded)
-    return { v, lines, chart, facts: poolChartFacts(v, lines, chart), caption: poolCaption(v, lines, loaded, index.generated) }
+    return { v, lines, chart, facts: poolChartFacts(v, lines, chart, poolRates(v, loaded)), caption: poolCaption(v, lines, loaded, index.generated) }
   }
   const metricsOf = (task: string) => Object.keys(POOL_METRIC_FACTS).filter((y) => task === 'rerank' || y !== 'seq')
 
@@ -149,11 +150,40 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     }
   })
 
-  it('the method note says the RPS sent, the wait and the falling behind only for queries, the pair length only for Rerank’s total', () => {
+  // How the runs drawn were sent, by the served files (task 6b).
+  const ratesOf = (v: ReturnType<typeof viewOf>) => poolRatesOf(v.drawn.map((r) => ({ id: r.id, file: served[r.id] as ServedRun })), { len: v.len as number, batch: v.batch as number })
+  it('the rates: which drawn runs were sent at one, without one, or not known, and whether the chart mixes the first two', () => {
+    const met = { perUser: 0, otherRate: 0, without: 0, unknown: 0, mixed: 0, inOneRun: 0 }
+    for (const at of states) {
+      const { v, facts } = drawn(at)
+      const want = ratesOf(v)
+      expect(facts.rates, JSON.stringify(at)).toEqual(want)
+      if (want.perUser) met.perUser++
+      if (want.rated.length && !want.perUser && !want.without.length && !want.unknown.length) met.otherRate++
+      if (want.without.length && !want.rated.length) met.without++
+      if (want.unknown.length) met.unknown++
+      if (want.mixed) met.mixed++
+      if (want.rated.some((id) => want.without.includes(id))) met.inOneRun++
+    }
+    // The main set's commands have no rate; the six set has each case.
+    if (name === 'main') expect(met).toEqual({ perUser: 0, otherRate: 0, without: states.length, unknown: 0, mixed: 0, inOneRun: 0 })
+    else expect(Math.min(...Object.values(met)), JSON.stringify(met)).toBeGreaterThan(0)
+  })
+
+  it('the method note says the RPS sent and the falling behind only for queries every run of which had a rate, the next request at once only where none had one, neither on a chart that mixes the two, the wait only for queries, the pair length only for Rerank’s total', () => {
+    const met = { rpsSent: 0, behind: 0, below: 0, next: 0, neither: 0, mixed: 0 }
     for (const at of states)
       for (const y of metricsOf(at.task)) {
-        const text = poolMethod(drawn({ ...at, y }).v)
-        const want = poolNoteFactsOf(at.task, Number(at.batch), y)
+        const { v } = drawn({ ...at, y })
+        const text = poolMethod(v, poolRates(v, loaded))
+        const rates = ratesOf(v)
+        const want = poolNoteFactsOf(at.task, Number(at.batch), y, rates)
+        if (want.rpsSent) met.rpsSent++
+        if (want.behind) met.behind++
+        if (want.below) met.below++
+        if (at.batch === '1' && want.next) met.next++
+        if (!want.below && !want.next) met.neither++
+        if (at.batch === '1' && at.task === 'embedding' && rates.mixed) met.mixed++
         const said = JSON.stringify({ ...at, y })
         expect(text[0]?.includes('RPS sent'), said).toBe(want.rpsSent)
         expect(text[1]?.includes('wait in the server'), said).toBe(want.wait)
@@ -161,8 +191,13 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         expect(text[1]?.includes('× input length'), said).toBe(want.pairLength)
         expect(text[1]?.startsWith(`${POOL_METRIC_FACTS[y]?.name}: `), said).toBe(true)
         expect(text[2]?.includes(`${at.len} tokens`), said).toBe(true)
+        expect(text[2]?.includes('falls below the RPS sent'), said).toBe(want.below)
+        expect(text[2]?.includes('sent as soon as one returns'), said).toBe(want.next)
+        expect(text.join(' '), said).not.toMatch(/\d s\b/)
         expect(text.join(' '), said).not.toMatch(/·|query rows/)
       }
+    if (name === 'main') expect(met).toMatchObject({ rpsSent: 0, behind: 0, below: 0, neither: 0, mixed: 0 })
+    else expect(Math.min(...Object.values(met)), JSON.stringify(met)).toBeGreaterThan(0)
   })
 
   // ---- the grid (task 4) ---------------------------------------------------------------------------------------------------
@@ -202,7 +237,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
               expect(c.kind, where).toBe(want.kind)
               expect(c.v === want.value || agree(c.v as number, want.value as number), `${where}: ${c.v}, source ${want.value}`).toBe(true)
               expect([c.reason ?? undefined, c.truncated ?? undefined, c.missed?.[0]], where).toEqual([want.reason, want.cutTo, want.fellTo])
-              if (c.missed) expect(c.missed[1], where).toBe(c.conc)
+              if (c.missed) expect(c.missed[1], where).toBe(want.sentAt)
               const over = otherFile ? poolCellOf(otherFile, { task: at.task, len: row.len, batch, conc: c.conc, y }).value : null
               const k = gridMultipleOf(want.value, over, y)
               expect(c.k === k || agree(c.k as number, k as number), `${where}: ${c.k}×, source ${k}`).toBe(true)
@@ -267,7 +302,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
               return [
                 ...(c.kind === 'none' ? [`${who} was not measured here.`] : []),
                 ...(c.kind === 'failed' ? [`${who ? `${who} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),
-                ...(c.fellTo === undefined ? [] : [`${server} answered ${written(c.fellTo)} of the ${conc} requests sent each second.`]),
+                ...(c.fellTo === undefined ? [] : [`${server} answered ${written(c.fellTo)} of the ${c.sentAt} requests sent each second.`]),
                 ...(c.cutTo === undefined ? [] : [`${server} cut each text to ${c.cutTo} tokens.`]),
               ]
             })
@@ -313,7 +348,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
               count[want.kind === 'failed' ? 'failed' : want.value === null ? 'empty' : 'values']++
               const says = [
                 want.kind === 'failed' && `Failed${want.reason ? `: ${want.reason.replace(/\.$/, '')}` : ''}.`,
-                want.fellTo !== undefined && `The server answered ${written(want.fellTo)} of the ${conc} requests sent each second.`,
+                want.fellTo !== undefined && `The server answered ${written(want.fellTo)} of the ${want.sentAt} requests sent each second.`,
                 want.cutTo !== undefined && `The server cut each text to ${want.cutTo} tokens.`,
               ].filter((x) => x !== false)
               const own = under.filter((l) => l.startsWith(`ISL ${len} at `) && (l.includes(' at every concurrency. ') || new RegExp(` b${conc}\\b`).test(l.slice(0, l.indexOf('. ')))))
@@ -329,8 +364,8 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     if (name === 'six') expect(count.empty).toBeGreaterThan(0)
   }, 30_000)
 
-  it('the drawer: every figure of every run at every length, request and concurrency, once each; the rate sent on queries alone, the cut only where there is one, a failed point its reason', () => {
-    const count = { drawers: 0, figures: 0, sent: 0, cut: 0, failed: 0, failedMarked: 0, nothing: 0 }
+  it('the drawer: every figure of every run at every length, request and concurrency, once each; the rate sent on queries that had one alone, the cut only where there is one, a failed point its reason', () => {
+    const count = { drawers: 0, figures: 0, sent: 0, notSaid: 0, otherRate: 0, cut: 0, failed: 0, failedMarked: 0, nothing: 0 }
     const covered = new Set<string>()
     for (const at of states)
       for (const run of viewOf(at).drawn) {
@@ -357,19 +392,20 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
           expect([d?.run.id, d?.batch, d?.note], where).toEqual([run.id, conc, undefined])
           expect(d?.details, where).toEqual({ id: run.id, scen: `${len}/0#${batch}`, b: `${conc}` })
           const c = cell(conc, 'tok')
-          const fell = c.fellTo === undefined ? [] : [`The server answered ${written(c.fellTo)} of the ${conc} requests sent each second.`]
+          const fell = c.fellTo === undefined ? [] : [`The server answered ${written(c.fellTo)} of the ${c.sentAt} requests sent each second.`]
           const cut = c.cutTo === undefined ? [] : [`The server cut each text to ${c.cutTo} tokens.`]
           if (c.kind === 'failed') {
             expect(d?.numbers, where).toEqual({ conc, failed: { reason: c.reason }, rows: [], notes: [...fell, ...cut] })
             count.failed++
             if (fell.length + cut.length) count.failedMarked++
           } else {
-            const queries = at.task === 'embedding' && batch === 1
+            if (at.task === 'embedding' && batch === 1 && c.sentAt === undefined) count.notSaid++
+            if (c.sentAt !== undefined && c.sentAt !== conc) count.otherRate++
             const want = metricsOf(at.task).map((y) => {
               const value = cell(conc, y).value
-              const sent = y === 'reqps' && queries && value !== null
+              const sent = y === 'reqps' && c.sentAt !== undefined && value !== null
               if (sent) count.sent++
-              return { label: POOL_METRIC_FACTS[y]?.name, text: `${written(value)}${sent ? ` of ${conc} sent` : ''}` }
+              return { label: POOL_METRIC_FACTS[y]?.name, text: `${written(value)}${sent ? ` of ${c.sentAt} sent` : ''}` }
             })
             if (c.cutTo !== undefined) count.cut++
             expect(d?.numbers?.rows, where).toEqual([...want, ...(c.cutTo === undefined ? [] : [{ label: 'Texts cut to', text: `${c.cutTo} tokens` }])])
@@ -385,7 +421,9 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     })
     const listed = new Set(states.flatMap((at) => viewOf(at).pick.listed.map((r) => r.id)))
     expect(new Set(every.filter((k) => listed.has(k.split(' ')[0] as string)))).toEqual(covered)
-    expect(Math.min(count.drawers, count.sent, count.cut, count.failed)).toBeGreaterThan(0)
-    if (name === 'six') expect(Math.min(count.failedMarked, count.nothing)).toBeGreaterThan(0)
+    expect(Math.min(count.drawers, count.notSaid, count.cut, count.failed)).toBeGreaterThan(0)
+    if (name === 'six') expect(Math.min(count.sent, count.otherRate, count.failedMarked, count.nothing)).toBeGreaterThan(0)
+    // No command of the main set has a rate.
+    else expect(count.sent).toBe(0)
   }, 30_000)
 })

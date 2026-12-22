@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { featureFlags, optionLines, portable, serverOf, shownCommand, splitOptions } from './commands'
+import { featureFlags, optionLines, optionValue, portable, serverOf, shownCommand, splitOptions } from './commands'
 
 // The old viewer's command rules, run.js:9-22 and 49-50. The expected strings are what the old functions give for
 // the same input (checked against run.js itself over every command of the reference site: task 5 report).
@@ -50,6 +50,19 @@ describe('portable: the tool by name, without the host path and the first result
   })
   it('an empty command stays empty', () => {
     expect(portable('')).toBe('')
+  })
+})
+
+describe('optionValue: what a command gives one option', () => {
+  it('after a space or "="; the last of two; nothing of an option whose name only starts the same', () => {
+    expect(optionValue('vllm bench serve --request-rate 32 --seed 0', '--request-rate')).toBe('32')
+    expect(optionValue('vllm bench serve --seed 0 --request-rate=0.5', '--request-rate')).toBe('0.5')
+    expect(optionValue('tool --request-rate 1 --request-rate=inf', '--request-rate')).toBe('inf')
+    expect(optionValue('tool --request-rate-start 4', '--request-rate')).toBeUndefined()
+  })
+  it('an option without a value is there, and empty; one that is absent is not there', () => {
+    expect(optionValue('tool --request-rate --seed 0', '--request-rate')).toBe('')
+    expect(optionValue('tool --max-concurrency 32', '--request-rate')).toBeUndefined()
   })
 })
 

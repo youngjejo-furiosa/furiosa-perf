@@ -46,14 +46,19 @@
 //             the entry and survives a reload; no value is cut
 //   readout   by keyboard: the read-out opens, its multiples the first RNGD run over each other line, on show with three
 //             runs at 1440 and 1280
-//   note      "How this is calculated": three lines, the RPS sent on queries alone; the caption's words
+//   note      "How this is calculated": three lines, no rate said (no command of the set has one); the caption's words
 //   dots      the lists opened: every hardware's runs, the Model list, the four selects, Export, the method note; the drawer on a
 //             query, an indexing, a Rerank and a failed point, with its Environment and its run list open
 //   empty     Rerank at 4096: "Every run failed at this input length", with its reason, and no limit line alone
-// Six set (s8-embed, s8-one, s8-rerank):
-//   grid, tip, columns, run   as above: load missed, points failed alone, unmeasured ones, one run with no multiple
-//   drawer    as above, its figures alone: a run with nothing at the length, a failed point with a mark
-//   chart     as above: six runs, three of them RNGD and three RTX PRO 6000, a failed point between two measured ones
+// Six set (s8-embed, s8-one, s8-rates, s8-rerank):
+//   grid, tip, columns, run   as above: load missed, points failed alone, unmeasured ones, one run with no multiple; the
+//             missed load against the rate each point's own command gives, never its concurrency (task 6b)
+//   drawer    as above, its figures alone: a run with nothing at the length, a failed point with a mark; the rate sent
+//             where the point's command gives one, none on a point sent without one or with no command
+//   note      as above: the RPS sent and the falling behind said only where every drawn run with points there had a rate,
+//             the next request sent as one returns only where none had one, neither on a chart that mixes the two
+//   chart     as above: six runs, three of them RNGD and three RTX PRO 6000, a failed point between two measured ones;
+//             its facts say which runs had a rate, none, or none recorded, and that a chart mixes the first two
 //   still     as above, on six runs
 //   exact     an exact link still draws a run after a newer measurement of it is listed; a ticked ID of another model
 //             or none on the site named above the chart
@@ -70,7 +75,9 @@ import { explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
 /** @typedef {import('playwright-core').Page} Page */
 
 const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty']
-const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'dots']
+const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'note', 'dots']
+/** The six set's model with a chart for each way of sending (task 6b, make-six-runs.mjs). */
+const RATES = '#explorer?task=embedding&model=s8-rates'
 const READY = () => !!document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="none"]')
 const TEXT_READY = () => !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
 
@@ -583,7 +590,7 @@ await run(async () => {
     // ---- chart --------------------------------------------------------------------------------------------------------
     if (parts.includes('chart')) {
       const states = set === 'six'
-        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ['rerank', '#explorer?task=rerank&model=s8-rerank']]
+        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ...[512, 1024, 2048, 4096, 8192].map((len) => ['embedding', `${RATES}&len=${len}`]), ['rerank', '#explorer?task=rerank&model=s8-rerank']]
         : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&batch=16'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['embedding', '#explorer?task=embedding&model=s5-one-batch'], ['rerank', '#explorer?task=rerank'], ['rerank', '#explorer?task=rerank&batch=50&len=1024']]
       /** @type {string[]} */
       const badValues = []
@@ -596,6 +603,9 @@ await run(async () => {
       let absent = 0
       let lines = 0
       let sixColours
+      /** @type {string[]} */
+      const badRates = []
+      const rates = { perUser: 0, otherRate: 0, without: 0, unknown: 0, mixed: 0 }
       for (const [task, hash] of /** @type {['embedding' | 'rerank', string][]} */ (states)) {
         const page = await open(hash)
         for (const y of METRICS[task]) {
@@ -617,6 +627,13 @@ await run(async () => {
             points += want.length
             absent += oracle.poolFailuresOf(file, { len: f.len, batch: f.batch }).points - want.length
           }
+          const sent = oracle.poolRatesOf(await Promise.all(r.drawn.map(async (/** @type {string} */ id) => ({ id, file: await servedRun(id) }))), { len: f.len, batch: f.batch })
+          if (JSON.stringify(f.rates) !== JSON.stringify(sent)) badRates.push(`${where}: ${JSON.stringify(f.rates)}, source ${JSON.stringify(sent)}`)
+          if (sent.perUser) rates.perUser++
+          else if (sent.rated.length && !sent.mixed && !sent.unknown.length) rates.otherRate++
+          if (sent.without.length && !sent.mixed) rates.without++
+          if (sent.unknown.length) rates.unknown++
+          if (sent.mixed) rates.mixed++
           const drawn = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id))
           const colours = oracle.poolColoursOf(drawn)
           // The two sentences: as many runs named as share a line, or a colour, by the served files and D39's rule.
@@ -657,6 +674,7 @@ await run(async () => {
         await page.close()
       }
       verdict('chart every point drawn is the served file\'s to 12 digits, on every metric; a failed or unmeasured one is absent, never zero', !badValues.length && points > 0 && (set === 'main' || absent > 0), badValues.length ? badValues : { points, absent })
+      verdict('chart its facts say which drawn runs were sent at a rate, without one, or not known, by each point\'s own command, and whether the chart mixes the first two', !badRates.length && (set === 'six' ? Math.min(...Object.values(rates)) > 0 : rates.without > 0 && rates.perUser + rates.otherRate + rates.mixed === 0), badRates.length ? badRates : rates)
       verdict('chart the overlap sentence names the runs whose values are the same at every concurrency and no other, the shared-colour sentence those in one colour', !badWords.length && overlapped > 0, badWords.length ? badWords : { overlapped })
       verdict('chart each line is solid, in its run\'s colour by D39, and so is its swatch in the run list', !badColours.length && lines > 0, badColours.length ? badColours : { lines, ...(sixColours ? { sixColours } : {}) })
     }
@@ -665,13 +683,13 @@ await run(async () => {
     if (parts.includes('grid')) {
       /** @type {[string, 'embedding' | 'rerank', string[]][]} the address, its task, the metrics read there */
       const starts = set === 'six'
-        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', METRICS.embedding], ['#explorer?task=embedding&model=s8-embed&batch=16', 'embedding', ['tok']], ['#explorer?task=embedding&model=s8-one', 'embedding', ['tok']], ['#explorer?task=rerank&model=s8-rerank', 'rerank', METRICS.rerank], ['#explorer?task=rerank&model=s8-rerank&batch=16', 'rerank', ['seq']]]
+        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', METRICS.embedding], ['#explorer?task=embedding&model=s8-embed&batch=16', 'embedding', ['tok']], ['#explorer?task=embedding&model=s8-one', 'embedding', ['tok']], [`${RATES}&len=1024`, 'embedding', ['tok']], ['#explorer?task=rerank&model=s8-rerank', 'rerank', METRICS.rerank], ['#explorer?task=rerank&model=s8-rerank&batch=16', 'rerank', ['seq']]]
         : [['#explorer?task=embedding', 'embedding', METRICS.embedding], ['#explorer?task=embedding&batch=16&len=8192', 'embedding', ['tok']], ['#explorer?task=rerank', 'rerank', METRICS.rerank]]
       /** @type {string[]} */
       const badCells = []
       /** @type {string[]} */
       const badFacts = []
-      const seen = { grids: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, failed: 0, none: 0, wholeRows: 0, withoutMultiple: 0 }
+      const seen = { grids: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, missedOtherRate: 0, underConcurrency: 0, failed: 0, none: 0, wholeRows: 0, withoutMultiple: 0 }
       for (const [hash, task, metrics] of starts) {
         const page = await open(hash)
         const shown = await facts(page)
@@ -734,8 +752,12 @@ await run(async () => {
               if (k !== null) seen.multiples++
               if (w.cutTo !== undefined) seen.truncated++
               if (w.fellTo !== undefined) seen.missed++
+              if (w.fellTo !== undefined && w.sentAt !== concs[i]) seen.missedOtherRate++
+              // Under its concurrency and yet not missed: the rate was lower, or there was none.
+              const rps = oracle.poolCellOf(file, { task, len, batch: r.batch, conc: concs[i], y: 'reqps' }).value
+              if (task === 'embedding' && r.batch === 1 && w.fellTo === undefined && rps !== null && rps < concs[i] * 0.9) seen.underConcurrency++
               const f = said?.cells[i]
-              const same = f?.kind === w.kind && (f.v === w.value || oracle.agree(f.v, w.value)) && (f.k === k || oracle.agree(f.k, k)) && f.truncated === (w.cutTo ?? null) && (f.missed?.[0] ?? null) === (w.fellTo ?? null) && f.reason === (w.reason ?? null)
+              const same = f?.kind === w.kind && (f.v === w.value || oracle.agree(f.v, w.value)) && (f.k === k || oracle.agree(f.k, k)) && f.truncated === (w.cutTo ?? null) && (f.missed?.[0] ?? null) === (w.fellTo ?? null) && (!f.missed || f.missed[1] === w.sentAt) && f.reason === (w.reason ?? null)
               if (!same) badFacts.push(`${where} ISL ${len} b${concs[i]}: ${JSON.stringify(f)}, source ${JSON.stringify({ ...w, k })}`)
               if (whole) return
               const lines = {
@@ -751,7 +773,7 @@ await run(async () => {
         }
         await page.close()
       }
-      const covered = seen.multiples > 0 && seen.truncated > 0 && seen.wholeRows > 0 && (set === 'main' || (seen.missed > 0 && seen.none > 0 && seen.failed > 0 && seen.withoutMultiple > 0))
+      const covered = seen.multiples > 0 && seen.truncated > 0 && seen.wholeRows > 0 && (set === 'main' || (Math.min(seen.missed, seen.missedOtherRate, seen.underConcurrency) > 0 && seen.none > 0 && seen.failed > 0 && seen.withoutMultiple > 0))
       verdict('grid every cell drawn is the served file\'s: its value, its multiple over the first run of another hardware, "↓… tok", "… RPS", "failed" with its reason, a dash where unmeasured; a row says it failed whole only where every cell failed for one reason',
         !badCells.length && covered, badCells.length ? badCells.slice(0, 8) : seen)
       verdict('grid its facts are the served file\'s to 12 digits, on every metric and for every drawn run', !badFacts.length && covered, badFacts.length ? badFacts.slice(0, 8) : seen)
@@ -786,9 +808,10 @@ await run(async () => {
         (t.bubble.bottom <= t.cell.top || t.bubble.top >= t.cell.bottom || t.bubble.right <= t.cell.left || t.bubble.left >= t.cell.right) &&
         t.bubble.left >= 0 && t.bubble.top >= 0 && t.bubble.right <= t.window.width && t.bubble.bottom <= t.window.height
       const rtx = index.runs.find((r) => r.model === 's8-embed' && r.hw.startsWith('RTX') && r.n === 1)?.id
+      const ratesRun = (/** @type {string} */ hw, /** @type {number} */ n) => index.runs.find((r) => r.model === 's8-rates' && r.hw.startsWith(hw) && r.n === n)?.id
       /** @type {[string, 'embedding' | 'rerank', string, number, number][]} */
       const cells = set === 'six'
-        ? [['a failed cell', 'embedding', '#explorer?task=embedding&model=s8-embed', 512, 8], ['a missed load', 'embedding', `#explorer?task=embedding&model=s8-embed&table=${encodeURIComponent(rtx)}`, 512, 32], ['a failed cell with a cut', 'embedding', '#explorer?task=embedding&model=s8-embed', 8192, 64], ['one run alone', 'embedding', '#explorer?task=embedding&model=s8-one', 256, 1]]
+        ? [['a failed cell', 'embedding', '#explorer?task=embedding&model=s8-embed', 512, 8], ['a missed load', 'embedding', `#explorer?task=embedding&model=s8-embed&table=${encodeURIComponent(rtx)}`, 512, 32], ['a failed cell with a cut', 'embedding', '#explorer?task=embedding&model=s8-embed', 8192, 64], ['one run alone', 'embedding', '#explorer?task=embedding&model=s8-one', 256, 1], ['a missed load at another rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('RNGD', 8))}`, 1024, 4], ['no rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('H100', 1))}`, 8192, 64]]
         : [['a plain cell', 'embedding', '#explorer?task=embedding', 512, 32], ['a cut text on a latency', 'embedding', '#explorer?task=embedding&y=e2el50', 8192, 1], ['the last column', 'embedding', '#explorer?task=embedding', 128, 64], ['Rerank', 'rerank', '#explorer?task=rerank', 256, 1]]
       /** @type {string[]} */
       const badWords = []
@@ -857,7 +880,7 @@ await run(async () => {
             return [
               ...(c.kind === 'none' ? [`${who} was not measured here.`] : []),
               ...(c.kind === 'failed' ? [`${who ? `${who} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),
-              ...(c.fellTo === undefined ? [] : [`${server} answered ${oracle.figure(c.fellTo)} of the ${conc} requests sent each second.`]),
+              ...(c.fellTo === undefined ? [] : [`${server} answered ${oracle.figure(c.fellTo)} of the ${c.sentAt} requests sent each second.`]),
               ...(c.cutTo === undefined ? [] : [`${server} cut each text to ${c.cutTo} tokens.`]),
             ]
           })
@@ -1053,11 +1076,13 @@ await run(async () => {
     const written = (/** @type {number | null} */ v) => (v === null ? '—' : v === 0 ? '0' : v >= 1000 || Number.isInteger(v) ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v) : v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : v >= 1 ? 2 : 3))
     if (parts.includes('drawer')) {
       const states = /** @type {['embedding' | 'rerank', string][]} */ (set === 'six'
-        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ['rerank', '#explorer?task=rerank&model=s8-rerank']]
+        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ...[512, 1024, 2048, 4096].map((len) => ['embedding', `${RATES}&len=${len}`]), ['rerank', '#explorer?task=rerank&model=s8-rerank']]
         : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&batch=16'], ['embedding', '#explorer?task=embedding&len=8192'], ['rerank', '#explorer?task=rerank'], ['rerank', '#explorer?task=rerank&len=4096']])
       /** @type {unknown[]} */
       const bad = []
-      const count = { points: 0, figures: 0, sent: 0, cut: 0, failed: 0, commands: 0, nothing: 0 }
+      /** @type {string[]} */
+      const badRate = []
+      const count = { points: 0, figures: 0, sent: 0, otherRate: 0, noRate: 0, notKnown: 0, cut: 0, failed: 0, commands: 0, nothing: 0 }
       for (const [task, hash] of states) {
         const page = await open(hash)
         const { drawn, len, batch } = await facts(page)
@@ -1085,11 +1110,11 @@ await run(async () => {
             const c = cell(conc, 'tok')
             const queries = task === 'embedding' && batch === 1
             const rows = c.kind === 'failed' ? [] : [
-              ...METRICS[task].map((y) => [oracle.POOL_METRIC_FACTS[y].name, `${written(cell(conc, y).value)}${y === 'reqps' && queries ? ` of ${conc} sent` : ''}`]),
+              ...METRICS[task].map((y) => [oracle.POOL_METRIC_FACTS[y].name, `${written(cell(conc, y).value)}${y === 'reqps' && c.sentAt !== undefined ? ` of ${c.sentAt} sent` : ''}`]),
               ...(c.cutTo === undefined ? [] : [['Texts cut to', `${c.cutTo} tokens`]]),
             ]
             const marks = c.kind !== 'failed' ? [] : [
-              ...(c.fellTo === undefined ? [] : [`The server answered ${written(c.fellTo)} of the ${conc} requests sent each second.`]),
+              ...(c.fellTo === undefined ? [] : [`The server answered ${written(c.fellTo)} of the ${c.sentAt} requests sent each second.`]),
               ...(c.cutTo === undefined ? [] : [`The server cut each text to ${c.cutTo} tokens.`]),
             ]
             const failure = c.kind !== 'failed' ? null : `b${conc} failed${c.reason ? `: ${c.reason}` : '; no reason was recorded.'}`
@@ -1100,7 +1125,13 @@ await run(async () => {
             if (!good) bad.push({ hash: hash.slice(0, 60), id, conc, own, seen: { ...d, words: undefined, command: d.command?.slice(0, 200) }, rows, marks, failure })
             count.points++
             count.figures += rows.length
-            if (queries && c.kind !== 'failed') count.sent++
+            if (queries && c.kind !== 'failed') {
+              const sent = oracle.poolSentOf(file, { len, batch, conc })
+              count[sent === 'none' ? 'noRate' : sent === 'unknown' ? 'notKnown' : 'sent']++
+              if (typeof sent === 'number' && sent !== conc) count.otherRate++
+              const rps = Object.fromEntries(d.rows).RPS ?? ''
+              if ((/ of (.+) sent$/.exec(rps)?.[1] ?? null) !== (typeof sent === 'number' ? String(sent) : null)) badRate.push(`${hash.slice(0, 60)} ${id} b${conc}: ${rps}, sent at ${sent}`)
+            }
             if (c.cutTo !== undefined) count.cut++
             if (c.kind === 'failed') count.failed++
             if (recorded) count.commands++
@@ -1110,7 +1141,9 @@ await run(async () => {
         await page.close()
       }
       verdict('drawer every figure of every drawn run at every concurrency is the served file\'s, once each: the rate sent on queries alone, the cut only where the server cut, a failed point its reason; the client command is that point\'s own',
-        !bad.length && count.points > 40 && Math.min(count.sent, count.cut, count.failed, count.commands) > 0 && (set !== 'six' || count.nothing > 0), bad.length ? bad.slice(0, 4) : count)
+        !bad.length && count.points > 40 && Math.min(count.cut, count.failed, count.commands) > 0 && (set !== 'six' || count.nothing > 0), bad.length ? bad.slice(0, 4) : count)
+      verdict('drawer the rate beside RPS is the one the point\'s own command gives, never its concurrency; none where it was sent without one, or where none is recorded',
+        !badRate.length && count.noRate > 0 && (set === 'six' ? Math.min(count.sent, count.otherRate, count.notKnown) > 0 : count.sent === 0), badRate.length ? badRate.slice(0, 8) : { sent: count.sent, otherRate: count.otherRate, noRate: count.noRate, notKnown: count.notKnown })
     }
     if (parts.includes('drawer') && set === 'main') {
       // Each opening, by pointer and by keyboard, closed each way. Before the view, a page of its own, so where Back lands
@@ -1495,22 +1528,37 @@ await run(async () => {
     if (parts.includes('note')) {
       /** @type {string[]} */
       const bad = []
-      for (const [hash, task, batch] of /** @type {[string, string, number][]} */ ([['#explorer?task=embedding', 'embedding', 1], ['#explorer?task=embedding&batch=16', 'embedding', 16], ['#explorer?task=rerank', 'rerank', 10]])) {
-        for (const y of METRICS[/** @type {'embedding' | 'rerank'} */ (task)]) {
+      const states = /** @type {[string, 'embedding' | 'rerank', number, string[]][]} */ (set === 'six'
+        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', 1, METRICS.embedding], ...[512, 1024, 2048, 4096, 8192].map((len) => [`${RATES}&len=${len}`, 'embedding', 1, ['tok', 'duration']])]
+        : [['#explorer?task=embedding', 'embedding', 1, METRICS.embedding], ['#explorer?task=embedding&batch=16', 'embedding', 16, METRICS.embedding], ['#explorer?task=rerank', 'rerank', 10, METRICS.rerank]])
+      /** @type {string[]} */
+      const badRate = []
+      const met = { states: 0, rpsSent: 0, behind: 0, below: 0, next: 0, neither: 0, mixed: 0 }
+      for (const [hash, task, batch, ys] of states) {
+        for (const y of ys) {
           const page = await open(`${hash}&y=${y}`)
           const seen = await page.evaluate(() => ({
             note: [...document.querySelectorAll('[data-method-lines] .method-note-body > *')].map((l) => l.textContent ?? ''),
             caption: document.querySelector('[data-chart-caption]')?.textContent ?? '',
             runs: [...document.querySelectorAll('[data-chart-caption] [data-pool-run]')].map((r) => r.getAttribute('data-pool-run')),
           }))
-          const want = oracle.poolNoteFactsOf(task, batch, y)
+          const shown = await facts(page)
+          const rates = oracle.poolRatesOf(await Promise.all(shown.drawn.map(async (/** @type {string} */ id) => ({ id, file: await servedRun(id) }))), { len: shown.len, batch })
+          const want = oracle.poolNoteFactsOf(task, batch, y, rates)
+          met.states++
+          for (const k of /** @type {const} */ (['rpsSent', 'behind', 'below', 'next'])) if (want[k]) met[k]++
+          if (!want.below && !want.next) met.neither++
           const text = seen.note.join(' ')
-          if (seen.note.length !== 3 || /RPS sent:/.test(text) !== want.rpsSent || /wait in the server/.test(text) !== want.wait || /fell behind/.test(text) !== want.behind || /query rows|·/.test(text)) bad.push(`${hash} ${y}: ${text}`)
-          if (!seen.caption.includes('Failed points are left off the lines.') || !/Data as of \d+ \w+ \d{4}\./.test(seen.caption) || JSON.stringify(seen.runs) !== JSON.stringify((await facts(page)).drawn)) bad.push(`${hash} ${y} caption: ${seen.caption}`)
+          const queries = task === 'embedding' && batch === 1
+          if (queries && rates.mixed) met.mixed++
+          if (seen.note.length !== 3 || (!queries && /RPS sent|fell behind/.test(text)) || /wait in the server/.test(text) !== want.wait || /query rows|·/.test(text)) bad.push(`${hash} ${y}: ${text}`)
+          if (/RPS sent:/.test(text) !== want.rpsSent || /fell behind/.test(text) !== want.behind || /falls below the RPS sent/.test(text) !== want.below || /sent as soon as one returns/.test(text) !== want.next) badRate.push(`${hash} ${y}: ${text}`)
+          if (!seen.caption.includes('Failed points are left off the lines.') || !/Data as of \d+ \w+ \d{4}\./.test(seen.caption) || JSON.stringify(seen.runs) !== JSON.stringify(shown.drawn)) bad.push(`${hash} ${y} caption: ${seen.caption}`)
           await page.close()
         }
       }
-      verdict('note three lines, the RPS sent, the wait and the falling behind said for queries alone; the caption names the runs, the failed points and the dates', !bad.length, bad.length ? bad : '16 states')
+      verdict('note three lines, the RPS sent, the wait and the falling behind said for queries alone; the caption names the runs, the failed points and the dates', !bad.length, bad.length ? bad : `${met.states} states`)
+      verdict('note on queries, the RPS sent and the falling behind are said only where every drawn run with points there was sent at a rate, the next request sent as one returns only where a run was sent without one, neither where a rate is not recorded', !badRate.length && (set === 'six' ? Math.min(...Object.values(met)) > 0 : met.next > 0 && met.rpsSent + met.behind + met.below + met.neither + met.mixed === 0), badRate.length ? badRate : met)
     }
 
     // ---- dots ---------------------------------------------------------------------------------------------------------
@@ -1519,7 +1567,7 @@ await run(async () => {
         await page.getByRole('button', { name: 'Export', exact: true }).click()
         await page.getByRole('menu', { name: 'Export' }).waitFor({ state: 'visible' })
       }
-      const hashes = set === 'six' ? [SIX_HASH(), '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding&y=e2el50&eslo=0.02', '#explorer?task=rerank']
+      const hashes = set === 'six' ? [SIX_HASH(), `${RATES}&len=1024`, '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding&y=e2el50&eslo=0.02', '#explorer?task=rerank']
       for (const hash of hashes) {
         const page = await open(`${hash}&newest=off`)
         const closed = page.locator('.run-list [data-slot="collapsible-trigger"][aria-expanded="false"]')

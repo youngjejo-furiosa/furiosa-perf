@@ -3,6 +3,7 @@
 import type { Point } from '../../data/types'
 import { finite, measured, num } from '../numbers'
 import type { TaskId } from '../scenario'
+import type { RateSent } from './rate'
 
 // Total TPS: input tokens per second. The server's total where it reports one above zero; Rerank reports none, so
 // pairs/s × the pair length (common.js:235).
@@ -57,13 +58,13 @@ export function truncatedTo(p: Point): number | undefined {
   return counted > 0 && counted < num(p.isl) * TRUNCATED_UNDER ? Math.round(counted) : undefined
 }
 
-// The server fell behind the rate sent (D160; embed.js:134): only on Embedding at one text per request, where each user
-// sends one request per second, when it answered some and under 90 % of them. Read on a failed point too.
+// The server fell behind the rate sent (D160; embed.js:134): only on Embedding at one text per request, and only where the
+// point was sent at a rate (rate.ts; the old page took the concurrency for it), when it answered some and under 90 % of
+// that rate. Read on a failed point too.
 export const MISSED_UNDER = 0.9
-export function missedLoad(p: Point, task: TaskId): { achieved: number; sent: number } | undefined {
-  if (task !== 'embedding' || num(p.batch) !== 1) return undefined
+export function missedLoad(p: Point, task: TaskId, sent: RateSent): { achieved: number; sent: number } | undefined {
+  if (task !== 'embedding' || num(p.batch) !== 1 || typeof sent !== 'number') return undefined
   const achieved = num(p.reqps)
-  const sent = num(p.conc)
   return achieved > 0 && achieved < sent * MISSED_UNDER ? { achieved, sent } : undefined
 }
 

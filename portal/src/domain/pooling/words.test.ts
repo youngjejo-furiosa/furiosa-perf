@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { SiteIndex } from '../../data/types'
 import { poolChart, poolLimit, poolLines, type PoolLine } from './chart'
 import { lengthOption, lengthWords, poolCaption, poolChartName, poolHead, poolMethod, requestOption } from './words'
+import type { PoolRates } from './rate'
 import { readPooling, resolvePooling, type PoolingScenario } from './state'
 
 const run = (task: string, shapes: string[]) => ({ id: `${task}-r`, kind: 'baseline', task, model: 'bge-m3', model_id: 'BAAI/bge-m3', hw: 'RNGD', n: 4, layout: '', backend: 'furiosa-llm', ver: '2026.4.0', date: null, flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes })
@@ -31,8 +32,10 @@ describe('poolHead: the chart card’s title and line (D158)', () => {
 })
 
 describe('poolMethod: "How this is calculated" (D158)', () => {
-  const lines = (settings: Record<string, string>) => poolMethod(at(settings))
-  it('queries: the axis is also the RPS sent, a latency holds the wait, a longer run means the server fell behind', () => {
+  // How the drawn runs were sent: at one request per user, unless said otherwise.
+  const RATED: PoolRates = { rated: ['a'], without: [], unknown: [], mixed: false, perUser: true }
+  const lines = (settings: Record<string, string>, rates: Partial<PoolRates> = {}) => poolMethod(at(settings), { ...RATED, ...rates })
+  it('queries sent at a rate: the axis is also the RPS sent, a latency holds the wait, a longer run means the server fell behind', () => {
     expect(lines({ task: 'embedding' })).toEqual([
       'Concurrency: requests in flight at once. It is also the RPS sent: each user sends one request per second.',
       'Total TPS: input tokens embedded per second. There are no output tokens.',
@@ -41,7 +44,24 @@ describe('poolMethod: "How this is calculated" (D158)', () => {
     expect(lines({ task: 'embedding', y: 'reqps' })[1]).toBe('RPS: requests completed per second. A request is one text.')
     expect(lines({ task: 'embedding', y: 'e2el50' })[1]).toBe('E2EL p50 (s): the median time from sending a request to its full response, any wait in the server included.')
     expect(lines({ task: 'embedding', y: 'e2el99' })[1]).toBe('E2EL p99 (s): the 99th percentile time from sending a request to its full response, any wait in the server included.')
-    expect(lines({ task: 'embedding', y: 'duration' })[1]).toBe('Run duration (s): how long the point ran. Requests are sent for 30 s, so a longer run means the server fell behind.')
+    expect(lines({ task: 'embedding', y: 'duration' })[1]).toBe('Run duration (s): how long the point ran. Requests are sent for a set time, so a longer run means the server fell behind.')
+  })
+  it('queries at a rate that is not one per user: the rate is said, but not to be the concurrency', () => {
+    const [axis, , request] = lines({ task: 'embedding' }, { perUser: false })
+    expect(axis).toBe('Concurrency: requests in flight at once.')
+    expect(request).toContain('falls below the RPS sent')
+  })
+  it('queries every run of which was sent without a rate: what the other requests say, and no rate', () => {
+    expect(lines({ task: 'embedding', y: 'duration' }, { rated: [], without: ['b'], perUser: false })).toEqual([
+      'Concurrency: requests in flight at once.',
+      'Run duration (s): how long the point ran.',
+      'Each request is one text of 512 tokens. The next request is sent as soon as one returns.',
+    ])
+  })
+  it('queries that mix runs sent at a rate and without one, with a run whose rate is not recorded, or with no run: neither', () => {
+    for (const rates of [{ without: ['b'], mixed: true, perUser: false }, { unknown: ['c'], perUser: false }, { rated: [], without: ['b'], unknown: ['c'], perUser: false }, { rated: [], unknown: ['c'], perUser: false }, { rated: [], perUser: false }]) {
+      expect(lines({ task: 'embedding', y: 'duration' }, rates)).toEqual(['Concurrency: requests in flight at once.', 'Run duration (s): how long the point ran.', 'Each request is one text of 512 tokens.'])
+    }
   })
   it('batches of texts: sent one after another, so none of that', () => {
     expect(lines({ task: 'embedding', batch: '16', y: 'reqps' })).toEqual([

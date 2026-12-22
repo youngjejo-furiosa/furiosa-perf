@@ -419,6 +419,7 @@ export const POOL_METRIC_FACTS: Readonly<Record<string, { name: string; higher: 
 export interface ServedRun {
   cols: readonly string[]
   rows: readonly (readonly unknown[])[]
+  details?: { commands?: Readonly<Record<string, string>>; params?: Readonly<Record<string, Readonly<Record<string, unknown>>>> }
 }
 
 const POOL_COLUMN: Readonly<Record<string, string>> = {
@@ -500,10 +501,52 @@ export function sameLines(curves: readonly (readonly (readonly [number, number])
   return groups.filter((g) => g.length > 1)
 }
 
-/** What "How this is calculated" must and must not say for a task, request size and metric (embed.js:33-47, 148-152). */
-export function poolNoteFactsOf(task: string, batch: number, y: string): { rpsSent: boolean; wait: boolean; behind: boolean; pairLength: boolean } {
+/**
+ * What a point was sent at, by its own record in the served file: the number its client command gives --request-rate;
+ * 'none' where the command says "inf" or has no such option; 'unknown' where no command was kept. An older result's
+ * recorded request_rate stands in where the command gives none.
+ */
+export function poolSentOf(run: ServedRun, at: { len: number; batch: number; conc: number }): number | 'none' | 'unknown' {
+  const key = `${at.len}/0#${at.batch}/${at.conc}`
+  const command = run.details?.commands?.[key]
+  const own = /\s--request-rate[\s=]+(\S+)/.exec(command ?? '')?.[1]
+  const said = own ?? run.details?.params?.[key]?.request_rate
+  if (said !== undefined) return String(said) === 'inf' ? 'none' : Number(said)
+  return command ? 'none' : 'unknown'
+}
+
+/** How the runs drawn were sent at a length and request: which had a rate, none, or none recorded, and if the first two meet. */
+export function poolRatesOf(
+  runs: readonly { id: string; file: ServedRun }[],
+  at: { len: number; batch: number },
+): { rated: string[]; without: string[]; unknown: string[]; mixed: boolean; perUser: boolean } {
+  const all = runs.flatMap(({ id, file }) => [...new Set(poolRows(file, at).map((r) => Number(r.Concurrent)))].map((conc) => ({ id, conc, sent: poolSentOf(file, { ...at, conc }) })))
+  const ids = (is: (sent: number | 'none' | 'unknown') => boolean) => runs.map((r) => r.id).filter((id) => all.some((p) => p.id === id && is(p.sent)))
+  const [rated, without, unknown] = [ids((x) => typeof x === 'number'), ids((x) => x === 'none'), ids((x) => x === 'unknown')]
+  return { rated, without, unknown, mixed: rated.length > 0 && without.length > 0, perUser: all.length > 0 && all.every((p) => p.sent === p.conc) }
+}
+
+/**
+ * What "How this is calculated" must and must not say for a task, request size and metric (embed.js:33-47, 148-152), with
+ * the runs drawn sent as `rates` says: of queries, the RPS sent only where every point had a rate, and the next request
+ * sent as one returns only where every point was sent without one: a chart that mixes the two says neither.
+ */
+export function poolNoteFactsOf(
+  task: string,
+  batch: number,
+  y: string,
+  rates: ReturnType<typeof poolRatesOf>,
+): { rpsSent: boolean; wait: boolean; behind: boolean; below: boolean; next: boolean; pairLength: boolean } {
   const queries = task === 'embedding' && batch === 1
-  return { rpsSent: queries, wait: queries && y.startsWith('e2el'), behind: queries && y === 'duration', pairLength: task === 'rerank' && y === 'tok' }
+  const rated = queries && rates.rated.length > 0 && rates.without.length + rates.unknown.length === 0
+  return {
+    rpsSent: rated && rates.perUser,
+    wait: queries && y.startsWith('e2el'),
+    behind: rated && y === 'duration',
+    below: rated,
+    next: !queries || (rates.without.length > 0 && rates.rated.length + rates.unknown.length === 0),
+    pairLength: task === 'rerank' && y === 'tok',
+  }
 }
 
 // ---- Embedding and Rerank's grid (slice 8 task 4, D159, D160; embed.js:107-139) --------------------------------------------
@@ -516,18 +559,22 @@ export interface PoolCellFacts {
   reason: string | undefined
   /** Tokens the server counted per text, rounded, where that is under 90 % of the input length. */
   cutTo: number | undefined
-  /** RPS answered, where queries (Embedding, one text per request) got under 90 % of the rate sent, one per user. */
+  /** The rate a query (Embedding, one text per request) was sent at, where its own record gives one. */
+  sentAt: number | undefined
+  /** RPS answered, where that is under 90 % of the rate sent. */
   fellTo: number | undefined
 }
 
 /** The point at a length, request and concurrency, from the served file: of two records of one, the first. */
 export function poolCellOf(run: ServedRun, at: { task: string; len: number; batch: number; conc: number; y: string }): PoolCellFacts {
   const r = poolRows(run, at).find((x) => x.Concurrent === at.conc)
-  if (!r) return { kind: 'none', value: null, reason: undefined, cutTo: undefined, fellTo: undefined }
+  if (!r) return { kind: 'none', value: null, reason: undefined, cutTo: undefined, sentAt: undefined, fellTo: undefined }
   const total = Number(r['Total Throughput(tok/s)'])
   const pairs = Number(r['Sequence Throughput(seq/s)'])
   const perText = total > 0 && pairs > 0 ? total / pairs : 0
   const rps = Number(r['Request Throughput(req/s)'])
+  const sent = at.task === 'embedding' && at.batch === 1 ? poolSentOf(run, at) : 'none'
+  const sentAt = typeof sent === 'number' ? sent : undefined
   const ok = poolMeasured(r)
   const recorded = at.y === 'tok' ? (total > 0 ? total : pairs * at.len) : r[POOL_COLUMN[at.y] as string]
   return {
@@ -535,7 +582,8 @@ export function poolCellOf(run: ServedRun, at: { task: string; len: number; batc
     value: ok && typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null,
     reason: !ok && r.fail_reason ? String(r.fail_reason) : undefined,
     cutTo: perText > 0 && perText / at.len < 0.9 ? Math.round(perText) : undefined,
-    fellTo: at.task === 'embedding' && at.batch === 1 && rps > 0 && rps / at.conc < 0.9 ? rps : undefined,
+    sentAt,
+    fellTo: sentAt !== undefined && rps > 0 && rps / sentAt < 0.9 ? rps : undefined,
   }
 }
 

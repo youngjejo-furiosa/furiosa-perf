@@ -1,0 +1,30 @@
+{
+  "model": "six/s8-rates",
+  "hardware_product": "RNGD",
+  "backend_version": "2026.5.0b5",
+  "point": {
+    "random-input-len": 1024,
+    "random-batch-size": 1,
+    "max-concurrency": 1,
+    "num-prompts": 16,
+    "request-rate": 0.5
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model six/s8-rates --dataset-name random --random-input-len 1024 --random-batch-size 1 --max-concurrency 1 --num-prompts 16 --request-rate 0.5 --save-result --result-dir /home/bench/results/baseline/RNGD_8_furiosa-llm_2026.5.0b5/embedding/six--s8-rates/i1024-b1-c1",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 1024,
+    "Output Tokens": 0,
+    "Concurrent": 1,
+    "Inputs per Request": 1,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 512,
+    "Sequence Throughput(seq/s)": 0.5,
+    "Request Throughput(req/s)": 0.5,
+    "Median E2EL(s)": 0.004,
+    "P99 E2EL(s)": 0.0068,
+    "active_s": 30,
+    "completed": 100,
+    "ok": true,
+    "mean_power": 960
+  }
+}

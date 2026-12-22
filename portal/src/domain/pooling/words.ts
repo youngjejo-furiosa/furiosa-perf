@@ -11,6 +11,7 @@ import { POOL_SEPARATOR } from '../separator'
 import { overlapNote, overlapRoom, type PoolChart, type PoolLine } from './chart'
 import { FAILED_LEFT_OFF } from './kit-stand-ins'
 import type { PoolMetricId } from './points'
+import type { PoolRates } from './rate'
 import type { PoolingScenario } from './state'
 
 export function lengthWords(len: number): string {
@@ -36,12 +37,17 @@ export function poolHead(s: PoolingScenario): { title: string; line: string } {
 }
 
 // "How this is calculated" (D158): the old page's three notes, one line each (embed.js:33-47, 148-152): what the axis is,
-// what the metric is, what a request is. What holds only for queries (Embedding at one text per request, sent at a set
-// rate) is said only there: the old page said it on Rerank and on batches of texts too.
-export function poolMethod(s: PoolingScenario): string[] {
+// what the metric is, what a request is. The old page said on every Embedding chart that requests are sent at a rate, one per
+// user each second. Here that is said only of queries (Embedding at one text per request) where every run with points in
+// the chart was sent at a rate (rate.ts), and "per user" only where each rate is the concurrency. Where none
+// of them was, it says what the other requests say. A chart that mixes the two, or has a run whose rate isn't recorded, says
+// neither: each sentence would be untrue of some run in it.
+export function poolMethod(s: PoolingScenario, rates: PoolRates): string[] {
   const { task, batch, len, metric } = s
   if (batch === undefined || len === undefined) return []
   const queries = task === 'embedding' && batch === 1
+  const recorded = rates.unknown.length === 0
+  const rated = queries && recorded && rates.rated.length > 0 && !rates.mixed
   const wait = queries ? ', any wait in the server included' : ''
   const request = task === 'rerank' ? 'one query with its documents' : queries ? 'one text' : `a batch of ${batch} texts`
   const what: Readonly<Record<PoolMetricId, string>> = {
@@ -53,17 +59,17 @@ export function poolMethod(s: PoolingScenario): string[] {
     reqps: `requests completed per second. A request is ${request}.`,
     e2el50: `the median time from sending a request to its full response${wait}.`,
     e2el99: `the 99th percentile time from sending a request to its full response${wait}.`,
-    duration: `how long the point ran.${queries ? ' Requests are sent for 30 s, so a longer run means the server fell behind.' : ''}`,
+    duration: `how long the point ran.${rated ? ' Requests are sent for a set time, so a longer run means the server fell behind.' : ''}`,
   }
   const length = lengthWords(len)
   const next = 'The next request is sent as soon as one returns.'
   return [
-    `Concurrency: requests in flight at once.${queries ? ' It is also the RPS sent: each user sends one request per second.' : ''}`,
+    `Concurrency: requests in flight at once.${rated && rates.perUser ? ' It is also the RPS sent: each user sends one request per second.' : ''}`,
     `${metric.label}: ${what[metric.id]}`,
     task === 'rerank'
       ? `Each request is one query with ${batch} documents, each pair ${length} tokens long. ${next}`
       : queries
-        ? `Each request is one text of ${length} tokens. When a server cannot keep up, the RPS achieved falls below the RPS sent, and the run takes longer.`
+        ? `Each request is one text of ${length} tokens.${rated ? ' When a server cannot keep up, the RPS achieved falls below the RPS sent, and the run takes longer.' : recorded && rates.without.length && !rates.mixed ? ` ${next}` : ''}`
         : `Each request is ${batch} texts of ${length} tokens, as when indexing documents. ${next}`,
   ]
 }

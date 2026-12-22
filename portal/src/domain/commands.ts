@@ -30,6 +30,13 @@ export function splitOptions(command: string): string[] {
   return out
 }
 
+// The value a command gives an option, "--name value" or "--name=value"; the last where it is given twice, as the client
+// reads it. '' where the option has no value; undefined where the command doesn't have it.
+export function optionValue(command: string, name: string): string | undefined {
+  const own = splitOptions(command).filter((o) => o === name || o.startsWith(`${name} `) || o.startsWith(`${name}=`))
+  return own[own.length - 1]?.slice(name.length + 1)
+}
+
 // One option per line, for reading (run.js:22): each word after the first that starts with '-' begins a new line,
 // after ' \' and four spaces; other words follow on the same line after a space.
 export function optionLines(options: readonly string[]): string {

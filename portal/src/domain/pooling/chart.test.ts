@@ -7,6 +7,7 @@ import { toPoint } from '../../data/point'
 import { colourNote, swatchColor } from '../explorer/series'
 import { POOL_SEPARATOR } from '../separator'
 import { overlapNote, overlapRoom, poolChart, poolChartFacts, poolIdentities, poolLimit, poolLines } from './chart'
+import { poolRates } from './rate'
 import { poolingView, readPooling, resolvePooling, type PoolingView } from './state'
 
 const run = (id: string, hw: string, n: number, ver: string, task = 'embedding'): RunSummary => ({
@@ -163,7 +164,8 @@ describe('the shared-colour sentence with no Batches on the page', () => {
 describe('poolChartFacts', () => {
   it('each run with its colour and its points as [concurrency, x, y]; the limit apart from the runs', () => {
     const { v, lines, loaded } = view({ r4: file({ conc: 1 }, { conc: 2 }) }, { y: 'e2el50', eslo: '5' })
-    const facts = poolChartFacts(v, lines, poolChart(v, lines, loaded))
+    const facts = poolChartFacts(v, lines, poolChart(v, lines, loaded), poolRates(v, loaded))
+    expect(facts.rates).toEqual({ rated: [], without: [], unknown: ['r4'], mixed: false, perUser: false })
     expect(facts.series).toEqual([{ run: 'r4', name: 'RNGD ×4, 2026.5.0', color: swatchColor({ brand: true, shade: 1 }), brand: true, points: [[1, 1, 0.01], [2, 2, 0.02]] }])
     expect(facts).toMatchObject({ task: 'embedding', model: 'emb', len: 512, batch: 1, y: 'e2el50', better: 'lower', limit: { name: 'E2EL limit 5 s', value: 5 } })
     expect(facts.yMax).toBeCloseTo(5.25, 12)
