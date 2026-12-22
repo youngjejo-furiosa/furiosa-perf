@@ -7,8 +7,9 @@ import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { AXES, explorerMetrics, type MetricContext, type MetricDef } from '../metrics'
 import { num } from '../numbers'
-import { batchCommand, buildRunMethod, type RunMethodModel } from '../run-method'
+import { batchCommand, buildRunMethod, type DrawerStep, type RunMethodModel } from '../run-method'
 import { taskName } from '../scenario'
+import { SEPARATOR, type Separator } from '../separator'
 import { copyName } from './batches'
 import { nameParts, runName, runShortName } from './series'
 
@@ -18,10 +19,13 @@ export interface DrawerNumbers {
   conc: number
   failed: { reason: string | undefined } | undefined
   rows: readonly { label: string; text: string }[]
+  // Embedding and Rerank (pooling/drawer.ts): what a failed point still says, a sentence each.
+  notes?: readonly string[]
 }
 
 export interface RunDrawerModel {
   run: RunSummary
+  step: DrawerStep // what one measured point is called: "batch", or "concurrency" on Embedding and Rerank
   title: string // "RNGD ×4 · furiosa-llm 2026.4.0"
   lines: readonly [string, string] // model · task · shape; kind · measured … UTC · 8 batches, none failed
   batches: readonly number[] // this run's batches at the shape, in order, failed ones included
@@ -60,8 +64,8 @@ function numbersOf(p: Point, run: RunSummary, ctx: MetricContext, metrics: reado
 }
 
 // "measured 24 Nov 2026 03:00 UTC", or "no date recorded": the run's name with its date and time, less the name.
-function measuredText(run: RunSummary): string {
-  return runName(run, new Set(['date', 'time'])).slice(runShortName(run).length + ' · '.length)
+export function measuredText(run: RunSummary, separator: Separator = 'dot'): string {
+  return runName(run, new Set(['date', 'time']), 'run', separator).slice(runShortName(run).length + SEPARATOR[separator].length)
 }
 
 // "8 batches, none failed", "7 batches, 1 failed", "1 batch, none failed".
@@ -96,6 +100,7 @@ export function buildRunDrawer(
   const task = taskName(run.task)
   return {
     run,
+    step: 'batch',
     title: runName(run, new Set(['backend', 'version', 'variant'])),
     lines: [[run.model, task, shapeLabel(shape, run.task)].join(' · '), [run.kind, measuredText(run), batchCount(points)].join(' · ')],
     batches,
@@ -113,7 +118,7 @@ export function buildRunDrawer(
 // The run switcher's names (D46 item 2; slice 3 task 9): each run on the chart as the drawer's title names it (backend,
 // version and any changed option), plus the fewest parts that tell it from the other runs (the measured day or time),
 // as Batches' column heads do.
-export function drawerRunNames(runs: readonly RunSummary[]): string[] {
+export function drawerRunNames(runs: readonly RunSummary[], separator: Separator = 'dot'): string[] {
   const parts = nameParts(runs, ['backend', 'version', 'variant'])
-  return runs.map((run, i) => runName(run, parts[i] ?? new Set()))
+  return runs.map((run, i) => runName(run, parts[i] ?? new Set(), 'run', separator))
 }

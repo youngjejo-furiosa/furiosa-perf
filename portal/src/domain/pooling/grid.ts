@@ -195,11 +195,15 @@ export function cellTip(s: PoolingScenario, loaded: Loaded, at: { len: number; c
 // A sentence for each thing a point's figures don't say; under a run's name where it is not the grid's own.
 function sentencesOf(s: PoolingScenario, p: Point | undefined, name?: string): string[] {
   if (!p) return [name === undefined ? 'Not measured here.' : `${name} was not measured here.`]
-  const { missed, truncated } = marksOf(s, p)
   const reason = failReason(p)
+  const failed = `${name === undefined ? 'Failed' : `${name} failed`}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`
+  return [...(p.ok ? [] : [failed]), ...markSentences(s, p, name)]
+}
+// The sentences of a point's marks alone, for the drawer too (drawer.ts).
+export function markSentences(s: PoolingScenario, p: Point, name?: string): string[] {
+  const { missed, truncated } = marksOf(s, p)
   const server = name === undefined ? 'The server' : `On ${name}, the server`
   return [
-    p.ok ? undefined : `${name === undefined ? 'Failed' : `${name} failed`}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`,
     missed && `${server} answered ${formatNumber(missed.achieved)} of the ${missed.sent} requests sent each second.`,
     truncated && `${server} cut each text to ${truncated.to} tokens.`,
   ].filter((x) => x !== undefined)

@@ -329,6 +329,36 @@ describe('ExplorerView', () => {
       expect([...bar.matchAll(/class="series-swatch"/g)]).toHaveLength(v.drawn.length + 1)
       expect(gridCard(html)).toMatch(/data-grid-note=""[^>]*>(?:<p>)?Each multiple is .+? over .+?\.</)
     })
+    // Slice 8 task 5 (D161): the run links and the drawer.
+    const drawn = (settings: Record<string, string>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = { state: 'ready', value: files }) =>
+      renderToStaticMarkup(
+        <ExplorerView state={scenario(settings)} runs={runs} compare={undefined} shown={undefined} power={powerFigures(settings)} ctx={CTX} pooling={pool(settings).v} drawer={settings.drawer} selected={settings.b === undefined ? undefined : Number(settings.b)} runHref={(id) => `#explorer?drawer=${id}`} {...NOOP} />,
+      )
+    it('each run’s name in the caption, and "Open this run" on the grid’s bar, is a link to this view with the drawer on that run; no run ticked or files that failed: no "Open this run"', () => {
+      const first = pool({ task: 'embedding' }).v.drawn
+      const last = first[first.length - 1]?.id ?? ''
+      const html = drawn({ task: 'embedding', table: last })
+      for (const r of first) expect(html).toMatch(new RegExp(`data-pool-run="${r.id}"><a [^>]*data-run-link=""[^>]*href="#explorer\\?drawer=${r.id}"`))
+      const open = (h: string) => /data-control="drawer"><a [^>]*href="([^"]*)"[^>]*>Open this run</.exec(h)?.[1]
+      expect(open(html)).toBe(`#explorer?drawer=${last}`)
+      expect(html.indexOf('data-control="table"')).toBeLessThan(html.indexOf('data-control="drawer"'))
+      expect(html.indexOf('data-control="drawer"')).toBeLessThan(html.indexOf('data-cell='))
+      expect(open(drawn({ task: 'rerank', view: 'runs', on: '' }))).toBeUndefined()
+      expect(open(drawn({ task: 'embedding' }, { state: 'failed', message: 'x' }))).toBeUndefined()
+    })
+    it('the drawer on a drawn run, at the chart’s length and request; its switcher names every run drawn, with commas; none for a run not drawn', () => {
+      const { v } = pool({ task: 'embedding', len: '8192', batch: '16' })
+      const run = v.drawn[1]?.id ?? ''
+      const html = drawn({ task: 'embedding', len: '8192', batch: '16', drawer: run, b: '4' })
+      const dialog = html.slice(html.indexOf('<dialog'))
+      expect(JSON.parse((/data-drawer="([^"]*)"/.exec(dialog)?.[1] ?? 'null').replace(/&quot;/g, '"'))).toEqual({ run, shape: '8192/0#16', batch: 4 })
+      expect([...dialog.matchAll(/role="option"/g)]).toHaveLength(v.drawn.length)
+      expect(dialog).toContain('aria-label="Next concurrency, b8"')
+      expect(dialog.toLowerCase()).not.toContain('batch,')
+      expect(dialog).not.toContain('·')
+      expect(drawn({ task: 'embedding', drawer: 'nope' })).not.toContain('<dialog')
+      expect(drawn({ task: 'embedding', drawer: run }, { state: 'loading' })).not.toContain('<dialog')
+    })
     it('no run ticked: the select is off and the card says so; run files that failed: the bar and nothing under it', () => {
       const none = pool({ task: 'rerank', view: 'runs', on: '' }).html
       expect(/<button[^>]*data-control="table"[^>]*>/.exec(none)?.[0]).toMatch(/ disabled=""/)
@@ -1253,7 +1283,7 @@ describe('DRAWER: what the drawer writes to the address (D35, D45)', () => {
 // (the title's strip is in the shell's main: side-page.test.tsx). A fake root answers the two queries, so the order is
 // what is tested.
 describe('drawerFocusTarget: the drawer\'s focus fallback, in order (Codex 17; Codex #5 of the addendum)', () => {
-  type Fake = { id: string; dataset?: { run?: string }; querySelector?: (s: string) => Fake | null }
+  type Fake = { id: string; dataset?: { run?: string; poolRun?: string }; querySelector?: (s: string) => Fake | null }
   const link = { id: 'the run\'s link' }
   const title = { id: 'the page title' }
   const root = (heads: Fake[], h1: Fake | null) => {
@@ -1270,12 +1300,16 @@ describe('drawerFocusTarget: the drawer\'s focus fallback, in order (Codex 17; C
   it('first, the run\'s name in its Batches column head', () => {
     const r = root([head('other', { id: 'x' }), head('r1', link)], title)
     expect(target(r, 'r1')).toBe(link)
-    expect(r.asked).toEqual(['th[data-run]'])
+    expect(r.asked).toEqual(['th[data-run], [data-pool-run]'])
+  })
+  it('on Embedding and Rerank, the run\'s name in the chart\'s caption (slice 8 task 5)', () => {
+    const name: Fake = { id: 'caption r1', dataset: { poolRun: 'r1' }, querySelector: (s) => (s === 'a' ? link : null) }
+    expect(target(root([{ ...name, dataset: { poolRun: 'other' } }, name], title), 'r1')).toBe(link)
   })
   it('else the page\'s title in the page\'s main', () => {
     const r = root([head('other', { id: 'x' })], title)
     expect(target(r, 'r1')).toBe(title)
-    expect(r.asked).toEqual(['th[data-run]', 'main h1'])
+    expect(r.asked).toEqual(['th[data-run], [data-pool-run]', 'main h1'])
   })
   it('a head with no link falls to the title too', () => {
     expect(target(root([head('r1', null)], title), 'r1')).toBe(title)

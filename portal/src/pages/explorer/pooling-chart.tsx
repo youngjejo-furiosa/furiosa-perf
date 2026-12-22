@@ -5,6 +5,7 @@
 // limit's line, which waits for K12, in limit-line.tsx.
 import { ParetoChart, type ParetoChartLabels } from '@furiosa-ai/ui-kit/components'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { RunLink } from '../../blocks/run-link'
 import type { Loadable, LoadedRun } from '../../data'
 import { formatNumber, joinUnits } from '../../domain/format'
 import { poolChart, poolChartFacts, poolLines } from '../../domain/pooling/chart'
@@ -52,9 +53,13 @@ export interface PoolingChartProps {
   bar: ReactNode
   // Some files are still on their way and the lines already in are drawn.
   refreshing: boolean
+  // A drawn run's name in the caption, and "Open this run" on the grid's bar: this view with the drawer on that run
+  // (D161). A plain click is handed to onRunOpen, which opens it in the page.
+  runHref(runId: string): string
+  onRunOpen?(runId: string, event: React.MouseEvent<HTMLAnchorElement>): void
 }
 
-export function PoolingChart({ view: s, runs, generated, bar, refreshing }: PoolingChartProps): React.JSX.Element {
+export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHref, onRunOpen }: PoolingChartProps): React.JSX.Element {
   const head = poolHead(s)
   const state = poolChartState(s, runs.state)
   const room = useRef<HTMLSpanElement>(null)
@@ -129,7 +134,11 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing }: Pool
               {caption.runs.map((r, i) => (
                 <span key={r.id}>
                   {i > 0 && '; '}
-                  <span data-pool-run={r.id}>{r.text}</span>
+                  <span data-pool-run={r.id}>
+                    <RunLink href={runHref(r.id)} onClick={onRunOpen && ((e) => onRunOpen(r.id, e))}>
+                      {r.text}
+                    </RunLink>
+                  </span>
                 </span>
               ))}
               . {caption.failed}

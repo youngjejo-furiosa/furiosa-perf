@@ -177,6 +177,11 @@ export function batchCommand(model: RunMethodModel, conc: string): { conc: strin
 // The run drawer's Benchmark section for the batch shown (D46): that batch's command with its caption, or the line
 // that it recorded none; then slice 1's two notes, the first without its words on the batch table, which the drawer
 // does not have. `conc` undefined: no batch is shown.
+//
+// `step`: what the drawer calls one measured point (slice 8 task 5). On Embedding and Rerank it is a concurrency, since a
+// batch there is the texts of one request; the caption then leaves out the shape, which the drawer's head says.
+export type DrawerStep = 'batch' | 'concurrency'
+const STEPS: Readonly<Record<DrawerStep, string>> = { batch: 'batches', concurrency: 'concurrencies' }
 export interface BatchMethod {
   command: { conc: string; command: string } | null
   caption: string | null // "Full command of b32 · 1024/1024"
@@ -184,15 +189,15 @@ export interface BatchMethod {
   notes: string[]
 }
 
-export function batchMethod(model: RunMethodModel, conc: string | undefined): BatchMethod {
+export function batchMethod(model: RunMethodModel, conc: string | undefined, step: DrawerStep = 'batch'): BatchMethod {
   const command = conc === undefined ? null : batchCommand(model, conc)
   const notes: string[] = []
-  if (!model.hasCommands && model.batches.length) notes.push('This run did not record its client command for any batch.')
+  if (!model.hasCommands && model.batches.length) notes.push(`This run did not record its client command for any ${step}.`)
   if (model.missingCommands > 0 && model.hasCommands)
-    notes.push(`${model.missingCommands} of ${model.batches.length} batches have no recorded command.`)
+    notes.push(`${model.missingCommands} of ${model.batches.length} ${STEPS[step]} have no recorded command.`)
   return {
     command,
-    caption: command ? `Full command of b${command.conc} · ${model.shape}` : null,
+    caption: command ? `Full command of b${command.conc}${step === 'batch' ? ` · ${model.shape}` : ''}` : null,
     missing: conc !== undefined && !command ? `No command was recorded for b${conc}.` : null,
     notes,
   }

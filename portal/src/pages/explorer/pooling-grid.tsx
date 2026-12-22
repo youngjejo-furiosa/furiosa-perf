@@ -1,11 +1,13 @@
 // Embedding and Rerank's second card (slice 8 task 4, D159), where Text has Batches: the Run select on its bar, then every
 // length × concurrency of that run on the chart's metric (length-grid.tsx), and under it what each multiple compares. One
-// card through loading, failure and the grid, so the select keeps its place and its focus. "Open this run" (task 5) and
-// "Export CSV" (task 6) join the bar with their jobs.
+// card through loading, failure and the grid, so the select keeps its place and its focus. Beside the select, "Open this
+// run" opens the run drawer on the grid's run (task 5, D161). The grid's cells are tab stops, so it is the card's last
+// thing. "Export CSV" (task 6) joins the bar with its job.
 import { Field, FieldLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@furiosa-ai/ui-kit/components'
 import { useId, useMemo } from 'react'
 import { NO_CHOICE } from '../../blocks/control-select'
 import { LengthGrid } from '../../blocks/length-grid'
+import { RunLink } from '../../blocks/run-link'
 import { SeriesSwatch } from '../../blocks/series-swatch'
 import { ViewBar } from '../../blocks/view-bar'
 import type { Loadable, LoadedRun } from '../../data'
@@ -15,24 +17,26 @@ import { cellTip, GRID_TITLE, gridLine, poolGrid, poolGridFacts } from '../../do
 import type { PoolingView } from '../../domain/pooling/state'
 import { poolRunNames } from '../../domain/pooling/words'
 import { PageLoading, Panel, PanelCaption } from '../../shell'
-import { NO_RUN_TICKED } from './pooling-chart'
+import { NO_RUN_TICKED, type PoolingChartProps } from './pooling-chart'
 import './pooling-grid.css'
 
 const NOTHING: ReadonlyMap<string, LoadedRun> = new Map()
 
-export interface PoolingGridProps {
+export interface PoolingGridProps extends Pick<PoolingChartProps, 'runHref' | 'onRunOpen'> {
   view: PoolingView
   runs: Loadable<ReadonlyMap<string, LoadedRun>>
   onRun(runId: string): void
 }
 
-export function PoolingGrid({ view: s, runs, onRun }: PoolingGridProps): React.JSX.Element {
+export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen }: PoolingGridProps): React.JSX.Element {
   const loaded = runs.state === 'ready' ? runs.value : NOTHING
   const grid = useMemo(() => poolGrid(s, loaded), [s, loaded])
   const facts = useMemo(() => grid && JSON.stringify(poolGridFacts(s, grid)), [s, grid])
   const identities = useMemo(() => poolIdentities(s), [s])
   const names = useMemo(() => poolRunNames(s), [s])
   const waiting = s.gridRun !== undefined && runs.state !== 'failed' && grid === undefined
+  // The run its link opens: none with no run ticked, or where the files failed, since the drawer needs the run's.
+  const open = runs.state === 'failed' ? undefined : s.gridRun?.id
   const bar = (
     <ViewBar label="Grid controls">
       <RunSelect
@@ -40,6 +44,13 @@ export function PoolingGrid({ view: s, runs, onRun }: PoolingGridProps): React.J
         value={s.gridRun?.id}
         onRun={onRun}
       />
+      {open !== undefined && (
+        <div className="view-bar-item pooling-grid-open" data-control="drawer">
+          <RunLink href={runHref(open)} onClick={onRunOpen && ((e) => onRunOpen(open, e))}>
+            Open this run
+          </RunLink>
+        </div>
+      )}
     </ViewBar>
   )
   return (

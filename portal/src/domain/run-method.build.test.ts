@@ -278,6 +278,16 @@ describe('batchMethod: the drawer’s Benchmark section for the batch shown', ()
   })
 })
 
+// Slice 8 task 5: on Embedding and Rerank a batch is the texts of one request, so the drawer steps through concurrencies.
+describe('batchMethod on Embedding and Rerank’s drawer: a point is a concurrency', () => {
+  const some = made([point(1), point(4), point(8)], { commands: { '1024/1024/1': cmd(1), '1024/1024/8': cmd(8) } })
+  it('the caption without the shape, which the drawer’s head says; the notes count concurrencies', () => {
+    const b = batchMethod(buildRunMethod(oneShape, some, { batch: '8' }), '8', 'concurrency')
+    expect([b.caption, b.notes]).toEqual(['Full command of b8', ['1 of 3 concurrencies have no recorded command.']])
+    expect(batchMethod(buildRunMethod(oneShape, made([point(1), point(4)], {}), {}), '1', 'concurrency').notes).toEqual(['This run did not record its client command for any concurrency.'])
+  })
+})
+
 describe('buildRunMethod: the client (run.js:69)', () => {
   it('the client the run names', () => {
     expect(buildRunMethod(aiperf, aiperfRun, {}).client).toBe('aiperf')

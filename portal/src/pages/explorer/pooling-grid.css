@@ -16,6 +16,12 @@
   font: var(--ui-text-body);
   padding-inline: calc(var(--ui-space-3) + var(--ui-space-4) + var(--ui-space-2) + 1px);
 }
+/* "Open this run": as tall as the bar's controls, its words level with the select's. */
+.pooling-grid-open {
+  display: flex;
+  align-items: center;
+  block-size: var(--ui-control-size-md);
+}
 .pooling-grid-none {
   margin: 0;
   font: var(--ui-text-body);

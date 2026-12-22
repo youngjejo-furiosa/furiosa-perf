@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-// Embedding and Rerank in Explorer's frame (slice 8 tasks 2 to 4b; D151-D160, D163, D168): the address, the column, the
+// Embedding and Rerank in Explorer's frame (slice 8 tasks 2 to 5; D151-D161, D163, D168): the address, the column, the
 // bar, the head, the states, `#embed`, the chart (its place says what it shows: `data-pool-chart`) and the grid under
 // it (`data-pool-grid`, its facts `data-grid-facts`). Run by
 // `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
@@ -23,7 +23,7 @@
 //   boxes     at 1440 x 900 and 1280 x 720, the boxes of Task, Model, the scenario row, the Compare card's top and the
 //             metric select across task changes (Text, Embedding, Rerank) and metric changes: 0 px
 //   still     with a limit set, every metric of each task in turn: the same boxes, the limit field's while it is drawn, and
-//             the top of the card under the chart, the Run select and the grid's columns: 0 px, also where the overlap
+//             the top of the card under the chart, the Run select, "Open this run" and the grid's columns: 0 px, also where the overlap
 //             sentence comes and goes
 //   chart     every metric of each task: each point in the chart's blob is the served file's, read again (12 digits), a
 //             failed or unmeasured one absent; each line's stroke is D39's colour for its run and its swatch's in the run
@@ -36,6 +36,9 @@
 //             and 375
 //   run       the Run select: each run by its line's swatch, open and closed, no name cut; `table` followed, reloaded,
 //             no Back step, the first drawn run once unticked; no brand colour in the card but a swatch
+//   drawer    the run drawer: every figure of every drawn run at every concurrency, read again from the served file; opened
+//             from the caption and from "Open this run", closed three ways, with its Back step and the focus; its run and
+//             concurrency replaced, reloaded, pasted; Run details and back; its place and fit at 1440, 1280 and 375
 //   limit     the E2EL limit field and its line on the three lower-is-better metrics alone, the field right after the
 //             metric; the line at its value by the kit's own ticks (0.5 px) at 1440, 1280 and 375, after a resize and a
 //             metric change, with a limit under, among and over the values; dressed as Text's SLO guide; no legend entry,
@@ -44,10 +47,12 @@
 //   readout   by keyboard: the read-out opens, its multiples the first RNGD run over each other line, on show with three
 //             runs at 1440 and 1280
 //   note      "How this is calculated": three lines, the RPS sent on queries alone; the caption's words
-//   dots      the lists opened: every hardware's runs, the Model list, the four selects, the method note
+//   dots      the lists opened: every hardware's runs, the Model list, the four selects, the method note; the drawer on a
+//             query, an indexing, a Rerank and a failed point, with its Environment and its run list open
 //   empty     Rerank at 4096: "Every run failed at this input length", with its reason, and no limit line alone
 // Six set (s8-embed, s8-one, s8-rerank):
 //   grid, tip, columns, run   as above: load missed, points failed alone, unmeasured ones, one run with no multiple
+//   drawer    as above, its figures alone: a run with nothing at the length, a failed point with a mark
 //   chart     as above: six runs, three of them RNGD and three RTX PRO 6000, a failed point between two measured ones
 //   still     as above, on six runs
 //   exact     an exact link still draws a run after a newer measurement of it is listed; a ticked ID of another model
@@ -64,8 +69,8 @@ import { explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'limit', 'readout', 'note', 'dots', 'empty']
-const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'dots']
+const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty']
+const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'dots']
 const READY = () => !!document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="none"]')
 const TEXT_READY = () => !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
 
@@ -547,6 +552,7 @@ await run(async () => {
                   head: r(document.querySelector('[data-pool-chart]')?.closest('[data-slot="card"]')?.querySelector('h2'), false),
                   gridCard: r(grid, false),
                   runSelect: r(document.querySelector('[data-control="table"]')),
+                  openRun: r(document.querySelector('[data-control="drawer"]')),
                   columns: [...document.querySelectorAll('[data-pool-grid] thead th')].map((t) => {
                     const b = t.getBoundingClientRect()
                     return `${Math.round(b.left * 2) / 2}+${Math.round(b.width * 2) / 2}`
@@ -1004,6 +1010,262 @@ await run(async () => {
       verdict('run no brand colour in the grid card but a swatch', !brand.length && brandSwatches > 0, brand.length ? brand : { brandSwatches })
     }
 
+    // ---- drawer -------------------------------------------------------------------------------------------------------
+    /** What the open drawer shows, as a reader has it. */
+    const inDrawer = (/** @type {Page} */ page) =>
+      page.evaluate(() => {
+        const d = /** @type {HTMLDialogElement} */ (document.querySelector('dialog.run-drawer'))
+        const text = (/** @type {Element | null | undefined} */ e) => (e?.textContent ?? '').trim()
+        return {
+          at: JSON.parse(d.dataset.drawer ?? 'null'),
+          title: text(d.querySelector('h2')),
+          lines: [...d.querySelectorAll('.run-drawer-lines > span')].map(text),
+          rows: [...d.querySelectorAll('[data-drawer-numbers] dt')].map((t) => [text(t), text(t.nextElementSibling)]),
+          failed: d.querySelector('[data-drawer-failed]') ? text(d.querySelector('[data-drawer-failed]')) : null,
+          marks: [...d.querySelectorAll('[data-drawer-mark]')].map(text),
+          command: text(d.querySelector('[role="group"][aria-label="Client command"] pre')) || null,
+          words: d.textContent ?? '',
+        }
+      })
+    const waitDrawer = async (/** @type {Page} */ page, open = true) => {
+      await page.waitForFunction((o) => !!(/** @type {HTMLDialogElement | null} */ (document.querySelector('dialog.run-drawer'))?.open) === o, open, { timeout: 10000 })
+      await page.waitForTimeout(400)
+    }
+    const stepDrawer = async (/** @type {Page} */ page, /** @type {'Next' | 'Previous'} */ way) => {
+      const before = await page.locator('dialog.run-drawer').getAttribute('data-drawer')
+      await page.locator('dialog.run-drawer').getByRole('button', { name: new RegExp(`^${way} concurrency`) }).click()
+      await page.waitForFunction((b) => document.querySelector('dialog.run-drawer')?.getAttribute('data-drawer') !== b, before)
+    }
+    const switchDrawer = async (/** @type {Page} */ page, /** @type {string} */ id) => {
+      await page.locator('dialog.run-drawer .run-drawer-switcher').focus()
+      await page.keyboard.press('Enter')
+      const item = page.locator(`dialog.run-drawer [role="option"][data-value="${id}"]`)
+      await item.waitFor({ state: 'visible' })
+      await readState(page)
+      await item.click()
+      await page.waitForFunction((i) => JSON.parse(document.querySelector('dialog.run-drawer')?.getAttribute('data-drawer') ?? 'null')?.run === i, id)
+    }
+    const captionLink = (/** @type {Page} */ page, /** @type {string} */ id) => page.locator(`[data-chart-caption] [data-pool-run="${id}"] a`)
+    const openThis = (/** @type {Page} */ page) => page.getByRole('toolbar', { name: 'Grid controls' }).getByRole('link', { name: 'Open this run', exact: true })
+    // A figure as the page writes it.
+    const written = (/** @type {number | null} */ v) => (v === null ? '—' : v === 0 ? '0' : v >= 1000 || Number.isInteger(v) ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v) : v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : v >= 1 ? 2 : 3))
+    if (parts.includes('drawer')) {
+      const states = /** @type {['embedding' | 'rerank', string][]} */ (set === 'six'
+        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ['rerank', '#explorer?task=rerank&model=s8-rerank']]
+        : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&batch=16'], ['embedding', '#explorer?task=embedding&len=8192'], ['rerank', '#explorer?task=rerank'], ['rerank', '#explorer?task=rerank&len=4096']])
+      /** @type {unknown[]} */
+      const bad = []
+      const count = { points: 0, figures: 0, sent: 0, cut: 0, failed: 0, commands: 0, nothing: 0 }
+      for (const [task, hash] of states) {
+        const page = await open(hash)
+        const { drawn, len, batch } = await facts(page)
+        const words = task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
+        await captionLink(page, drawn[0]).click()
+        await waitDrawer(page)
+        for (const id of drawn) {
+          if (id !== drawn[0]) {
+            await switchDrawer(page, id)
+            for (let i = 0; i < 20 && (await page.locator('dialog.run-drawer').getByRole('button', { name: /^Previous concurrency, / }).count()); i++) await stepDrawer(page, 'Previous')
+          }
+          const file = await servedRun(id)
+          const cell = (/** @type {number} */ conc, /** @type {string} */ y) => oracle.poolCellOf(file, { task, len, batch, conc, y })
+          const concs = oracle.poolConcurrenciesOf([file], batch).filter((/** @type {number} */ c) => cell(c, 'tok').kind !== 'none')
+          if (!concs.length) {
+            const d = await inDrawer(page)
+            if (d.at.run !== id || d.at.batch !== null || !d.words.includes('This run was not measured at this request and input length.') || d.command) bad.push({ hash, id, nothing: d })
+            count.nothing++
+            await readState(page)
+            continue
+          }
+          for (const conc of concs) {
+            if (conc !== concs[0]) await stepDrawer(page, 'Next')
+            const d = await inDrawer(page)
+            const c = cell(conc, 'tok')
+            const queries = task === 'embedding' && batch === 1
+            const rows = c.kind === 'failed' ? [] : [
+              ...METRICS[task].map((y) => [oracle.POOL_METRIC_FACTS[y].name, `${written(cell(conc, y).value)}${y === 'reqps' && queries ? ` of ${conc} sent` : ''}`]),
+              ...(c.cutTo === undefined ? [] : [['Texts cut to', `${c.cutTo} tokens`]]),
+            ]
+            const marks = c.kind !== 'failed' ? [] : [
+              ...(c.fellTo === undefined ? [] : [`The server answered ${written(c.fellTo)} of the ${conc} requests sent each second.`]),
+              ...(c.cutTo === undefined ? [] : [`The server cut each text to ${c.cutTo} tokens.`]),
+            ]
+            const failure = c.kind !== 'failed' ? null : `b${conc} failed${c.reason ? `: ${c.reason}` : '; no reason was recorded.'}`
+            const recorded = file.details?.commands?.[`${len}/0#${batch}/${conc}`]
+            const own = recorded ? [`--max-concurrency ${conc}`, `--random-input-len ${len}`, `--random-batch-size ${batch}`].every((o) => new RegExp(`${o}(?!\\d)`).test(d.command ?? '')) : d.command === null && d.words.includes(`No command was recorded for b${conc}.`)
+            const good = JSON.stringify(d.at) === JSON.stringify({ run: id, shape: `${len}/0#${batch}`, batch: conc }) && d.lines[0] === (await page.locator('.side-page-main [data-basis="1"]').textContent()) && d.lines[0]?.endsWith(`ISL ${len}, ${words}`) &&
+              JSON.stringify(d.rows) === JSON.stringify(rows) && JSON.stringify(d.marks) === JSON.stringify(marks) && d.failed === failure && own
+            if (!good) bad.push({ hash: hash.slice(0, 60), id, conc, own, seen: { ...d, words: undefined, command: d.command?.slice(0, 200) }, rows, marks, failure })
+            count.points++
+            count.figures += rows.length
+            if (queries && c.kind !== 'failed') count.sent++
+            if (c.cutTo !== undefined) count.cut++
+            if (c.kind === 'failed') count.failed++
+            if (recorded) count.commands++
+            await readState(page)
+          }
+        }
+        await page.close()
+      }
+      verdict('drawer every figure of every drawn run at every concurrency is the served file\'s, once each: the rate sent on queries alone, the cut only where the server cut, a failed point its reason; the client command is that point\'s own',
+        !bad.length && count.points > 40 && Math.min(count.sent, count.cut, count.failed, count.commands) > 0 && (set !== 'six' || count.nothing > 0), bad.length ? bad.slice(0, 4) : count)
+    }
+    if (parts.includes('drawer') && set === 'main') {
+      // Each opening, by pointer and by keyboard, closed each way. Before the view, a page of its own, so where Back lands
+      // is known.
+      /** @type {Record<string, unknown>} */
+      const saw = {}
+      /** @type {Record<string, (page: Page) => Promise<void>>} */
+      const CLOSE = {
+        button: (page) => page.locator('dialog.run-drawer').getByRole('button', { name: 'Close' }).click(),
+        Escape: (page) => page.keyboard.press('Escape'),
+        outside: (page) => page.mouse.click(200, 300),
+      }
+      const VIEW = '#explorer?task=embedding&batch=16&len=2048'
+      const landed = async () => {
+        const page = await open('#embed?sentinel=1')
+        await page.evaluate((h) => {
+          location.hash = h
+        }, VIEW)
+        await page.waitForFunction(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').len === 2048)
+        await settle(page)
+        return page
+      }
+      let openings = 0
+      let ok = true
+      for (const from of ['caption', 'grid']) {
+        for (const [how, close] of Object.entries(CLOSE)) {
+          const page = await landed()
+          const { drawn } = await facts(page)
+          const id = drawn[1]
+          if (from === 'grid') await choose(page, 'Run', /** @type {string} */ ((await captionLink(page, id).textContent()) ?? ''))
+          const link = from === 'caption' ? captionLink(page, id) : openThis(page)
+          await link.evaluate((e) => Object.assign(e, { __opener: true }))
+          const before = await at(page)
+          // By keyboard where it is closed by one.
+          if (how === 'Escape') {
+            await link.focus()
+            await page.keyboard.press('Enter')
+          } else await link.click()
+          await waitDrawer(page)
+          const opened = await at(page)
+          const shown = (await inDrawer(page)).at
+          await close(page)
+          await waitDrawer(page, false)
+          await page.waitForTimeout(300)
+          const closed = await at(page)
+          const focused = await page.evaluate(() => !!(/** @type {any} */ (document.activeElement)?.__opener))
+          await page.goBack()
+          await page.waitForTimeout(300)
+          const back = (await at(page)).hash
+          const good = opened.length === before.length + 1 && query(opened.hash).drawer === id && shown?.run === id && closed.hash === before.hash && focused && back === '#embed?sentinel=1'
+          ok &&= good
+          openings++
+          saw[`${from}, ${how}`] = good ? 'as said' : { before, opened, shown, closed, focused, back }
+          await page.close()
+        }
+      }
+      verdict('drawer opens from a run\'s name in the caption and from "Open this run", by pointer and by keyboard, adding one Back step; its button, Escape and a click outside close it, leave no step, and give the focus back to the link', ok && openings === 6, saw)
+
+      // Its run and its concurrency replace the address; a reload brings all of it back; its close keeps the last step.
+      const page = await landed()
+      const { drawn } = await facts(page)
+      await captionLink(page, drawn[0]).click()
+      await waitDrawer(page)
+      const opened = await at(page)
+      await stepDrawer(page, 'Next')
+      await stepDrawer(page, 'Next')
+      await switchDrawer(page, drawn[2])
+      const left = { ...(await at(page)), shown: (await inDrawer(page)).at }
+      await reload(page)
+      await waitDrawer(page)
+      const again = { ...(await at(page)), shown: (await inDrawer(page)).at, len: (await facts(page)).len, batch: (await facts(page)).batch }
+      await page.keyboard.press('Escape')
+      await waitDrawer(page, false)
+      await page.waitForTimeout(300)
+      const closed = await at(page)
+      await page.goBack()
+      await page.waitForTimeout(300)
+      const sentinel = (await at(page)).hash
+      verdict('drawer a change of its run or its concurrency replaces the address, and a reload brings back the same run, length, request and concurrency',
+        left.length === opened.length && JSON.stringify(left.shown) === JSON.stringify({ run: drawn[2], shape: '2048/0#16', batch: 4 }) && again.hash === left.hash && again.length === left.length && JSON.stringify(again.shown) === JSON.stringify(left.shown) && again.len === 2048 && again.batch === 16 &&
+          query(closed.hash).drawer === undefined && query(closed.hash).b === '4' && sentinel === '#embed?sentinel=1', { opened, left, again, closed, sentinel })
+      await page.close()
+
+      // Run details on what is shown, and back. Then the drawer's own address, opened afresh: no link opened it.
+      const two = await landed()
+      await openThis(two).click()
+      await waitDrawer(two)
+      await stepDrawer(two, 'Next')
+      const here = { ...(await at(two)), shown: (await inDrawer(two)).at, title: (await inDrawer(two)).title }
+      await two.locator('dialog.run-drawer').getByRole('link', { name: 'Open full run page' }).click()
+      await two.waitForFunction(() => location.hash.startsWith('#run?') && /run details/i.test(document.querySelector('main h1')?.textContent ?? ''), null, { timeout: 10000 })
+      const details = query((await at(two)).hash)
+      await two.goBack()
+      await settle(two)
+      await waitDrawer(two)
+      const returned = (await inDrawer(two)).at
+      verdict('drawer "Open full run page" opens Run details on the run, length, request and concurrency shown, and Back returns to the drawer',
+        JSON.stringify(details) === JSON.stringify({ id: here.shown.run, scen: here.shown.shape, b: `${here.shown.batch}` }) && here.shown.run === drawn[0] && here.shown.batch === 2 && JSON.stringify(returned) === JSON.stringify(here.shown), { here, details, returned })
+      await two.close()
+
+      const pasted = await open(here.hash)
+      await waitDrawer(pasted)
+      const arrived = { ...(await at(pasted)), shown: (await inDrawer(pasted)).at }
+      await pasted.keyboard.press('Escape')
+      await waitDrawer(pasted, false)
+      await pasted.waitForTimeout(300)
+      const after = { ...(await at(pasted)), focus: await pasted.evaluate(() => document.activeElement?.closest('[data-pool-run]')?.getAttribute('data-pool-run') ?? null) }
+      verdict('drawer its address opens it with no click; closed, it leaves the address and the focus is on the run\'s name in the caption',
+        arrived.hash === here.hash && JSON.stringify(arrived.shown) === JSON.stringify(here.shown) && query(after.hash).drawer === undefined && after.length === arrived.length && after.focus === here.shown.run, { arrived, after })
+      await pasted.close()
+
+      // Where it sits, and what fits.
+      /** @type {Record<string, unknown>} */
+      const fits = {}
+      let fit = true
+      for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]]) {
+        for (const hash of ['#explorer?task=embedding&b=32', '#explorer?task=rerank&len=4096']) {
+          const p = await open(hash, w, h)
+          const bar = await p.evaluate(() => {
+            const link = /** @type {Element} */ (document.querySelector('[data-control="drawer"] a'))
+            const select = /** @type {Element} */ (document.querySelector('[data-control="table"]'))
+            const cell = document.querySelector('[data-pool-grid] [tabindex="0"], [data-pool-grid] table')
+            const [a, b] = [link.getBoundingClientRect(), select.getBoundingClientRect()]
+            return {
+              off: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2),
+              under: a.top >= b.bottom,
+              after: !!(select.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING),
+              before: !!(cell && link.compareDocumentPosition(cell) & Node.DOCUMENT_POSITION_FOLLOWING),
+            }
+          })
+          await openThis(p).click()
+          await waitDrawer(p)
+          await p.locator('dialog.run-drawer').getByRole('button', { name: 'Environment' }).click()
+          await p.waitForTimeout(300)
+          await readState(p)
+          const seen = await p.evaluate(() => {
+            const d = /** @type {HTMLElement} */ (document.querySelector('dialog.run-drawer'))
+            const box = d.getBoundingClientRect()
+            const over = []
+            for (const e of d.querySelectorAll('h2, h3, p, span, dt, dd, button, a, li')) {
+              if (e.closest('[role="listbox"], .hidden-text, pre')) continue
+              const b = e.getBoundingClientRect()
+              if (b.width && (b.left < box.left - 0.5 || b.right > box.right + 0.5)) over.push(`${e.tagName} ${(e.textContent ?? '').slice(0, 40)}`)
+            }
+            const name = /** @type {HTMLElement | null} */ (d.querySelector('.run-drawer-switcher [data-slot="select-value"]'))
+            return { width: box.width, right: box.right, wider: d.scrollWidth - d.clientWidth, over, nameCut: !!name && name.scrollWidth > name.clientWidth, page: document.documentElement.scrollWidth - innerWidth }
+          })
+          const good = seen.width === Math.min(560, w) && Math.abs(seen.right - w) < 0.5 && seen.wider <= 0 && !seen.over.length && !seen.nameCut && seen.page <= 0 && bar.after && bar.before && (bar.under ? w < 640 : bar.off <= 0.5)
+          fit &&= good
+          fits[`${hash.slice(10)} at ${w}`] = good ? 'as said' : { ...seen, link: bar }
+          if (shots) await p.screenshot({ path: join(shots, `explorer-drawer-${hash.includes('rerank') ? 'rerank-failed' : 'embedding'}-${w}.png`) })
+          await p.close()
+        }
+      }
+      verdict('drawer it is 560 px or the window, nothing in it cut or wider, at 1440, 1280 and 375; "Open this run" is level with the Run select and comes between it and the grid', fit, fits)
+    }
+
     // ---- limit --------------------------------------------------------------------------------------------------------
     if (parts.includes('limit')) {
       /** @type {string[]} */
@@ -1277,6 +1539,22 @@ await run(async () => {
         await readState(page)
         await page.locator('[data-pool-chart]').locator('xpath=ancestor::*[@data-slot="card"]').locator('[data-method-note]').hover()
         await page.waitForTimeout(500)
+        await readState(page)
+        await page.close()
+      }
+      const drawers = set === 'six'
+        ? ['#explorer?task=embedding&model=s8-embed', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048', '#explorer?task=rerank&model=s8-rerank']
+        : ['#explorer?task=embedding', '#explorer?task=embedding&batch=16', '#explorer?task=rerank', '#explorer?task=rerank&len=4096']
+      for (const hash of drawers) {
+        const page = await open(hash)
+        const { drawn } = await facts(page)
+        await captionLink(page, drawn[drawn.length - 1]).click()
+        await waitDrawer(page)
+        const environment = page.locator('dialog.run-drawer').getByRole('button', { name: 'Environment' })
+        await environment.click()
+        await page.waitForTimeout(300)
+        await readState(page)
+        if (drawn.length > 1) await switchDrawer(page, drawn[0])
         await readState(page)
         await page.close()
       }

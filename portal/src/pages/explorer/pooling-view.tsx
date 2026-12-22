@@ -31,7 +31,7 @@ export function PoolingMain({ onGridRun, ...props }: PoolingMainProps): React.JS
     <>
       <GoneRuns asked={s.pick.ticked.length + s.pick.gone.length} gone={s.pick.gone} />
       <PoolingChart {...props} />
-      <PoolingGrid view={s} runs={props.runs} onRun={onGridRun} />
+      <PoolingGrid view={s} runs={props.runs} onRun={onGridRun} runHref={props.runHref} onRunOpen={props.onRunOpen} />
     </>
   )
 }

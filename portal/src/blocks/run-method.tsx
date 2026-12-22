@@ -20,7 +20,7 @@ import {
   TableRow,
 } from '@furiosa-ai/ui-kit/components'
 import { paramText } from '../domain/format'
-import { batchMethod, benchmarkNotes, pickedCaption, type BatchRow, type RunMethodModel } from '../domain/run-method'
+import { batchMethod, benchmarkNotes, pickedCaption, type BatchRow, type DrawerStep, type RunMethodModel } from '../domain/run-method'
 import { Panel } from '../shell'
 import { CommandBlock } from './command-block'
 import { ServerBody, ServerPanel } from './server-panel'
@@ -45,12 +45,14 @@ export type RunMethodProps =
       surface: 'drawer'
       // The batch shown, as its concurrency text (BatchRow.conc); undefined when the run has no batch at the shape.
       batch: string | undefined
+      // What a batch is called: "concurrency" on Embedding and Rerank.
+      step?: DrawerStep
     }
 
 // How one run was measured: Server, Benchmark and Environment (run.js:48-79). It never reads the address: Run
 // details binds the shape and batch to `scen` and `b`; the drawer binds them to Explorer's shape and `b`.
 export function RunMethod(props: RunMethodProps): React.JSX.Element {
-  if (props.surface === 'drawer') return <DrawerMethod model={props.model} batch={props.batch} />
+  if (props.surface === 'drawer') return <DrawerMethod model={props.model} batch={props.batch} step={props.step} />
   const { model, onBatchChange, onShapeChange } = props
   return (
     <>
@@ -187,8 +189,11 @@ function EnvironmentBody({ environment }: { environment: RunMethodModel['environ
 // under its trigger. Server as on the page. Benchmark: the client, then the command of the batch shown with Copy, or the line
 // that this batch recorded none (Codex 7), then slice 1's notes as the drawer words them (batchMethod). Environment as
 // on the page, in a kit Collapsible that starts closed, its trigger inside the section's heading.
-function DrawerMethod({ model, batch }: { model: RunMethodModel; batch: string | undefined }): React.JSX.Element {
-  const b = batchMethod(model, batch)
+// Without a point shown or anything recorded, there is no Benchmark section (Embedding and Rerank: a run with nothing at
+// the length shown).
+function DrawerMethod({ model, batch, step }: { model: RunMethodModel; batch: string | undefined; step: DrawerStep | undefined }): React.JSX.Element {
+  const b = batchMethod(model, batch, step)
+  const bench = batch !== undefined || model.client !== '' || b.notes.length > 0
   return (
     <Stack gap="lg">
       <Stack as="section" gap="sm">
@@ -197,27 +202,29 @@ function DrawerMethod({ model, batch }: { model: RunMethodModel; batch: string |
         </Heading>
         <ServerBody server={model.server} />
       </Stack>
-      <Stack as="section" gap="sm">
-        <Heading level={3} size="body">
-          Benchmark
-        </Heading>
-        {model.client && <p className="run-method-client">{model.client}</p>}
-        <Stack gap="md">
-          {b.command && b.caption && <CommandBlock command={b.command.command} label="Client command" caption={b.caption} />}
-          {b.missing && (
-            <Empty size="sm">
-              <EmptyHeader>
-                <EmptyDescription>{b.missing}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-          {b.notes.map((note) => (
-            <Alert key={note} variant="warning">
-              <AlertDescription>{note}</AlertDescription>
-            </Alert>
-          ))}
+      {bench && (
+        <Stack as="section" gap="sm">
+          <Heading level={3} size="body">
+            Benchmark
+          </Heading>
+          {model.client && <p className="run-method-client">{model.client}</p>}
+          <Stack gap="md">
+            {b.command && b.caption && <CommandBlock command={b.command.command} label="Client command" caption={b.caption} />}
+            {b.missing && (
+              <Empty size="sm">
+                <EmptyHeader>
+                  <EmptyDescription>{b.missing}</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+            {b.notes.map((note) => (
+              <Alert key={note} variant="warning">
+                <AlertDescription>{note}</AlertDescription>
+              </Alert>
+            ))}
+          </Stack>
         </Stack>
-      </Stack>
+      )}
       <Collapsible>
         <Heading level={3} size="body">
           <CollapsibleTrigger>Environment</CollapsibleTrigger>

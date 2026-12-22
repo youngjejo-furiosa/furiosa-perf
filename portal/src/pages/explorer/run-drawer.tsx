@@ -3,7 +3,7 @@
 // switcher (a kit Select of the runs on the chart, each with its swatch) when there is more than one; the batch
 // stepper (previous, "b32", next) and that batch's numbers; how the run was measured (slice 1's Run method, its drawer
 // surface); and a link to the full Run details page. Every word and number comes from buildRunDrawer
-// (domain/explorer/run-drawer.ts); every change goes to the page, which writes the address (DRAWER in
+// (domain/explorer/run-drawer.ts), or on Embedding and Rerank from poolDrawer (domain/pooling/drawer.ts); every change goes to the page, which writes the address (DRAWER in
 // explorer-page.tsx). The sheet stays mounted once it has shown a run, drawing the last run while it slides out.
 import {
   Button,
@@ -50,6 +50,12 @@ export interface RunDrawerProps {
   // The drawer has closed (by any route, Back included): the page puts focus back (the name that opened it, else the
   // run's Batches head).
   onClosed?(runId: string): void
+}
+
+// The stepper's words, by what the task calls one measured point (RunDrawerModel.step).
+const STEP: Readonly<Record<RunDrawerModel['step'], { name: string; none: string }>> = {
+  batch: { name: 'Batch', none: 'No batch was measured at this shape.' },
+  concurrency: { name: 'Concurrency', none: 'This run was not measured at this request and input length.' },
 }
 
 // What the drawer shows, written on its own element for the comparison with the old pages (D51).
@@ -120,12 +126,12 @@ function DrawerBody({ model: d, runs, detailsHref, onRun, onBatch }: Omit<RunDra
         )}
         <Stack as="section" gap="sm" aria-labelledby={`${id}-batch`}>
           <Heading id={`${id}-batch`} level={3} size="body">
-            Batch
+            {STEP[d.step].name}
           </Heading>
           {d.batch !== undefined && (
-            <ButtonGroup aria-label="Batch" className="run-drawer-stepper" size="sm">
+            <ButtonGroup aria-label={STEP[d.step].name} className="run-drawer-stepper" size="sm">
               <Button
-                aria-label={d.previous === undefined ? 'Previous batch' : `Previous batch, b${d.previous}`}
+                aria-label={d.previous === undefined ? `Previous ${d.step}` : `Previous ${d.step}, b${d.previous}`}
                 arrow="left"
                 disabled={d.previous === undefined}
                 onClick={() => d.previous !== undefined && onBatch(d.previous)}
@@ -137,7 +143,7 @@ function DrawerBody({ model: d, runs, detailsHref, onRun, onBatch }: Omit<RunDra
                 b{d.batch}
               </ButtonGroupText>
               <Button
-                aria-label={d.next === undefined ? 'Next batch' : `Next batch, b${d.next}`}
+                aria-label={d.next === undefined ? `Next ${d.step}` : `Next ${d.step}, b${d.next}`}
                 arrow="right"
                 disabled={d.next === undefined}
                 onClick={() => d.next !== undefined && onBatch(d.next)}
@@ -148,9 +154,9 @@ function DrawerBody({ model: d, runs, detailsHref, onRun, onBatch }: Omit<RunDra
             </ButtonGroup>
           )}
           {d.note !== undefined && <p className="run-drawer-note">{d.note}</p>}
-          <Numbers numbers={d.numbers} />
+          <Numbers numbers={d.numbers} none={STEP[d.step].none} />
         </Stack>
-        <RunMethod model={d.method} surface="drawer" batch={d.batch === undefined ? undefined : String(d.batch)} />
+        <RunMethod model={d.method} surface="drawer" batch={d.batch === undefined ? undefined : String(d.batch)} step={d.step} />
         <div>
           {/* A RunLink, drawn as the run names in line 2 and the Batches heads are (B2 L14). */}
           <RunLink href={detailsHref}>Open full run page</RunLink>
@@ -162,13 +168,20 @@ function DrawerBody({ model: d, runs, detailsHref, onRun, onBatch }: Omit<RunDra
 
 // The batch shown's numbers (Q8): one compact list, as Batches writes its cells; a failed batch says so, with its
 // recorded reason.
-function Numbers({ numbers }: { numbers: RunDrawerModel['numbers'] }) {
-  if (numbers === undefined) return <p className="run-drawer-note">No batch was measured at this shape.</p>
+function Numbers({ numbers, none }: { numbers: RunDrawerModel['numbers']; none: string }) {
+  if (numbers === undefined) return <p className="run-drawer-note">{none}</p>
   if (numbers.failed)
     return (
-      <p className="run-drawer-failed" data-drawer-failed="">
-        b{numbers.conc} failed{numbers.failed.reason === undefined ? '; no reason was recorded.' : `: ${numbers.failed.reason}`}
-      </p>
+      <>
+        <p className="run-drawer-failed" data-drawer-failed="">
+          b{numbers.conc} failed{numbers.failed.reason === undefined ? '; no reason was recorded.' : `: ${numbers.failed.reason}`}
+        </p>
+        {numbers.notes?.map((note) => (
+          <p className="run-drawer-note" data-drawer-mark="" key={note}>
+            {note}
+          </p>
+        ))}
+      </>
     )
   return (
     <MetadataList className="run-drawer-numbers" data-drawer-numbers="">

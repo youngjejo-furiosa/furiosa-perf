@@ -28,11 +28,13 @@ import { optionPatch, type OptionKey } from '../../domain/explorer/options'
 import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
 import { poolIdentities } from '../../domain/pooling/chart'
+import { poolDrawer } from '../../domain/pooling/drawer'
 import { limitPatch, poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingKey, type PoolingView } from '../../domain/pooling/state'
 import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
 import { taskName, TASKS, type TaskId } from '../../domain/scenario'
+import { POOL_SEPARATOR } from '../../domain/separator'
 import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, OnePage, PageEmpty, PageFailed, PageLoading, Panel, SidePage } from '../../shell'
@@ -445,14 +447,16 @@ function Resolved({
   const chart = useShownChart(s, shown, compare, loaded, ctx, rackKw, index)
   const identities = useMemo(() => (pooling ? poolIdentities(pooling) : new Map<string, SeriesIdentity>(chart.series.map((x) => [x.id, x.identity]))), [chart, pooling])
   const pick = s.view === 'runs' && line === undefined ? shown?.pick : undefined
-  const drawerModel = line === undefined && runs.state === 'ready' && !waitingFor(shown, compare) ? drawerOf(shown, loaded, drawer, s.shape, selected, ctx, s.metrics) : undefined
+  const textDrawer = line === undefined && runs.state === 'ready' && !waitingFor(shown, compare) ? drawerOf(shown, loaded, drawer, s.shape, selected, ctx, s.metrics) : undefined
+  // Embedding and Rerank's own, at the chart's length and request (D161).
+  const drawerModel = pooling ? loaded && poolDrawer(pooling, loaded, { drawer, b: selected }) : textDrawer
   const drawerRuns = useMemo(() => {
     // Only runs whose file is in (D45: the drawer shows a run on the chart). A ticked run still on its way is not drawn
     // yet; choosing it would leave the drawer with nothing to show, and the sheet would close (Codex #4, task 11).
-    const on = (shown?.runs ?? []).filter((r) => loaded?.has(r.id))
-    const names = drawerRunNames(on)
+    const on = (pooling ? pooling.drawn : (shown?.runs ?? [])).filter((r) => loaded?.has(r.id))
+    const names = drawerRunNames(on, pooling ? POOL_SEPARATOR : 'dot')
     return on.map((r, i) => ({ id: r.id, label: names[i] ?? r.id, identity: identities.get(r.id) }))
-  }, [shown, loaded, identities])
+  }, [shown, pooling, loaded, identities])
   // The three basis lines and Batches as shown, read by the chart's head, the table and the files (D74).
   const waiting = loaded === undefined || waitingFor(shown, compare)
   // Whether the chart shows the multiple's number (B2 L11, Codex review #6): from the same callout the chart is handed
@@ -568,7 +572,7 @@ function Resolved({
     <div data-resolved={JSON.stringify(pooling ? poolingFacts(pooling) : facts(s, shown))}>
       <SidePage title={TITLE} controls={controls}>
         {pooling !== undefined ? (
-          <PoolingMain view={pooling} runs={runs} generated={generated} bar={chartBar()} refreshing={refreshing} onGridRun={onGridRun} />
+          <PoolingMain view={pooling} runs={runs} generated={generated} bar={chartBar()} refreshing={refreshing} runHref={(id) => runHref(id, undefined)} onRunOpen={onRunOpen} onGridRun={onGridRun} />
         ) : line !== undefined ? (
           <PageEmpty title={line} />
         ) : (
@@ -1071,11 +1075,13 @@ export function ExplorerPage(): React.JSX.Element {
 }
 
 // Where focus goes when a drawer with no opener closes (a pasted or reloaded link; Codex 17): the run's name in its
-// Batches column head, where the drawer opens from; else the page's title, in the title's strip inside the shell's main
-// (F30 A; Codex #5 of the addendum's review). The order is named in a test (explorer-page.test.tsx).
+// Batches column head, or on Embedding and Rerank in the chart's caption (task 5), where the drawer opens from; else the
+// page's title, in the title's strip inside the shell's main (F30 A; Codex #5 of the addendum's review). The order is
+// named in a test (explorer-page.test.tsx).
 export function drawerFocusTarget(runId: string, root: ParentNode = document): HTMLElement | null {
-  const head = [...root.querySelectorAll<HTMLElement>('th[data-run]')].find((th) => th.dataset.run === runId)
-  return head?.querySelector<HTMLElement>('a') ?? root.querySelector<HTMLElement>('main h1')
+  const names = [...root.querySelectorAll<HTMLElement>('th[data-run], [data-pool-run]')]
+  const name = names.find((e) => (e.dataset.run ?? e.dataset.poolRun) === runId)
+  return name?.querySelector<HTMLElement>('a') ?? root.querySelector<HTMLElement>('main h1')
 }
 
 // A hand-picked count the model lacks is drawn as the nearest one it has (compare.ts). The address is then rewritten

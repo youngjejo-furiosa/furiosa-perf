@@ -4,7 +4,8 @@
 //
 // Then the chart (task 3), on every model, request, length and metric of both sets: the values of every line, its
 // colour, the sentences under it and the method note, against the run files the site serves. Then the grid (task 4), on
-// the same states with every drawn run as its run: each cell, and each cell's tooltip.
+// the same states with every drawn run as its run: each cell, and each cell's tooltip. Then the drawer (task 5): every
+// run at every length, request and concurrency.
 import { describe, expect, it } from 'vitest'
 import { decodeRunFile } from '../../data/point'
 import type { RunFile, SiteIndex } from '../../data/types'
@@ -13,6 +14,7 @@ import files from '../../data/samples/pooling-runs.sample.json'
 import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, POOL_METRIC_FACTS, poolFailuresOf, poolingSelectionOf, poolNoteFactsOf, sameLines, type ServedRun } from '../source-oracle.testing'
 import { swatchColor } from '../explorer/series'
 import { poolChart, poolChartFacts, poolLines } from './chart'
+import { poolDrawer } from './drawer'
 import { cellTip, poolGrid, poolGridFacts } from './grid'
 import { poolingView, readPooling, resolvePooling } from './state'
 import { poolCaption, poolMethod } from './words'
@@ -274,5 +276,66 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
           }
       }
     expect(seen.tips).toBeGreaterThan(50)
+  }, 30_000)
+
+  // ---- the drawer (task 5) -------------------------------------------------------------------------------------------------
+  it('the drawer: every figure of every run at every length, request and concurrency, once each; the rate sent on queries alone, the cut only where there is one, a failed point its reason', () => {
+    const count = { drawers: 0, figures: 0, sent: 0, cut: 0, failed: 0, failedMarked: 0, nothing: 0 }
+    const covered = new Set<string>()
+    for (const at of states)
+      for (const run of viewOf(at).drawn) {
+        const v = viewOf(at)
+        const [len, batch] = [Number(at.len), Number(at.batch)]
+        const file = served[run.id] as ServedRun
+        const cell = (conc: number, y: string) => poolCellOf(file, { task: at.task, len, batch, conc, y })
+        const concs = poolConcurrenciesOf([file], batch).filter((c) => cell(c, 'tok').kind !== 'none')
+        const failed = concs.filter((c) => cell(c, 'tok').kind === 'failed').length
+        const words = at.task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
+        const first = poolDrawer(v, loaded, { drawer: run.id })
+        const said = `${JSON.stringify(at)} ${run.id}`
+        expect(first?.batches, said).toEqual(concs)
+        expect(first?.lines[0], said).toBe(`${at.model}, ${at.task === 'rerank' ? 'Rerank' : 'Embedding'}, ISL ${len}, ${words}`)
+        if (concs.length) expect(first?.lines[1].endsWith(`, ${concs.length} ${concs.length === 1 ? 'concurrency' : 'concurrencies'}, ${failed || 'none'} failed`), `${said}: ${first?.lines[1]}`).toBe(true)
+        else {
+          expect([first?.batch, first?.numbers, first?.details], said).toEqual([undefined, undefined, { id: run.id }])
+          count.nothing++
+        }
+        for (const conc of concs) {
+          const d = poolDrawer(v, loaded, { drawer: run.id, b: conc })
+          const where = `${said} b${conc}`
+          covered.add(`${run.id} ${len} ${batch} ${conc}`)
+          expect([d?.run.id, d?.batch, d?.note], where).toEqual([run.id, conc, undefined])
+          expect(d?.details, where).toEqual({ id: run.id, scen: `${len}/0#${batch}`, b: `${conc}` })
+          const c = cell(conc, 'tok')
+          const fell = c.fellTo === undefined ? [] : [`The server answered ${written(c.fellTo)} of the ${conc} requests sent each second.`]
+          const cut = c.cutTo === undefined ? [] : [`The server cut each text to ${c.cutTo} tokens.`]
+          if (c.kind === 'failed') {
+            expect(d?.numbers, where).toEqual({ conc, failed: { reason: c.reason }, rows: [], notes: [...fell, ...cut] })
+            count.failed++
+            if (fell.length + cut.length) count.failedMarked++
+          } else {
+            const queries = at.task === 'embedding' && batch === 1
+            const want = metricsOf(at.task).map((y) => {
+              const value = cell(conc, y).value
+              const sent = y === 'reqps' && queries && value !== null
+              if (sent) count.sent++
+              return { label: POOL_METRIC_FACTS[y]?.name, text: `${written(value)}${sent ? ` of ${conc} sent` : ''}` }
+            })
+            if (c.cutTo !== undefined) count.cut++
+            expect(d?.numbers?.rows, where).toEqual([...want, ...(c.cutTo === undefined ? [] : [{ label: 'Texts cut to', text: `${c.cutTo} tokens` }])])
+            count.figures += want.length
+          }
+          count.drawers++
+        }
+      }
+    // Every point of every listed run of the served files, once each at least.
+    const every = Object.entries(served).flatMap(([id, f]) => {
+      const col = (k: string) => f.cols.indexOf(k)
+      return f.rows.map((r) => `${id} ${r[col('Input Tokens')]} ${r[col('Inputs per Request')] ?? 1} ${r[col('Concurrent')]}`)
+    })
+    const listed = new Set(states.flatMap((at) => viewOf(at).pick.listed.map((r) => r.id)))
+    expect(new Set(every.filter((k) => listed.has(k.split(' ')[0] as string)))).toEqual(covered)
+    expect(Math.min(count.drawers, count.sent, count.cut, count.failed)).toBeGreaterThan(0)
+    if (name === 'six') expect(Math.min(count.failedMarked, count.nothing)).toBeGreaterThan(0)
   }, 30_000)
 })
