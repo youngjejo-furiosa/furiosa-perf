@@ -10,7 +10,7 @@
 // not listed as missing, since its decision is recorded (STATE.md), but it is not a home either.
 // Tooling 3 (the Codex review of slice 6, #9 and #10): the inventory itself is checked before its verdicts, so that
 // a row removed, duplicated or no longer read cannot drop a feature from the check unseen:
-//   - fewer rows than MIN_ROWS (the inventory's count on 21 Dec, 249; raise it as rows are added) fails;
+//   - fewer rows than MIN_ROWS (the inventory's count on 23 Dec, 254; raise it as rows are added) fails;
 //   - an id on two rows fails;
 //   - a table line that is neither a header, a rule nor a row with a readable id (`| AB-12 |`), or a row without its
 //     seven cells, fails;
@@ -34,7 +34,7 @@ import { PORTAL } from './harness.mjs'
 import { exitWhenFlushed } from './gate-lib.mjs'
 
 /** The inventory's row count on 21 Dec 2026 (tooling 3): fewer rows is a row lost. Raise it when rows are added. */
-const MIN_ROWS = 249
+const MIN_ROWS = 254
 
 const args = process.argv.slice(2)
 const at = args.indexOf('--inventory')
@@ -77,7 +77,7 @@ lines.forEach((line, i) => {
   }
   rows.push({ id: m[1] ?? '', home: home === '—' ? '' : home, verdicts, decision, bad })
 })
-if (rows.length < MIN_ROWS) broken.push(`${rows.length} rows, fewer than the ${MIN_ROWS} the inventory had on 21 Dec: a row removed or no longer read`)
+if (rows.length < MIN_ROWS) broken.push(`${rows.length} rows, fewer than the ${MIN_ROWS} the inventory had on 23 Dec: a row removed or no longer read`)
 {
   /** @type {Map<string, number>} */
   const seen = new Map()

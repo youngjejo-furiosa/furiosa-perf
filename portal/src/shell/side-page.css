@@ -65,5 +65,8 @@
   .side-page-region .portal-main-body,
   .side-page-stack {
     display: contents;
+    /* ui-kit-gap: a box set aside still says it clips, and has no size. The kit's charts then take themselves for
+       scrolled out of sight and hide their read-out (kit 0.1.3, readout.js outOfSight). */
+    overflow: visible;
   }
 }

@@ -451,7 +451,8 @@ export function sheetHead(run, scale) {
 // Slice 7 task 8: the Data page's regions, found by its markers: `filters` (the filter card), `totals` (the four total
 // cards), `tiles` (both download panels) and `runs` (the Runs panel: its head and first rows, or the whole panel when
 // it holds few rows, its caption then included).
-export const MEASURE_REGIONS = ['column', 'bar', 'head', 'caption', 'batches', 'power', 'formula', 'batchcard', 'chartcard', 'filters', 'totals', 'tiles', 'runs', 'table', 'arrows', 'chart']
+// Slice 8 task 7: `grid`, Embedding and Rerank's second card, where Text has Batches.
+export const MEASURE_REGIONS = ['column', 'bar', 'head', 'caption', 'batches', 'power', 'formula', 'batchcard', 'chartcard', 'grid', 'filters', 'totals', 'tiles', 'runs', 'table', 'arrows', 'chart']
 // Measured unless --regions names others; `formula` is there only with Y on a formula.
 export const MEASURE_DEFAULT = ['column', 'bar', 'head', 'batches', 'power']
 

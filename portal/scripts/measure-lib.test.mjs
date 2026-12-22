@@ -269,6 +269,11 @@ describe('the arguments of npm run measure', () => {
     expect(measureArgs([...base, '--regions', 'filters,totals,tiles,runs']).regions).toEqual(['filters', 'totals', 'tiles', 'runs'])
     expect(MEASURE_DEFAULT).not.toContain('filters')
   })
+  // Slice 8 task 7: Embedding and Rerank's second card, where Text has Batches.
+  it('knows the grid region, measured only when named', () => {
+    expect(measureArgs([...base, '--regions', 'column,bar,head,chartcard,caption,grid']).regions).toEqual(['column', 'bar', 'head', 'chartcard', 'caption', 'grid'])
+    expect(MEASURE_DEFAULT).not.toContain('grid')
+  })
   it('refuses an unknown region, a missing value and a bad job name', () => {
     expect(() => measureArgs([...base, '--regions', 'plot'])).toThrow(/unknown region plot/)
     expect(() => measureArgs([...base, '--width'])).toThrow(/needs a value/)

@@ -23,6 +23,8 @@
 //            ([data-chart-caption]) once layout B2 builds it; on RNGD vs GPU, the caption under the result
 //            ([data-summary-caption], slice 5 task 6), whose panel's bar ("View controls") the bar, head and chartcard
 //            regions find as they find the chart bar
+//   grid     Embedding and Rerank's second card, whole ([data-pool-grid]; slice 8 task 7); column, bar, head, chartcard and
+//            caption are found on those tasks as on Text. The sheet also says how far it starts under the card above it
 //   Data (slice 7 task 8; named in --regions, with --ready 'main [data-total]'):
 //   filters  the filter card ([data-data-filters])
 //   totals   the four total cards ([data-data-totals])
@@ -68,6 +70,7 @@ const LABELS = /** @type {Record<string, string>} */ ({
   formula: 'Formula panel',
   batchcard: 'Batches card, whole',
   chartcard: 'Chart card, whole',
+  grid: 'Embedding and Rerank: the grid card, whole',
   filters: 'Data: the filter card',
   totals: 'Data: the four totals',
   tiles: 'Data: the download panels',
@@ -76,7 +79,7 @@ const LABELS = /** @type {Record<string, string>} */ ({
   arrows: 'Releases: the arrows',
   chart: 'Releases: the per-batch chart',
 })
-const READY = '[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'
+const READY = '[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg'
 // Room around a crop, so its edges show what is next to it.
 const MARGIN = 12
 const PLANT_PX = 13
@@ -189,6 +192,12 @@ function install() {
     if (name === 'formula') {
       // The panel under the chart while Y is a formula: the card whose title names the custom metric.
       const card = cards().find((c) => [...c.querySelectorAll('h2')].some((h) => /custom metric/i.test(h.textContent ?? '')))
+      if (!card) return null
+      const r = /** @type {DOMRect} */ (box(card))
+      return { root: card, top: r.top, bottom: r.bottom }
+    }
+    if (name === 'grid') {
+      const card = document.querySelector('main [data-pool-grid]')?.closest('[data-slot="card"]')
       if (!card) return null
       const r = /** @type {DOMRect} */ (box(card))
       return { root: card, top: r.top, bottom: r.bottom }
@@ -522,6 +531,11 @@ function collect({ name, colors }) {
   }
 
   const notes = []
+  // The space between the two cards of the main column, which is in neither card's own part of the sheet.
+  if (name === 'grid') {
+    const above = [...document.querySelectorAll('main [data-slot="card"]')].filter((c) => !c.contains(root) && c.getBoundingClientRect().bottom <= rootBox.top).at(-1)
+    if (above) notes.push(`The card starts ${Math.round((rootBox.top - above.getBoundingClientRect().bottom) * 100) / 100} px under the card above it.`)
+  }
   if (scroller && scroller.scrollHeight > scroller.clientHeight + 1) notes.push(`The region scrolls: content ${Math.round(scroller.scrollHeight)} px in a ${Math.round(scroller.clientHeight)} px area (${Math.round(scroller.scrollHeight - scroller.clientHeight)} px hidden).`)
   return {
     box: { x: left, y: top, width: rootBox.width, height: bottom - top },

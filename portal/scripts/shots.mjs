@@ -38,8 +38,12 @@
 // and 375 px, the six set's from its own sites, the old page at 1440 for the same address, and INDEX.md, which also lists
 // the 2× crops and measurement sheets `npm run measure` wrote under .local/review/s6-final/, copied in beside them).
 //
+// Slice 8 (plan task 7), into .local/shots/s8-final/: scripts/pooling-shots.mjs (every state of Embedding and Rerank at
+// 1440 and 375 px, the six set's from its own site, and INDEX.md, with the 2× crops and measurement sheets `npm run
+// measure` wrote under .local/review/s8-final/ copied in beside them).
+//
 //   npm run shots                  every slice's pictures
-//   npm run shots -- --only s5     slice 5's alone (or s6, s7: that slice's alone)
+//   npm run shots -- --only s5     slice 5's alone (or s6, s7, s8: that slice's alone)
 import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -56,6 +60,7 @@ const OUT_S4 = join(PORTAL, '.local', 'shots', 's4-final')
 const OUT_S5 = join(PORTAL, '.local', 'shots', 's5-final')
 const OUT_S7 = join(PORTAL, '.local', 'shots', 's7-final')
 const OUT_S6 = join(PORTAL, '.local', 'shots', 's6-final')
+const OUT_S8 = join(PORTAL, '.local', 'shots', 's8-final')
 // The ranked-bars prototype's pictures (the designer's choice, 10 Dec) live outside the repo: PROTOTYPE_SHOTS names their
 // folder (prototypes/ranked-bars/shots in the orchestration folder). Without it they are left out, and the index says so.
 const PROTOTYPE = process.env.PROTOTYPE_SHOTS ?? ''
@@ -79,11 +84,11 @@ await run(async () => {
   const NO_DATA = await serve(SITE_NEW, PORT_NO_DATA, { refuse: /^\/data\// })
 
   /** One slice's picture script, run as a child against the new and old sites, into a clean folder. @param {string} script @param {string} out @param {string[]} extra */
-  const slice = async (script, out, extra) => {
+  const slice = async (script, out, extra, old = true) => {
     rmSync(out, { recursive: true, force: true })
     mkdirSync(out, { recursive: true })
     const r = await new Promise((done) => {
-      const child = spawn(process.execPath, [join(PORTAL, 'scripts', script), '--base', NEW, '--old', OLD, '--out', out, ...extra], { cwd: PORTAL })
+      const child = spawn(process.execPath, [join(PORTAL, 'scripts', script), '--base', NEW, ...(old ? ['--old', OLD] : []), '--out', out, ...extra], { cwd: PORTAL })
       let text = ''
       child.stdout.on('data', (/** @type {Buffer} */ b) => (text += b))
       child.stderr.on('data', (/** @type {Buffer} */ b) => (text += b))
@@ -99,13 +104,16 @@ await run(async () => {
   const s7 = () => slice('data-shots.mjs', OUT_S7, ['--crops', join(PORTAL, '.local', 'review', 's7-final')])
   // Slice 6 (Releases task 10): the six set's sites served by the picture script itself (`npm run site:six` first).
   const s6 = () => slice('releases-shots.mjs', OUT_S6, ['--six-sites', '--crops', join(PORTAL, '.local', 'review', 's6-final')])
+  // Slice 8 (task 7): the six set's site served by the picture script itself (`npm run site:six` first).
+  const s8 = () => slice('pooling-shots.mjs', OUT_S8, ['--six-sites', '--crops', join(PORTAL, '.local', 'review', 's8-final')], false)
   const onlyAt = process.argv.indexOf('--only')
   if (onlyAt >= 0) {
     const which = process.argv[onlyAt + 1]
     if (which === 's5') return s5()
     if (which === 's7') return s7()
     if (which === 's6') return s6()
-    throw new Error('--only takes s5, s6 or s7')
+    if (which === 's8') return s8()
+    throw new Error('--only takes s5, s6, s7 or s8')
   }
   rmSync(OUT, { recursive: true, force: true })
   mkdirSync(OUT, { recursive: true })
@@ -439,6 +447,7 @@ await run(async () => {
   await s5()
   await s7()
   await s6()
+  await s8()
   const onDisk = new Set(readdirSync(OUT))
   const absent = expected.filter((name) => !onDisk.has(name))
   console.log(absent.length ? `\nFAIL: not made: ${absent.join(', ')}` : `\n${made.length} pictures in ${OUT}`)
