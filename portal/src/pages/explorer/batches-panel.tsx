@@ -194,7 +194,7 @@ const NO_TEXT = () => ''
 function standInCard({ follows, onCsv, children, ...chips }: BatchesStandInProps): React.JSX.Element {
   const copy = onCsv === undefined ? undefined : { conc: undefined, copyText: NO_TEXT }
   return (
-    <Panel title="Batches" bar={<BatchesBar {...chips} onCsv={onCsv} csvReady={false} copy={copy} />} description={batchesFollowText({ follows })} raised busy={children !== null && children !== undefined}>
+    <Panel data-second-card="" title="Batches" bar={<BatchesBar {...chips} onCsv={onCsv} csvReady={false} copy={copy} />} description={batchesFollowText({ follows })} raised busy={children !== null && children !== undefined}>
       {children}
     </Panel>
   )
@@ -275,13 +275,13 @@ export function BatchesPanel({ model, waiting, metrics, runHref, onRunOpen, sele
   // No run drawn (the basis lines say why): no empty table.
   if (!model.columns.length)
     return (
-      <Panel title="Batches" bar={bar} description={follow} raised>
+      <Panel data-second-card="" title="Batches" bar={bar} description={follow} raised>
         <p className="batches-note">No run to show.</p>
       </Panel>
     )
   const pick = (conc: number) => onSelect(conc === shown ? undefined : conc)
   return (
-    <Panel title="Batches" bar={bar} description={follow} raised>
+    <Panel data-second-card="" title="Batches" bar={bar} description={follow} raised>
       <Stack gap="sm">
         <BatchesTable model={model} runHref={runHref} onRunOpen={onRunOpen} shown={shown} pick={pick} />
         <p className="batches-note" data-batches-slo="">

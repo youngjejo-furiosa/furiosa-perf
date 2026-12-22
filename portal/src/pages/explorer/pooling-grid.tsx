@@ -1,0 +1,105 @@
+// Embedding and Rerank's second card (slice 8 task 4, D159), where Text has Batches: the Run select on its bar, then every
+// length × concurrency of that run on the chart's metric (length-grid.tsx), and under it what each multiple compares. One
+// card through loading, failure and the grid, so the select keeps its place and its focus. "Open this run" (task 5) and
+// "Export CSV" (task 6) join the bar with their jobs.
+import { Field, FieldLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@furiosa-ai/ui-kit/components'
+import { useId, useMemo } from 'react'
+import { NO_CHOICE } from '../../blocks/control-select'
+import { LengthGrid } from '../../blocks/length-grid'
+import { SeriesSwatch } from '../../blocks/series-swatch'
+import { ViewBar } from '../../blocks/view-bar'
+import type { Loadable, LoadedRun } from '../../data'
+import type { SeriesIdentity } from '../../domain/explorer/series'
+import { poolIdentities } from '../../domain/pooling/chart'
+import { cellTip, GRID_TITLE, gridLine, poolGrid, poolGridFacts } from '../../domain/pooling/grid'
+import type { PoolingView } from '../../domain/pooling/state'
+import { poolRunNames } from '../../domain/pooling/words'
+import { PageLoading, Panel, PanelCaption } from '../../shell'
+import { NO_RUN_TICKED } from './pooling-chart'
+import './pooling-grid.css'
+
+const NOTHING: ReadonlyMap<string, LoadedRun> = new Map()
+
+export interface PoolingGridProps {
+  view: PoolingView
+  runs: Loadable<ReadonlyMap<string, LoadedRun>>
+  onRun(runId: string): void
+}
+
+export function PoolingGrid({ view: s, runs, onRun }: PoolingGridProps): React.JSX.Element {
+  const loaded = runs.state === 'ready' ? runs.value : NOTHING
+  const grid = useMemo(() => poolGrid(s, loaded), [s, loaded])
+  const facts = useMemo(() => grid && JSON.stringify(poolGridFacts(s, grid)), [s, grid])
+  const identities = useMemo(() => poolIdentities(s), [s])
+  const names = useMemo(() => poolRunNames(s), [s])
+  const waiting = s.gridRun !== undefined && runs.state !== 'failed' && grid === undefined
+  const bar = (
+    <ViewBar label="Grid controls">
+      <RunSelect
+        runs={s.drawn.map((r, i) => ({ id: r.id, name: names[i] as string, identity: identities.get(r.id) as SeriesIdentity }))}
+        value={s.gridRun?.id}
+        onRun={onRun}
+      />
+    </ViewBar>
+  )
+  return (
+    <Panel title={GRID_TITLE} description={gridLine(s)} bar={bar} raised busy={waiting} data-second-card="">
+      <div data-pool-grid={grid ? 'ready' : waiting ? 'loading' : 'none'} {...(facts === undefined ? {} : { 'data-grid-facts': facts })}>
+        {s.gridRun === undefined ? (
+          <p className="pooling-grid-none">{NO_RUN_TICKED}</p>
+        ) : waiting ? (
+          <PageLoading />
+        ) : (
+          grid && (
+            <>
+              <LengthGrid grid={grid} label={`${GRID_TITLE}, ${gridLine(s)}`} scrollLabel={GRID_TITLE} tipOf={(len, conc) => cellTip(s, loaded, { len, conc })} />
+              <PanelCaption data-grid-note="">{grid.note}</PanelCaption>
+            </>
+          )
+        )}
+      </div>
+    </Panel>
+  )
+}
+
+interface RunSelectProps {
+  runs: readonly { id: string; name: string; identity: SeriesIdentity }[]
+  value: string | undefined
+  onRun(runId: string): void
+}
+
+// The grid's run, each choice and the closed select with the run's swatch before its name, so it is matched to its line
+// (the designer, 22 Dec). As wide as its longest name: every name is laid out under the trigger, unseen, so choosing
+// another run changes no width.
+// ui-kit-gap: the kit's SeriesKey in a Select (K1, kit 0.2.0) replaces SeriesSwatch here; and a Select as wide as its
+// longest option, whose closed face shows more of the chosen item than its text.
+function RunSelect({ runs, value, onRun }: RunSelectProps): React.JSX.Element {
+  const id = useId()
+  const chosen = runs.find((r) => r.id === value)
+  return (
+    <Field className="view-bar-item">
+      <FieldLabel htmlFor={id}>Run</FieldLabel>
+      <Select disabled={!runs.length} value={value ?? ''} onValueChange={onRun}>
+        <div className="pooling-grid-run">
+          <SelectTrigger data-control="table" id={id}>
+            {chosen && <SeriesSwatch identity={chosen.identity} />}
+            <SelectValue placeholder={NO_CHOICE} />
+          </SelectTrigger>
+          {runs.map((r) => (
+            <span aria-hidden="true" className="pooling-grid-run-room" key={r.id}>
+              {r.name}
+            </span>
+          ))}
+        </div>
+        <SelectContent aria-label="Run">
+          {runs.map((r) => (
+            <SelectItem key={r.id} textValue={r.name} value={r.id}>
+              <SeriesSwatch identity={r.identity} />
+              {r.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  )
+}

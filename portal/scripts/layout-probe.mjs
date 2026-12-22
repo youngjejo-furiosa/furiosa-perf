@@ -10,7 +10,7 @@
 //     measure-lib's dividerOf (the plan's Codex review, #22): a separator; a border on one to three sides; a thin filled
 //     strip; a hard one-sided shadow; on elements and on their ::before and ::after, inside controls too. A control's
 //     own outline (a border on all four sides) and a focus ring are not lines.
-// Each state must find the regions it measures (the column, the chart card with its bar and head, the Batches card), or
+// Each state must find the regions it measures (the column, the chart card with its bar and head, the card under it), or
 // the run fails: a region gone is not a region with no lines.
 //
 //   node scripts/layout-probe.mjs [--out <file>] [--against <file>] [--only default,picks] [--lines <n>]
@@ -34,7 +34,7 @@ import { dividerOf, shadowStrokes, transparentColour } from './measure-lib.mjs'
 
 const PICKS =
   'model=s3-picks&scen=1024%2F1024&view=runs&on=RNGD_2_furiosa-llm_2026.3.0--baseline--text--s3-picks--202609150300%7ERNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7ERNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7EH100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7EH200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7ERTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300&vs=H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
-// The prototype's seven states.
+// The prototype's seven states, and one for each of Embedding and Rerank.
 const STATES = /** @type {const} */ ([
   ['default', ''],
   ['releases', 'view=releases'],
@@ -43,8 +43,12 @@ const STATES = /** @type {const} */ ([
   ['power-open', ''],
   ['best', 'counts=best'],
   ['custom', 'y=custom&fname=Tokens+per+dollar&fy=out+*+a&p.a.RNGD.4=2&p.a.RTX-PRO-6000.2=1'],
+  // Embedding and Rerank's frame (slice 8 task 4).
+  ['embedding', 'task=embedding'],
+  ['rerank', 'task=rerank'],
 ])
-const READY = '[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'
+// The chart by its blob: Text's `data-facts`, Embedding and Rerank's `data-pool-facts`.
+const READY = ':is([data-facts], [data-pool-facts]) [data-slot="pareto-chart"]:not([aria-busy]) svg'
 const DEFAULT_OUT = join(PORTAL, '.local', 'review', 'explorer-b2', 'layout-probe-latest.json')
 
 /** @param {string[]} argv */
@@ -92,14 +96,15 @@ function probe() {
   const content = area?.querySelector('.control-groups-body')
   const a = area?.getBoundingClientRect()
   const cards = [...document.querySelectorAll('.side-page-main [data-slot="card"]')].filter((c) => !c.closest('[data-export-stage]'))
-  const chart = cards.find((c) => c.querySelector('[data-facts]'))
+  const chart = cards.find((c) => c.querySelector('[data-facts], [data-pool-facts]'))
   if (!there(chart)) missing.push('the chart card')
   const bar = chart?.querySelector('[role="toolbar"][aria-label="Chart controls"]')
   if (chart && !there(bar)) missing.push("the chart card's bar")
   const head = chart?.querySelector(':scope > [data-slot="card-header"]')
   if (chart && !there(head)) missing.push("the chart card's head")
-  const batches = cards.find((c) => [...c.querySelectorAll('h2')].some((h) => words(h) === 'Batches'))
-  if (!there(batches)) missing.push('the Batches card')
+  // Batches, or Embedding and Rerank's grid: the card under the chart, by the marker the two share.
+  const second = cards.find((c) => c.querySelector('[data-second-card]'))
+  if (!there(second)) missing.push('the card under the chart (Batches, or the grid)')
 
   const desc = (/** @type {Element} */ el, /** @type {string} */ pseudo) => {
     const cls = [...el.classList].filter((c) => !c.startsWith('ui-')).join('.')
@@ -144,7 +149,7 @@ function probe() {
 
   // Fills: each card's own, the plot's own, and the first fill behind the plot; the kit's chart surface on the chart.
   const bg = (/** @type {Element | null | undefined} */ el) => (el ? getComputedStyle(el).backgroundColor : null)
-  const plot = chart?.querySelector('[data-facts] [data-slot="pareto-chart"]')
+  const plot = chart?.querySelector(':is([data-facts], [data-pool-facts]) [data-slot="pareto-chart"]')
   /** @type {string | null} */
   let behind = null
   for (let e = /** @type {Element | null | undefined} */ (plot); e; e = e.parentElement) {
@@ -209,7 +214,7 @@ function probe() {
     lines,
     numbers: {
       resolved: document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? null,
-      facts: document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? null,
+      facts: document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? document.querySelector('[data-pool-facts]')?.getAttribute('data-pool-facts') ?? null,
       address: location.hash,
     },
   }

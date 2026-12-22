@@ -355,6 +355,8 @@ export interface ExplorerViewProps {
   // Their E2EL limit (D157), on the chart bar; null: the field was emptied. With a typed figure, the address it was
   // typed on.
   onLimit?(limit: number | null, typedAt?: string): void
+  // Embedding and Rerank's grid: the run chosen (slice 8 task 4).
+  onGridRun?(runId: string): void
 }
 const NOTHING_TO_DO = () => {}
 // Text's parts draw nothing while Embedding or Rerank is shown (Resolved's `line`).
@@ -424,6 +426,7 @@ function Resolved({
   pooling,
   onPool = NOTHING_TO_DO,
   onLimit = NOTHING_TO_DO,
+  onGridRun = NOTHING_TO_DO,
 }: { scenario: ExplorerScenario } & Omit<ExplorerViewProps, 'state'>) {
   // A model of a rebuilt task with no fixed-length shape draws nothing: the old page's words (explorer.js:261), so the
   // main column does not wait for a pair that cannot come (Codex, task 11). On Embedding and Rerank, Text's parts are
@@ -565,7 +568,7 @@ function Resolved({
     <div data-resolved={JSON.stringify(pooling ? poolingFacts(pooling) : facts(s, shown))}>
       <SidePage title={TITLE} controls={controls}>
         {pooling !== undefined ? (
-          <PoolingMain view={pooling} runs={runs} generated={generated} bar={chartBar()} refreshing={refreshing} />
+          <PoolingMain view={pooling} runs={runs} generated={generated} bar={chartBar()} refreshing={refreshing} onGridRun={onGridRun} />
         ) : line !== undefined ? (
           <PageEmpty title={line} />
         ) : (
@@ -1061,6 +1064,7 @@ export function ExplorerPage(): React.JSX.Element {
       onNotice={toast}
       pooling={pooling}
       onPool={(key, value) => pool(key)(value)}
+      onGridRun={pool('table')}
       onLimit={(limit, typedAt) => pooled && typedHere(typedAt, hrefWith({})) && apply(limitPatch(pooled, limit, typedAt !== undefined))}
     />
   )

@@ -1,0 +1,95 @@
+/* LengthGrid (length-grid.tsx; slice 8 D159). Tokens only, and no rule aims at a kit class (ui-*): each rule is on a class
+ * of this file, put on a kit part with className. */
+
+/* Fixed columns: the length's, then one width for every concurrency, whatever a cell holds. Under 96 px each the table
+ * is wider than its card and scrolls in the kit's own box. */
+.length-grid {
+  table-layout: fixed;
+  min-inline-size: calc(var(--ui-space-16) + var(--length-grid-columns) * var(--ui-space-32) * 0.75);
+}
+.length-grid-length {
+  inline-size: var(--ui-space-16);
+}
+/* ui-kit-gap: a Table head that keeps its case (kit ask K63). */
+.length-grid-head {
+  text-transform: none;
+}
+.length-grid-head,
+.length-grid-cell {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.length-grid-none {
+  color: var(--ui-color-foreground-subtle);
+}
+.length-grid-whole {
+  color: var(--ui-color-foreground-muted);
+}
+
+/* A measured cell's focusable face fills the cell, padding and all, so the whole cell opens its tooltip and the bubble,
+ * placed 8 px from the face, clears the cell. A height on the cell is what lets the face take all of it; a table cell
+ * grows past it. */
+.length-grid-cell:not(.length-grid-none) {
+  block-size: 1px;
+  padding: 0;
+}
+.length-grid-tip {
+  display: flex;
+  inline-size: 100%;
+  block-size: 100%;
+}
+/* The values of a row are on one line, whatever marks each has under it; a row of single lines sits in its middle. */
+.length-grid-face {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 100%;
+  padding: var(--ui-space-1) var(--ui-space-3);
+}
+/* Inside the cell: the table's scroll box would cut a ring outside its last column. */
+.length-grid-face:focus-visible {
+  outline: 2px solid var(--ui-color-focus-ring);
+  outline-offset: -2px;
+}
+.length-grid-row:not([data-one-line]) .length-grid-length,
+.length-grid-none {
+  vertical-align: top;
+}
+.length-grid-row[data-one-line] .length-grid-face {
+  align-items: center;
+}
+.length-grid-row[data-one-line] .length-grid-none {
+  vertical-align: middle;
+}
+.length-grid-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-inline-size: 0;
+}
+/* The marks and the multiple, under the value: small and muted. A multiple from 1× up is in the text colour. */
+.length-grid-mark {
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+  white-space: nowrap;
+}
+/* Figures line up; words do not take the font's tabular spaces and stops, which read as gaps ("HTTP  503"). */
+.length-grid-mark[data-line="multiple"] {
+  font-variant-numeric: tabular-nums;
+}
+.length-grid-mark:not([data-line="multiple"]) {
+  font-variant-numeric: normal;
+}
+.length-grid-mark[data-line="multiple"]:not([data-below]) {
+  color: var(--ui-color-foreground);
+}
+.length-grid-cell[data-cell="failed"] {
+  color: var(--ui-color-foreground-muted);
+}
+/* A reason is a sentence: it wraps in its column. */
+.length-grid-reason {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

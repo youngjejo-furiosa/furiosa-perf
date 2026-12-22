@@ -66,6 +66,13 @@ export function poolMethod(s: PoolingScenario): string[] {
   ]
 }
 
+// Each run drawn, by the shared run name with its backend and version, and what else tells two runs apart (series.ts):
+// the caption's names, and the grid's Run select's.
+export function poolRunNames(s: Pick<PoolingScenario, 'drawn'>): string[] {
+  const parts = nameParts(s.drawn, ['version', 'backend'])
+  return s.drawn.map((r, i) => runName(r, parts[i] as (typeof parts)[number]))
+}
+
 // The caption under the chart (D158): the runs drawn, each a part of its own (task 5 makes them links); that failed
 // points are left off; the runs' dates and the data's; then, where they apply, the shared-colour and the overlap
 // sentence. `room`: the longest overlap sentence another metric brings, whose place is kept (chart.ts overlapRoom).
@@ -78,9 +85,7 @@ export interface PoolCaption {
   room: string | undefined
 }
 export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], loaded: ReadonlyMap<string, LoadedRun>, generated: string): PoolCaption {
-  // The shared run name with its backend and version, and what else tells two runs apart (series.ts).
-  const parts = nameParts(s.drawn, ['version', 'backend'])
-  const names = s.drawn.map((r, i) => runName(r, parts[i] as (typeof parts)[number]))
+  const names = poolRunNames(s)
   const days = s.drawn.map((r) => measuredDay(r.date))
   const dated = days.filter((d) => d !== undefined)
   const undated = names.filter((_, i) => days[i] === undefined)

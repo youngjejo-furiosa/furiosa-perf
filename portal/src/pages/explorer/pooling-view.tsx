@@ -3,15 +3,14 @@
 // task between Text and Embedding keeps the column mounted and focus where it was; this file gives what goes in it.
 // - poolRow: the column's Request and Input length (D153).
 // - PoolingMain: the main column. Above the chart, the ticked runs that cannot be drawn (D154); the chart card
-//   (pooling-chart.tsx); then the grid card (D159), whose grid is task 4's: a line stands in its place.
+//   (pooling-chart.tsx); then the grid card (pooling-grid.tsx, D159).
 // - poolingFacts: the resolved facts as one blob, for the checks, as Text's `data-resolved`.
 import { LENGTH_LABEL, lengthOption, requestOption } from '../../domain/pooling/words'
 import type { PoolingKey, PoolingView } from '../../domain/pooling/state'
-import { Panel } from '../../shell'
 import type { PoolRow } from './model-scenario-group'
-import { NO_RUN_TICKED, PoolingChart, type PoolingChartProps } from './pooling-chart'
+import { PoolingChart, type PoolingChartProps } from './pooling-chart'
+import { PoolingGrid } from './pooling-grid'
 import { GoneRuns } from './run-list'
-import './pooling-view.css'
 
 export function poolRow(s: PoolingView | Omit<PoolingView, 'concs'>, onChange: (key: 'batch' | 'len', value: string) => void): PoolRow {
   return {
@@ -21,23 +20,18 @@ export function poolRow(s: PoolingView | Omit<PoolingView, 'concs'>, onChange: (
   }
 }
 
-const GRID_TITLE = 'Every length × concurrency'
-const GRID_STAND_IN = 'The grid comes here.'
+export interface PoolingMainProps extends PoolingChartProps {
+  // The grid's run chosen (`table`).
+  onGridRun(runId: string): void
+}
 
-export type PoolingMainProps = PoolingChartProps
-
-export function PoolingMain(props: PoolingMainProps): React.JSX.Element {
+export function PoolingMain({ onGridRun, ...props }: PoolingMainProps): React.JSX.Element {
   const s = props.view
   return (
     <>
       <GoneRuns asked={s.pick.ticked.length + s.pick.gone.length} gone={s.pick.gone} />
       <PoolingChart {...props} />
-      <Panel title={GRID_TITLE} raised>
-        {/* ui-kit-gap: a stand-in for the grid (slice 8 task 4). */}
-        <p className="pooling-grid-stand-in" data-pool-grid="">
-          {s.gridRun === undefined ? NO_RUN_TICKED : GRID_STAND_IN}
-        </p>
-      </Panel>
+      <PoolingGrid view={s} runs={props.runs} onRun={onGridRun} />
     </>
   )
 }

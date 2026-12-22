@@ -1,0 +1,23 @@
+/* Embedding and Rerank's second card (pooling-grid.tsx). Tokens only, and no rule aims at a kit class. */
+
+/* The Run select: as wide as its longest name with the room its trigger has around one, the swatch (16 px) and the caret
+ * (16 px) with a gap of 8 beside each, the padding and the border. Never wider than the bar. */
+.pooling-grid-run {
+  display: grid;
+  inline-size: max-content;
+  min-inline-size: calc(var(--ui-space-48) + var(--ui-space-4));
+  max-inline-size: 100%;
+}
+.pooling-grid-run-room {
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+  font: var(--ui-text-body);
+  padding-inline: calc(var(--ui-space-3) + var(--ui-space-4) + var(--ui-space-2) + 1px);
+}
+.pooling-grid-none {
+  margin: 0;
+  font: var(--ui-text-body);
+  color: var(--ui-color-foreground-muted);
+}

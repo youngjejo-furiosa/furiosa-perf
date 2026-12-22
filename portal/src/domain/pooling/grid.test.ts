@@ -1,0 +1,166 @@
+// Embedding and Rerank's grid (slice 8 task 4, D159, D160), on hand-made runs: which run a cell's multiple is over and
+// which way it is turned, the marks and their 90 % edges, what a failed cell says, the row that failed whole, and one
+// cell's figures. The reference runs are held to the served files in source.test.ts.
+import { describe, expect, it } from 'vitest'
+import type { LoadedRun, RunSummary, SiteIndex, Value } from '../../data/types'
+import { toPoint } from '../../data/point'
+import { cellTip, gridAgainst, gridLine, poolGrid, type GridCell } from './grid'
+import { poolingPatch, poolingView, readPooling, resolvePooling } from './state'
+
+const run = (id: string, hw: string, n: number, ver: string, task: string, shapes: string[]): RunSummary => ({
+  id, kind: 'baseline', task, model: 'emb', model_id: 'org/emb', hw, n, layout: '', backend: hw === 'RNGD' ? 'furiosa-llm' : 'vllm', ver,
+  date: '2026-11-03T03:00:00+00:00', flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes,
+})
+// `text`: the tokens the server counted per text (the input length by default).
+interface P { conc: number; isl?: number; batch?: number; text?: number; rps?: number; e2el?: number | null; ok?: boolean; why?: string }
+const file = (...ps: P[]): LoadedRun => ({
+  details: {},
+  points: ps.map((p) => {
+    const rps = p.rps ?? p.conc
+    const seq = rps * (p.batch ?? 1)
+    return toPoint({
+      'Input Tokens': p.isl ?? 512, 'Output Tokens': 0, Concurrent: p.conc, 'Inputs per Request': p.batch ?? 1,
+      'Total Throughput(tok/s)': seq * (p.text ?? p.isl ?? 512), 'Sequence Throughput(seq/s)': seq, 'Request Throughput(req/s)': rps,
+      'Median E2EL(s)': (p.e2el === undefined ? p.conc / 100 : p.e2el) as Value, 'P99 E2EL(s)': p.conc / 50, active_s: 30, completed: 100, ok: p.ok ?? true, ...(p.why ? { fail_reason: p.why } : {}),
+    })
+  }),
+})
+const grid = (files: Record<string, LoadedRun>, settings: Record<string, string> = {}, task = 'embedding') => {
+  const shapes = [...new Set(Object.values(files).flatMap((f) => f.points.map((p) => `${p.isl}/0#${p.batch}`)))]
+  const all = [
+    run('r4', 'RNGD', 4, '2026.5.0', task, shapes),
+    run('r8', 'RNGD', 8, '2026.5.0', task, shapes),
+    run('h100', 'H100-80GB-HBM3', 1, '0.12.0', task, shapes),
+    run('rtx', 'RTX-PRO-6000', 1, '0.12.0', task, shapes),
+  ].filter((r) => files[r.id])
+  const loaded = new Map(Object.entries(files))
+  const s = resolvePooling({ generated: '', runs: all } as SiteIndex, readPooling({ task, view: 'runs', on: all.map((r) => r.id).join('~'), ...settings }))
+  if (!s) throw new Error('no view')
+  const v = poolingView(s, loaded)
+  return { v, loaded, g: poolGrid(v, loaded) }
+}
+const cells = (g: ReturnType<typeof grid>['g'], row = 0): readonly GridCell[] => g?.rows[row]?.cells ?? []
+const multiples = (g: ReturnType<typeof grid>['g'], row = 0) => cells(g, row).map((c) => (c.kind === 'value' ? c.multiple?.text : c.kind))
+
+describe('the grid’s shape', () => {
+  it('a row for each length of the request, a column for each concurrency any drawn run measured there; the chart’s length marked; a point the run lacks is none', () => {
+    const { v, g } = grid({ r4: file({ conc: 1 }, { conc: 4 }, { conc: 2, isl: 8192 }), rtx: file({ conc: 3 }, { conc: 64, batch: 16 }) })
+    expect(g?.heads).toEqual(['b1', 'b2', 'b3', 'b4'])
+    expect(g?.rows.map((r) => [r.label, r.selected])).toEqual([['512', true], ['8192', false]])
+    expect(cells(g).map((c) => c.kind)).toEqual(['value', 'none', 'none', 'value'])
+    expect(gridLine(v)).toBe('Total TPS, 1 text / request')
+  })
+  it('the run follows `table`, else the first drawn; nothing before its file is in', () => {
+    const files = { r4: file({ conc: 1 }), rtx: file({ conc: 1 }) }
+    expect(grid(files).g?.run.id).toBe('r4')
+    expect(grid(files, { table: 'rtx' }).g?.run.id).toBe('rtx')
+    expect(grid(files, { table: 'gone' }).g?.run.id).toBe('r4')
+    const { v } = grid(files)
+    expect(poolGrid(v, new Map())).toBeUndefined()
+  })
+  it('choosing a run replaces `table`; the one shown, or one not drawn, writes nothing', () => {
+    const { v } = grid({ r4: file({ conc: 1 }), rtx: file({ conc: 1 }) })
+    expect(poolingPatch(v, 'table', 'rtx')).toEqual({ patch: { table: 'rtx' }, history: 'replace' })
+    expect(poolingPatch(v, 'table', 'r4')).toBeUndefined()
+    expect(poolingPatch(v, 'table', 'h100')).toBeUndefined()
+  })
+})
+
+describe('the multiple', () => {
+  const files = { r4: file({ conc: 4, rps: 4, e2el: 0.1 }), r8: file({ conc: 4, rps: 2, e2el: 0.4 }), h100: file({ conc: 4, rps: 3.8, e2el: 0.05 }), rtx: file({ conc: 4, rps: 1, e2el: 1 }) }
+  it('is over the first drawn run of another hardware, never one of the same', () => {
+    expect(gridAgainst(grid(files).v)?.id).toBe('h100')
+    expect(gridAgainst(grid(files, { table: 'rtx' }).v)?.id).toBe('r4')
+    expect(gridAgainst(grid({ r4: files.r4, r8: files.r8 }).v)).toBeUndefined()
+  })
+  it('is turned so that above 1 is better, and the sentence says so on a latency', () => {
+    const tps = grid(files)
+    expect(cells(tps.g)[0]).toMatchObject({ multiple: { text: '1.05×', below: false } })
+    expect(tps.g?.note).toBe('Each multiple is RNGD ×4 over H100 80GB HBM3 ×1.')
+    const e2el = grid(files, { y: 'e2el50' })
+    expect(cells(e2el.g)[0]).toMatchObject({ multiple: { k: 0.5, text: '0.50×', below: true } })
+    expect(e2el.g?.note).toBe('Each multiple is RNGD ×4 over H100 80GB HBM3 ×1, turned so that above 1× is better.')
+  })
+  it('is there only where both points are measured and above zero', () => {
+    const { g } = grid({
+      r4: file({ conc: 1 }, { conc: 2, ok: false }, { conc: 4 }, { conc: 8, e2el: 0 }, { conc: 16, e2el: null }, { conc: 32 }),
+      rtx: file({ conc: 1 }, { conc: 2 }, { conc: 4, ok: false }, { conc: 8 }, { conc: 16 }),
+    }, { y: 'e2el50' })
+    expect(multiples(g)).toEqual(['1.00×', 'failed', undefined, undefined, undefined, undefined])
+  })
+  it('"1.00×" is not muted, whichever side of 1 it was rounded from; with no other hardware there is none, and it is said', () => {
+    expect(cells(grid({ r4: file({ conc: 1, rps: 0.998 }), rtx: file({ conc: 1, rps: 1 }) }).g)[0]).toMatchObject({ multiple: { text: '1.00×', below: false } })
+    const one = grid({ r4: file({ conc: 1 }), r8: file({ conc: 1 }) }).g
+    expect(multiples(one)).toEqual([undefined])
+    expect(one?.note).toBe('No run of another hardware is drawn, so there is no multiple.')
+  })
+})
+
+describe('the marks (D160)', () => {
+  it('truncated under 90 % of the input length, not at it; the rounded count is the cell’s own', () => {
+    const { g } = grid({ r4: file({ conc: 1, isl: 1000, text: 900 }, { conc: 2, isl: 1000, text: 899 }, { conc: 4, isl: 1000, text: 491.6 }) })
+    expect(cells(g).map((c) => (c.kind === 'value' ? c.truncated?.text : c.kind))).toEqual([undefined, '↓899 tok', '↓492 tok'])
+  })
+  it('missed load under 90 % of the rate sent, not at it; on Embedding at one text alone', () => {
+    const ps: P[] = [{ conc: 10, rps: 9 }, { conc: 20, rps: 17.9 }, { conc: 30, rps: 0 }]
+    expect(cells(grid({ r4: file(...ps) }).g).map((c) => (c.kind === 'none' ? '' : c.missed?.text))).toEqual([undefined, '17.9 RPS', undefined])
+    expect(cells(grid({ r4: file(...ps.map((p) => ({ ...p, batch: 16 }))) }).g).every((c) => c.kind !== 'none' && !c.missed)).toBe(true)
+    expect(cells(grid({ r4: file(...ps) }, {}, 'rerank').g).every((c) => c.kind !== 'none' && !c.missed)).toBe(true)
+  })
+  it('are read on a failed point too, which gives its reason, or none, and no value', () => {
+    const { g } = grid({ r4: file({ conc: 1 }, { conc: 20, rps: 5, isl: 512, text: 100, ok: false, why: 'Timed out.' }, { conc: 30, ok: false }) })
+    expect(cells(g)[1]).toMatchObject({ kind: 'failed', reason: 'Timed out.', truncated: { to: 100 }, missed: { achieved: 5, sent: 20 } })
+    expect(cells(g)[1]).toHaveProperty('said', 'failed: Timed out, 5 of 20 RPS answered, each text cut to 100 tokens')
+    expect(cells(g)[2]).toMatchObject({ kind: 'failed', reason: undefined, said: 'failed' })
+  })
+})
+
+describe('a row that failed whole', () => {
+  const whole = (...ps: P[]) => grid({ r4: file(...ps), rtx: file({ conc: 1 }, { conc: 2 }) }).g?.rows[0]?.failedWhole
+  it('says so once when every concurrency failed for one reason, or for none given', () => {
+    expect(whole({ conc: 1, ok: false, why: 'too long.' }, { conc: 2, ok: false, why: 'too long.' })).toBe('Failed at every concurrency: too long.')
+    expect(whole({ conc: 1, ok: false }, { conc: 2, ok: false })).toBe('Failed at every concurrency.')
+  })
+  it('keeps its cells where one was measured, one is missing, the reasons differ, or a cell has a mark', () => {
+    expect(whole({ conc: 1, ok: false }, { conc: 2 })).toBeUndefined()
+    expect(whole({ conc: 1, ok: false })).toBeUndefined()
+    expect(whole({ conc: 1, ok: false, why: 'a' }, { conc: 2, ok: false })).toBeUndefined()
+    expect(whole({ conc: 1, ok: false }, { conc: 2, ok: false, text: 100 })).toBeUndefined()
+  })
+})
+
+describe('cellTip', () => {
+  const files = {
+    r4: file({ conc: 20, rps: 10, text: 100 }, { conc: 40, ok: false, why: 'Timed out.' }, { conc: 60 }),
+    rtx: file({ conc: 20, rps: 20 }, { conc: 40 }, { conc: 1 }),
+  }
+  const { v, loaded } = grid(files)
+  it('heads the point, then this run and the compared one, every metric of the task in order, the chart’s strong', () => {
+    const t = cellTip(v, loaded, { len: 512, conc: 20 })
+    expect(t?.head).toBe('ISL 512, b20, 1 text / request')
+    expect(t?.runs.map((r) => r.name)).toEqual(['RNGD ×4', 'RTX PRO 6000 ×1'])
+    expect(t?.rows.map((r) => [r.label, ...r.values])).toEqual([
+      ['Total TPS', '1,000', '10,240'],
+      ['RPS', '10', '20'],
+      ['E2EL p50 (s)', '0.200', '0.200'],
+      ['E2EL p99 (s)', '0.400', '0.400'],
+      ['Run duration (s)', '30', '30'],
+    ])
+    expect(t?.rows.filter((r) => r.strong).map((r) => r.id)).toEqual(['tok'])
+    expect(t?.notes).toEqual(['The server answered 10 of the 20 requests sent each second.', 'The server cut each text to 100 tokens.'])
+  })
+  it('a failed point has dashes and its reason; the other run’s sentences name it', () => {
+    const t = cellTip(v, loaded, { len: 512, conc: 40 })
+    expect(t?.rows.map((r) => r.values[0])).toEqual(['—', '—', '—', '—', '—'])
+    expect(t?.notes).toEqual(['Failed: Timed out.'])
+    const other = grid(files, { table: 'rtx' })
+    expect(cellTip(other.v, other.loaded, { len: 512, conc: 40 })?.notes).toEqual(['RNGD ×4 failed: Timed out.'])
+    expect(cellTip(v, loaded, { len: 512, conc: 60 })?.notes).toEqual(['RTX PRO 6000 ×1 was not measured here.'])
+  })
+  it('says the same run by run; nothing where this run has no point', () => {
+    expect(cellTip(v, loaded, { len: 512, conc: 40 })?.said).toBe(
+      'ISL 512, b40, 1 text / request. RNGD ×4 failed: Timed out. RTX PRO 6000 ×1: Total TPS 20,480, RPS 40, E2EL p50 (s) 0.400, E2EL p99 (s) 0.800, Run duration (s) 30.',
+    )
+    expect(cellTip(v, loaded, { len: 512, conc: 1 })).toBeUndefined()
+  })
+})

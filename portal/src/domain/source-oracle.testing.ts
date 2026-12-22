@@ -505,3 +505,55 @@ export function poolNoteFactsOf(task: string, batch: number, y: string): { rpsSe
   const queries = task === 'embedding' && batch === 1
   return { rpsSent: queries, wait: queries && y.startsWith('e2el'), behind: queries && y === 'duration', pairLength: task === 'rerank' && y === 'tok' }
 }
+
+// ---- Embedding and Rerank's grid (slice 8 task 4, D159, D160; embed.js:107-139) --------------------------------------------
+
+/** What one served point says in the grid: its value of a metric, or that it failed and why, and its two marks. */
+export interface PoolCellFacts {
+  kind: 'none' | 'failed' | 'value'
+  /** The metric's value; null where the point failed, or did not record it. */
+  value: number | null
+  reason: string | undefined
+  /** Tokens the server counted per text, rounded, where that is under 90 % of the input length. */
+  cutTo: number | undefined
+  /** RPS answered, where queries (Embedding, one text per request) got under 90 % of the rate sent, one per user. */
+  fellTo: number | undefined
+}
+
+/** The point at a length, request and concurrency, from the served file: of two records of one, the first. */
+export function poolCellOf(run: ServedRun, at: { task: string; len: number; batch: number; conc: number; y: string }): PoolCellFacts {
+  const r = poolRows(run, at).find((x) => x.Concurrent === at.conc)
+  if (!r) return { kind: 'none', value: null, reason: undefined, cutTo: undefined, fellTo: undefined }
+  const total = Number(r['Total Throughput(tok/s)'])
+  const pairs = Number(r['Sequence Throughput(seq/s)'])
+  const perText = total > 0 && pairs > 0 ? total / pairs : 0
+  const rps = Number(r['Request Throughput(req/s)'])
+  const ok = poolMeasured(r)
+  const recorded = at.y === 'tok' ? (total > 0 ? total : pairs * at.len) : r[POOL_COLUMN[at.y] as string]
+  return {
+    kind: ok ? 'value' : 'failed',
+    value: ok && typeof recorded === 'number' && Number.isFinite(recorded) ? recorded : null,
+    reason: !ok && r.fail_reason ? String(r.fail_reason) : undefined,
+    cutTo: perText > 0 && perText / at.len < 0.9 ? Math.round(perText) : undefined,
+    fellTo: at.task === 'embedding' && at.batch === 1 && rps > 0 && rps / at.conc < 0.9 ? rps : undefined,
+  }
+}
+
+/** Every concurrency these runs recorded for a request size, at any length, in order: the grid's columns. */
+export function poolConcurrenciesOf(runs: readonly ServedRun[], batch: number): number[] {
+  const all = runs.flatMap((run) =>
+    run.rows.map((row) => Object.fromEntries(run.cols.map((c, i) => [c, row[i]]))).filter((r) => (r['Inputs per Request'] ?? 1) === batch).map((r) => Number(r.Concurrent)),
+  )
+  return [...new Set(all)].sort((a, b) => a - b)
+}
+
+/** The run a grid's multiples are over: the first of the runs drawn whose hardware is of another family. */
+export function gridOtherOf<R extends { hw: string }>(run: R, drawn: readonly R[]): R | undefined {
+  return drawn.find((r) => familyOf(r.hw) !== familyOf(run.hw))
+}
+
+/** A cell's multiple, above 1 where this run is better; null unless both points have a value above zero. */
+export function gridMultipleOf(own: number | null, other: number | null, y: string): number | null {
+  if (own === null || other === null || own <= 0 || other <= 0) return null
+  return POOL_METRIC_FACTS[y]?.higher ? own / other : other / own
+}

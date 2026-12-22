@@ -315,6 +315,29 @@ describe('ExplorerView', () => {
       expect(v.drawn.length).toBeGreaterThan(1)
       expect([...keys].sort()).toEqual(f.series.map((x: { color: string }) => x.color).sort())
     })
+    // Slice 8 task 4 (D159): the card under it, in every state one card with its bar.
+    const gridCard = (html: string) => html.split('data-second-card')[1] ?? ''
+    it('the grid under it: the Run select naming the drawn runs by their swatches, the grid of the run `table` names, what its multiples compare', () => {
+      const first = pool({ task: 'embedding' })
+      const last = first.v.drawn[first.v.drawn.length - 1]?.id ?? ''
+      const { v, html } = pool({ task: 'embedding', table: last })
+      const f = JSON.parse((/data-grid-facts="([^"]*)"/.exec(html)?.[1] ?? 'null').replace(/&quot;/g, '"'))
+      expect([f.run, f.y, f.rows.length]).toEqual([last, 'tok', v.lens.length])
+      const bar = /aria-label="Grid controls".*?data-pool-grid/s.exec(html)?.[0] ?? ''
+      expect([...bar.matchAll(/role="option"/g)]).toHaveLength(v.drawn.length)
+      // Each option's swatch, and the closed select's own.
+      expect([...bar.matchAll(/class="series-swatch"/g)]).toHaveLength(v.drawn.length + 1)
+      expect(gridCard(html)).toMatch(/data-grid-note=""[^>]*>(?:<p>)?Each multiple is .+? over .+?\.</)
+    })
+    it('no run ticked: the select is off and the card says so; run files that failed: the bar and nothing under it', () => {
+      const none = pool({ task: 'rerank', view: 'runs', on: '' }).html
+      expect(/<button[^>]*data-control="table"[^>]*>/.exec(none)?.[0]).toMatch(/ disabled=""/)
+      expect(gridCard(none)).toContain('No run ticked.')
+      const settings = { task: 'embedding' }
+      const failed = renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={{ state: 'failed', message: 'x' }} compare={undefined} shown={undefined} power={powerFigures(settings)} ctx={CTX} pooling={pooledOf(settings)} {...NOOP} />)
+      expect(failed).toContain('aria-label="Grid controls"')
+      expect(failed).toMatch(/data-pool-grid="none"><\/div>/)
+    })
   })
 
   it('says so when the site has no task, as the old page does (explorer.js:261)', () => {

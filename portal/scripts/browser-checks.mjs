@@ -123,9 +123,11 @@
 //   explorer-pooling      scripts/explorer-pooling.mjs: arrival writing nothing and the defaults against the served
 //               index; each control's Back step and reload; unknown keys kept; Text's keys never written; the settings
 //               that never apply not drawn; old and empty ticks; #embed marking Explorer; no select cutting its words;
-//               the boxes gate across task and metric changes at 1440 x 900 and 1280 x 720
+//               the boxes gate across task and metric changes at 1440 x 900 and 1280 x 720; the chart and the grid
+//               under it against the served files, a cell's tooltip, the Run select
 //   explorer-pooling-six  the same script with --set six, on the six set's site: an exact link to an older measurement,
-//               ticked IDs that cannot be drawn, a model measured without 512; every verdict starts "six: "
+//               ticked IDs that cannot be drawn, a model measured without 512; the chart, grid and tooltip
+//               on failed, unmeasured and missed-load points; every verdict starts "six: "
 //
 // Scrolling (feedback round 1, F26; task 1), on the same assembled site:
 //   scroll-checks     scripts/scroll-checks.mjs --gated: the parts the round's gates hold by now (task 1: the page keys;

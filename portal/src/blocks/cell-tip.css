@@ -1,0 +1,49 @@
+/* CellTipTable (cell-tip.tsx). Tokens only, and no rule aims at a kit class. The kit's bubble is 288 px at most with 8 px
+ * of padding at each side; the table is one width whatever it holds, 16 rem, so the bubble is one width too. */
+.cell-tip,
+.cell-tip-seen {
+  display: flex;
+  flex-direction: column;
+}
+.cell-tip-seen {
+  gap: var(--ui-space-2);
+  inline-size: calc(var(--ui-space-48) + var(--ui-space-16));
+  padding-block: var(--ui-space-1);
+  white-space: normal;
+}
+.cell-tip-head {
+  color: var(--ui-color-foreground-muted);
+}
+.cell-tip-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+/* The metric's name, then a column for each run, the same width on every row. */
+.cell-tip-row {
+  display: grid;
+  grid-template-columns: 1fr repeat(2, 4.5rem);
+  column-gap: var(--ui-space-2);
+  align-items: baseline;
+}
+.cell-tip-table[data-runs="1"] .cell-tip-row {
+  grid-template-columns: 1fr auto;
+}
+.cell-tip-run {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ui-space-1);
+  text-align: end;
+}
+.cell-tip-label {
+  color: var(--ui-color-foreground-muted);
+}
+.cell-tip-value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.cell-tip-row[data-strong] > * {
+  color: var(--ui-color-foreground);
+  font-weight: var(--ui-font-weight-medium);
+}

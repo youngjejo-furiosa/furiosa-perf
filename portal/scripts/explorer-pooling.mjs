@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
-// Embedding and Rerank in Explorer's frame (slice 8 tasks 2 and 3; D151-D158, D163, D168): the address, the column, the
-// bar, the head, the states, `#embed` and the chart (its place says what it shows: `data-pool-chart`). Run by
+// Embedding and Rerank in Explorer's frame (slice 8 tasks 2 to 4; D151-D160, D163, D168): the address, the column, the
+// bar, the head, the states, `#embed`, the chart (its place says what it shows: `data-pool-chart`) and the grid under
+// it (`data-pool-grid`, its facts `data-grid-facts`). Run by
 // `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
 // explorerApp). With `--set six`, on the six set's site (served by browser-checks.mjs beside the main one), its own
 // parts; every verdict then starts "six: ". Exit 1 on any FAIL.
@@ -22,10 +23,19 @@
 //   boxes     at 1440 x 900 and 1280 x 720, the boxes of Task, Model, the scenario row, the Compare card's top and the
 //             metric select across task changes (Text, Embedding, Rerank) and metric changes: 0 px
 //   still     with a limit set, every metric of each task in turn: the same boxes, the limit field's while it is drawn, and
-//             the top of the card under the chart: 0 px, also where the overlap sentence comes and goes
+//             the top of the card under the chart, the Run select and the grid's columns: 0 px, also where the overlap
+//             sentence comes and goes
 //   chart     every metric of each task: each point in the chart's blob is the served file's, read again (12 digits), a
 //             failed or unmeasured one absent; each line's stroke is D39's colour for its run and its swatch's in the run
 //             list; no line is dashed
+//   grid      each cell drawn, and each in the grid's blob, is the served file's, read again: value, multiple, marks,
+//             failure and reason; heads, rows, the selected length and the sentence under the grid
+//   tip       a cell's tooltip opens on hover and on focus and closes on Escape, never over its own cell; every figure,
+//             swatch and sentence, and what a screen reader is told
+//   columns   one width for every concurrency, nothing cut in a cell, inside the card or its scroll box at 1440, 1280
+//             and 375
+//   run       the Run select: each run by its line's swatch, open and closed, no name cut; `table` followed, reloaded,
+//             no Back step, the first drawn run once unticked; no brand colour in the card but a swatch
 //   limit     the E2EL limit field and its line on the three lower-is-better metrics alone, right after the metric; a
 //             typed limit replaces the entry and survives a reload; the line is flat and on the plot; no value is cut
 //   readout   by keyboard: the read-out opens, its multiples the first RNGD run over each other line, on show with three
@@ -33,6 +43,7 @@
 //   note      "How this is calculated": three lines, the RPS sent on queries alone; the caption's words
 //   empty     Rerank at 4096: "Every run failed at this input length", with its reason, and no limit line alone
 // Six set (s8-embed, s8-one, s8-rerank):
+//   grid, tip, columns, run   as above: load missed, points failed alone, unmeasured ones, one run with no multiple
 //   chart     as above: six runs, three of them RNGD and three RTX PRO 6000, a failed point between two measured ones
 //   still     as above, on six runs
 //   exact     an exact link still draws a run after a newer measurement of it is listed; a ticked ID of another model
@@ -46,8 +57,8 @@ import { explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'limit', 'readout', 'note', 'empty']
-const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart']
+const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'limit', 'readout', 'note', 'empty']
+const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run']
 const READY = () => !!document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="none"]')
 const TEXT_READY = () => !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
 
@@ -366,7 +377,7 @@ await run(async () => {
             await page.goto(app.base + `#explorer?task=${task}&y=${m}`)
             await settle(page)
             const fits = await page.evaluate(() => {
-              const trigger = /** @type {HTMLElement | null} */ (document.querySelector('[role="toolbar"] [role="combobox"]'))
+              const trigger = /** @type {HTMLElement | null} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"] [role="combobox"]'))
               const value = /** @type {HTMLElement | null} */ (trigger?.querySelector('[data-slot="select-value"]') ?? null)
               return value ? { scroll: value.scrollWidth, client: value.clientWidth, text: value.textContent } : null
             })
@@ -400,7 +411,7 @@ await run(async () => {
               model: r(document.querySelector('[data-group="model"] [role="combobox"]')),
               row: r(group?.querySelector('[data-slot="grid"]')),
               compareTop: r(document.querySelector('[data-group="compare"] [data-slot="card-header"]')),
-              metric: r(document.querySelector('[role="toolbar"] [role="combobox"]')),
+              metric: r(document.querySelector('[role="toolbar"][aria-label="Chart controls"] [role="combobox"]')),
             }
           })
         /** @type {{ at: string, boxes: Record<string, string | null> }[]} */
@@ -455,7 +466,7 @@ await run(async () => {
           const page = await open(`${hash}&eslo=0.02`, w, h)
           /** @type {Record<string, string>} */
           const first = {}
-          const words = await page.evaluate(() => [...document.querySelectorAll('[role="toolbar"] [role="listbox"] [role="option"]')].map((o) => o.textContent ?? ''))
+          const words = await page.evaluate(() => [...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] [role="listbox"][aria-label="Y axis · metric"] [role="option"]')].map((o) => o.textContent ?? ''))
           const names = words.length ? words : (/** @type {string} */ (task) === 'rerank' ? ['Total TPS', 'Pairs / s', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'] : ['Total TPS', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'])
           for (const y of ['', ...names]) {
             if (y) await choose(page, 'Y axis · metric', y)
@@ -477,10 +488,15 @@ await run(async () => {
                   model: r(group?.querySelector('[role="combobox"]')),
                   row: r(group?.querySelector('[data-slot="grid"]')),
                   compareTop: r(document.querySelector('[data-group="compare"] [data-slot="card-header"]')),
-                  metric: r(document.querySelector('[role="toolbar"] [role="combobox"]')),
+                  metric: r(document.querySelector('[role="toolbar"][aria-label="Chart controls"] [role="combobox"]')),
                   limit: r(document.querySelector('[data-control="eslo"]')),
                   head: r(document.querySelector('[data-pool-chart]')?.closest('[data-slot="card"]')?.querySelector('h2'), false),
                   gridCard: r(grid, false),
+                  runSelect: r(document.querySelector('[data-control="table"]')),
+                  columns: [...document.querySelectorAll('[data-pool-grid] thead th')].map((t) => {
+                    const b = t.getBoundingClientRect()
+                    return `${Math.round(b.left * 2) / 2}+${Math.round(b.width * 2) / 2}`
+                  }).join(' ') || null,
                 },
               }
             })
@@ -583,6 +599,356 @@ await run(async () => {
       verdict('chart each line is solid, in its run\'s colour by D39, and so is its swatch in the run list', !badColours.length && lines > 0, badColours.length ? badColours : { lines, ...(sixColours ? { sixColours } : {}) })
     }
 
+    // ---- grid ---------------------------------------------------------------------------------------------------------
+    if (parts.includes('grid')) {
+      /** @type {[string, 'embedding' | 'rerank', string[]][]} the address, its task, the metrics read there */
+      const starts = set === 'six'
+        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', METRICS.embedding], ['#explorer?task=embedding&model=s8-embed&batch=16', 'embedding', ['tok']], ['#explorer?task=embedding&model=s8-one', 'embedding', ['tok']], ['#explorer?task=rerank&model=s8-rerank', 'rerank', METRICS.rerank], ['#explorer?task=rerank&model=s8-rerank&batch=16', 'rerank', ['seq']]]
+        : [['#explorer?task=embedding', 'embedding', METRICS.embedding], ['#explorer?task=embedding&batch=16&len=8192', 'embedding', ['tok']], ['#explorer?task=rerank', 'rerank', METRICS.rerank]]
+      /** @type {string[]} */
+      const badCells = []
+      /** @type {string[]} */
+      const badFacts = []
+      const seen = { grids: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, failed: 0, none: 0, wholeRows: 0, withoutMultiple: 0 }
+      for (const [hash, task, metrics] of starts) {
+        const page = await open(hash)
+        const shown = await facts(page)
+        const views = [...metrics.map((y) => ({ y, table: shown.drawn[0] })), ...shown.drawn.slice(1).map((/** @type {string} */ table) => ({ y: metrics.includes('e2el50') ? 'e2el50' : metrics[0], table }))]
+        for (const { y, table } of views) {
+          await page.goto(app.base + `${hash}&y=${y}&table=${encodeURIComponent(table)}`)
+          await page.waitForFunction((want) => {
+            const f = JSON.parse(document.querySelector('[data-pool-grid]')?.getAttribute('data-grid-facts') ?? '{}')
+            return f.y === want.y && f.run === want.table
+          }, { y, table }, { timeout: 15000 })
+          await settle(page)
+          const r = await facts(page)
+          const drawn = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id))
+          const own = drawn.find((/** @type {any} */ x) => x.id === table)
+          const other = oracle.gridOtherOf(own, drawn)
+          const file = await servedRun(table)
+          const otherFile = other && (await servedRun(other.id))
+          const concs = oracle.poolConcurrenciesOf(await Promise.all(r.drawn.map(servedRun)), r.batch)
+          const where = `${hash.slice(0, 70)} ${y} ${table.slice(0, 24)}`
+          const got = await page.evaluate(() => {
+            const text = (/** @type {Element | null | undefined} */ e) => e?.textContent ?? null
+            const table = document.querySelector('[data-pool-grid] table')
+            return {
+              facts: JSON.parse(document.querySelector('[data-pool-grid]')?.getAttribute('data-grid-facts') ?? 'null'),
+              note: text(document.querySelector('[data-grid-note]')) ?? '',
+              heads: [...(table?.querySelectorAll('thead th') ?? [])].map((h) => ({ text: h.textContent, transform: getComputedStyle(h).textTransform })),
+              rows: [...(table?.querySelectorAll('tbody tr') ?? [])].map((tr) => ({
+                len: text(tr.querySelector('th')),
+                selected: tr.getAttribute('aria-selected') === 'true' || tr.hasAttribute('data-selected') || tr.getAttribute('data-state') === 'selected',
+                whole: text(tr.querySelector('[data-failed-whole]')),
+                cells: [...tr.querySelectorAll('[data-cell]')].map((td) => ({
+                  kind: td.getAttribute('data-cell'),
+                  conc: Number(td.getAttribute('data-conc')),
+                  dash: td.getAttribute('data-cell') === 'none' ? text(td) : null,
+                  lines: Object.fromEntries([...td.querySelectorAll('[data-line]')].map((l) => [l.getAttribute('data-line'), l.textContent])),
+                })),
+              })),
+            }
+          })
+          seen.grids++
+          if (got.heads.map((h) => h.text).join() !== ['ISL', ...concs.map((/** @type {number} */ c) => `b${c}`)].join() || got.heads.slice(1).some((h) => h.transform !== 'none')) badCells.push(`${where}: heads ${JSON.stringify(got.heads)}`)
+          if (got.rows.map((x) => x.len).join() !== r.lens.join() || got.rows.filter((x) => x.selected).map((x) => x.len).join() !== String(r.len)) badCells.push(`${where}: rows ${JSON.stringify(got.rows.map((x) => [x.len, x.selected]))}, wanted ${r.lens} with ${r.len}`)
+          if (other ? !/^Each multiple is .+ over .+\.$/.test(got.note) || got.note.includes('turned so that above 1× is better') === oracle.POOL_METRIC_FACTS[y].higher : got.note !== 'No run of another hardware is drawn, so there is no multiple.') badCells.push(`${where}: note ${got.note}`)
+          if (!other) seen.withoutMultiple++
+          if (got.facts.against !== (other?.id ?? null) || got.facts.concs.join() !== concs.join()) badFacts.push(`${where}: against ${got.facts.against}, columns ${got.facts.concs}`)
+          r.lens.forEach((/** @type {number} */ len, /** @type {number} */ ri) => {
+            const row = got.rows[ri]
+            const said = got.facts.rows[ri]
+            const wants = concs.map((/** @type {number} */ conc) => oracle.poolCellOf(file, { task, len, batch: r.batch, conc, y }))
+            const whole = wants.every((/** @type {any} */ w) => w.kind === 'failed' && w.cutTo === undefined && w.fellTo === undefined && w.reason === wants[0].reason)
+            const sentence = whole ? `Failed at every concurrency${wants[0].reason ? `: ${wants[0].reason.replace(/\.$/, '')}` : ''}.` : null
+            if (whole) seen.wholeRows++
+            if (row?.whole !== sentence || said?.failedWhole !== sentence) badCells.push(`${where} ISL ${len}: the row says ${row?.whole}, wanted ${sentence}`)
+            wants.forEach((/** @type {any} */ w, /** @type {number} */ i) => {
+              const over = otherFile ? oracle.poolCellOf(otherFile, { task, len, batch: r.batch, conc: concs[i], y }).value : null
+              const k = oracle.gridMultipleOf(w.value, over, y)
+              seen.cells++
+              if (w.kind === 'failed') seen.failed++
+              if (w.kind === 'none') seen.none++
+              if (k !== null) seen.multiples++
+              if (w.cutTo !== undefined) seen.truncated++
+              if (w.fellTo !== undefined) seen.missed++
+              const f = said?.cells[i]
+              const same = f?.kind === w.kind && (f.v === w.value || oracle.agree(f.v, w.value)) && (f.k === k || oracle.agree(f.k, k)) && f.truncated === (w.cutTo ?? null) && (f.missed?.[0] ?? null) === (w.fellTo ?? null) && f.reason === (w.reason ?? null)
+              if (!same) badFacts.push(`${where} ISL ${len} b${concs[i]}: ${JSON.stringify(f)}, source ${JSON.stringify({ ...w, k })}`)
+              if (whole) return
+              const lines = {
+                ...(w.kind === 'value' ? { value: oracle.figure(w.value) } : w.kind === 'failed' ? { failed: 'failed', ...(w.reason ? { reason: w.reason } : {}) } : {}),
+                ...(w.fellTo === undefined ? {} : { missed: `${oracle.figure(w.fellTo)} RPS` }),
+                ...(w.cutTo === undefined ? {} : { truncated: `↓${w.cutTo} tok` }),
+                ...(k === null ? {} : { multiple: `${k.toFixed(2)}×` }),
+              }
+              const c = row?.cells[i]
+              if (c?.kind !== w.kind || c.conc !== concs[i] || JSON.stringify(c.lines) !== JSON.stringify(lines) || (w.kind === 'none') !== (c.dash === '—')) badCells.push(`${where} ISL ${len} b${concs[i]}: drawn ${JSON.stringify(c)}, wanted ${JSON.stringify(lines)}`)
+            })
+          })
+        }
+        await page.close()
+      }
+      const covered = seen.multiples > 0 && seen.truncated > 0 && seen.wholeRows > 0 && (set === 'main' || (seen.missed > 0 && seen.none > 0 && seen.failed > 0 && seen.withoutMultiple > 0))
+      verdict('grid every cell drawn is the served file\'s: its value, its multiple over the first run of another hardware, "↓… tok", "… RPS", "failed" with its reason, a dash where unmeasured; a row says it failed whole only where every cell failed for one reason',
+        !badCells.length && covered, badCells.length ? badCells.slice(0, 8) : seen)
+      verdict('grid its facts are the served file\'s to 12 digits, on every metric and for every drawn run', !badFacts.length && covered, badFacts.length ? badFacts.slice(0, 8) : seen)
+    }
+
+    // ---- tip ----------------------------------------------------------------------------------------------------------
+    if (parts.includes('tip')) {
+      /** The cell's tooltip as it is on the page: open or not, its box, its cell's, and what it says. */
+      const tipAt = (/** @type {Page} */ page, /** @type {number} */ len, /** @type {number} */ conc) =>
+        page.locator(`[data-pool-grid] tr[data-len="${len}"] [data-conc="${conc}"]`).evaluate((td) => {
+          const box = (/** @type {Element} */ e) => {
+            const b = e.getBoundingClientRect()
+            return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }
+          }
+          const bubble = /** @type {HTMLElement} */ (td.querySelector('[data-slot="tooltip-content"]'))
+          const face = /** @type {HTMLElement} */ (td.querySelector('[tabindex="0"]'))
+          return {
+            open: bubble.matches(':popover-open') && bubble.getBoundingClientRect().height > 0,
+            bubble: box(bubble),
+            cell: box(td),
+            face: box(face),
+            window: { width: innerWidth, height: innerHeight },
+            head: bubble.querySelector('.cell-tip-head')?.textContent ?? '',
+            runs: [...bubble.querySelectorAll('.cell-tip-run')].map((r) => ({ name: r.textContent, colour: getComputedStyle(/** @type {Element} */ (r.querySelector('.series-swatch'))).backgroundColor })),
+            rows: [...bubble.querySelectorAll('[data-tip-row]')].map((r) => ({ id: r.getAttribute('data-tip-row'), strong: r.hasAttribute('data-strong'), weight: getComputedStyle(/** @type {Element} */ (r.lastElementChild)).fontWeight, values: [...r.querySelectorAll('.cell-tip-value')].map((v) => v.textContent) })),
+            notes: [...bubble.querySelectorAll('.cell-tip-note')].map((n) => n.textContent),
+            described: document.getElementById(face.getAttribute('aria-describedby') ?? '')?.textContent ?? '',
+            named: face.getAttribute('aria-label') ?? '',
+          }
+        })
+      const clear = (/** @type {any} */ t) =>
+        (t.bubble.bottom <= t.cell.top || t.bubble.top >= t.cell.bottom || t.bubble.right <= t.cell.left || t.bubble.left >= t.cell.right) &&
+        t.bubble.left >= 0 && t.bubble.top >= 0 && t.bubble.right <= t.window.width && t.bubble.bottom <= t.window.height
+      const rtx = index.runs.find((r) => r.model === 's8-embed' && r.hw.startsWith('RTX') && r.n === 1)?.id
+      /** @type {[string, 'embedding' | 'rerank', string, number, number][]} */
+      const cells = set === 'six'
+        ? [['a failed cell', 'embedding', '#explorer?task=embedding&model=s8-embed', 512, 8], ['a missed load', 'embedding', `#explorer?task=embedding&model=s8-embed&table=${encodeURIComponent(rtx)}`, 512, 32], ['a failed cell with a cut', 'embedding', '#explorer?task=embedding&model=s8-embed', 8192, 64], ['one run alone', 'embedding', '#explorer?task=embedding&model=s8-one', 256, 1]]
+        : [['a plain cell', 'embedding', '#explorer?task=embedding', 512, 32], ['a cut text on a latency', 'embedding', '#explorer?task=embedding&y=e2el50', 8192, 1], ['the last column', 'embedding', '#explorer?task=embedding', 128, 64], ['Rerank', 'rerank', '#explorer?task=rerank', 256, 1]]
+      /** @type {string[]} */
+      const badWords = []
+      /** @type {string[]} */
+      const badOpen = []
+      /** @type {string[]} */
+      const badPlace = []
+      let read = 0
+      for (const [width, height] of [[1440, 900], [1280, 720]]) {
+        for (const [what, task, hash, len, conc] of cells) {
+          const page = await open(hash, width, height)
+          const r = await facts(page)
+          const face = page.locator(`[data-pool-grid] tr[data-len="${len}"] [data-conc="${conc}"] [tabindex="0"]`)
+          const name = `${what} at ${width}`
+          const step = async (/** @type {string} */ how, /** @type {boolean} */ open) => {
+            await page.waitForTimeout(350)
+            const t = await tipAt(page, len, conc)
+            if (t.open !== open) badOpen.push(`${name}, ${how}: ${t.open ? 'open' : 'closed'}`)
+            if (open && !clear(t)) badPlace.push(`${name}, ${how}: ${JSON.stringify({ bubble: t.bubble, cell: t.cell })}`)
+            return t
+          }
+          // The pointer at the cell's four corners, inside its padding: all of the cell opens the tooltip.
+          await face.scrollIntoViewIfNeeded()
+          await page.waitForTimeout(200)
+          const cell = (await step('at rest', false)).cell
+          for (const [x, y] of [[cell.left + 2, cell.top + 2], [cell.right - 2, cell.bottom - 2]]) {
+            await page.mouse.move(/** @type {number} */ (x), /** @type {number} */ (y))
+            await step(`hover at ${Math.round(/** @type {number} */ (x) - cell.left)},${Math.round(/** @type {number} */ (y) - cell.top)}`, true)
+          }
+          await page.keyboard.press('Escape')
+          await step('Escape under the pointer', false)
+          await page.mouse.move(4, 4)
+          await step('the pointer gone', false)
+          // By keyboard: Tab from the Run select until the cell has the focus.
+          await page.locator('[data-control="table"]').focus()
+          let reached = false
+          for (let i = 0; i < 60 && !reached; i++) {
+            await page.keyboard.press('Tab')
+            reached = await face.evaluate((e) => e === document.activeElement)
+          }
+          if (!reached) badOpen.push(`${name}: Tab never reached it`)
+          const t = await step('focus', true)
+          const ring = await face.evaluate((e) => getComputedStyle(e).outlineStyle)
+          if (ring !== 'solid') badOpen.push(`${name}: focus ring ${ring}`)
+          await page.keyboard.press('Escape')
+          await step('Escape with the focus', false)
+          if (!(await face.evaluate((e) => e === document.activeElement))) badOpen.push(`${name}: Escape took the focus`)
+
+          const drawn = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id))
+          const own = drawn.find((/** @type {any} */ x) => x.id === r.gridRun)
+          const other = oracle.gridOtherOf(own, drawn)
+          const pair = other ? [own, other] : [own]
+          const files2 = await Promise.all(pair.map((x) => servedRun(x.id)))
+          const wantRows = METRICS[task].map((y) => ({ id: y, strong: y === r.y, values: files2.map((f) => oracle.figure(oracle.poolCellOf(f, { task, len, batch: r.batch, conc, y }).value)) }))
+          if (JSON.stringify(t.rows.map(({ id, strong, values }) => ({ id, strong, values }))) !== JSON.stringify(wantRows)) badWords.push(`${name}: ${JSON.stringify(t.rows)}, wanted ${JSON.stringify(wantRows)}`)
+          if (t.rows.some((x) => (Number(x.weight) > 400) !== x.strong)) badWords.push(`${name}: weights ${JSON.stringify(t.rows.map((x) => [x.id, x.weight]))}`)
+          const request = task === 'rerank' ? `${r.batch} documents / query` : r.batch === 1 ? '1 text / request' : `${r.batch} texts / request`
+          if (t.head !== `ISL ${len}, b${conc}, ${request}`) badWords.push(`${name}: head ${t.head}`)
+          const listed = await page.evaluate((ids) => ids.map((id) => getComputedStyle(/** @type {Element} */ (document.querySelector(`.run-list-row[data-run="${id}"] .series-swatch`))).backgroundColor), pair.map((x) => x.id))
+          if (JSON.stringify(t.runs.map((x) => x.colour)) !== JSON.stringify(listed)) badWords.push(`${name}: swatches ${JSON.stringify(t.runs)}, the run list's ${listed}`)
+          const facts2 = files2.map((f) => oracle.poolCellOf(f, { task, len, batch: r.batch, conc, y: r.y }))
+          const wantNotes = facts2.flatMap((c, i) => {
+            const who = i ? t.runs[i]?.name : undefined
+            const server = who ? `The ${who} server` : 'The server'
+            return [
+              ...(c.kind === 'none' ? [`${who} was not measured here.`] : []),
+              ...(c.kind === 'failed' ? [`${who ? `${who} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),
+              ...(c.fellTo === undefined ? [] : [`${server} answered ${oracle.figure(c.fellTo)} of the ${conc} requests sent each second.`]),
+              ...(c.cutTo === undefined ? [] : [`${server} cut each text to ${c.cutTo} tokens.`]),
+            ]
+          })
+          if (JSON.stringify(t.notes) !== JSON.stringify(wantNotes)) badWords.push(`${name}: notes ${JSON.stringify(t.notes)}, wanted ${JSON.stringify(wantNotes)}`)
+          // What a screen reader is told: the cell's words as its name, and every figure and run in its description.
+          if (!t.named || !t.described.startsWith(`${t.head}.`) || t.described.lastIndexOf(t.head) !== 0 || !t.runs.every((x) => t.described.includes(x.name ?? '')) || !wantRows.every((x) => x.values.every((v) => v === '—' || t.described.includes(v)))) badWords.push(`${name}: said "${t.named}" and "${t.described}"`)
+          read += wantRows.length * pair.length
+          if (shots) {
+            await page.keyboard.press('Shift+Tab')
+            await page.keyboard.press('Tab')
+            await page.waitForTimeout(350)
+            await page.screenshot({ path: join(shots, `explorer-tip-${what.replace(/\W+/g, '-')}-${width}.png`) })
+          }
+          await page.close()
+        }
+      }
+      verdict('tip opens on hover, anywhere in the cell, and on focus; closes on Escape and when the pointer leaves; the focus stays', !badOpen.length, badOpen.length ? badOpen : { cells: cells.length * 2 })
+      verdict('tip never covers its own cell, and stays in the window', !badPlace.length, badPlace.length ? badPlace : { cells: cells.length * 2 })
+      verdict('tip every figure of both runs is the served file\'s, each run under its line\'s colour, the chart\'s metric in the stronger weight, a sentence for each mark; its description says the same', !badWords.length && read > 0, badWords.length ? badWords : { figures: read })
+    }
+
+    // ---- columns ------------------------------------------------------------------------------------------------------
+    if (parts.includes('columns')) {
+      const hashes = set === 'six' ? ['#explorer?task=embedding&model=s8-embed', '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding', '#explorer?task=rerank']
+      /** @type {unknown[]} */
+      const bad = []
+      /** @type {Record<string, unknown>} */
+      const saw = {}
+      for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]]) {
+        for (const hash of hashes) {
+          const page = await open(hash, w, h)
+          const seen = await page.evaluate(() => {
+            const table = /** @type {HTMLElement} */ (document.querySelector('[data-pool-grid] table'))
+            const box = /** @type {HTMLElement} */ (table.closest('[data-slot="table-container"]'))
+            const card = /** @type {HTMLElement} */ (table.closest('[data-slot="card"]')).getBoundingClientRect()
+            box.scrollLeft = box.scrollWidth
+            const heads = [...table.querySelectorAll('thead th')].map((t) => t.getBoundingClientRect())
+            const last = /** @type {DOMRect} */ (heads[heads.length - 1])
+            const cut = [...table.querySelectorAll('[data-line], th')].filter((e) => {
+              const td = /** @type {Element} */ (e.closest('td, th')).getBoundingClientRect()
+              const b = e.getBoundingClientRect()
+              return b.left < td.left - 0.5 || b.right > td.right + 0.5 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'
+            })
+            return {
+              widths: heads.slice(1).map((b) => Math.round(b.width * 10) / 10),
+              overflows: box.scrollWidth > box.clientWidth,
+              reached: last.right <= box.getBoundingClientRect().right + 0.5 && last.right <= card.right,
+              named: box.getAttribute('aria-label') ?? '',
+              tabStop: box.getAttribute('tabindex') === '0',
+              cut: cut.map((e) => e.textContent),
+              page: document.documentElement.scrollWidth <= innerWidth,
+            }
+          })
+          saw[`${hash.slice(15, 60)} ${w}`] = { ...seen, widths: `${seen.widths.length} of ${seen.widths[0]}` }
+          const one = Math.max(...seen.widths) - Math.min(...seen.widths) <= 0.2
+          const region = seen.overflows ? seen.named === 'Every length × concurrency' && seen.tabStop : !seen.named && !seen.tabStop
+          if (!one || !seen.reached || !region || seen.cut.length || !seen.page || (w === 1440 && seen.overflows)) bad.push({ at: `${hash} ${w}`, ...seen })
+          await page.close()
+        }
+      }
+      verdict('columns every concurrency is one width and nothing is cut in its cell; the last is inside the card, or its scroll box, which is named and a tab stop only while it scrolls', !bad.length, bad.length ? bad : saw)
+    }
+
+    // ---- run ----------------------------------------------------------------------------------------------------------
+    if (parts.includes('run')) {
+      const hashes = set === 'six' ? ['#explorer?task=embedding&model=s8-embed', '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding', '#explorer?task=rerank']
+      /** @type {unknown[]} */
+      const bad = []
+      /** @type {unknown[]} */
+      const cut = []
+      /** @type {unknown[]} */
+      const brand = []
+      let choices = 0
+      let brandSwatches = 0
+      for (const [w, h] of [[1440, 900], [1280, 720]]) {
+        for (const hash of hashes) {
+          const page = await open(hash, w, h)
+          const drawn = (await facts(page)).drawn
+          const lines = await page.evaluate((ids) => ids.map((/** @type {string} */ id) => getComputedStyle(/** @type {Element} */ (document.querySelector(`.run-list-row[data-run="${id}"] .series-swatch`))).backgroundColor), drawn)
+          /** @type {string | undefined} */
+          let width
+          for (let i = 0; i < drawn.length; i++) {
+            const trigger = page.locator('[data-control="table"]')
+            const before = await at(page)
+            await trigger.scrollIntoViewIfNeeded()
+            await trigger.click()
+            const items = page.getByRole('listbox', { name: 'Run', exact: true }).getByRole('option')
+            await items.first().waitFor({ state: 'visible' })
+            const colours = await items.evaluateAll((all) => all.map((o) => getComputedStyle(/** @type {Element} */ (o.querySelector('.series-swatch'))).backgroundColor))
+            if (JSON.stringify(colours) !== JSON.stringify(lines)) bad.push({ at: `${hash} ${w}`, items: colours, lines })
+            if (shots && !i) await page.screenshot({ path: join(shots, `explorer-run-select-${set}-${w}.png`) })
+            await items.nth(i).click()
+            await page.waitForTimeout(250)
+            await settle(page)
+            const seen = await trigger.evaluate((t) => {
+              const value = /** @type {HTMLElement} */ (t.querySelector('[data-slot="select-value"]'))
+              const range = document.createRange()
+              range.selectNodeContents(value)
+              return {
+                text: value.textContent ?? '',
+                cut: value.scrollWidth > value.clientWidth || range.getBoundingClientRect().width > value.getBoundingClientRect().width + 0.5,
+                colour: getComputedStyle(/** @type {Element} */ (t.querySelector('.series-swatch'))).backgroundColor,
+                width: `${t.getBoundingClientRect().width}`,
+                focused: t === document.activeElement,
+              }
+            })
+            const after = await at(page)
+            const grid = await page.evaluate(() => JSON.parse(document.querySelector('[data-pool-grid]')?.getAttribute('data-grid-facts') ?? '{}').run)
+            width ??= seen.width
+            choices++
+            if (seen.cut) cut.push({ at: `${hash} ${w}`, text: seen.text })
+            const asked = query(after.hash).table
+            if (seen.colour !== lines[i] || grid !== drawn[i] || (i > 0 && asked !== drawn[i]) || after.length !== before.length || seen.width !== width || !seen.focused) bad.push({ at: `${hash} ${w}`, run: drawn[i], grid, asked, added: after.length - before.length, line: lines[i], ...seen })
+            // The brand colours, on nothing in the card but a swatch.
+            const inBrand = await page.evaluate(() => {
+              const card = /** @type {Element} */ (document.querySelector('[data-pool-grid]')?.closest('[data-slot="card"]'))
+              const probe = document.createElement('span')
+              card.append(probe)
+              const brands = ['--ui-color-brand', '--ui-color-accent', '--ui-color-chart-brand', '--ui-color-chart-brand-second', '--ui-color-brand-hover'].map((t) => {
+                probe.style.color = `var(${t})`
+                return getComputedStyle(probe).color
+              })
+              probe.remove()
+              const other = []
+              let swatches = 0
+              for (const e of card.querySelectorAll('*')) {
+                const cs = getComputedStyle(e)
+                const painted = [cs.color, cs.backgroundColor, ...['Top', 'Right', 'Bottom', 'Left'].filter((s) => cs.getPropertyValue(`border-${s.toLowerCase()}-style`) !== 'none').map((s) => cs.getPropertyValue(`border-${s.toLowerCase()}-color`)), ...(cs.outlineStyle === 'none' ? [] : [cs.outlineColor])]
+                if (!painted.some((c) => brands.includes(c))) continue
+                if (e.classList.contains('series-swatch')) swatches++
+                else other.push(`${e.tagName} ${e.className}`)
+              }
+              return { other, swatches }
+            })
+            brandSwatches += inBrand.swatches
+            if (inBrand.other.length) brand.push({ at: `${hash} ${w}`, ...inBrand })
+          }
+          // The last run chosen survives a reload; unticked, the grid falls back to the first drawn.
+          const last = drawn[drawn.length - 1]
+          const again = await reload(page)
+          if (again.gridRun !== last) bad.push({ at: `${hash} ${w}`, reloaded: again.gridRun, wanted: last })
+          if (drawn.length > 1) {
+            await tick(page, last)
+            const f = await facts(page)
+            if (f.gridRun !== drawn[0] || f.drawn.includes(last)) bad.push({ at: `${hash} ${w}`, unticked: last, gridRun: f.gridRun, wanted: drawn[0] })
+          }
+          await page.close()
+        }
+      }
+      verdict('run the Run select shows each drawn run by its line\'s swatch, open and closed; choosing one turns the grid to it in place, adds no Back step, survives a reload, and falls back to the first drawn run once unticked', !bad.length && choices > 0, bad.length ? bad : { choices })
+      verdict('run no run\'s name is cut in the closed select at 1440 or 1280', !cut.length && choices > 0, cut.length ? cut : { choices })
+      verdict('run no brand colour in the grid card but a swatch', !brand.length && brandSwatches > 0, brand.length ? brand : { brandSwatches })
+    }
+
     // ---- limit --------------------------------------------------------------------------------------------------------
     if (parts.includes('limit')) {
       /** @type {string[]} */
@@ -596,7 +962,7 @@ await run(async () => {
             const page = await open(`#explorer?task=${task}&y=${y}&eslo=${eslo}`)
             const f = await blob(page)
             const seen = await page.evaluate(() => {
-              const bar = document.querySelector('[role="toolbar"]')
+              const bar = document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
               const svg = /** @type {SVGSVGElement} */ (document.querySelector('[data-pool-chart] svg'))
               const axis = [...svg.querySelectorAll('.ui-pareto-chart-tick')].map((t) => ({ text: t.textContent ?? '', x: Number(t.getAttribute('x')), y: Number(t.getAttribute('y')) }))
               const box = svg.getBoundingClientRect()
@@ -650,7 +1016,7 @@ await run(async () => {
       await field.press('Enter')
       await settle(page)
       const cleared = await at(page)
-      await page.locator('[role="toolbar"]').getByRole('button', { name: 'Increase' }).click()
+      await page.locator('[role="toolbar"][aria-label="Chart controls"]').getByRole('button', { name: 'Increase' }).click()
       await settle(page)
       const stepped = query((await at(page)).hash).eslo
       verdict('limit a typed limit replaces the entry and survives a reload; emptying the field removes it; + starts it at 0.01',
@@ -666,7 +1032,7 @@ await run(async () => {
       let ok = true
       for (const [task, y, eslo, width] of /** @type {const} */ ([['embedding', 'tok', '', 1440], ['embedding', 'tok', '', 1280], ['embedding', 'e2el50', '&eslo=0.02', 1440], ['rerank', 'seq', '', 1440], ['rerank', 'e2el99', '', 1280]])) {
         const page = await open(`#explorer?task=${task}&y=${y}${eslo}`, width)
-        await page.locator('[role="toolbar"] [role="combobox"]').focus()
+        await page.locator('[role="toolbar"][aria-label="Chart controls"] [role="combobox"]').focus()
         let reached = false
         for (let i = 0; i < 12 && !reached; i++) {
           await page.keyboard.press('Tab')

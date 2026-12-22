@@ -23,12 +23,14 @@ export interface PanelProps {
   // busy, so it lets go.
   busy?: boolean
   children: ReactNode
+  // A marker the checks read on the card's content, such as data-second-card (Explorer's card under the chart).
+  [data: `data-${string}`]: string | undefined
 }
 
 // One titled block of a page: a card whose title is a level-2 heading at 16 px (the kit's subhead), in both looks
 // (layout B2, L4). CardTitle is a <div>, so the heading goes inside it. A chart inside draws on the card's fill: the
 // kit's Card hands it on as --ui-chart-surface, so its markers' rings match with no rule here (L3).
-export function Panel({ title, description, action, note, bar, raised = false, busy = false, children }: PanelProps): React.JSX.Element {
+export function Panel({ title, description, action, note, bar, raised = false, busy = false, children, ...data }: PanelProps): React.JSX.Element {
   const kept = useKeptHeight<HTMLDivElement>(busy)
   return (
     <Card ref={kept} variant={raised ? 'default' : 'plain'}>
@@ -45,7 +47,7 @@ export function Panel({ title, description, action, note, bar, raised = false, b
         {note}
         {action !== undefined && <CardAction>{action}</CardAction>}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent {...data}>{children}</CardContent>
     </Card>
   )
 }

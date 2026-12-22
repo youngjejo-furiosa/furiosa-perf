@@ -49,6 +49,24 @@ export function failReason(p: Point): string | undefined {
   return v === undefined || v === null || v === '' ? undefined : String(v)
 }
 
+// The server cut the text (D160; embed.js:111): it counted tokens, and fewer than 90 % of the input length. The rounded
+// count; undefined where it did not, or where it reports none (Rerank). Read on a failed point too.
+export const TRUNCATED_UNDER = 0.9
+export function truncatedTo(p: Point): number | undefined {
+  const counted = num(p.tokText)
+  return counted > 0 && counted < num(p.isl) * TRUNCATED_UNDER ? Math.round(counted) : undefined
+}
+
+// The server fell behind the rate sent (D160; embed.js:134): only on Embedding at one text per request, where each user
+// sends one request per second, when it answered some and under 90 % of them. Read on a failed point too.
+export const MISSED_UNDER = 0.9
+export function missedLoad(p: Point, task: TaskId): { achieved: number; sent: number } | undefined {
+  if (task !== 'embedding' || num(p.batch) !== 1) return undefined
+  const achieved = num(p.reqps)
+  const sent = num(p.conc)
+  return achieved > 0 && achieved < sent * MISSED_UNDER ? { achieved, sent } : undefined
+}
+
 // The point at one length, request and concurrency: of two records of one, the first is read (D160).
 export function pointAt(points: readonly Point[], at: { len: number; batch: number; conc: number }): Point | undefined {
   return points.find((p) => Number(p.isl) === at.len && Number(p.batch) === at.batch && Number(p.conc) === at.conc)

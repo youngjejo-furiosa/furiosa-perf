@@ -208,9 +208,10 @@ export function poolingView(s: PoolingScenario, loaded: ReadonlyMap<string, Load
   return { ...s, concs: sortedSet(concs) }
 }
 
-export type PoolingKey = 'task' | 'model' | 'batch' | 'len' | 'y'
+export type PoolingKey = 'task' | 'model' | 'batch' | 'len' | 'y' | 'table'
 
-// What a control writes (D152): Model, the request and the length add a Back step; Task and the metric replace. A
+// What a control writes (D152): Model, the request and the length add a Back step; Task, the metric and
+// the grid's run (`table`) replace. A
 // change of task or model removes the ticks (`on`, and Text's reference `vs` with them: D41) and leaves `view`. What is
 // already shown, or a value the control does not offer, writes nothing. A tick and "Newest only" are Text's
 // (run-list.ts tickPatch, newestPatch).
@@ -226,6 +227,8 @@ export function poolingPatch(s: PoolingScenario, key: PoolingKey, value: string 
       return Number(value) === s.len || !s.lens.includes(Number(value)) ? undefined : { patch: { len: Number(value) }, history: 'push' }
     case 'y':
       return value === s.metric.id || !s.metrics.some((m) => m.id === value) ? undefined : { patch: { y: String(value) }, history: 'replace' }
+    case 'table':
+      return value === s.gridRun?.id || !s.drawn.some((r) => r.id === value) ? undefined : { patch: { table: String(value) }, history: 'replace' }
   }
 }
 

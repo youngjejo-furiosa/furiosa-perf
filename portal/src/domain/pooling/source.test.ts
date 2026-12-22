@@ -3,14 +3,17 @@
 // The expected values come from source-oracle.testing.ts (poolingSelectionOf), never from pooling/state.ts.
 //
 // Then the chart (task 3), on every model, request, length and metric of both sets: the values of every line, its
-// colour, the sentences under it and the method note, against the run files the site serves.
+// colour, the sentences under it and the method note, against the run files the site serves. Then the grid (task 4), on
+// the same states with every drawn run as its run: each cell, and each cell's tooltip.
 import { describe, expect, it } from 'vitest'
 import { decodeRunFile } from '../../data/point'
 import type { RunFile, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/pooling-index.sample.json'
 import files from '../../data/samples/pooling-runs.sample.json'
-import { agree, poolColoursOf, poolCurveOf, POOL_METRIC_FACTS, poolFailuresOf, poolingSelectionOf, poolNoteFactsOf, sameLines, type ServedRun } from '../source-oracle.testing'
+import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, POOL_METRIC_FACTS, poolFailuresOf, poolingSelectionOf, poolNoteFactsOf, sameLines, type ServedRun } from '../source-oracle.testing'
+import { swatchColor } from '../explorer/series'
 import { poolChart, poolChartFacts, poolLines } from './chart'
+import { cellTip, poolGrid, poolGridFacts } from './grid'
 import { poolingView, readPooling, resolvePooling } from './state'
 import { poolCaption, poolMethod } from './words'
 
@@ -62,10 +65,13 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
       })
     }),
   )
-  const drawn = (settings: Record<string, string>) => {
+  const viewOf = (settings: Record<string, string>) => {
     const s = resolvePooling(index, readPooling(settings))
     if (!s) throw new Error(JSON.stringify(settings))
-    const v = poolingView(s, loaded)
+    return poolingView(s, loaded)
+  }
+  const drawn = (settings: Record<string, string>) => {
+    const v = viewOf(settings)
     const lines = poolLines(v, loaded)
     const chart = poolChart(v, lines, loaded)
     return { v, lines, chart, facts: poolChartFacts(v, lines, chart), caption: poolCaption(v, lines, loaded, index.generated) }
@@ -151,4 +157,119 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         expect(text.join(' '), said).not.toMatch(/·|query rows/)
       }
   })
+
+  // ---- the grid (task 4) ---------------------------------------------------------------------------------------------------
+  const seen = { states: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, failed: 0, failedMarked: 0, none: 0, wholeRows: 0, tips: 0, figures: 0, sentences: 0 }
+  // A figure as the page writes it: grouped from 1,000, fewer decimals the larger it is.
+  const written = (v: number | null) => {
+    if (v === null) return '—'
+    if (v === 0) return '0'
+    if (v >= 1000 || Number.isInteger(v)) return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(v)
+    return v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : v >= 1 ? 2 : 3)
+  }
+  it('the grid: every cell’s value, marks, reason and multiple are the served points’, for every run as the grid’s, on every metric', () => {
+    for (const at of states)
+      for (const y of metricsOf(at.task))
+        for (const run of viewOf(at).drawn) {
+          const v = viewOf({ ...at, y, table: run.id })
+          const grid = poolGrid(v, loaded)
+          if (!grid) throw new Error('no grid')
+          const f = poolGridFacts(v, grid)
+          const said = JSON.stringify({ ...at, y, table: run.id })
+          const batch = Number(at.batch)
+          const file = served[run.id] as ServedRun
+          const other = gridOtherOf(run, v.drawn)
+          const otherFile = other && (served[other.id] as ServedRun)
+          expect([f.run, f.against], said).toEqual([run.id, other?.id ?? null])
+          expect(f.concs, said).toEqual(poolConcurrenciesOf(v.drawn.map((r) => served[r.id] as ServedRun), batch))
+          expect(grid.heads, said).toEqual(f.concs.map((c) => `b${c}`))
+          expect(grid.rows.map((r) => r.label), said).toEqual(v.lens.map((l) => `${l}`))
+          expect(f.rows.filter((r) => r.selected).map((r) => r.len), said).toEqual([Number(at.len)])
+          expect(grid.note.startsWith(other ? 'Each multiple is ' : 'No run of another hardware'), said).toBe(true)
+          seen.states++
+          f.rows.forEach((row, ri) => {
+            const wants = row.cells.map((c) => poolCellOf(file, { task: at.task, len: row.len, batch, conc: c.conc, y }))
+            row.cells.forEach((c, i) => {
+              const want = wants[i] as (typeof wants)[number]
+              const where = `${said} ISL ${row.len} b${c.conc}`
+              expect(c.kind, where).toBe(want.kind)
+              expect(c.v === want.value || agree(c.v as number, want.value as number), `${where}: ${c.v}, source ${want.value}`).toBe(true)
+              expect([c.reason ?? undefined, c.truncated ?? undefined, c.missed?.[0]], where).toEqual([want.reason, want.cutTo, want.fellTo])
+              if (c.missed) expect(c.missed[1], where).toBe(c.conc)
+              const over = otherFile ? poolCellOf(otherFile, { task: at.task, len: row.len, batch, conc: c.conc, y }).value : null
+              const k = gridMultipleOf(want.value, over, y)
+              expect(c.k === k || agree(c.k as number, k as number), `${where}: ${c.k}×, source ${k}`).toBe(true)
+              const cell = grid.rows[ri]?.cells[i]
+              if (cell?.kind === 'value') {
+                expect(cell.text, where).toBe(written(want.value))
+                expect(cell.multiple?.text, where).toBe(k === null ? undefined : `${k.toFixed(2)}×`)
+                expect(cell.multiple?.below ?? false, where).toBe(k !== null && Number(k.toFixed(2)) < 1)
+              }
+              if (cell && cell.kind !== 'none') {
+                expect(cell.truncated?.text, where).toBe(want.cutTo === undefined ? undefined : `↓${want.cutTo} tok`)
+                expect(cell.missed?.text, where).toBe(want.fellTo === undefined ? undefined : `${written(want.fellTo)} RPS`)
+              }
+              seen.cells++
+              if (k !== null) seen.multiples++
+              if (want.cutTo !== undefined) seen.truncated++
+              if (want.fellTo !== undefined) seen.missed++
+              if (want.kind === 'failed') seen.failed++
+              if (want.kind === 'failed' && (want.cutTo ?? want.fellTo) !== undefined) seen.failedMarked++
+              if (want.kind === 'none') seen.none++
+            })
+            const whole = wants.every((w) => w.kind === 'failed' && w.cutTo === undefined && w.fellTo === undefined && w.reason === wants[0]?.reason)
+            const reason = wants[0]?.reason
+            expect(row.failedWhole, `${said} ISL ${row.len}`).toBe(whole ? `Failed at every concurrency${reason ? `: ${reason.replace(/\.$/, '')}` : ''}.` : null)
+            if (whole) seen.wholeRows++
+          })
+        }
+    expect(seen.multiples).toBeGreaterThan(100)
+    expect(seen.truncated).toBeGreaterThan(0)
+    expect(seen.wholeRows).toBeGreaterThan(0)
+    if (name === 'six') expect(Math.min(seen.missed, seen.failedMarked, seen.none)).toBeGreaterThan(0)
+  }, 30_000)
+
+  it('the tooltip: every figure of both runs for every cell, and each mark’s sentence', () => {
+    for (const at of states)
+      for (const run of viewOf(at).drawn) {
+        const v = viewOf({ ...at, table: run.id })
+        const batch = Number(at.batch)
+        const other = gridOtherOf(run, v.drawn)
+        const pair = other ? [run, other] : [run]
+        for (const len of v.lens)
+          for (const conc of poolConcurrenciesOf(v.drawn.map((r) => served[r.id] as ServedRun), batch)) {
+            const tip = cellTip(v, loaded, { len, conc })
+            const where = `${JSON.stringify({ ...at, table: run.id })} ISL ${len} b${conc}`
+            const facts = pair.map((r) => (y: string) => poolCellOf(served[r.id] as ServedRun, { task: at.task, len, batch, conc, y }))
+            if (facts[0]?.('tok').kind === 'none') {
+              expect(tip, where).toBeUndefined()
+              continue
+            }
+            const words = at.task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
+            expect(tip?.head, where).toBe(`ISL ${len}, b${conc}, ${words}`)
+            expect(tip?.rows, where).toEqual(
+              metricsOf(at.task).map((y) => ({ id: y, label: POOL_METRIC_FACTS[y]?.name, values: facts.map((f) => written(f(y).value)), strong: y === v.metric.id })),
+            )
+            const colours = poolColoursOf(v.drawn)
+            const names = tip?.runs.map((r) => r.name) ?? []
+            expect(tip?.runs.map((r) => swatchColor(r.identity)), where).toEqual(pair.map((r) => colours[v.drawn.indexOf(r)]))
+            const notes = facts.flatMap((f, i) => {
+              const c = f('tok')
+              const who = i ? names[i] : undefined
+              const server = who ? `The ${who} server` : 'The server'
+              return [
+                ...(c.kind === 'none' ? [`${who} was not measured here.`] : []),
+                ...(c.kind === 'failed' ? [`${who ? `${who} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),
+                ...(c.fellTo === undefined ? [] : [`${server} answered ${written(c.fellTo)} of the ${conc} requests sent each second.`]),
+                ...(c.cutTo === undefined ? [] : [`${server} cut each text to ${c.cutTo} tokens.`]),
+              ]
+            })
+            expect(tip?.notes, where).toEqual(notes)
+            seen.tips++
+            seen.figures += (tip?.rows.length ?? 0) * pair.length
+            seen.sentences += notes.length
+          }
+      }
+    expect(seen.tips).toBeGreaterThan(50)
+  }, 30_000)
 })

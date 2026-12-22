@@ -1,6 +1,0 @@
-/* ui-kit-gap: the grid card's stand-in line (slice 8 task 4 draws the grid). */
-.pooling-grid-stand-in {
-  margin: 0;
-  font: var(--ui-text-body);
-  color: var(--ui-color-foreground-muted);
-}
