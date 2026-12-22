@@ -8,8 +8,10 @@
 // its arrows and per-batch verdicts hold the drawing to the same objects, so source → domain here and domain → drawing
 // there make the chain.
 //
-// Not held here, and kept in the tests that compare with the old page: the order of the rows, what Show keeps, "more",
-// the empty line, and which tile is picked (grid.test.ts, batches.test.ts, state.test.ts).
+// Not held here, and kept in the tests that compare with the old page: the order of the rows, what Show keeps, "more"
+// and the empty line (grid.test.ts, batches.test.ts, state.test.ts). The shape and the picked tile are worked out here
+// from the address (tooling 4; slice 6 review #14): the shape by the oracle, the pick by `pickOf` below, whose only
+// input from the domain is the rows shown, in their order.
 import { describe, expect, it } from 'vitest'
 import type { Point, RunSummary } from '../../data/types'
 import type { RawSettings } from '../../settings/types'
@@ -66,7 +68,7 @@ interface Case {
 function caseOf(label: string, set: SetName, settings: RawSettings): Case {
   const s = resolveReleases(SETS[set].index, SETS[set].featured, readReleases(settings), settings)
   const grid = releaseGrid(s, loadedFor(set, s.toLoad))
-  return { label, set, settings, s, grid, x: sourceOf(set, settings, s.shape) }
+  return { label, set, settings, s, grid, x: sourceOf(set, settings) }
 }
 // Each address once (a {fallback} link repeats its asked address); a link's captured facts are never read.
 const CASES: Case[] = []
@@ -104,10 +106,19 @@ function family(check: (c: Case, same: (fact: string, got: unknown, want: unknow
 // How many facts each family compared, for the coverage test at the end.
 const COMPARED: Record<string, number> = {}
 const rowOf = (c: Case, key: string) => c.grid.ranked.find((r) => r.key === key)
+// The row a per-batch body charts (D142; releases-7-11 plan, task 9: "A `pick` not among the tiles shows the first"):
+// the address's `pick` when it names a tile, else the first tile. The tiles are the rows shown, in their order (held to
+// the old page by grid.test.ts and parity); the body's own pick is never read here.
+const pickOf = (c: Case): string | undefined => {
+  const asked = Object.hasOwn(c.settings, 'pick') ? c.settings.pick : undefined
+  const tiles = c.grid.rows.map((r) => r.key)
+  return asked !== undefined && tiles.includes(asked) ? asked : tiles[0]
+}
 
 describe('Releases against the source data: every reference address of both sets', () => {
   it('values: every run loaded gives its value at the shape, and each cell its run, value and bound (12 significant digits)', () => {
     const { found, compared } = family((c, same, near) => {
+      same('the shape', c.s.shape, c.x.shape)
       same('the runs loaded', [...c.grid.values.keys()].sort(), [...c.x.values.keys()].sort())
       for (const [id, want] of c.x.values) {
         const got = c.grid.values.get(id)
@@ -243,7 +254,8 @@ describe('Releases against the source data: every reference address of both sets
       const releases = ` furiosa-llm releases ${x.versions.join(', ')}.`
       let two: string[] = []
       if (x.view === 'per-batch') {
-        const row = body ? x.rows.get(body.pick) : undefined
+        const pick = pickOf(c)
+        const row = pick === undefined ? undefined : x.rows.get(pick)
         if (row) two = [`Each batch's multiple is ${row.total.last} over ${row.total.first}.${x.m.higher ? '' : ' Lower is better.'}`]
       } else if (shown) two = [x.view === 'arrows' ? `Each arrow runs from the first release that measured the model to the newest.${releases}` : `▲ better, ▼ worse than the previous release that measured the model.${releases}`]
       same('the caption', words.caption, [one, ...two])
@@ -310,7 +322,9 @@ describe('Releases against the source data: every reference address of both sets
         same(`${t.id}: title, line and figure`, [t.title, t.line, t.figure?.shown, t.figure?.dimmed], [row.model, `RNGD ×${row.n} · ${row.measured.map(x.name).join(', ')}`, multipleWords(row.total.k, x.m.higher), bandOf(row.total.k) === 'inside'])
         near(`${t.id}: Total`, t.total, row.total.k)
       }
-      const row = x.rows.get(body?.pick ?? '') as Row
+      const pick = pickOf(c) as string
+      same('the pick: the address\'s when it names a tile, else the first tile', body?.pick, pick)
+      const row = x.rows.get(pick) as Row
       const b = body?.bars
       const versions = [...row.measured].reverse()
       const drawn = versions.map((v) => {
@@ -382,6 +396,16 @@ describe('the source-data checks cover the cases', () => {
     expect(CASES.some((c) => c.x.heads.some((h) => h.added.length > 0))).toBe(true)
     expect(CASES.some((c) => c.x.m.perBatch && c.x.rows.size > 0)).toBe(true)
   })
+  it('the shape and the pick worked out here reach each branch: a shape as asked, 1024/1024, the first offered; a pick naming a tile past the first, and the first tile for none or one not shown (tooling 4)', () => {
+    const asked = (c: Case, key: string) => (Object.hasOwn(c.settings, key) ? c.settings[key] : undefined)
+    expect(CASES.some((c) => c.x.shape !== undefined && c.x.shape === asked(c, 'scen') && c.x.shape !== '1024/1024')).toBe(true)
+    expect(CASES.some((c) => c.x.shape === '1024/1024' && asked(c, 'scen') !== '1024/1024')).toBe(true)
+    expect(CASES.some((c) => c.x.shape !== undefined && c.x.shape !== asked(c, 'scen') && c.x.shape !== '1024/1024')).toBe(true)
+    const tiles = CASES.filter((c) => c.x.view === 'per-batch' && c.grid.rows.length > 1)
+    expect(tiles.some((c) => pickOf(c) === asked(c, 'pick') && pickOf(c) !== c.grid.rows[0]?.key)).toBe(true)
+    expect(tiles.some((c) => asked(c, 'pick') === undefined)).toBe(true)
+    expect(tiles.some((c) => asked(c, 'pick') !== undefined && pickOf(c) !== asked(c, 'pick'))).toBe(true)
+  })
   it('device counts: every count of the main set, all, one not measured, and dev=04', () => {
     const asked = new Set(CASES.map((c) => c.settings.dev))
     for (const d of ['2', '4', '8', 'all', '16', '04']) expect(asked.has(d), d).toBe(true)
@@ -390,8 +414,10 @@ describe('the source-data checks cover the cases', () => {
 })
 // The number of addresses of each set (tests/links/releases*.txt, each once); changed only with the link lists.
 // The facts each family compared over every address; set from a run, changed only with a reason.
+// Tooling 4 added two: 'values' one per address for the shape (113), 'per-batch' one per per-batch address with a row
+// shown for the pick (33).
 const FACTS: Record<string, number> = {
-  values: 33302,
+  values: 33415,
   precision: 9970,
   steps: 14955,
   'spoken labels': 7448,
@@ -402,7 +428,7 @@ const FACTS: Record<string, number> = {
   captions: 113,
   notes: 113,
   'axis ticks': 2500,
-  'per-batch': 2701,
+  'per-batch': 2734,
 }
 const MAIN_ADDRESSES = 82
 const SIX_ADDRESSES = 31

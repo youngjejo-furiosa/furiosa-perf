@@ -203,7 +203,7 @@ function arrowsOf(l: ReleasesLink): { arrows: Arrows; applied: string | undefine
   const settings = l.tags.arrows ? l.settings : { ...l.settings, view: 'arrows' }
   const s = resolveReleases(SETS[l.set].index, SETS[l.set].featured, readReleases(settings), settings)
   const grid = releaseGrid(s, loadedFor(l.set, s.toLoad))
-  return { arrows: arrowRows(grid, s.metric.higher), applied: s.view.applied, sort: s.sort.applied, x: sourceOf(l.set, settings, s.shape) }
+  return { arrows: arrowRows(grid, s.metric.higher), applied: s.view.applied, sort: s.sort.applied, x: sourceOf(l.set, settings) }
 }
 
 describe('every reference link ranked by Total: the arrows equal the oracle\'s places from the source data\'s values', () => {

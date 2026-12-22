@@ -5,8 +5,9 @@
 // never opened): only the addresses, the featured files and the runs.
 //
 // Taken from the page, as control and selection facts held elsewhere (pick.test.ts, state.test.ts, links.test.ts): the
-// scenario (task, shape, metric, the platforms compared, the count each side is read at, the pool of runs) and the order
-// of the rows. Everything drawn from those runs is worked out here.
+// scenario (task, shape, metric, the platforms compared, the Devices rule applied, the pool of runs) and the order of
+// the rows. The count each side is read at is worked out here from the pool (tooling 4; slice 6 review #14: `sideCounts`,
+// not pick.ts), and so is everything drawn from those runs.
 import { describe, expect, it } from 'vitest'
 import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import {
@@ -30,7 +31,6 @@ import {
   type SourceMetric,
   type Valued,
 } from '../source-oracle.testing'
-import { compareRuns } from './pick'
 import { featuredCount, perBatchBody, rankedBarRows } from './page'
 import { rank, type Ranking } from './rank'
 import { LINKS, INDEX, sampleFile } from './summary.testing'
@@ -95,6 +95,41 @@ const ratioOf = (c: Case, rngd: RunSummary, gpu: RunSummary): number | null => {
   const perBatch = c.m.perBatch ? geometricMean(c.m, c.points(gpu), gpu, c.points(rngd), rngd) : null
   const single = r !== null && g !== null && r > 0 && g > 0 ? (c.m.higher ? r / g : g / r) : null
   return perBatch ?? single
+}
+// Each model's device count per side, by the Devices rule applied, from the pool alone (the runs of every shape: D91).
+// - A count: that count on both sides.
+// - Same as RNGD (D90; summary.js:68-72): RNGD's largest count the GPU also measured, else RNGD's largest; the GPU's
+//   count nearest it by ratio, ties to the larger. A model RNGD did not measure has no RNGD count and is never ranked,
+//   so its GPU count is left out.
+// - Best per side (D90, D21; summary.js:73-77): each side's count whose run scores highest by TPS per kW at the SLO, each
+//   run scored on its own; a run with no value last, ties to the smaller count.
+function sideCounts(c: Case): Map<string, { rngd?: number; gpu?: number }> {
+  const met = new Map<string, { rngd: number[]; gpu: number[] }>()
+  for (const { run, side } of c.s.pool) {
+    const m = met.get(run.model) ?? { rngd: [], gpu: [] }
+    if (!m[side].includes(run.n)) m[side].push(run.n)
+    met.set(run.model, m)
+  }
+  const dev = c.s.dev.applied
+  const tpkw = SOURCE_METRICS.tpkw as SourceMetric
+  const best = (model: string, side: 'rngd' | 'gpu') =>
+    c.s.pool
+      .filter((p) => p.run.model === model && p.side === side)
+      .map((p) => ({ n: p.run.n, v: tpkw.value(c.points(p.run), p.run, { slo: c.slo, rackKw: c.rackKw, serverKw: c.serverKw })?.v ?? null }))
+      .sort((a, b) => Number(a.v === null) - Number(b.v === null) || (b.v ?? 0) - (a.v ?? 0) || a.n - b.n)[0]?.n
+  // How far apart two counts are by ratio: the larger over the smaller.
+  const apart = (a: number, b: number) => Math.max(a, b) / Math.min(a, b)
+  const out = new Map<string, { rngd?: number; gpu?: number }>()
+  for (const [model, m] of met) {
+    if (typeof dev === 'number') out.set(model, { rngd: dev, gpu: dev })
+    else if (dev === 'best') out.set(model, { rngd: best(model, 'rngd'), gpu: best(model, 'gpu') })
+    else {
+      const largest = [...m.rngd].sort((a, b) => b - a)
+      const rn = largest.find((n) => m.gpu.includes(n)) ?? largest[0]
+      out.set(model, { rngd: rn, gpu: rn === undefined ? undefined : [...m.gpu].sort((a, b) => apart(a, rn) - apart(b, rn) || b - a)[0] })
+    }
+  }
+  return out
 }
 const markOf = (rngd: Valued, gpu: Valued) => (rngd.ge && !gpu.ge ? '≥' : gpu.ge && !rngd.ge ? '≤' : '')
 
@@ -166,17 +201,18 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
 
   it('counts: every model with a value on both sides is ranked, and the Featured line counts the featured ones of them', () => {
     const found = family((c, same) => {
-      // Each side's run: the last of the pool at the side's count whose metric gives a value.
-      const compared = compareRuns(c.s, c.loaded)
+      // Each side's run: the last of the pool at the side's count whose metric gives a value (D91; summary.js:80-86).
+      const counts = sideCounts(c)
       const sides = new Map<string, { rngd?: string; gpu?: string }>()
       for (const { run, side } of c.s.pool) {
-        if (run.n !== compared?.counts.get(run.model)?.[side]) continue
+        if (run.n !== counts.get(run.model)?.[side]) continue
         if (!c.value(run)) continue
         sides.set(run.model, { ...sides.get(run.model), [side]: run.id })
       }
       const both = [...sides].filter(([, x]) => x.rngd && x.gpu).map(([model]) => model)
       same('the models ranked', c.ranking.ranked.map((x) => x.model).sort(), [...both].sort())
       same('the ranked total', c.ranking.total, both.length)
+      for (const x of c.ranking.ranked) same(`${x.model}: the run compared on each side, at its count`, [x.rngd.run.id, x.gpu.run.id], [sides.get(x.model)?.rngd, sides.get(x.model)?.gpu])
       const featured = both.filter((m) => c.s.featured.includes(m)).length
       same('the Featured line', featuredCount(c.s, c.ranking), c.s.show === 'featured' && both.length ? `${featured} featured model${featured === 1 ? '' : 's'} of ${both.length} ranked.` : undefined)
     })
@@ -296,13 +332,24 @@ describe('the source-data checks cover the cases', () => {
     expect(new Set(CASES.map((c) => typeof c.s.dev.applied))).toEqual(new Set(['string', 'number']))
     expect(CASES.some((c) => c.ranking.rows.some((r) => r.notes.some((n) => n.kind === 'nearest')))).toBe(true)
   })
+  it('the counts worked out here reach each rule: a count, Same as RNGD with the GPU at RNGD\'s count and at its nearest, Best per side with the two sides at different counts (tooling 4)', () => {
+    const ranked = CASES.flatMap((c) => {
+      const counts = sideCounts(c)
+      return c.ranking.ranked.map((x) => ({ dev: c.s.dev.applied, ...(counts.get(x.model) ?? {}) }))
+    })
+    expect(ranked.some((x) => typeof x.dev === 'number')).toBe(true)
+    expect(ranked.some((x) => x.dev === 'match' && x.rngd === x.gpu)).toBe(true)
+    expect(ranked.some((x) => x.dev === 'match' && x.rngd !== x.gpu)).toBe(true)
+    expect(ranked.some((x) => x.dev === 'best' && x.rngd !== x.gpu)).toBe(true)
+  })
 })
 // The facts each family compared over every address; set from a run, changed only with a reason.
 const FACTS: Record<string, number> = {
   values: 8692,
   precision: 2950,
   'spoken labels': 2950,
-  counts: 363,
+  // 363 before tooling 4, which added one fact per ranked model (2173 over every address): the run compared on each side.
+  counts: 2536,
   'device counts': 3071,
   titles: 121,
   captions: 121,

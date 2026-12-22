@@ -40,8 +40,10 @@
 //             with Metric, Sort by and Models unmoved, at 1440 and 375; the Featured line in rows exactly under
 //             Featured (Codex #16: a model at two counts is two rows; the main set has none, so page.test.ts and the six
 //             pass hold that case); "Show all models" on the line where Featured hides every row writes show=all (Codex
-//             #14), focus then on the first row; under Top 10, focus after the last step is on the first row that was
-//             not shown before (Releases task 7; plan review Codex #13), in the table and in the arrows (task 8)
+//             #14), focus then on the first row; under Top 10, "more" focused once and pressed by Enter alone until it
+//             goes, focus judged where the page left it: on the button while it stays, then on the first row the last
+//             step showed, against the rows shown just before that press (Releases task 7; plan review Codex #13;
+//             slice 6 review #12), in the table, the arrows (task 8) and the tiles (task 9)
 //   narrow    at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or
 //             the body runs past it, except inside a kit table's scroll box that is itself inside the window, named and
 //             a tab stop while it overflows, whose last cell is whole once it is scrolled to its end (Releases task 7;
@@ -85,6 +87,8 @@
 //   perbatch  as on main, on the six set's per-batch links; and the six-series chart drawing every bar at 1440 and its
 //             readings as text at 375, a chart of one batch (Codex #11), the two-count model's tiles named with
 //             "RNGD ×4" and "RNGD ×8" and told apart by pick
+//   models    the Top 10 journey alone, as on main (slice 6 review #12): 37 rows, so "more" takes two presses, Top 20
+//             with focus kept on the button, then all with focus on row 21, the first the second press showed
 //
 //   node scripts/releases-checks.mjs                       every check, on the dev server
 //   node scripts/releases-checks.mjs --base <url>          against an app already served there
@@ -101,7 +105,7 @@ import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table', 'arrows', 'perbatch']
 // The six set's pass (--set six): its own parts, on its own site.
-const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch']
+const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch', 'models']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
 const TEXT_FILE = /RNGD_[^/]*--text--[^/]*\.json$/
 const IMAGE_FILE = /RNGD_[^/]*--image-text--[^/]*\.json$/
@@ -1094,7 +1098,8 @@ await run(async () => {
       )
     }
     // ---- models (feedback round 1 task 8, F17, F18; Codex #14, #15, #16) -----------------------------------------
-    if (parts.includes('models')) {
+    // On the main set only: the six set's pass runs the Top 10 journey (topTenPart, below) and nothing else of this part.
+    if (parts.includes('models') && set === 'main') {
       // Models and Show: pressing the chips by pointer, Show comes and goes after Models and nothing before it on the bar
       // moves (Metric, Sort by and Models equal to 0.5 px), at 1440 and 375. The Featured line exactly while Models is
       // Featured, counting rows as the page groups them (a model at each device count). No step under Featured.
@@ -1173,32 +1178,50 @@ await run(async () => {
       )
       verdict('models Featured hiding every ranked row: after "Show all models", focus is on the first row it showed (Codex #15)', buttons === 1 && focus.rows > 0 && focus.row !== null && focus.row === focus.first, focus)
       await e.close()
-      // Top 10 (Releases task 7; plan review Codex #13): the keys shown noted, the step pressed until its button goes;
-      // focus is then on the first row that was not shown before.
+    }
+    // Top 10 (Releases task 7; plan review Codex #13; tooling 4, slice 6 review #12), the whole of `models` on the six
+    // set, where it runs last so the six pass's earlier verdicts keep their places in the list.
+    const topTenPart = async () => {
+      // "more" is focused once, as a reader tabbing to it would, then pressed with Enter alone until it goes, focus
+      // never put back. Each press is judged where the page left focus: while the button stays (Top 20 on the six set),
+      // on the button; once it goes, on the first row or tile not shown just before that press. A press is made only
+      // while focus is on the button, so a step that drops focus ends the journey there. The main set (13 rows) takes
+      // one press, the six set (37 rows) two, which it must reach.
+      const least = set === 'six' ? 2 : 1
+      /** @param {Page} t */
+      const shown = (t) => t.evaluate(() => [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? ''))
       const topTen = async (/** @type {string} */ hash) => {
         const t = await open(hash)
-        const shownBefore = await t.evaluate(() => [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? ''))
-        let presses = 0
-        while ((await t.locator('.releases-more').count()) > 0 && presses < 5) {
-          await t.locator('.releases-more').focus()
+        const first = await shown(t)
+        if ((await t.locator('.releases-more').count()) > 0) await t.locator('.releases-more').focus()
+        /** @type {{ before: number, shown: number, more: boolean, onButton: boolean, focused: string | null, firstNew: string | null, ok: boolean }[]} */
+        const steps = []
+        while (steps.length < 5 && (await t.locator('.releases-more').count()) > 0 && (await t.evaluate(() => !!document.activeElement?.classList.contains('releases-more')))) {
+          const before = await shown(t)
           await t.keyboard.press('Enter')
-          presses++
           await settle(t)
+          const after = await t.evaluate((before) => {
+            const keys = [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? '')
+            const more = document.querySelector('.releases-more')
+            const a = document.activeElement
+            return { shown: keys.length, more: !!more, onButton: !!more && a === more, focused: a?.getAttribute('data-shown-row') ?? a?.tagName ?? null, firstNew: keys.find((k) => !before.includes(k)) ?? null }
+          }, before)
+          const ok = after.shown > before.length && (after.more ? after.onButton : after.firstNew !== null && after.focused === after.firstNew)
+          steps.push({ before: before.length, ...after, ok })
         }
-        const after = await t.evaluate((before) => {
-          const keys = [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? '')
-          return { focused: document.activeElement?.getAttribute('data-shown-row') ?? document.activeElement?.tagName ?? null, firstNew: keys.find((k) => !before.includes(k)) ?? null, rows: keys.length, hash: location.hash }
-        }, shownBefore)
+        const hashNow = await t.evaluate(() => location.hash)
         await t.close()
-        return { ok: shownBefore.length > 0 && presses > 0 && after.firstNew !== null && after.focused === after.firstNew && after.rows > shownBefore.length, saw: { before: shownBefore.length, presses, ...after } }
+        const last = steps[steps.length - 1]
+        return { ok: first.length > 0 && steps.length >= least && steps.every((s) => s.ok) && !!last && !last.more, saw: { first: first.length, least, steps, hash: hashNow } }
       }
       const rows = await topTen('#releases?show=10')
-      verdict('models Top 10: after the last step, focus is on the first row that was not shown before (plan review Codex #13)', rows.ok, rows.saw)
+      verdict('models Top 10: "more" pressed by Enter alone, focus judged where the page left it: on the button while it stays, then on the first row the last step showed (plan review Codex #13; slice 6 review #12)', rows.ok, rows.saw)
       const arrows = await topTen('#releases?show=10&view=arrows')
-      verdict('models Top 10 in the arrows view: after the last step, focus is on the first row that was not shown before (Releases task 8)', arrows.ok && /view=arrows/.test(String(arrows.saw.hash)), arrows.saw)
+      verdict('models Top 10 in the arrows view: "more" pressed by Enter alone, focus on the button while it stays, then on the first row the last step showed (Releases task 8; slice 6 review #12)', arrows.ok && /view=arrows/.test(String(arrows.saw.hash)), arrows.saw)
       const tiles = await topTen('#releases?show=10&metric=tps')
-      verdict('models Top 10 with tiles: after the last step, focus is on the first tile that was not shown before (Releases task 9)', tiles.ok && /metric=tps/.test(String(tiles.saw.hash)), tiles.saw)
+      verdict('models Top 10 with tiles: "more" pressed by Enter alone, focus on the button while it stays, then on the first tile the last step showed (Releases task 9; slice 6 review #12)', tiles.ok && /metric=tps/.test(String(tiles.saw.hash)), tiles.saw)
     }
+    if (parts.includes('models') && set === 'main') await topTenPart()
     // ---- the six set's identity and witnesses (Releases task 7, step B; plan review Codex #8) ------------------------
     if (parts.includes('identity')) {
       // What the site serves, by its own index (site-sets.mjs): the six set's models only, and its sentinel.
@@ -2374,6 +2397,7 @@ await run(async () => {
         }
       }
     }
+    if (parts.includes('models') && set === 'six') await topTenPart()
   } finally {
     if (errors.length) verdict('no page error', false, errors.slice(0, 5))
   }

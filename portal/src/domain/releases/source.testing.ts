@@ -1,7 +1,8 @@
 // For tests only: what the Releases page should show for one address, worked out from the source data alone (the
 // index and the run files of a reference set) by the old page's rules (releases.js:16-109; D131-D138), written again here
 // in their own terms on source-oracle.testing.ts. It imports nothing from the Releases domain, so source.test.ts and
-// arrows.test.ts can hold the domain's grid to it. The shapes' order alone is taken from the page (a control's fact).
+// arrows.test.ts can hold the domain's grid to it. The shape too is worked out here, from the address and the index
+// (tooling 4; slice 6 review #14): nothing is taken from the page.
 import type { Point, RunSummary } from '../../data/types'
 import type { RawSettings } from '../../settings/types'
 import { aboveZeroOr, bandOf, generationRunsOf, geometricMean, isRngd, olderFirst, pointsOfShape, SOURCE_METRICS, type SourceMetric, type Valued } from '../source-oracle.testing'
@@ -45,7 +46,27 @@ export interface Expected {
 
 const own = (settings: RawSettings, key: string): string | undefined => (Object.hasOwn(settings, key) ? settings[key] : undefined)
 
-export function sourceOf(set: SetName, settings: RawSettings, fallbackShape: string | undefined): Expected {
+// A shape key's parts: "768/1024@512x512" is ISL 768, OSL 1024, a 512×512 image; "512/0#16" carries 16 per request.
+function partsOf(shape: string): { isl: number; osl: number; image: string; pixels: number; per: number } {
+  const [pair = '', per] = shape.split('#')
+  const [sizes = '', image = ''] = pair.split('@')
+  const [isl, osl] = sizes.split('/').map(Number)
+  const [w, h] = image.split('x').map(Number)
+  return { isl: isl as number, osl: osl as number, image, pixels: image ? (w || 1) * (h || 1) : 1, per: Number(per) || 0 }
+}
+// The shapes offered for these runs: every shape they list, once; only those naming an image once any does; by ISL,
+// then OSL, then image size, then request size, smallest first.
+function shapesOffered(runs: readonly RunSummary[]): string[] {
+  const all = [...new Set(runs.flatMap((r) => r.shapes ?? []))]
+  const named = all.filter((s) => partsOf(s).image !== '')
+  return (named.length ? named : all).sort((a, b) => {
+    const p = partsOf(a)
+    const q = partsOf(b)
+    return p.isl - q.isl || p.osl - q.osl || p.pixels - q.pixels || p.per - q.per
+  })
+}
+
+export function sourceOf(set: SetName, settings: RawSettings): Expected {
   const { index, file } = SETS[set]
   const rngd = generationRunsOf(index.runs).filter((r) => isRngd(r.hw))
   const tasks = TASK_ORDER.filter((t) => rngd.some((r) => r.task === t))
@@ -57,11 +78,13 @@ export function sourceOf(set: SetName, settings: RawSettings, fallbackShape: str
   const askedDev = own(settings, 'dev')
   const dev: 'all' | number = askedDev && counts.has(Number(askedDev)) ? Number(askedDev) : 'all'
   const selected = ofTask.filter((r) => dev === 'all' || r.n === dev)
-  // The shape: as asked when a selected run lists it, else 1024/1024, else the one the page settled on (the shapes'
-  // order is a control's fact, held by state.test.ts).
-  const offered = new Set(selected.flatMap((r) => r.shapes ?? []))
+  // The shape, worked out here (tooling 4, slice 6 review #14), not taken from the page: the shapes the selected runs
+  // list, only those naming an image once any does, in order by ISL, OSL, image size and request size (EX-05; slice 2
+  // plan, the shape list); as asked when offered, else 1024/1024, else the first (RE-33). Releases offers generation
+  // tasks only, whose shapes carry no request size, so the pooling fallbacks (512/0#1, 512/0#10; EX-66) never apply.
+  const offered = shapesOffered(selected)
   const askedShape = own(settings, 'scen')
-  const shape = askedShape && offered.has(askedShape) ? askedShape : offered.has('1024/1024') ? '1024/1024' : fallbackShape && offered.has(fallbackShape) ? fallbackShape : undefined
+  const shape = askedShape && offered.includes(askedShape) ? askedShape : offered.includes('1024/1024') ? '1024/1024' : offered[0]
   const askedMetric = own(settings, 'metric')
   const metric = askedMetric !== undefined && Object.hasOwn(SOURCE_METRICS, askedMetric) ? askedMetric : 'tpkw'
   const m = SOURCE_METRICS[metric] as SourceMetric
