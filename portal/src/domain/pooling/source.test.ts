@@ -166,8 +166,9 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
       if (want.mixed) met.mixed++
       if (want.rated.some((id) => want.without.includes(id))) met.inOneRun++
     }
-    // The main set's commands have no rate; the six set has each case.
-    if (name === 'main') expect(met).toEqual({ perUser: 0, otherRate: 0, without: states.length, unknown: 0, mixed: 0, inOneRun: 0 })
+    // The main set's queries on bge-m3 were sent at one request a second for each user (four lengths, the newest runs and
+    // every run ticked); its other commands have no rate. The six set has each case.
+    if (name === 'main') expect(met).toEqual({ perUser: 8, otherRate: 0, without: states.length - 8, unknown: 0, mixed: 0, inOneRun: 0 })
     else expect(Math.min(...Object.values(met)), JSON.stringify(met)).toBeGreaterThan(0)
   })
 
@@ -197,8 +198,11 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         expect(text.join(' '), said).not.toMatch(/\d s\b/)
         expect(text.join(' '), said).not.toMatch(/·|query rows/)
       }
-    if (name === 'main') expect(met).toMatchObject({ rpsSent: 0, behind: 0, below: 0, neither: 0, mixed: 0 })
-    else expect(Math.min(...Object.values(met)), JSON.stringify(met)).toBeGreaterThan(0)
+    // The main set: bge-m3's eight states with a rate, on each of the five metrics; the falling behind is the duration's.
+    if (name === 'main') {
+      expect(met).toMatchObject({ rpsSent: 40, behind: 8, below: 40, neither: 0, mixed: 0 })
+      expect(met.next).toBeGreaterThan(0)
+    } else expect(Math.min(...Object.values(met)), JSON.stringify(met)).toBeGreaterThan(0)
   })
 
   // ---- the grid (task 4) ---------------------------------------------------------------------------------------------------
@@ -435,7 +439,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     expect(new Set(every.filter((k) => listed.has(k.split(' ')[0] as string)))).toEqual(covered)
     expect(Math.min(count.drawers, count.notSaid, count.cut, count.failed)).toBeGreaterThan(0)
     if (name === 'six') expect(Math.min(count.sent, count.otherRate, count.failedMarked, count.nothing)).toBeGreaterThan(0)
-    // No command of the main set has a rate.
-    else expect(count.sent).toBe(0)
+    // The main set: bge-m3's 84 points sent at a rate, in both of a run's tick sets, each at its concurrency.
+    else expect([count.sent, count.otherRate]).toEqual([168, 0])
   }, 30_000)
 })

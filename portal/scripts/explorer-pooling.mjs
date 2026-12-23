@@ -51,7 +51,7 @@
 //             the entry and survives a reload; no value is cut
 //   readout   by keyboard: the read-out opens, its multiples the first RNGD run over each other line, on show with three
 //             runs at 1440 and 1280
-//   note      "How this is calculated": three lines, no rate said (no command of the set has one); the caption's words
+//   note      "How this is calculated": three lines; the RPS sent on queries, whose commands have a rate; the caption's words
 //   dots      the lists opened: every hardware's runs, the Model list, the four selects, Export, the method note; the drawer on a
 //             query, an indexing, a Rerank and a failed point, with its Environment and its run list open
 //   empty     Rerank at 4096: "Every run failed at this input length", with its reason, and no limit line alone
@@ -789,7 +789,7 @@ await run(async () => {
         await page.close()
       }
       verdict('chart every point drawn is the served file\'s to 12 digits, on every metric; a failed or unmeasured one is absent, never zero', !badValues.length && points > 0 && (set === 'main' || absent > 0), badValues.length ? badValues : { points, absent })
-      verdict('chart its facts say which drawn runs were sent at a rate, without one, or not known, by each point\'s own command, and whether the chart mixes the first two', !badRates.length && (set === 'six' ? Math.min(...Object.values(rates)) > 0 : rates.without > 0 && rates.perUser + rates.otherRate + rates.mixed === 0), badRates.length ? badRates : rates)
+      verdict('chart its facts say which drawn runs were sent at a rate, without one, or not known, by each point\'s own command, and whether the chart mixes the first two', !badRates.length && (set === 'six' ? Math.min(...Object.values(rates)) > 0 : Math.min(rates.perUser, rates.without) > 0 && rates.otherRate + rates.unknown + rates.mixed === 0), badRates.length ? badRates : rates)
       verdict('chart the overlap sentence names the runs whose values are the same at every concurrency and no other, the shared-colour sentence those in one colour', !badWords.length && overlapped > 0, badWords.length ? badWords : { overlapped })
       verdict('chart each line is solid, in its run\'s colour by D39, and so is its swatch in the run list', !badColours.length && lines > 0, badColours.length ? badColours : { lines, ...(sixColours ? { sixColours } : {}) })
     }
@@ -1218,7 +1218,7 @@ await run(async () => {
     if (parts.includes('drawer')) {
       const states = /** @type {['embedding' | 'rerank', string][]} */ (set === 'six'
         ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ...[512, 1024, 2048, 4096].map((len) => ['embedding', `${RATES}&len=${len}`]), ['rerank', '#explorer?task=rerank&model=s8-rerank']]
-        : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&batch=16'], ['embedding', '#explorer?task=embedding&len=8192'], ['rerank', '#explorer?task=rerank'], ['rerank', '#explorer?task=rerank&len=4096']])
+        : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&batch=16'], ['embedding', '#explorer?task=embedding&len=8192'], ['embedding', '#explorer?task=embedding&model=s5-one-batch'], ['rerank', '#explorer?task=rerank'], ['rerank', '#explorer?task=rerank&len=4096']])
       /** @type {unknown[]} */
       const bad = []
       /** @type {string[]} */
@@ -1286,7 +1286,7 @@ await run(async () => {
       verdict('drawer every figure of every drawn run at every concurrency is the served file\'s, once each: the rate sent on queries alone, the cut only where the server cut, a failed point its reason; the client command is that point\'s own',
         !bad.length && count.points > 40 && Math.min(count.cut, count.failed, count.commands) > 0 && (set !== 'six' || count.nothing > 0), bad.length ? bad.slice(0, 4) : count)
       verdict('drawer the rate beside RPS is the one the point\'s own command gives, never its concurrency; none where it was sent without one, or where none is recorded',
-        !badRate.length && count.noRate > 0 && (set === 'six' ? Math.min(count.sent, count.otherRate, count.notKnown) > 0 : count.sent === 0), badRate.length ? badRate.slice(0, 8) : { sent: count.sent, otherRate: count.otherRate, noRate: count.noRate, notKnown: count.notKnown })
+        !badRate.length && count.noRate > 0 && (set === 'six' ? Math.min(count.sent, count.otherRate, count.notKnown) > 0 : count.sent > 0 && count.otherRate + count.notKnown === 0), badRate.length ? badRate.slice(0, 8) : { sent: count.sent, otherRate: count.otherRate, noRate: count.noRate, notKnown: count.notKnown })
     }
     if (parts.includes('drawer') && set === 'main') {
       // Each opening, by pointer and by keyboard, closed each way. Before the view, a page of its own, so where Back lands
@@ -1701,7 +1701,7 @@ await run(async () => {
         }
       }
       verdict('note three lines, the RPS sent, the wait and the falling behind said for queries alone; the caption names the runs, the failed points and the dates', !bad.length, bad.length ? bad : `${met.states} states`)
-      verdict('note on queries, the RPS sent and the falling behind are said only where every drawn run with points there was sent at a rate, the next request sent as one returns only where a run was sent without one, neither where a rate is not recorded', !badRate.length && (set === 'six' ? Math.min(...Object.values(met)) > 0 : met.next > 0 && met.rpsSent + met.behind + met.below + met.neither + met.mixed === 0), badRate.length ? badRate : met)
+      verdict('note on queries, the RPS sent and the falling behind are said only where every drawn run with points there was sent at a rate, the next request sent as one returns only where a run was sent without one, neither where a rate is not recorded', !badRate.length && (set === 'six' ? Math.min(...Object.values(met)) > 0 : Math.min(met.rpsSent, met.behind, met.below, met.next) > 0 && met.neither + met.mixed === 0), badRate.length ? badRate : met)
     }
 
     // ---- dots ---------------------------------------------------------------------------------------------------------

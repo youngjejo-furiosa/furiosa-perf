@@ -19,8 +19,10 @@ import { inflateSync } from 'node:zlib'
 // mounts before the chart); and again at task 7 (explorer-exports-fr1t7), whose only change was that id two places on in
 // the 2 drawings on Output TPS (the Batches bar's "Copy all metrics" now mounts with the card, before the chart's arrow;
 // "More" no longer mounts on the others); and again at slice 8 task 6 (explorer-exports-s8t6), which adds the 13 files of
-// Embedding and Rerank (19-22) and changes none of the 59 before them.
-export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-s8t6')
+// Embedding and Rerank (19-22) and changes none of the 59 before them; and again at the Embedding sample's correction
+// (explorer-exports-emb1), which adds the 3 files of Embedding's Total TPS (23) and changes the 7 files of cases 19 and
+// 22, whose Total TPS the sample had wrong.
+export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-emb1')
 
 // ---- the plan (tooling task 2; the Codex review of tooling task 1b, #12) -------------------------------------------
 // The count of files a full comparison reaches, and their names, written by hand in tests/exports-plan.txt, apart from

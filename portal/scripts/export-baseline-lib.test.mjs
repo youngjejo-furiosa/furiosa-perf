@@ -254,10 +254,10 @@ describe('filesToClear: only this tool’s own files', () => {
 })
 
 describe('the exports plan (tooling task 2; the Codex review of tooling task 1b, #12)', () => {
-  it('the plan in tests/ counts 72 files and lists 72 names, each once', () => {
+  it('the plan in tests/ counts 75 files and lists 75 names, each once', () => {
     const plan = readExportPlan(readFileSync(EXPORTS_PLAN, 'utf8'))
-    expect(plan.count).toBe(72)
-    expect(plan.files).toHaveLength(72)
+    expect(plan.count).toBe(75)
+    expect(plan.files).toHaveLength(75)
     expect(plan.files[0]).toBe('01-default.svg')
   })
   it('refuses a plan without its count, with a count that is not its list, or with a name twice', () => {

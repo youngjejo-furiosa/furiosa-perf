@@ -24,7 +24,7 @@
 //   --base <url>      a site already served there, rather than .local/site-new on 5184 (the new site's fixed port)
 //   --delta <n>, --pixels <n>   another PNG tolerance (the default is the lib's PNG_TOLERANCE)
 //
-// Default <dir>: .local/parity/explorer-exports-s8t6. Run `npm run build` and `npm run site` first.
+// Default <dir>: .local/parity/explorer-exports-emb1. Run `npm run build` and `npm run site` first.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -49,7 +49,8 @@ const ODD = ['RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-odd-hardware--2026
  * The addresses. 1-8 are slice 4's gate (explorer-export.mjs GATE, the same hashes); then Across releases with five
  * releases, two more formulas, X as Concurrency in each view, the CSV that names a server power its picture does not
  * (#13), kw_other, and the two SLOs where the kit keeps the number and leaves the arrow out (#6). 19-22 are slice 8
- * task 6's: Embedding, a latency with its E2EL limit's line, Rerank, and one run alone.
+ * task 6's: Embedding, a latency with its E2EL limit's line, Rerank, and one run alone. 23 is Embedding's Total TPS by
+ * name, whatever metric the page opens on.
  * `narrow`: the PNG is saved from a 375 px window too. `csvPower`: the CSV's line 3 is the picture's plus this.
  * @type {{ name: string, hash: string, narrow?: boolean, csvPower?: string }[]}
  */
@@ -76,6 +77,7 @@ const CASES = [
   { name: '20-embedding-latency-limit', hash: '#explorer?task=embedding&y=e2el50&eslo=0.02' },
   { name: '21-rerank', hash: '#explorer?task=rerank' },
   { name: '22-embedding-one-run', hash: `#explorer?task=embedding&view=runs&on=${enc('RNGD_4_furiosa-llm_2026.4.0--baseline--embedding--bge-m3--202611030300')}` },
+  { name: '23-embedding-total-tps', hash: '#explorer?task=embedding&y=tok' },
 ]
 
 const sha = (/** @type {Buffer | string} */ b) => createHash('sha256').update(b).digest('hex')
