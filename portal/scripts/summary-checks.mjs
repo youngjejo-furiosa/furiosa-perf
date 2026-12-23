@@ -21,6 +21,8 @@
 //             after a metric change that keeps it
 //   pooling   Text → Embedding → Text with Best per side keeps dev=best in the address and shows "Same as RNGD" on
 //             Embedding (D90)
+//   opens     Embedding opens at 16 texts a request on Total TPS and writes nothing; a shape in the address wins, one
+//             text included; the shape already shown, picked, is written and stays; Rerank opens where it did
 //   stale     the slow-file check. With one run file held back, the column works (Metric, Task) and no result worked
 //             out for other controls is ever drawn, no row, tile or chart: the panel waits under the controls it is
 //             for. With one run file answering 2.5 s late, on both bodies, the spinner shows until it lands, and then
@@ -74,7 +76,7 @@ import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'models', 'names', 'rows', 'perbatch']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'opens', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'more', 'models', 'names', 'rows', 'perbatch']
 // The ranked table's head row, as the kit draws it at its default size, by window width (measured on kit 0.1.0,
 // 17 Dec; at 375 a head wraps): `rows` holds that the room added to the body rows (K19) never reaches the head.
 const RANKED_HEAD = /** @type {Record<number, number>} */ ({ 1440: 36, 375: 39.69 })
@@ -437,6 +439,36 @@ await run(async () => {
       const ok = onText === 'Best per side · TPS/kW' && /dev=best/.test(onEmbedding.hash) && onEmbedding.devices === 'Same as RNGD' && onEmbedding.applied === 'match' && /dev=best/.test(back.hash) && back.devices === 'Best per side · TPS/kW'
       verdict('pooling Text → Embedding → Text with Best per side: dev=best stays in the address, Embedding shows "Same as RNGD"', ok, { onText, onEmbedding, back })
       await page.close()
+    }
+
+    // ---- opens --------------------------------------------------------------------------------------------------
+    if (parts.includes('opens')) {
+      /** What a page opened on. @param {Page} page */
+      const state = async (page) => {
+        const b = await blob(page)
+        return { hash: (await at(page)).hash, shape: b.controls.shape.value, metric: b.controls.metric.value, tiles: (await page.evaluate(drawnSummary)).perBatch?.tiles.length ?? 0 }
+      }
+      const page = await open('#summary?task=embedding')
+      const plain = await state(page)
+      const { shape } = (await blob(page)).controls
+      await choose(page, shape.label, shape.options.find((/** @type {any} */ o) => o.value === plain.shape)?.label)
+      await page.waitForTimeout(300)
+      const picked = await state(page)
+      await page.reload()
+      await settle(page)
+      const reloaded = await state(page)
+      await page.close()
+      const named = await open('#summary?task=embedding&scen=512%2F0%231')
+      const one = await state(named)
+      await named.close()
+      const other = await open('#summary?task=rerank')
+      const rerank = await state(other)
+      await other.close()
+      const saw = { plain, picked, reloaded, one, rerank }
+      verdict('opens Embedding opens at 16 texts a request on Total TPS, with tiles drawn, and writes nothing; Rerank opens at 512 tokens and 10 documents as before',
+        plain.shape === '512/0#16' && plain.metric === 'etps' && plain.tiles > 0 && plain.hash === '#summary?task=embedding' && rerank.shape === '512/0#10', saw)
+      verdict('opens a shape in the address wins, one text a request included; the shape already shown, picked, is written and stays after a reload',
+        one.shape === '512/0#1' && valueIn(picked.hash, 'scen') === '512/0#16' && picked.shape === '512/0#16' && reloaded.shape === '512/0#16' && valueIn(reloaded.hash, 'scen') === '512/0#16', saw)
     }
 
     // ---- stale --------------------------------------------------------------------------------------------------

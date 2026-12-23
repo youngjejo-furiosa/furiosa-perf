@@ -212,13 +212,24 @@ describe('poolingPatch: what each control writes (D152)', () => {
     expect(poolingPatch(s, 'len', 777)).toBeUndefined()
     expect(poolingPatch(s, 'task', 'embedding')).toBeUndefined()
     expect(poolingPatch(s, 'task', 'chat')).toBeUndefined()
-    expect(poolingPatch(s, 'y', 'e2el50')).toBeUndefined()
     expect(poolingPatch(s, 'y', 'seq')).toBeUndefined()
   })
   it('a request writes the request alone, never a metric; Total TPS picked at one text is written, being no longer the default', () => {
     expect(poolingPatch(at({ task: 'embedding', model: 'emb', y: 'reqps' }), 'batch', 16)).toEqual({ patch: { batch: 16 }, history: 'push' })
     expect(poolingPatch(s, 'batch', 16)).toEqual({ patch: { batch: 16 }, history: 'push' })
     expect(poolingPatch(s, 'y', 'tok')).toEqual({ patch: { y: 'tok' }, history: 'replace' })
+  })
+  // The user's rule: a picked metric always wins, the one already shown included.
+  it('E2EL p50 picked while it shows is written, so it stays at 16 texts a request', () => {
+    const open = { task: 'embedding', model: 'emb' }
+    expect(at(open).metric.id).toBe('e2el50')
+    const picked = poolingPatch(at(open), 'y', 'e2el50')
+    expect(picked).toEqual({ patch: { y: 'e2el50' }, history: 'replace' })
+    expect(at({ ...open, y: String(picked?.patch.y), batch: '16' })).toMatchObject({ batch: 16, metric: { id: 'e2el50' } })
+  })
+  it('a pick the address already names writes nothing; one it names wrongly is written', () => {
+    expect(poolingPatch(at({ task: 'embedding', model: 'emb', y: 'e2el50' }), 'y', 'e2el50')).toBeUndefined()
+    expect(poolingPatch(at({ task: 'embedding', model: 'emb', y: 'seq' }), 'y', 'e2el50')).toEqual({ patch: { y: 'e2el50' }, history: 'replace' })
   })
   it('a tick writes view=runs with every tick, in one Back step (Text’s rule, run-list.ts)', () => {
     expect(tickPatch(s.pick, R4_OLD.id, true)).toEqual({ view: 'runs', on: ids([R4, R4_OLD, R8, H100, RTX1]).join('~'), vs: null })

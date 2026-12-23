@@ -5,7 +5,7 @@ import sample from '../../data/samples/summary-rank.sample.json'
 import type { Featured } from '../../data/types'
 import type { RawSettings } from '../../settings/types'
 import { oldRankFacts, type RankFacts } from './rank-facts.testing'
-import { INDEX, SITE_FEATURED, settingsOf } from './summary.testing'
+import { asOldOpened, INDEX, SITE_FEATURED, settingsOf } from './summary.testing'
 
 const S = sample as any
 const FEATURED_FILES = import.meta.glob('../../../tests/links/summary-featured/*.json', { eager: true, import: 'default' }) as Record<string, Featured>
@@ -66,5 +66,5 @@ export interface RankLink {
 export const RANK_LINKS: readonly RankLink[] = (S.links as any[]).map((l) => {
   const featured = l.featured ? FEATURED_FILES[`../../../tests/links/summary-featured/${l.featured}`] : SITE_FEATURED
   if (!featured) throw new Error(`no featured file ${l.featured}`)
-  return { name: l.name, address: l.address, settings: settingsOf(l.address), featured, old: oldRankFacts(expand(S.cases[l.case])) }
+  return { name: l.name, address: l.address, settings: asOldOpened(settingsOf(l.address)), featured, old: oldRankFacts(expand(S.cases[l.case])) }
 })

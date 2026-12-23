@@ -127,6 +127,9 @@ describe('what a control writes (D83: every change replaces; D84)', () => {
     expect(selectPatch(s, 'task', 'embedding')).toEqual({ task: 'embedding' })
     expect(selectPatch(s, 'gpu', 'hw:H100-80GB-HBM3')).toEqual({ gpu: 'hw:H100-80GB-HBM3' })
     expect(selectPatch(s, 'scen', s.shapes[1] as string)).toEqual({ scen: s.shapes[1] })
+    // The shape already shown counts as a pick: Embedding's is written, and wins over the one it opens on.
+    const emb = resolve({ task: 'embedding' })
+    expect(selectPatch(emb, 'scen', emb.shape as string)).toEqual({ scen: '512/0#16' })
     expect(selectPatch(s, 'rngd', s.rngdChoices[0]?.value as string)).toEqual({ rngd: s.rngdChoices[0]?.value })
     // Show, and the "more" button, which writes the next step as Show would (D83, D94).
     expect(selectPatch(s, 'show', 'featured')).toEqual({ show: 'featured' })

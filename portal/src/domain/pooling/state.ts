@@ -83,6 +83,8 @@ export interface PoolingScenario {
   len: number | undefined
   metrics: readonly PoolMetric[]
   metric: PoolMetric
+  // Whether the address names the metric shown: until it does, a pick of it is still to be written.
+  metricAsked: boolean
   // The E2EL limit (D157): as asked (null: none), and whether the metric takes one (lower is better).
   limit: { asked: number | null; applies: boolean }
   // The run list as Text's Pick runs… draws it (run-list.ts), with no lead and no reference.
@@ -181,7 +183,8 @@ export function resolvePooling(index: SiteIndex, asked: PoolingAsked): PoolingSc
   const len = lens.includes(asked.len ?? Number.NaN) ? asked.len : lens.includes(DEFAULT_LEN) ? DEFAULT_LEN : lens[0]
 
   const metrics = poolMetrics(task)
-  const metric = metrics.find((m) => m.id === asked.y) ?? (metrics.find((m) => m.id === defaultMetric(task, batch)) as PoolMetric)
+  const named = metrics.find((m) => m.id === asked.y)
+  const metric = named ?? (metrics.find((m) => m.id === defaultMetric(task, batch)) as PoolMetric)
   const gridRun = ticked.find((r) => r.id === asked.table) ?? ticked[0]
   return {
     kind: 'pooling',
@@ -196,6 +199,7 @@ export function resolvePooling(index: SiteIndex, asked: PoolingAsked): PoolingSc
     len,
     metrics,
     metric,
+    metricAsked: named !== undefined,
     limit: { asked: asked.eslo ?? null, applies: !metric.higher },
     pick,
     drawn: ticked,
@@ -217,8 +221,9 @@ export type PoolingKey = 'task' | 'model' | 'batch' | 'len' | 'y' | 'table'
 // What a control writes (D152): Model, the request and the length add a Back step; Task, the metric and
 // the grid's run (`table`) replace. A
 // change of task or model removes the ticks (`on`, and Text's reference `vs` with them: D41) and leaves `view`. What is
-// already shown, or a value the control does not offer, writes nothing. A tick and "Newest only" are Text's
-// (run-list.ts tickPatch, newestPatch).
+// already shown, or a value the control does not offer, writes nothing; but the metric shown, picked, is written until
+// the address names it, so it stays when the request changes (the user's rule, 23 Dec). A tick and "Newest only" are
+// Text's (run-list.ts tickPatch, newestPatch).
 export function poolingPatch(s: PoolingScenario, key: PoolingKey, value: string | number): { patch: Patch; history: HistoryMode } | undefined {
   switch (key) {
     case 'task':
@@ -230,7 +235,7 @@ export function poolingPatch(s: PoolingScenario, key: PoolingKey, value: string 
     case 'len':
       return Number(value) === s.len || !s.lens.includes(Number(value)) ? undefined : { patch: { len: Number(value) }, history: 'push' }
     case 'y':
-      return value === s.metric.id || !s.metrics.some((m) => m.id === value) ? undefined : { patch: { y: String(value) }, history: 'replace' }
+      return (s.metricAsked && value === s.metric.id) || !s.metrics.some((m) => m.id === value) ? undefined : { patch: { y: String(value) }, history: 'replace' }
     case 'table':
       return value === s.gridRun?.id || !s.drawn.some((r) => r.id === value) ? undefined : { patch: { table: String(value) }, history: 'replace' }
   }

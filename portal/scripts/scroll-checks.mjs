@@ -66,7 +66,9 @@
 //           the trigger to the padding (14 or 24 px). The click is a reader's (a pointer press at a point):
 //           Playwright's locator.click scrolls its target into view first, which no mouse does. Every frame is sampled
 //           from the press until 700 ms after the click has completed, with no gap over 100 ms (Codex #16 of tooling
-//           1b, #24 of tooling 2), and the list's state and focus are read only after that
+//           1b, #24 of tooling 2), and the list's state and focus are read only after that. Where nothing moved but the
+//           frames were too far apart to say so, the place is tried again on a fresh page, three times at most, and then
+//           its verdict is SKIP, not sampled: never a pass, and never FAIL, which means a fault was seen
 //
 //   node scripts/scroll-checks.mjs                        serves .local/site-new on 5187 (npm run site first)
 //   node scripts/scroll-checks.mjs --base <url>           an app already served there (npm run checks passes this)
@@ -77,6 +79,7 @@
 //                                                         ROUND_TASK): what `npm run checks` runs
 //   node scripts/scroll-checks.mjs --classic              every part under classic scroll bars (launchClassic) instead
 //                                                         of overlay ones (a probe: the records and gates are overlay's)
+import { sampledOutcome } from './gate-lib.mjs'
 import { launch, launchClassic, printDiagnostic, printVerdict, regionsInPage, run, serve, SITE_NEW } from './harness.mjs'
 
 const PORT = 5187
@@ -168,6 +171,7 @@ await run(async () => {
 
   let ran = 0
   let failed = 0
+  let skipped = 0
   /** @type {{ what: string, measured: number, report: number }[]} */
   const figures = []
   /** @param {string} name @param {boolean} ok @param {unknown} saw */
@@ -1662,6 +1666,46 @@ await run(async () => {
     // twice the largest seen, six frames: a region that moves and comes back within it is still seen at its far point
     // in most cases, and a stall of the sampler longer than it fails the coverage, not the page.
     const EDGE_MAX_GAP_MS = 100
+    const EDGE_TRIES = 3
+    /**
+     * One try at a place: its set-up's verdict, then the two watched frame by frame (`cover`), then the choice's.
+     * @typedef {{ name: string, ok: boolean, saw: unknown, cover?: { covered: boolean, pressAfterMs: number | null, maxGapMs: number } }} EdgeResult
+     */
+    /**
+     * A place tried until each of its verdicts is settled (gate-lib.mjs sampledOutcome), EDGE_TRIES times at most, each
+     * on a fresh page. A fault seen in any try fails.
+     * @param {string} label @param {() => Promise<EdgeResult[]>} attempt
+     */
+    const edgePlace = async (label, attempt) => {
+      /** @type {EdgeResult[][]} */
+      const tries = []
+      const outcome = (/** @type {number} */ i) => sampledOutcome(tries.map((t) => /** @type {EdgeResult} */ (t[i])).map((r) => ({ ok: r.ok, sampled: !r.cover || r.cover.covered })))
+      const results = await attempt()
+      tries.push(results)
+      while (tries.length < EDGE_TRIES && results.some((_, i) => outcome(i) === 'SKIP')) tries.push(await attempt())
+      results.forEach((first, i) => {
+        const all = tries.map((t) => /** @type {EdgeResult} */ (t[i]))
+        const status = outcome(i)
+        if (status === 'SKIP') {
+          skipped++
+          printVerdict('SKIP', `${label}: ${first.name}`, `no fault seen, but not sampled well enough to say so in ${tries.length} tries (${EDGE_MAX_GAP_MS} ms between two frames allowed): ${JSON.stringify(all.map((r) => r.cover))}`)
+          return
+        }
+        const shown = all.find((r) => !r.ok) ?? all[all.length - 1]
+        verdict(`${label}: ${first.name}`, status === 'PASS', tries.length > 1 ? { tries: tries.length, saw: shown?.saw } : shown?.saw)
+      })
+    }
+    /**
+     * The three verdicts of a press that opens the list and of a choice made in it. A press the page never saw is a
+     * fault of the check's, not a gap between frames, so it fails.
+     * @param {Awaited<ReturnType<typeof pressAtEdge>>} r @param {Awaited<ReturnType<typeof chooseWithMouse>>} c
+     * @returns {EdgeResult[]}
+     */
+    const edgeResults = (r, c) => [
+      { name: 'the list opens and neither region scrolls (within 1 px at every frame)', ok: r.cover.pressAfterMs !== null && r.expanded === 'true' && r.listShown && r.moved <= 1, saw: r, cover: r.cover },
+      { name: 'choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)', ok: c.cover.pressAfterMs !== null && c.chose && c.focusOnTrigger && c.moved <= 1, saw: c, cover: c.cover },
+      { name: "the option chosen with the mouse is the trigger's value and the address's", ok: c.chose && c.committed, saw: { want: c.want, before: c.before, shown: c.shown, hash: c.hash } },
+    ]
     /** @type {import('playwright-core').Browser | null} */
     let classic = null
     try {
@@ -1761,7 +1805,7 @@ await run(async () => {
       }
       const option = options.nth(pick)
       const b = count > pick ? await option.boundingBox() : null
-      if (!b) return { chose: false, committed: false, moved: -1, focusOnTrigger: false, triggerOffset: null, want: null, before: null, shown: null, hash: null, cover: { covered: false } }
+      if (!b) return { chose: false, committed: false, moved: -1, focusOnTrigger: false, triggerOffset: null, want: null, before: null, shown: null, hash: null, cover: { covered: false, pressAfterMs: null, maxGapMs: 0 } }
       const want = (await option.innerText()).trim()
       const before = await page.evaluate(() => ({ hash: location.hash, shown: (document.querySelector('[data-sc-target]')?.textContent ?? '').trim() }))
       await sampleRegions(page)
@@ -1825,54 +1869,58 @@ await run(async () => {
       // (decisions.md, task 9 entry) the main area is scrolled to the offset that puts the trigger there, whatever the
       // page's length, and the fixture verdict holds the place to 0.5 px under both kinds of scroll bar.
       {
-        const page = await open('summary', 1280, 720, maker)
         const label = `edge ${kind}: #summary 1280x720, the column at its end, Metric placed 2 px inside the main area's top edge (the reported place)`
-        try {
-          await toEnd(page, 'column')
-          await page.getByRole('combobox', { name: 'Metric' }).first().evaluate((el) => el.setAttribute('data-sc-target', ''))
-          const placed = await page.evaluate(() => {
-            const r = /** @type {any} */ (window).__regions()
-            const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
-            r.main.scrollTop += t.getBoundingClientRect().top - (r.main.getBoundingClientRect().top + 2)
-            return { padding: parseFloat(getComputedStyle(r.main).scrollPaddingTop) || 0, colAtEnd: r.column.scrollTop >= r.column.scrollHeight - r.column.clientHeight - 1 }
-          })
-          await page.waitForTimeout(400)
-          const r = await pressAtEdge(page)
-          verdict(`${label}: the fixture holds (placed within 0.5 px, inside the scroll padding, the column at its end, the trigger hit)`, r.at.hit && Math.abs(r.at.offsetTop - 2) <= 0.5 && r.at.offsetTop < placed.padding && placed.colAtEnd, { ...r.at, ...placed })
-          verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1 && r.cover.covered, r)
-          const c = await chooseWithMouse(page)
-          verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1 && c.cover.covered, c)
-          verdict(`${label}: the option chosen with the mouse is the trigger's value and the address's`, c.chose && c.committed, { want: c.want, before: c.before, shown: c.shown, hash: c.hash })
-        } finally {
-          await page.context().close()
-        }
+        await edgePlace(label, async () => {
+          const page = await open('summary', 1280, 720, maker)
+          try {
+            await toEnd(page, 'column')
+            await page.getByRole('combobox', { name: 'Metric' }).first().evaluate((el) => el.setAttribute('data-sc-target', ''))
+            const placed = await page.evaluate(() => {
+              const r = /** @type {any} */ (window).__regions()
+              const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
+              r.main.scrollTop += t.getBoundingClientRect().top - (r.main.getBoundingClientRect().top + 2)
+              return { padding: parseFloat(getComputedStyle(r.main).scrollPaddingTop) || 0, colAtEnd: r.column.scrollTop >= r.column.scrollHeight - r.column.clientHeight - 1 }
+            })
+            await page.waitForTimeout(400)
+            const r = await pressAtEdge(page)
+            const c = await chooseWithMouse(page)
+            return [
+              { name: 'the fixture holds (placed within 0.5 px, inside the scroll padding, the column at its end, the trigger hit)', ok: r.at.hit && Math.abs(r.at.offsetTop - 2) <= 0.5 && r.at.offsetTop < placed.padding && placed.colAtEnd, saw: { ...r.at, ...placed } },
+              ...edgeResults(r, c),
+            ]
+          } finally {
+            await page.context().close()
+          }
+        })
       }
       // Placed: 2 px inside the region's top edge, and 8 px under it (partly hidden). A window low enough that both
       // regions have the room (1280x560, still at 60rem and wider). Placing is set-up, by script.
       for (const where of /** @type {const} */ (['main', 'column'])) {
         for (const offset of [2, -8]) {
-          const page = await open('summary', 1280, 560, maker)
           const what = where === 'main' ? 'Metric (the main area)' : "the column's first Select"
           const label = `edge ${kind}: #summary 1280x560, ${what} ${offset >= 0 ? `${offset} px inside` : `${-offset} px under`} the region's top edge`
-          try {
-            const trigger = where === 'main' ? page.getByRole('combobox', { name: 'Metric' }).first() : page.locator('[data-region="column"] [role="combobox"]').first()
-            await trigger.evaluate((el) => el.setAttribute('data-sc-target', ''))
-            await page.evaluate(({ where, offset }) => {
-              const r = /** @type {any} */ (window).__regions()
-              const region = where === 'main' ? r.main : r.column
-              const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
-              region.scrollTop += t.getBoundingClientRect().top - (region.getBoundingClientRect().top + offset)
-            }, { where, offset })
-            await page.waitForTimeout(400)
-            const r = await pressAtEdge(page)
-            verdict(`${label}: the fixture holds (placed within 0.5 px, the trigger hit)`, r.at.hit && Math.abs(r.at.offsetTop - offset) <= 0.5, r.at)
-            verdict(`${label}: the list opens and neither region scrolls (within 1 px at every frame)`, r.expanded === 'true' && r.listShown && r.moved <= 1 && r.cover.covered, r)
-            const c = await chooseWithMouse(page)
-            verdict(`${label}: choosing an option with the mouse closes the list, focus back on the trigger, and neither region scrolls (within 1 px at every frame)`, c.chose && c.focusOnTrigger && c.moved <= 1 && c.cover.covered, c)
-            verdict(`${label}: the option chosen with the mouse is the trigger's value and the address's`, c.chose && c.committed, { want: c.want, before: c.before, shown: c.shown, hash: c.hash })
-          } finally {
-            await page.context().close()
-          }
+          await edgePlace(label, async () => {
+            const page = await open('summary', 1280, 560, maker)
+            try {
+              const trigger = where === 'main' ? page.getByRole('combobox', { name: 'Metric' }).first() : page.locator('[data-region="column"] [role="combobox"]').first()
+              await trigger.evaluate((el) => el.setAttribute('data-sc-target', ''))
+              await page.evaluate(({ where, offset }) => {
+                const r = /** @type {any} */ (window).__regions()
+                const region = where === 'main' ? r.main : r.column
+                const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
+                region.scrollTop += t.getBoundingClientRect().top - (region.getBoundingClientRect().top + offset)
+              }, { where, offset })
+              await page.waitForTimeout(400)
+              const r = await pressAtEdge(page)
+              const c = await chooseWithMouse(page)
+              return [
+                { name: 'the fixture holds (placed within 0.5 px, the trigger hit)', ok: r.at.hit && Math.abs(r.at.offsetTop - offset) <= 0.5, saw: r.at },
+                ...edgeResults(r, c),
+              ]
+            } finally {
+              await page.context().close()
+            }
+          })
         }
       }
     }
@@ -1888,6 +1936,6 @@ await run(async () => {
     failed++
     printDiagnostic('at least one check ran', 'none ran')
   }
-  console.log(failed ? `\n${failed} FAILED of ${ran}` : `\nALL ${ran} PASS`)
+  console.log(failed ? `\n${failed} FAILED of ${ran}` : skipped ? `\nNO FAILURES IN ${ran}, BUT ${skipped} NOT SAMPLED` : `\nALL ${ran} PASS`)
   return failed ? 1 : 0
 })

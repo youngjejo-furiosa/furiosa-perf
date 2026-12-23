@@ -19,6 +19,11 @@ const FEATURED_FILES = import.meta.glob('../../../tests/links/summary-featured/*
 // What location.hash gives for an address the page is opened at, read by the portal's codec.
 export const settingsOf = (address: string): RawSettings => hashCodec.read({ hash: new URL(`https://portal.invalid/${address}`).hash, search: '' }).settings
 
+// A reference link's settings, compared with what the old page settled on. The new page opens Embedding at 16 texts a
+// request where the link names no shape, the old one at one text (state.ts openShape, tested in state.test.ts): the old
+// one's shape is written in, so the rest of the page is still compared at the same shape.
+export const asOldOpened = (settings: RawSettings): RawSettings => (settings.task === 'embedding' && settings.scen === undefined ? { ...settings, scen: '512/0#1' } : settings)
+
 // A run's file as the page loads it, from the metric list's sample (every run of the reference site).
 export const sampleFile = (id: string): LoadedRun => ({ points: runPoints(id), details: {} })
 
@@ -50,7 +55,7 @@ export interface SampleLink {
 export const LINKS: readonly SampleLink[] = (S.links as any[]).map((l) => {
   const featured = l.featured ? FEATURED_FILES[`../../../tests/links/summary-featured/${l.featured}`] : SITE_FEATURED
   if (!featured) throw new Error(`no featured file ${l.featured}`)
-  return { name: l.name, address: l.address, settings: settingsOf(l.address), featured, old: expand(S.cases[l.case]) }
+  return { name: l.name, address: l.address, settings: asOldOpened(settingsOf(l.address)), featured, old: expand(S.cases[l.case]) }
 })
 
 // The old page's code run in Node on the reference index and its run files, for an address's settings: the check that

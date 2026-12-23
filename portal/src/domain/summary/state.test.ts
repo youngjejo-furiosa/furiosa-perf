@@ -204,6 +204,49 @@ describe('metric, featured and Show, SLO, rack and server power', () => {
   })
 })
 
+// At one text a request the queries are sent at a set rate, so two servers that keep up read 1.00× on Total TPS.
+describe('the shape Embedding opens on: 16 texts a request', () => {
+  const emb = (id: string, hw: string, shapes: string[], extra = {}) => madeRun(id, hw, 1, { task: 'embedding', shapes, ...extra })
+  const pair = (...shapes: string[]) => site([emb('r', 'RNGD', shapes), emb('g', 'RTX-PRO-6000', shapes)])
+  const E = { task: 'embedding' }
+  it('16 texts at ISL 512, on Total TPS; one text stays in the list', () => {
+    const x = resolve(pair('128/0#1', '512/0#1', '128/0#16', '512/0#16'), E)
+    expect(x).toMatchObject({ shape: '512/0#16', metric: { id: 'etps' } })
+    expect(x.shapes).toContain('512/0#1')
+  })
+  it('a shape in the address wins, one text included; one no run measured does not', () => {
+    const s = pair('512/0#1', '512/0#16')
+    expect(resolve(s, { ...E, scen: '512/0#1' }).shape).toBe('512/0#1')
+    expect(resolve(s, { ...E, scen: '1024/1024' }).shape).toBe('512/0#16')
+  })
+  it('with no 16 texts, the smallest request above one text, else one text', () => {
+    expect(resolve(pair('512/0#1', '512/0#32', '512/0#8'), E).shape).toBe('512/0#8')
+    expect(resolve(pair('128/0#1', '512/0#1'), E).shape).toBe('512/0#1')
+  })
+  it('the input length it opened on at one text where that request has it, else the shortest', () => {
+    expect(resolve(pair('128/0#1', '128/0#16', '2048/0#16'), E).shape).toBe('128/0#16')
+    expect(resolve(pair('512/0#1', '2048/0#16', '1024/0#16'), E).shape).toBe('1024/0#16')
+  })
+  it('only where RNGD and a GPU measured one model, so it never opens on an empty page', () => {
+    const s = site([emb('r', 'RNGD', ['512/0#1', '512/0#16', '2048/0#16']), emb('g', 'RTX-PRO-6000', ['512/0#1', '2048/0#16'])])
+    expect(resolve(s, E).shape).toBe('2048/0#16')
+    const apart = site([emb('r', 'RNGD', ['512/0#1', '512/0#16']), emb('g', 'RTX-PRO-6000', ['512/0#1']), emb('g2', 'RTX-PRO-6000', ['512/0#16'], { model: 'other' })])
+    expect(resolve(apart, E).shape).toBe('512/0#1')
+  })
+  it('an address naming a platform only one text a request has keeps one text, and that platform', () => {
+    const s = site([...pair('512/0#1', '512/0#16').runs, emb('h', 'H100-80GB-HBM3', ['512/0#1'])])
+    expect(resolve(s, { ...E, gpu: 'hw:H100-80GB-HBM3' })).toMatchObject({ shape: '512/0#1', gpu: 'hw:H100-80GB-HBM3' })
+    expect(resolve(s, { ...E, gpu: 'hw:RTX-PRO-6000' }).shape).toBe('512/0#16')
+    expect(resolve(s, { ...E, gpu: 'hw:nope' }).shape).toBe('512/0#16')
+  })
+  it('Rerank, Text and Image + text open as before', () => {
+    const at = (task: string, shapes: string[]) => resolve(site([madeRun('r', 'RNGD', 1, { task, shapes }), madeRun('g', 'RTX-PRO-6000', 1, { task, shapes })]), { task }).shape
+    expect(at('rerank', ['256/0#16', '512/0#10', '512/0#16'])).toBe('512/0#10')
+    expect(at('text', ['128/128', '1024/1024'])).toBe('1024/1024')
+    expect(at('image-text', ['768/1024@512x512'])).toBe('768/1024@512x512')
+  })
+})
+
 describe('empty states', () => {
   it('no RNGD run at the shape: "No RNGD results", nothing to load', async () => {
     const s = site([madeRun('g2', 'RTX-PRO-6000', 2, { task: 'embedding', shapes: ['256/0#4'] }), madeRun('r8', 'RNGD', 8, { task: 'embedding', shapes: ['512/0#1'] })])

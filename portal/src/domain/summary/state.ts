@@ -3,6 +3,7 @@
 // featured and Show, SLO, rack and server power, and the runs to load, by the old page's rules (summary.js:5-60;
 // D81, D88, D91). Pure: the page reads the store and the data hooks and passes them in. pick.ts then chooses, from the
 // loaded files, each model's count per side and the run at it.
+import { parseShape } from '../../data/shapes'
 import type { Featured, RunSummary, SiteIndex } from '../../data/types'
 import { textParam } from '../../settings/params'
 import type { RawSettings } from '../../settings/types'
@@ -97,6 +98,50 @@ export interface SummaryScenario {
 
 const POOLING: ReadonlySet<string> = new Set(['embedding', 'rerank'])
 
+// The platforms that measured a shape, each once: RNGD's newest first, then the GPUs in family order, newest first
+// (summary.js:16-21).
+function platformsAt(tRuns: readonly RunSummary[], shape: string | undefined) {
+  const plats = new Map<string, RunSummary>()
+  for (const r of tRuns) if (shape !== undefined && (r.shapes || []).includes(shape)) plats.set(platformKey(r), r)
+  const plat = (k: string) => plats.get(k) as RunSummary
+  const keys = [...plats.keys()]
+  const rngdKeys = keys.filter((k) => family(plat(k).hw) === 'rngd').sort((a, b) => cmpVer(plat(b).ver, plat(a).ver))
+  const gpuKeys = keys
+    .filter((k) => family(plat(k).hw) !== 'rngd')
+    .sort((a, b) => famOrder(plat(a).hw) - famOrder(plat(b).hw) || cmpVer(plat(b).ver, plat(a).ver))
+  const gpuHws = [...new Set(gpuKeys.map((k) => plat(k).hw))]
+  // D89: RTX PRO 6000 when it measured the shape; else the old rule, the first RTX card, else the first GPU (summary.js:28).
+  const defaultHw = gpuHws.find(isRtxPro6000) ?? gpuHws.find((h) => family(h) === 'rtx') ?? gpuHws[0]
+  const gpuValues = [...gpuHws.map((h) => `hw:${h}`), ...gpuKeys]
+  return { plats, plat, rngdKeys, gpuValues, defaultHw }
+}
+
+// The shape a task opens on while the address names none (the user, 23 Dec). At one text a request Embedding's queries
+// are sent at a set rate, so two servers that keep up read 1.00× on Total TPS: it opens at 16 texts, else the smallest
+// request above one text, at the input length it opened on before where that request has it, else the shortest. Only
+// shapes the default platforms share a model at count, so the page doesn't open empty; with none, or where the address
+// names a platform that only the old shape has, it opens as before. The other tasks always do.
+const OPEN_TEXTS = 16
+function openShape(task: string | undefined, tRuns: readonly RunSummary[], shapes: readonly string[], asked: SummaryAsked): string | undefined {
+  const before = pickShape(undefined, shapes)
+  if (task !== 'embedding' || before === undefined) return before
+  const shared = shapes.filter((k) => {
+    if (parseShape(k).batch <= 1) return false
+    const { rngdKeys, defaultHw } = platformsAt(tRuns, k)
+    const at = tRuns.filter((r) => (r.shapes || []).includes(k))
+    const gpu = new Set(at.filter((r) => r.hw === defaultHw).map((r) => r.model))
+    return at.some((r) => platformKey(r) === rngdKeys[0] && gpu.has(r.model))
+  })
+  const texts = shared.map((k) => parseShape(k).batch)
+  const request = texts.includes(OPEN_TEXTS) ? OPEN_TEXTS : Math.min(...texts)
+  const lengths = shared.filter((k) => parseShape(k).batch === request).sort((a, b) => parseShape(a).isl - parseShape(b).isl)
+  const open = lengths.find((k) => parseShape(k).isl === parseShape(before).isl) ?? lengths[0]
+  if (open === undefined) return before
+  const [then, now] = [platformsAt(tRuns, before), platformsAt(tRuns, open)]
+  const lost = (value: string | undefined, had: readonly string[], has: readonly string[]) => value !== undefined && had.includes(value) && !has.includes(value)
+  return lost(asked.rngd, then.rngdKeys, now.rngdKeys) || lost(asked.gpu, then.gpuValues, now.gpuValues) ? before : open
+}
+
 export function resolveSummary(index: SiteIndex, featured: Featured, asked: SummaryAsked, settings: RawSettings = {}): SummaryScenario {
   // Baseline runs with no server option changed, the newest of each measurement (common.js:73-91), Text and Image + text
   // first, then Embedding and Rerank (summary.js:5).
@@ -107,25 +152,13 @@ export function resolveSummary(index: SiteIndex, featured: Featured, asked: Summ
   const tRuns = all.filter((r) => r.task === task)
   const metrics = runMetricsFor(task ?? '')
   const shapes = shapeOptions(tRuns)
-  const shape = pickShape(asked.scen, shapes)
+  const shape = asked.scen !== undefined && shapes.includes(asked.scen) ? asked.scen : openShape(task, tRuns, shapes, asked)
 
-  // The platforms that measured this shape, each once, in the order first met (summary.js:16-21).
-  const plats = new Map<string, RunSummary>()
-  for (const r of tRuns) if (shape !== undefined && (r.shapes || []).includes(shape)) plats.set(platformKey(r), r)
-  const plat = (k: string) => plats.get(k) as RunSummary
-  const keys = [...plats.keys()]
-  const rngdKeys = keys.filter((k) => family(plat(k).hw) === 'rngd').sort((a, b) => cmpVer(plat(b).ver, plat(a).ver))
-  const gpuKeys = keys
-    .filter((k) => family(plat(k).hw) !== 'rngd')
-    .sort((a, b) => famOrder(plat(a).hw) - famOrder(plat(b).hw) || cmpVer(plat(b).ver, plat(a).ver))
+  const { plats, plat, rngdKeys, gpuValues, defaultHw } = platformsAt(tRuns, shape)
   // An RNGD version that did not measure the shape falls back to the newest, with no message (D91).
   const rngd = rngdKeys.find((k) => k === asked.rngd) ?? rngdKeys[0]
 
   // The GPU: a hardware ("hw:<hw>", each model at the newest version that measured it) or one exact platform.
-  const gpuHws = [...new Set(gpuKeys.map((k) => plat(k).hw))]
-  const gpuValues = [...gpuHws.map((h) => `hw:${h}`), ...gpuKeys]
-  // D89: RTX PRO 6000 when it measured the shape; else the old rule, the first RTX card, else the first GPU (summary.js:28).
-  const defaultHw = gpuHws.find(isRtxPro6000) ?? gpuHws.find((h) => family(h) === 'rtx') ?? gpuHws[0]
   const gpu = gpuValues.find((k) => k === asked.gpu) ?? (defaultHw === undefined ? undefined : `hw:${defaultHw}`)
   const gpuHw = gpu?.startsWith('hw:') ? gpu.slice(3) : undefined
   const gpuHardware = gpuHw ?? (gpu === undefined ? undefined : plats.get(gpu)?.hw)

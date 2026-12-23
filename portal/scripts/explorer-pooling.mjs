@@ -11,7 +11,8 @@
 //             name, one text per request, 512 where measured, E2EL p50 (Pairs / s on Rerank), and the runs ticked as
 //             the old rule ticks them (source-oracle.testing.ts poolingSelectionOf, from the served index)
 //   metric    Embedding with no `y`: E2EL p50 at one text a request and Total TPS at 16, as the request is changed there and
-//             back, nothing written for it; with a `y`, or a metric picked, that metric at both. At 1440 x 900 and 1280 x
+//             back, nothing written for it; with a `y`, or a metric picked, that metric at both, E2EL p50 picked while it
+//             already shows included. At 1440 x 900 and 1280 x
 //             720 nothing that stays on the page moves meanwhile (0 px): `still`'s boxes but the grid's columns, which are
 //             the request's own concurrencies; the limit field comes and goes with the metric
 //   history   Model, Request, Input length and a tick each add one Back step; Task, the metric and "Newest only" none;
@@ -678,6 +679,25 @@ await run(async () => {
         verdict(`metric at ${w} x ${h} a metric in the address, or picked, stays at both request sizes`, !kept.length && count.steps > 0, kept.length ? kept : count)
         verdict(`metric at ${w} x ${h} no control and no card moves as the request changes the metric; the limit field alone comes and goes (0 px)`,
           !moved.length && Math.min(count.boxes, count.limitShown, count.limitHidden) > 0, moved.length ? moved.slice(0, 12) : count)
+      }
+      // The metric already showing, picked: a pick like any other (the user's rule: a picked metric always wins).
+      {
+        /** @type {{ model: string, opened: string, written: string | null, at16: string, title: string, back: string }[]} */
+        const saw = []
+        for (const model of ['', '&model=s5-embed']) {
+          const page = await open(`#explorer?task=embedding${model}`)
+          const opened = (await facts(page)).y
+          await choose(page, 'Metric', String(TITLES.e2el50))
+          const written = query((await at(page)).hash).y ?? null
+          await choose(page, 'Request', '16 texts / request')
+          const at16 = (await facts(page)).y
+          const title = await page.evaluate(() => document.querySelector('.side-page-main h2')?.textContent ?? '')
+          await choose(page, 'Request', '1 text / request')
+          saw.push({ model: model || 'the first model', opened, written, at16, title, back: (await facts(page)).y })
+          await page.close()
+        }
+        verdict('metric E2EL p50 picked at one text a request, where it already shows, is written and stays at 16 texts and back',
+          saw.every((s) => s.opened === 'e2el50' && s.written === 'e2el50' && s.at16 === 'e2el50' && s.title === TITLES.e2el50 && s.back === 'e2el50'), saw)
       }
     }
 

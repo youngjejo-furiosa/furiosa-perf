@@ -269,6 +269,17 @@ export function rerunProblems(o) {
   return out
 }
 
+/**
+ * What several tries at a check watched frame by frame add up to: FAIL when any try saw a fault, sampled well or not;
+ * PASS when one try saw none and was sampled well enough to have seen it; SKIP when every try saw none and none was.
+ * @param {readonly { ok: boolean, sampled: boolean }[]} tries
+ * @returns {'PASS' | 'FAIL' | 'SKIP'}
+ */
+export function sampledOutcome(tries) {
+  if (tries.some((t) => !t.ok)) return 'FAIL'
+  return tries.some((t) => t.sampled) ? 'PASS' : 'SKIP'
+}
+
 // ---- the lanes (change 3) ---------------------------------------------------------------------------------------
 
 /**

@@ -17,6 +17,7 @@ import {
   plantKind,
   plantText,
   recordsFresh,
+  sampledOutcome,
   siteStaleness,
   verdictIdLine,
   verdictList,
@@ -102,6 +103,23 @@ describe('siteStaleness: a built site served only when it is this build of this 
     expect(isAssembledSite(portal, join(portal, '.local/site-six-new/'))).toBe(true)
     expect(isAssembledSite(portal, join(portal, '.local/fr1/task-9/site-before'))).toBe(false)
     expect(isAssembledSite(portal, join(portal, 'dist'))).toBe(false)
+  })
+})
+
+describe('sampledOutcome: a check watched frame by frame, tried more than once', () => {
+  const clean = { ok: true, sampled: true }
+  const gap = { ok: true, sampled: false }
+  const moved = { ok: false, sampled: true }
+  it('a gap alone is neither a pass nor a fault; a later try sampled well settles it', () => {
+    expect(sampledOutcome([gap])).toBe('SKIP')
+    expect(sampledOutcome([gap, gap, gap])).toBe('SKIP')
+    expect(sampledOutcome([gap, clean])).toBe('PASS')
+  })
+  it('a fault seen in any try fails, beside a gap or a clean try too', () => {
+    expect(sampledOutcome([moved])).toBe('FAIL')
+    expect(sampledOutcome([{ ok: false, sampled: false }])).toBe('FAIL')
+    expect(sampledOutcome([gap, moved])).toBe('FAIL')
+    expect(sampledOutcome([moved, clean])).toBe('FAIL')
   })
 })
 
