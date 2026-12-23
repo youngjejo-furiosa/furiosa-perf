@@ -65,6 +65,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { linkLines, readLinks } from './explorer-old.mjs'
+import { partsAsked } from './gate-lib.mjs'
 import { checksSummary, explorerApp, fullShot, launch, PORTAL, printVerdict, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -74,10 +75,7 @@ await run(async () => {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0
-    ? (args[onlyAt + 1] ?? '').split(',')
-    : ['address', 'sticky', 'scrolls', 'keyboard', 'narrow', 'whole', 'taskrow', 'fold', 'cards', 'switch', 'runlist', 'views', 'shortcuts', 'hand', 'disabled', 'power', 'rack', 'releasesbest', 'swap', 'counts']
+  const parts = partsAsked(args, ['address', 'sticky', 'scrolls', 'keyboard', 'narrow', 'whole', 'taskrow', 'fold', 'cards', 'switch', 'runlist', 'views', 'shortcuts', 'hand', 'disabled', 'power', 'rack', 'releasesbest', 'swap', 'counts'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {

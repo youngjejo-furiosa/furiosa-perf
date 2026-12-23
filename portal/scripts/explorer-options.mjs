@@ -80,6 +80,7 @@
 //   node scripts/explorer-options.mjs [--base <url>] [--only fold,log] [--shots dir]
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, fullShot, launch, printVerdict, readBasis, run } from './harness.mjs'
 import { readLinks } from './explorer-old.mjs'
 
@@ -99,8 +100,7 @@ await run(async () => {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['bar', 'panels', 'fit', 'address', 'more', 'disabled', 'keep', 'log', 'narrow', 'switch', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder']
+  const parts = partsAsked(args, ['bar', 'panels', 'fit', 'address', 'more', 'disabled', 'keep', 'log', 'narrow', 'switch', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {

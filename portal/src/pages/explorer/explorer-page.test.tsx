@@ -329,6 +329,32 @@ describe('ExplorerView', () => {
       expect([...bar.matchAll(/class="series-swatch"/g)]).toHaveLength(v.drawn.length + 1)
       expect(gridCard(html)).toMatch(/data-grid-note=""[^>]*>(?:<p>)?Each multiple is .+? over .+?\.</)
     })
+    // Slice 8 task 8: a run that has no point at the request; a file still on its way.
+    const SIX = new Map(Object.entries(POOL_FILES.six as unknown as Record<string, RunFile>).map(([id, f]) => [id, decodeRunFile(f)]))
+    const six = (settings: Record<string, string>, only?: string) => {
+      const p = resolvePooling(POOL_INDEX.six as unknown as SiteIndex, readPooling(settings))
+      if (!p) throw new Error('no pooling view')
+      const have = new Map([...SIX].filter(([id]) => only === undefined || id === only))
+      return renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={{ state: 'ready', value: have }} refreshing={only !== undefined} compare={undefined} shown={undefined} power={powerFigures(settings)} ctx={CTX} pooling={poolingView(p, have)} {...NOOP} />)
+    }
+    it('a run never measured at the request: words in the grid’s place, no table, "Export CSV" off; the card’s bar as ever', () => {
+      const run = (POOL_INDEX.six as unknown as SiteIndex).runs.find((r) => r.model === 's8-embed' && r.hw === 'RNGD' && r.n === 8)?.id ?? ''
+      const html = six({ task: 'embedding', model: 's8-embed', batch: '16', view: 'runs', on: run })
+      const card = gridCard(html)
+      expect(card).toMatch(/data-pool-grid="unmeasured"[^>]*><p [^>]*>This run wasn(?:&#x27;|')t measured at 16 texts \/ request\.<\/p><\/div>/)
+      expect(card).not.toContain('<table')
+      expect(/<button[^>]*data-control="csv"[^>]*>/.exec(html)?.[0]).toContain('disabled=""')
+      expect(html).toContain('>Open this run</a>')
+    })
+    it('while a ticked run’s file is on its way and no line can be drawn, the chart is loading: it says nothing of a failure', () => {
+      const runs = (POOL_INDEX.six as unknown as SiteIndex).runs.filter((r) => r.model === 's8-rerank')
+      const settings = { task: 'rerank', model: 's8-rerank', len: '4096', view: 'runs', on: runs.map((r) => r.id).join('~') }
+      const failed = runs.find((r) => r.hw === 'RNGD')?.id ?? ''
+      expect(six(settings)).toContain('Only RNGD ×4 was measured at this input length, and it failed.')
+      const html = six(settings, failed)
+      expect(html).toContain('data-pool-chart="loading"')
+      expect(html).not.toMatch(/failed at this input length|was measured at this input length/)
+    })
     // Slice 8 task 5 (D161): the run links and the drawer.
     const drawn = (settings: Record<string, string>, runs: Loadable<ReadonlyMap<string, LoadedRun>> = { state: 'ready', value: files }) =>
       renderToStaticMarkup(

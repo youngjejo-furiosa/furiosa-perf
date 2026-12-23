@@ -60,12 +60,14 @@ export function truncatedTo(p: Point): number | undefined {
 
 // The server fell behind the rate sent (D160; embed.js:134): only on Embedding at one text per request, and only where the
 // point was sent at a rate (rate.ts; the old page took the concurrency for it), when it answered some and under 90 % of
-// that rate. Read on a failed point too.
+// that rate. Read on a failed point too. Exactly 90 % is not under it, though in binary 13 × 0.9 is a hair over 11.7: a
+// billionth of the rate is allowed for that.
 export const MISSED_UNDER = 0.9
+const BINARY_SLACK = 1e-9
 export function missedLoad(p: Point, task: TaskId, sent: RateSent): { achieved: number; sent: number } | undefined {
   if (task !== 'embedding' || num(p.batch) !== 1 || typeof sent !== 'number') return undefined
   const achieved = num(p.reqps)
-  return achieved > 0 && achieved < sent * MISSED_UNDER ? { achieved, sent } : undefined
+  return achieved > 0 && achieved < sent * (MISSED_UNDER - BINARY_SLACK) ? { achieved, sent } : undefined
 }
 
 // The point at one length, request and concurrency: of two records of one, the first is read (D160).

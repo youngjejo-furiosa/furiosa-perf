@@ -14,12 +14,12 @@ const run = (id: string, hw: string, n: number, ver: string, task = 'embedding')
   id, kind: 'baseline', task, model: 'emb', model_id: 'org/emb', hw, n, layout: '', backend: hw === 'RNGD' ? 'furiosa-llm' : 'vllm', ver,
   date: '2026-11-03T03:00:00+00:00', flags: [], variant: '', source: '', num_points: 1, failed: 0, shapes: ['512/0#1', '512/0#10', '8192/0#1'],
 })
-interface P { conc: number; e2el?: number | null; rps?: number; ok?: boolean; why?: string; isl?: number }
+interface P { conc: number; e2el?: number | null; rps?: number; ok?: boolean; why?: string; isl?: number; batch?: number }
 const file = (...ps: P[]): LoadedRun => ({
   details: {},
   points: ps.map((p) =>
     toPoint({
-      'Input Tokens': p.isl ?? 512, 'Output Tokens': 0, Concurrent: p.conc, 'Inputs per Request': 1,
+      'Input Tokens': p.isl ?? 512, 'Output Tokens': 0, Concurrent: p.conc, 'Inputs per Request': p.batch ?? 1,
       'Total Throughput(tok/s)': (p.rps ?? p.conc) * 512, 'Sequence Throughput(seq/s)': p.rps ?? p.conc, 'Request Throughput(req/s)': p.rps ?? p.conc,
       'Median E2EL(s)': (p.e2el === undefined ? p.conc / 100 : p.e2el) as Value, 'P99 E2EL(s)': p.conc / 50, active_s: 30, completed: 100, ok: p.ok ?? true, ...(p.why ? { fail_reason: p.why } : {}),
     }),
@@ -115,6 +115,23 @@ describe('the direction and the empty sentence (D163)', () => {
     expect(empty({ r4: file({ conc: 1, ok: false, why }, { conc: 2, ok: false }) })).toBe('Every run failed at this input length.')
     expect(empty({ r4: file({ conc: 1, ok: false, why }), rtx: file({ conc: 1, ok: false, why: 'Timed out.' }) })).toBe('Every run failed at this input length.')
   })
+  it('a run never measured there did not fail: what failed is named, or counted past two, and the rest said not to be measured, in one sentence', () => {
+    const why = "The input is longer than the model's limit."
+    const failed = (reason?: string) => file({ conc: 1, ok: false, ...(reason ? { why: reason } : {}) }, { conc: 2, ok: false, ...(reason ? { why: reason } : {}) })
+    const elsewhere = file({ conc: 1, isl: 8192 })
+    const at = 'at this input length'
+    expect(empty({ r4: failed(why), rtx: elsewhere, h100: elsewhere })).toBe(`Only RNGD ×4 was measured ${at}, and it failed: ${why}`)
+    expect(empty({ r4: failed(), rtx: elsewhere })).toBe(`Only RNGD ×4 was measured ${at}, and it failed.`)
+    expect(empty({ r4: failed(why), r8: elsewhere, h100: failed(why) })).toBe(`Only RNGD ×4 and H100 80GB HBM3 ×1 were measured ${at}, and both failed: ${why}`)
+    expect(empty({ r4: failed(why), r8: elsewhere, h100: failed('Timed out.') })).toBe(`Only RNGD ×4 and H100 80GB HBM3 ×1 were measured ${at}, and both failed.`)
+    expect(empty({ r4: failed(why), r8: failed(why), rtx: failed(why), h100: elsewhere })).toBe(`Only 3 of the 4 ticked runs were measured ${at}, and all 3 failed: ${why}`)
+    expect(empty({ r4: failed(why), rtx: failed(why) })).toBe(`Every run failed ${at}: ${why}`)
+  })
+  it('one that has this length on another request: the sentence is of the request too', () => {
+    const other = file({ conc: 1, batch: 16 })
+    expect(empty({ r4: file({ conc: 1, ok: false }), rtx: other })).toBe('Only RNGD ×4 was measured at this input length and request, and it failed.')
+    expect(empty({ r4: file({ conc: 1, batch: 16, isl: 8192 }), rtx: other, h100: file({ conc: 1, isl: 8192 }) }, { batch: '1', len: '512' })).toBe('No ticked run was measured at this input length and request.')
+  })
   it('no point there at all is not a failure', () => {
     expect(empty({ r4: file({ conc: 1, isl: 8192 }) })).toBe('No ticked run was measured at this input length.')
   })
@@ -147,6 +164,16 @@ describe('overlapNote (D156)', () => {
     const { v, loaded } = view({ r4: file({ conc: 1, e2el: 0.1 }), rtx: file({ conc: 1, e2el: 0.2 }) }, { y: 'e2el50' })
     expect(overlapNote(poolLines(v, loaded))).toBeUndefined()
     expect(overlapRoom(v, loaded)).toBe('RNGD ×4 and RTX PRO 6000 ×1 have the same values here, so their lines overlap.')
+  })
+  it('its room is there at every length and request of the runs drawn, so choosing one moves nothing either (slice 8 task 8)', () => {
+    const files = { r4: file({ conc: 1 }, { conc: 1, isl: 8192, ok: false }), rtx: file({ conc: 1 }, { conc: 1, isl: 8192, ok: false }) }
+    const at = view(files, { len: '512' })
+    const failed = view(files, { len: '8192' })
+    expect(overlapNote(failed.lines)).toBeUndefined()
+    expect(overlapRoom(failed.v, failed.loaded)).toBe(overlapRoom(at.v, at.loaded))
+    expect(overlapRoom(at.v, at.loaded)).toBeDefined()
+    // A narrow page keeps only the room of the length shown.
+    expect([overlapRoom(at.v, at.loaded, true) === undefined, overlapRoom(failed.v, failed.loaded, true)]).toEqual([false, undefined])
   })
 })
 

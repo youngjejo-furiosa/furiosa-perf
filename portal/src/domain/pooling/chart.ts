@@ -85,21 +85,29 @@ export function poolChart(s: PoolingScenario, lines: readonly PoolLine[], loaded
     limit,
     better: s.metric.higher ? 'higher' : 'lower',
     yMax: limit && limit.value > highest ? limit.value * LIMIT_ROOM : undefined,
-    empty: lines.some((l) => l.points.length) ? undefined : emptyText(s, loaded),
+    empty: lines.some((l) => l.points.length) ? undefined : emptyText(s, lines, loaded),
   }
 }
 
-// No line has a point (D163): every point failed, with the reason where all give the same one; or there is none.
-function emptyText(s: PoolingScenario, loaded: Loaded): string {
-  const points = s.drawn.flatMap((r) => {
-    const file = loaded.get(r.id)
-    return file ? pointsOf(file.points, s) : []
-  })
-  if (!points.length) return 'No ticked run was measured at this input length.'
+// No line has a point (D163): no run was measured there, or each that was failed at every concurrency, with the reason where
+// all give the same one. A run never measured there did not fail, so where there is one, those that failed are named, or
+// counted past two, and the rest are said not to be measured, all in one sentence. `there` names the request too where a
+// run has this input length on another request.
+function emptyText(s: PoolingScenario, lines: readonly PoolLine[], loaded: Loaded): string {
+  const runs = lines.map((l) => ({ name: l.shortName, all: loaded.get(l.id)?.points ?? [], points: pointsOf(loaded.get(l.id)?.points ?? [], s) }))
+  const measured = runs.filter((r) => r.points.length)
+  const there = runs.some((r) => !r.points.length && r.all.some((p) => Number(p.isl) === s.len)) ? 'at this input length and request' : 'at this input length'
+  if (!measured.length) return `No ticked run was measured ${there}.`
   // Measured, but without this metric (a run that recorded no p99, say): not a failure.
+  const points = measured.flatMap((r) => r.points)
   if (points.some((p) => p.ok)) return `No ticked run has a value for ${s.metric.label} at this input length.`
   const [reason, ...others] = new Set(points.map(failReason))
-  return `Every run failed at this input length${reason === undefined || others.length ? '' : `: ${reason.replace(/\.$/, '')}`}.`
+  const why = `${reason === undefined || others.length ? '' : `: ${reason.replace(/\.$/, '')}`}.`
+  const n = measured.length
+  if (n === runs.length) return `Every run failed at this input length${why}`
+  if (n > 2) return `Only ${n} of the ${runs.length} ticked runs were measured ${there}, and all ${n} failed${why}`
+  const names = nameList(measured.map((r) => r.name))
+  return n === 2 ? `Only ${names} were measured ${there}, and both failed${why}` : `Only ${names} was measured ${there}, and it failed${why}`
 }
 
 // Runs whose lines are the same at every concurrency hide one another (D156): RPS is the rate sent for every
@@ -116,10 +124,12 @@ export function overlapNote(lines: readonly PoolLine[]): string | undefined {
   return `${first} have the same values here, so their lines overlap.${rest.map((g) => ` So do ${g}.`).join('')}`
 }
 
-// The longest overlap sentence any metric of the task brings: its room is kept in the caption on every metric, so
-// choosing another moves nothing under the chart (D168).
-export function overlapRoom(s: PoolingScenario, loaded: Loaded): string | undefined {
-  const notes = s.metrics.flatMap((m) => overlapNote(poolLines(s, loaded, m)) ?? [])
+// The longest overlap sentence any metric of the task brings at any request and input length the drawn runs have: its room
+// is kept in the caption whichever is chosen, so choosing another moves nothing under the chart (D168), not even one
+// where every run failed. `here`: at the request and input length shown alone, the room a narrow page keeps.
+export function overlapRoom(s: PoolingScenario, loaded: Loaded, here = false): string | undefined {
+  const places = here ? new Map([['here', {}]]) : new Map(s.drawn.flatMap((r) => (loaded.get(r.id)?.points ?? []).map((p) => [`${p.isl}#${p.batch}`, { len: Number(p.isl), batch: Number(p.batch) }] as const)))
+  const notes = [...places.values()].flatMap((at) => s.metrics.flatMap((m) => overlapNote(poolLines({ ...s, ...at }, loaded, m)) ?? []))
   return notes.sort((a, b) => b.length - a.length)[0]
 }
 

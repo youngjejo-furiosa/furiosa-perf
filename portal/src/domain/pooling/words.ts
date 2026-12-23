@@ -41,7 +41,8 @@ export function poolHead(s: PoolingScenario): { title: string; line: string } {
 // user each second. Here that is said only of queries (Embedding at one text per request) where every run with points in
 // the chart was sent at a rate (rate.ts), and "per user" only where each rate is the concurrency. Where none
 // of them was, it says what the other requests say. A chart that mixes the two, or has a run whose rate isn't recorded, says
-// neither: each sentence would be untrue of some run in it.
+// neither: each sentence would be untrue of some run in it. Batches and Rerank say the next request follows at once, but
+// not where any run of the chart is recorded as sent at a rate.
 export function poolMethod(s: PoolingScenario, rates: PoolRates): string[] {
   const { task, batch, len, metric } = s
   if (batch === undefined || len === undefined) return []
@@ -59,18 +60,20 @@ export function poolMethod(s: PoolingScenario, rates: PoolRates): string[] {
     reqps: `requests completed per second. A request is ${request}.`,
     e2el50: `the median time from sending a request to its full response${wait}.`,
     e2el99: `the 99th percentile time from sending a request to its full response${wait}.`,
-    duration: `how long the point ran.${rated ? ' Requests are sent for a set time, so a longer run means the server fell behind.' : ''}`,
+    duration: `how long the point ran.${rated ? ' Requests are sent at a set rate, so a server that falls behind takes longer.' : ''}`,
   }
   const length = lengthWords(len)
-  const next = 'The next request is sent as soon as one returns.'
+  const next = ' The next request is sent as soon as one returns.'
+  // Batches and Rerank: untrue of a run recorded as sent at a rate, so left out where the chart has one.
+  const follows = rates.rated.length ? '' : next
   return [
     `Concurrency: requests in flight at once.${rated && rates.perUser ? ' It is also the RPS sent: each user sends one request per second.' : ''}`,
     `${metric.label}: ${what[metric.id]}`,
     task === 'rerank'
-      ? `Each request is one query with ${batch} documents, each pair ${length} tokens long. ${next}`
+      ? `Each request is one query with ${batch} documents, each pair ${length} tokens long.${follows}`
       : queries
-        ? `Each request is one text of ${length} tokens.${rated ? ' When a server cannot keep up, the RPS achieved falls below the RPS sent, and the run takes longer.' : recorded && rates.without.length && !rates.mixed ? ` ${next}` : ''}`
-        : `Each request is ${batch} texts of ${length} tokens, as when indexing documents. ${next}`,
+        ? `Each request is one text of ${length} tokens.${rated ? ' When a server cannot keep up, the RPS achieved falls below the RPS sent, and the run takes longer.' : recorded && rates.without.length && !rates.mixed ? next : ''}`
+        : `Each request is ${batch} texts of ${length} tokens, as when indexing documents.${follows}`,
   ]
 }
 
@@ -83,7 +86,8 @@ export function poolRunNames(s: Pick<PoolingScenario, 'drawn'>): string[] {
 
 // The caption under the chart (D158): the runs drawn, each a part of its own (task 5 makes them links); that failed
 // points are left off; the runs' dates and the data's; then, where they apply, the shared-colour and the overlap
-// sentence. `room`: the longest overlap sentence another metric brings, whose place is kept (chart.ts overlapRoom).
+// sentence. `room`: the longest overlap sentence another metric, request or input length brings, whose place is kept
+// (chart.ts overlapRoom); `roomHere`: the longest another metric alone brings, for a narrow page.
 export interface PoolCaption {
   runs: { id: string; text: string }[]
   failed: string
@@ -91,6 +95,7 @@ export interface PoolCaption {
   colour: string | undefined
   overlap: string | undefined
   room: string | undefined
+  roomHere: string | undefined
 }
 export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], loaded: ReadonlyMap<string, LoadedRun>, generated: string): PoolCaption {
   const names = poolRunNames(s)
@@ -101,6 +106,7 @@ export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], load
     colour: colourNote(lines, 'no-batches', POOL_SEPARATOR),
     overlap: overlapNote(lines),
     room: overlapRoom(s, loaded),
+    roomHere: overlapRoom(s, loaded, true),
   }
 }
 

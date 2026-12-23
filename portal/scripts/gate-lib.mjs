@@ -503,3 +503,21 @@ export function exportsComplete(expected, latestDir, hash) {
   }
   return { ok: problems.length === 0, expected: expected.length, equal, problems }
 }
+
+// ---- a check script's --only ------------------------------------------------------------------------------------------
+
+/**
+ * The parts a check script runs: every one, or those `--only` names, which it takes out of `args`. A name it does not have
+ * is refused, before any browser is opened: such a run would check nothing. `none` is allowed where asked for: a run for
+ * the script's pictures alone (shots.mjs).
+ * @param {string[]} args @param {readonly string[]} all @param {{ none?: boolean }} [allow] @returns {readonly string[]}
+ */
+export function partsAsked(args, all, allow = {}) {
+  const at = args.indexOf('--only')
+  if (at < 0) return all
+  const asked = (args.splice(at, 2)[1] ?? '').split(',')
+  if (allow.none && asked.length === 1 && asked[0] === 'none') return []
+  const unknown = asked.filter((p) => !all.includes(p))
+  if (unknown.length) throw new Error(`--only takes ${all.join(', ')}; got ${unknown.map((p) => p || 'nothing').join(', ')}`)
+  return asked
+}

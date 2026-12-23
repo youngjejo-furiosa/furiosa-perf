@@ -515,6 +515,21 @@ export function poolSentOf(run: ServedRun, at: { len: number; batch: number; con
   return command ? 'none' : 'unknown'
 }
 
+/**
+ * A point's own client command as the page should show it: the served one, less what only the measuring host has (run.js:9-13),
+ * the path before the tool's name (or a Python that runs vllm's module) and the first --result-dir with its value. Word by
+ * word, in the served order; null where none was kept.
+ */
+export function poolCommandOf(run: ServedRun, at: { len: number; batch: number; conc: number }): string | null {
+  const words = (run.details?.commands?.[`${at.len}/0#${at.batch}/${at.conc}`] ?? '').split(/\s+/).filter((w) => w !== '')
+  if (!words.length) return null
+  const base = (words[0] as string).split('/').pop() as string
+  const rest = /^python/.test(base) && words[1] === '-m' && words[2] === 'vllm.entrypoints.cli.main' ? ['vllm', ...words.slice(3)] : [base, ...words.slice(1)]
+  const dir = rest.findIndex((w) => w === '--result-dir' || w.startsWith('--result-dir='))
+  if (dir >= 0) rest.splice(dir, rest[dir] === '--result-dir' ? 2 : 1)
+  return rest.join(' ')
+}
+
 /** How the runs drawn were sent at a length and request: which had a rate, none, or none recorded, and if the first two meet. */
 export function poolRatesOf(
   runs: readonly { id: string; file: ServedRun }[],
@@ -529,7 +544,8 @@ export function poolRatesOf(
 /**
  * What "How this is calculated" must and must not say for a task, request size and metric (embed.js:33-47, 148-152), with
  * the runs drawn sent as `rates` says: of queries, the RPS sent only where every point had a rate, and the next request
- * sent as one returns only where every point was sent without one: a chart that mixes the two says neither.
+ * sent as one returns only where every point was sent without one: a chart that mixes the two says neither. Of batches and
+ * Rerank, the next request sent as one returns unless a point is recorded with a rate.
  */
 export function poolNoteFactsOf(
   task: string,
@@ -544,7 +560,7 @@ export function poolNoteFactsOf(
     wait: queries && y.startsWith('e2el'),
     behind: rated && y === 'duration',
     below: rated,
-    next: !queries || (rates.without.length > 0 && rates.rated.length + rates.unknown.length === 0),
+    next: queries ? rates.without.length > 0 && rates.rated.length + rates.unknown.length === 0 : rates.rated.length === 0,
     pairLength: task === 'rerank' && y === 'tok',
   }
 }
@@ -583,8 +599,81 @@ export function poolCellOf(run: ServedRun, at: { task: string; len: number; batc
     reason: !ok && r.fail_reason ? String(r.fail_reason) : undefined,
     cutTo: perText > 0 && perText / at.len < 0.9 ? Math.round(perText) : undefined,
     sentAt,
-    fellTo: sentAt !== undefined && rps > 0 && rps / sentAt < 0.9 ? rps : undefined,
+    // Of ten equal parts of the rate, fewer than nine. A share of exactly nine may land a hair under in binary (11.7 of 13).
+    fellTo: sentAt !== undefined && rps > 0 && 9 - (rps * 10) / sentAt > 1e-9 ? rps : undefined,
   }
+}
+
+/**
+ * What a run's row of the grid says once, across it: that every point it recorded there failed, where no point carries a
+ * mark and all give one reason (or none does). `concs`: the grid's columns; one the run never recorded is another's.
+ */
+export function poolWholeRowOf(run: ServedRun, at: { task: string; len: number; batch: number }, concs: readonly number[]): string | null {
+  const points = concs.map((conc) => poolCellOf(run, { ...at, conc, y: 'reqps' })).filter((c) => c.kind !== 'none')
+  if (!points.length || points.some((c) => c.kind === 'value' || c.cutTo !== undefined || c.fellTo !== undefined)) return null
+  const [reason, ...others] = [...new Set(points.map((c) => c.reason ?? ''))]
+  if (others.length) return null
+  return `Failed at every concurrency${points.length < concs.length ? ' measured' : ''}${reason ? `: ${reason.replace(/\.$/, '')}` : ''}.`
+}
+
+/**
+ * A saved table against the served file of the run it is of: its head, every value (12 digits), "failed" for each failed
+ * point and nothing for one not measured, and under them every line whole, the concurrencies it names with it. `lens` and
+ * `concs`: the grid's lengths and columns on the page.
+ */
+export function poolCsvFaults(text: string, run: ServedRun, at: { task: string; batch: number; y: string; lens: readonly number[]; concs: readonly number[] }): { faults: string[]; cells: number; failed: number; missed: number; said: number } {
+  const lines = text.replace(/^\uFEFF/, '').split('\r\n').map((l) => (/^".*"$/.test(l) ? l.slice(1, -1).replace(/""/g, '"') : l))
+  const top = lines.findIndex((l) => l.startsWith('Input length,'))
+  const out = { faults: [] as string[], cells: 0, failed: 0, missed: 0, said: 0 }
+  const head = `Input length,${at.concs.map((c) => `b${c}`).join(',')}`
+  if (lines[top] !== head) out.faults.push(`head ${lines[top]}, not ${head}`)
+  const want: string[] = []
+  at.lens.forEach((len, i) => {
+    const got = (lines[top + 1 + i] ?? '').split(',')
+    if (got.length !== at.concs.length + 1 || Number(got[0]) !== len) out.faults.push(`row ${got.join(',')}, not ISL ${len} with ${at.concs.length} columns`)
+    const held: Record<string, number[]> = {}
+    at.concs.forEach((conc, k) => {
+      const c = poolCellOf(run, { ...at, len, conc })
+      const cell = got[k + 1] ?? 'no cell'
+      const same = c.kind === 'failed' ? cell === 'failed' : c.value === null ? cell === '' : cell !== '' && agree(Number(cell), c.value)
+      if (!same) out.faults.push(`ISL ${len} b${conc}: ${JSON.stringify(cell)}, source ${JSON.stringify(c)}`)
+      out.cells++
+      if (c.kind === 'failed') out.failed++
+      if (c.fellTo !== undefined) out.missed++
+      for (const s of [
+        c.kind === 'failed' && `Failed${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`,
+        c.fellTo !== undefined && `The server answered ${figure(c.fellTo)} of the ${c.sentAt} requests sent each second.`,
+        c.cutTo !== undefined && `The server cut each text to ${c.cutTo} tokens.`,
+      ])
+        if (s) held[s] = [...(held[s] ?? []), conc]
+    })
+    for (const [s, concs] of Object.entries(held)) {
+      const b = concs.map((c) => `b${c}`)
+      const where = b.length > 1 && b.length === at.concs.length ? 'every concurrency' : b.length > 1 ? `${b.slice(0, -1).join(', ')} and ${b[b.length - 1]}` : b[0]
+      want.push(`ISL ${len} at ${where}. ${s}`)
+    }
+  })
+  const under = lines.slice(top + 1 + at.lens.length).filter((l) => l !== '')
+  for (const l of want) if (!under.includes(l)) out.faults.push(`does not say ${JSON.stringify(l)}`)
+  for (const l of under) if (!want.includes(l)) out.faults.push(`says ${JSON.stringify(l)}, which is not in the source`)
+  if (under.length !== want.length) out.faults.push(`${under.length} lines under the table, not ${want.length}`)
+  out.said = want.length
+  return out
+}
+
+/** What the chart says where nothing is drawn: who failed there, and that the rest were never measured there. */
+export function poolEmptyOf(runs: readonly { name: string; file: ServedRun }[], at: { len: number; batch: number }): string {
+  // Measured at this length but on another request: then the length alone would not be true of it.
+  const elsewhere = runs.some((r) => poolFailuresOf(r.file, at).points === 0 && r.file.rows.some((row) => row[r.file.cols.indexOf('Input Tokens')] === at.len))
+  const there = `at this input length${elsewhere ? ' and request' : ''}`
+  const rows = runs.map((r) => ({ name: r.name, ...poolFailuresOf(r.file, at) })).filter((r) => r.points > 0)
+  if (!rows.length) return `No ticked run was measured ${there}.`
+  const reasons = new Set(rows.flatMap((r) => r.reasons.map((x) => x ?? '')))
+  const [one] = reasons
+  const why = `${reasons.size === 1 && one ? `: ${one.replace(/\.$/, '')}` : ''}.`
+  if (rows.length === runs.length) return `Every run failed at this input length${why}`
+  if (rows.length > 2) return `Only ${rows.length} of the ${runs.length} ticked runs were measured ${there}, and all ${rows.length} failed${why}`
+  return rows.length === 2 ? `Only ${rows[0]?.name} and ${rows[1]?.name} were measured ${there}, and both failed${why}` : `Only ${rows[0]?.name} was measured ${there}, and it failed${why}`
 }
 
 /** Every concurrency these runs recorded for a request size, at any length, in order: the grid's columns. */

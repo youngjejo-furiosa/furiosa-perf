@@ -22,6 +22,7 @@
 //   node scripts/explorer-resolved.mjs --only embed   only the parts named (links, visit, runs, embed), comma-separated
 import { join, resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, fullShot, launch, printVerdict, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, parseAddress, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
@@ -86,8 +87,7 @@ async function main() {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['links', 'visit', 'runs', 'embed']
+  const parts = partsAsked(args, ['links', 'visit', 'runs', 'embed'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {

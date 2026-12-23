@@ -56,6 +56,7 @@
 //   --shots also saves task 11's pictures and the exported files into dir.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, fullShot, launch, printVerdict, readBasis, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -106,8 +107,7 @@ await run(async () => {
   const shotsArg = arg('--shots')
   const shots = shotsArg ? resolve(shotsArg) : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const only = arg('--only')
-  const parts = only ? only.split(',') : ['guard', 'menu', 'svg', 'png', 'size', 'csv', 'csvpower', 'link', 'blocked', 'toast', 'loading', 'inert', 'releases', 'rack', 'empty', 'exact', 'race', 'gate', 'pooling']
+  const parts = partsAsked(args, ['guard', 'menu', 'svg', 'png', 'size', 'csv', 'csvpower', 'link', 'blocked', 'toast', 'loading', 'inert', 'releases', 'rack', 'empty', 'exact', 'race', 'gate', 'pooling'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -965,7 +965,7 @@ await run(async () => {
     ]
     /** @type {Record<string, string[]>} */
     const bad = { picture: [], limit: [], names: [], csv: [], dots: [] }
-    const count = { pictures: 0, curves: 0, limits: 0, furthest: 0, cells: 0, failed: 0, said: 0 }
+    const count = { pictures: 0, curves: 0, limits: 0, furthest: 0, cells: 0, failed: 0, said: 0, others: 0 }
     const dots = (/** @type {string} */ where, /** @type {string} */ words) => words.includes('·') && bad.dots?.push(`${where}: ${words.slice(Math.max(0, words.indexOf('·') - 30), words.indexOf('·') + 30)}`)
     /** The CSV against the served file of the grid's run. */
     const csvIs = async (/** @type {string} */ name, /** @type {Awaited<ReturnType<typeof shown>>} */ seen, /** @type {Buffer} */ bytes) => {
@@ -974,30 +974,12 @@ await run(async () => {
       const rows = text.replace(/^\uFEFF/, '').split('\r\n')
       const g = seen.grid
       const file = await (await fetch(new URL(`data/runs/${encodeURIComponent(g.run)}.json`, app.base))).json()
-      const head = rows.findIndex((r) => r.startsWith('Input length,'))
-      if (rows[head] !== `Input length,${g.concs.map((/** @type {number} */ c) => `b${c}`).join(',')}`) bad.csv?.push(`${name}: head ${rows[head]}`)
       if (unquote(rows[1] ?? '') !== seen.run || !new RegExp(`^Run measured \\d+ \\w+ \\d{4}\\. Data as of ${day}\\.$`).test(rows[2] ?? '')) bad.csv?.push(`${name}: names ${rows.slice(1, 3).join(' / ')}, the grid's run is ${seen.run}`)
-      const marks = new Set()
-      for (const [i, row] of g.rows.entries()) {
-        const cells = (rows[head + 1 + i] ?? '').split(',')
-        if (Number(cells[0]) !== row.len) bad.csv?.push(`${name}: row ${cells[0]}, not ${row.len}`)
-        for (const [k, conc] of g.concs.entries()) {
-          const want = oracle.poolCellOf(file, { task: seen.facts.task, len: row.len, batch: g.batch, conc, y: g.y })
-          const cell = cells[k + 1] ?? 'no cell'
-          const ok = want.kind === 'failed' ? cell === 'failed' : want.value === null ? cell === '' : cell !== '' && oracle.agree(Number(cell), want.value)
-          if (!ok) bad.csv?.push(`${name} ISL ${row.len} b${conc}: ${JSON.stringify(cell)}, source ${JSON.stringify(want)}`)
-          if (want.kind === 'failed') {
-            count.failed++
-            marks.add(`ISL ${row.len} Failed${want.reason ? `: ${want.reason.replace(/\.$/, '')}` : ''}.`)
-          }
-          if (want.fellTo !== undefined) marks.add(`ISL ${row.len} The server answered ${oracle.figure(want.fellTo)} of the ${want.sentAt} requests sent each second.`)
-          if (want.cutTo !== undefined) marks.add(`ISL ${row.len} The server cut each text to ${want.cutTo} tokens.`)
-          count.cells++
-        }
-      }
-      const under = rows.slice(head + 1 + g.rows.length).map(unquote).filter((l) => l !== '').map((l) => l.replace(/ at [^.]*\. /, ' '))
-      if (JSON.stringify([...under].sort()) !== JSON.stringify([...marks].sort())) bad.csv?.push(`${name}: says ${JSON.stringify(under)}, source ${JSON.stringify([...marks])}`)
-      count.said += marks.size
+      const got = oracle.poolCsvFaults(text, file, { task: seen.facts.task, batch: g.batch, y: g.y, lens: g.rows.map((/** @type {{ len: number }} */ r) => r.len), concs: g.concs })
+      for (const f of got.faults) bad.csv?.push(`${name}: ${f}`)
+      count.cells += got.cells
+      count.failed += got.failed
+      count.said += got.said
     }
     for (const s of STATES) {
       const page = await openPool(s.hash)
@@ -1043,6 +1025,19 @@ await run(async () => {
       // The CSV, both ways.
       if (!csvItem.bytes.equals(csvButton.bytes) || csvItem.bytes[0] !== 0xef) bad.csv?.push(`${s.name}: the menu's file and the button's differ`)
       await csvIs(s.name, seen, csvItem.bytes)
+      // Another run chosen for the grid, by the Run select: both controls save that run's table.
+      const other = seen.facts.series.map((/** @type {{ run: string }} */ x) => x.run).find((/** @type {string} */ id) => id !== seen.grid.run)
+      const select = page.getByRole('combobox', { name: 'Run', exact: true })
+      await select.click()
+      await page.locator(`[role="listbox"][aria-label="Run"] [data-value="${other}"]`).click()
+      await page.waitForFunction((id) => JSON.parse(document.querySelector('[data-grid-facts]')?.getAttribute('data-grid-facts') ?? 'null')?.run === id, other)
+      const then = await shown(page)
+      const [byMenu, byButton] = [await viaMenu(page, 'Table as CSV'), await catchFile(page, () => page.getByRole('button', { name: 'Export CSV' }).click())]
+      if (byMenu.bytes.equals(csvItem.bytes)) bad.csv?.push(`${s.name}: the file is the same for another run`)
+      if (byMenu.name !== csvItem.name || byButton.name !== csvItem.name) bad.names?.push(`${s.name}, another run: ${byMenu.name}, ${byButton.name}`)
+      await csvIs(`${s.name}, another run, the menu`, then, byMenu.bytes)
+      await csvIs(`${s.name}, another run, the button`, then, byButton.bytes)
+      count.others++
       await close(page)
     }
     verdict('pooling each picture holds the head, the runs with their dates and the data\'s, the legend, each line in its colour on the page and the lines under the chart, and none of the bar\'s words; the PNG is twice its size', !bad.picture?.length, bad.picture?.length ? bad.picture : count)
@@ -1093,7 +1088,7 @@ await run(async () => {
         is(waiting, { items: [off(P), off(S), off(T), C], why: 'Waiting for the run files.', button: true }) && saved === 0 && is(after, { items: [P, S, T, C], why: null, button: false }) &&
           is(unticked, { items: [off(P), off(S), off(T), C], why: 'No run is drawn.', button: true }) && is(whole, { items: [off(P), off(S), T, C], why: 'No measured point to draw.', button: false }), { waiting, saved, after, unticked, whole })
     }
-    verdict('pooling "Table as CSV" and "Export CSV" save the same file: every length and concurrency of the grid\'s run, each value the served file\'s, unrounded, "failed" for a failed point, with each reason and cut under them', !bad.csv?.length && count.failed > 0 && count.said > 0, bad.csv?.length ? bad.csv.slice(0, 8) : count)
+    verdict('pooling "Table as CSV" and "Export CSV" save the same file: every length and concurrency of the grid\'s run, each value the served file\'s, unrounded, "failed" for a failed point, with each reason and cut under them', !bad.csv?.length && count.failed > 0 && count.said > 0 && count.others === STATES.length, bad.csv?.length ? bad.csv.slice(0, 8) : count)
 
     // A limit whose line is not placed: no picture, and the page says so.
     {

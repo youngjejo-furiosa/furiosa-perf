@@ -39,6 +39,7 @@
 //   node scripts/explorer-chart.mjs --only hover     only the checks named, comma-separated
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, fullShot, launch, noteChecks, openNote, printVerdict, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 import { oldPage, PORT_OLD, readLinks, readOld } from './explorer-old.mjs'
 
@@ -115,8 +116,7 @@ async function main() {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['guide', 'hover', 'swatch', 'onepoint', 'links', 'caption', 'note']
+  const parts = partsAsked(args, ['guide', 'hover', 'swatch', 'onepoint', 'links', 'caption', 'note'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {

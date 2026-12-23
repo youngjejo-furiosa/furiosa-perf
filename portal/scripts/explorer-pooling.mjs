@@ -19,17 +19,22 @@
 //             switch, Reference run
 //   ticks     an old `on` naming no run of the model gives the defaults; `view=runs&on=` gives "No run ticked."
 //   embed     #embed opens Embedding with the Explorer tab marked; Run details marks none
+//   back      "← Explorer" on Run details, followed: Explorer shows the request and the input length the page did, in both
+//             selects and the head; a Text run's link still names its shape
 //   selects   no select cuts its words at 1440 or 1280, on either task: every option's words fit its trigger
 //   boxes     at 1440 x 900 and 1280 x 720, the boxes of Task, Model, the scenario row, the Compare card's top and the
 //             metric select across task changes (Text, Embedding, Rerank) and metric changes: 0 px
 //   still     with a limit set, every metric of each task in turn: the same boxes, the limit field's while it is drawn, and
 //             the top of the card under the chart, the Run select, "Open this run", Export, "Export CSV" and the grid's
-//             columns: 0 px, also where the overlap sentence comes and goes
+//             columns: 0 px, also where the overlap sentence comes and goes; then every request and input length chosen in
+//             turn, two metrics at each, those with an empty chart too: 0 px but for the grid's
+//             columns, which are the request's own; and the last run unticked
 //   chart     every metric of each task: each point in the chart's blob is the served file's, read again (12 digits), a
 //             failed or unmeasured one absent; each line's stroke is D39's colour for its run and its swatch's in the run
 //             list; no line is dashed
 //   grid      each cell drawn, and each in the grid's blob, is the served file's, read again: value, multiple, marks,
-//             failure and reason; heads, rows, the selected length and the sentence under the grid
+//             failure and reason; heads, rows, the selected length and the sentence under the grid; every drawn run on every
+//             metric. A run never measured at the request: a sentence, no table, "Export CSV" off
 //   tip       a cell's tooltip opens on hover and on focus and closes on Escape, never over its own cell; every figure,
 //             swatch and sentence, and what a screen reader is told
 //   columns   one width for every concurrency, nothing cut in a cell, inside the card or its scroll box at 1440, 1280
@@ -54,17 +59,23 @@
 //             brought into the window whole, nothing over it; the chart's read-out seen, on Text too
 //   order     Tab from the title to the page's end and through the drawer, at 1440 and 375: every stop in order, with a
 //             ring, in the window
-//   keys      every control used by keyboard alone at 1440 and 375, the focus on it afterwards; the drawer's too
+//   keys      every control used by keyboard alone at 1440 and 375, the focus on it afterwards; the read-out's concurrency
+//             after each key; the focus inside the drawer as it opens; its Next and Previous to both ends
 // Six set (s8-embed, s8-one, s8-rates, s8-rerank):
 //   grid, tip, columns, run   as above: load missed, points failed alone, unmeasured ones, one run with no multiple; the
 //             missed load against the rate each point's own command gives, never its concurrency (task 6b)
 //   drawer    as above, its figures alone: a run with nothing at the length, a failed point with a mark; the rate sent
 //             where the point's command gives one, none on a point sent without one or with no command
 //   note      as above: the RPS sent and the falling behind said only where every drawn run with points there had a rate,
-//             the next request sent as one returns only where none had one, neither on a chart that mixes the two
+//             the next request sent as one returns only where none had one, neither on a chart that mixes the two;
+//             on batches and Rerank, the next request unless a run is recorded with a rate
 //   chart     as above: six runs, three of them RNGD and three RTX PRO 6000, a failed point between two measured ones;
 //             its facts say which runs had a rate, none, or none recorded, and that a chart mixes the first two
 //   still     as above, on six runs
+//   back      as above
+//   empty     one run measured at the length and failed, the others never measured there: said so, not that every run failed
+//   csv       the table saved for every drawn run, by "Export CSV" and by the menu, against the served file, missed loads with
+//             the concurrencies they hold for; none saved for a run never measured at the request
 //   exact     an exact link still draws a run after a newer measurement of it is listed; a ticked ID of another model
 //             or none on the site named above the chart
 //   onelen    a model measured without 512 shows its first length by default
@@ -75,12 +86,12 @@
 //   node scripts/explorer-pooling.mjs [--base <url>] [--set six] [--only arrive,history] [--shots dir]
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
+import { download, explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty', 'narrow', 'order', 'keys']
-const SIX_PARTS = ['exact', 'onelen', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'note', 'dots', 'narrow']
+const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'back', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty', 'narrow', 'order', 'keys']
+const SIX_PARTS = ['exact', 'onelen', 'back', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'note', 'dots', 'empty', 'csv', 'narrow']
 /** The six set's model with a chart for each way of sending (task 6b, make-six-runs.mjs). */
 const RATES = '#explorer?task=embedding&model=s8-rates'
 const READY = () => !!document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="none"]')
@@ -174,10 +185,12 @@ await run(async () => {
     await page.waitForTimeout(250)
     if (!text) await readState(page)
   }
+  /** Every page's own errors, whichever way it is opened: called before its first address. */
+  const watch = (/** @type {Page} */ page, /** @type {string} */ hash) => page.on('pageerror', (e) => errors.push(`${hash.slice(0, 60)}: ${e.message}`))
   /** A fresh page on an address, Embedding or Rerank's view settled. */
   const open = async (/** @type {string} */ hash, width = 1440, height = 1000) => {
     const page = await browser.newPage({ viewport: { width, height } })
-    page.on('pageerror', (e) => errors.push(`${hash.slice(0, 60)}: ${e.message}`))
+    watch(page, hash)
     await page.goto(app.base + hash)
     await settle(page, !/task=(embedding|rerank)|^#embed/.test(hash))
     return page
@@ -230,6 +243,7 @@ await run(async () => {
     if (parts.includes('arrive')) {
       for (const task of ['embedding', 'rerank']) {
         const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+        watch(page, `#explorer?task=${task}`)
         await page.goto(app.base + `#explorer?task=${task}`)
         const first = await at(page)
         await settle(page)
@@ -404,6 +418,54 @@ await run(async () => {
       await page.close()
     }
 
+    // ---- back ---------------------------------------------------------------------------------------------------------
+    // Slice 8 task 8 (review finding 2): the link itself is followed, on a page that has no earlier Explorer address.
+    if (parts.includes('back')) {
+      const runOf = (/** @type {string} */ model, /** @type {string} */ shape) => index.runs.find((r) => r.model === model && r.hw === 'RNGD' && r.shapes.includes(shape) && r.n === 4)
+      const cases = set === 'six' ? [['s8-embed', '2048/0#16'], ['s8-embed', '8192/0#1'], ['s8-one', '1024/0#1'], ['s8-rerank', '512/0#50'], ['s8-rerank', '4096/0#10']] : [['bge-m3', '2048/0#16'], ['bge-m3', '8192/0#1'], ['bge-m3', '512/0#1'], ['bge-reranker-v2-m3', '1024/0#50'], ['bge-reranker-v2-m3', '4096/0#10']]
+      /** @type {Record<string, unknown>} */
+      const saw = {}
+      let ok = true
+      for (const [model, shape] of /** @type {[string, string][]} */ (cases)) {
+        const run = runOf(model, shape)
+        const [len, batch] = shape.split('/0#').map(Number)
+        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+        watch(page, `#run ${model} ${shape}`)
+        await page.goto(app.base + `#run?id=${encodeURIComponent(run?.id ?? 'none')}&scen=${encodeURIComponent(shape)}`)
+        const link = page.locator('main a', { hasText: '← Explorer' })
+        await link.waitFor({ timeout: 15000 })
+        await link.click()
+        await page.waitForFunction(() => location.hash.startsWith('#explorer?'))
+        await settle(page)
+        const f = await facts(page)
+        const seen = {
+          hash: (await at(page)).hash,
+          batch: f.batch,
+          len: f.len,
+          request: await page.getByRole('combobox', { name: 'Request', exact: true }).textContent(),
+          length: await page.getByRole('combobox', { name: 'Input length', exact: true }).textContent(),
+          head: await page.locator('.side-page-main [data-basis="1"]').first().textContent(),
+        }
+        const words = run?.task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
+        const good = f.model === model && f.batch === batch && f.len === len && seen.request?.trim() === words && seen.length?.trim() === `${len}` && !!seen.head?.endsWith(`ISL ${len}, ${words}`) && query(seen.hash).scen === undefined
+        ok &&= good
+        saw[`${model} ${shape}`] = good ? 'as said' : seen
+        await page.close()
+      }
+      verdict('back "← Explorer" on Run details opens Explorer on the request and the input length Run details shows, in both selects and the head', ok, saw)
+      if (set === 'main') {
+        const text = index.runs.find((r) => r.task === 'text' && r.kind === 'baseline' && r.shapes.includes('2048/128'))
+        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+        watch(page, '#run on Text')
+        await page.goto(app.base + `#run?id=${encodeURIComponent(text?.id ?? 'none')}&scen=2048%2F128`)
+        const link = page.locator('main a', { hasText: '← Explorer' })
+        await link.waitFor({ timeout: 15000 })
+        const asked = query((await link.getAttribute('href')) ?? '')
+        verdict('back on a Text run the link names its model, task and shape, and nothing else', JSON.stringify(asked) === JSON.stringify({ model: text?.model, task: 'text', scen: '2048/128' }), asked)
+        await page.close()
+      }
+    }
+
     // ---- selects ------------------------------------------------------------------------------------------------
     if (parts.includes('selects')) {
       const tasks = set === 'six' ? ['embedding&model=s8-embed', 'rerank&model=s8-rerank'] : ['embedding', 'rerank']
@@ -524,6 +586,44 @@ await run(async () => {
     const sixRuns = () => index.runs.filter((r) => r.model === 's8-embed' && !r.hw.startsWith('H100') && !String(r.date).startsWith('2026-11-28')).map((r) => r.id)
     const SIX_HASH = () => `#explorer?task=embedding&model=s8-embed&view=runs&on=${encodeURIComponent(sixRuns().join('~'))}`
 
+    /** The boxes `still` holds in place, in half pixels, and the words of a chart with nothing drawn. Runs in the page. */
+    const readBoxes = () => {
+      const main = document.querySelector('.side-page-main')
+      const scrolled = main?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0
+      const r = (/** @type {Element | null | undefined} */ e, whole = true) => {
+        if (!e) return null
+        const b = e.getBoundingClientRect()
+        const top = main?.contains(e) ? b.top + scrolled : b.top
+        return (whole ? [b.left, top, b.width, b.height] : [b.left, top]).map((v) => Math.round(v * 2) / 2).join(',')
+      }
+      const group = document.querySelector('[data-group="model"]')
+      const grid = document.querySelector('[data-pool-grid]')?.closest('[data-slot="card"]')
+      return {
+        overlap: (document.querySelector('[data-chart-note="overlap"]')?.textContent ?? '') !== '',
+        empty: /** @type {string | null} */ (JSON.parse(document.querySelector('[data-pool-chart]')?.getAttribute('data-pool-facts') ?? '{}').empty ?? null),
+        boxes: {
+          task: r(group?.querySelector('[data-slot="toggle-group"]')),
+          model: r(group?.querySelector('[role="combobox"]')),
+          row: r(group?.querySelector('[data-slot="grid"]')),
+          compareTop: r(document.querySelector('[data-group="compare"] [data-slot="card-header"]')),
+          metric: r(document.querySelector('[role="toolbar"][aria-label="Chart controls"] [role="combobox"]')),
+          limit: r(document.querySelector('[data-control="eslo"]')),
+          head: r(document.querySelector('[data-pool-chart]')?.closest('[data-slot="card"]')?.querySelector('h2'), false),
+          gridCard: r(grid, false),
+          runSelect: r(document.querySelector('[data-control="table"]')),
+          openRun: r(document.querySelector('[data-control="drawer"]')),
+          exportMenu: r([...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] button')].find((b) => b.textContent === 'Export')),
+          exportCsv: r(document.querySelector('[data-control="csv"]')),
+          columns: [...document.querySelectorAll('[data-pool-grid] thead th')].map((t) => {
+            const b = t.getBoundingClientRect()
+            return `${Math.round(b.left * 2) / 2}+${Math.round(b.width * 2) / 2}`
+          }).join(' ') || null,
+        },
+      }
+    }
+    // The states the last run is unticked in: each task's default model.
+    const UNTICKED = ['#explorer?task=embedding', '#explorer?task=rerank']
+
     // ---- still --------------------------------------------------------------------------------------------------------
     if (parts.includes('still')) {
       for (const [w, h] of [[1440, 900], [1280, 720]]) {
@@ -532,7 +632,10 @@ await run(async () => {
         let steps = 0
         let overlaps = 0
         const seenOverlap = new Set()
-        const starts = set === 'six' ? [['embedding', SIX_HASH()]] : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['rerank', '#explorer?task=rerank']]
+        /** The same boxes as every request, input length and two metrics are chosen in turn (slice 8 task 8). @type {unknown[]} */
+        const shifted = []
+        const across = { steps: 0, empty: 0, words: /** @type {string[]} */ ([]), unticked: 0 }
+        const starts = set === 'six' ? [['embedding', SIX_HASH()], ['rerank', '#explorer?task=rerank&model=s8-rerank']] : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['rerank', '#explorer?task=rerank']]
         for (const [task, hash] of starts) {
           const page = await open(`${hash}&eslo=0.02`, w, h)
           /** @type {Record<string, string>} */
@@ -541,39 +644,7 @@ await run(async () => {
           const names = words.length ? words : (/** @type {string} */ (task) === 'rerank' ? ['Total TPS', 'Pairs / s', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'] : ['Total TPS', 'RPS', 'E2EL p50 (s)', 'E2EL p99 (s)', 'Run duration (s)'])
           for (const y of ['', ...names]) {
             if (y) await choose(page, 'Metric', y)
-            const now = await page.evaluate(() => {
-              const main = document.querySelector('.side-page-main')
-              const scrolled = main?.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0
-              const r = (/** @type {Element | null | undefined} */ e, whole = true) => {
-                if (!e) return null
-                const b = e.getBoundingClientRect()
-                const top = main?.contains(e) ? b.top + scrolled : b.top
-                return (whole ? [b.left, top, b.width, b.height] : [b.left, top]).map((v) => Math.round(v * 2) / 2).join(',')
-              }
-              const group = document.querySelector('[data-group="model"]')
-              const grid = document.querySelector('[data-pool-grid]')?.closest('[data-slot="card"]')
-              return {
-                overlap: (document.querySelector('[data-chart-note="overlap"]')?.textContent ?? '') !== '',
-                boxes: {
-                  task: r(group?.querySelector('[data-slot="toggle-group"]')),
-                  model: r(group?.querySelector('[role="combobox"]')),
-                  row: r(group?.querySelector('[data-slot="grid"]')),
-                  compareTop: r(document.querySelector('[data-group="compare"] [data-slot="card-header"]')),
-                  metric: r(document.querySelector('[role="toolbar"][aria-label="Chart controls"] [role="combobox"]')),
-                  limit: r(document.querySelector('[data-control="eslo"]')),
-                  head: r(document.querySelector('[data-pool-chart]')?.closest('[data-slot="card"]')?.querySelector('h2'), false),
-                  gridCard: r(grid, false),
-                  runSelect: r(document.querySelector('[data-control="table"]')),
-                  openRun: r(document.querySelector('[data-control="drawer"]')),
-                  exportMenu: r([...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] button')].find((b) => b.textContent === 'Export')),
-                  exportCsv: r(document.querySelector('[data-control="csv"]')),
-                  columns: [...document.querySelectorAll('[data-pool-grid] thead th')].map((t) => {
-                    const b = t.getBoundingClientRect()
-                    return `${Math.round(b.left * 2) / 2}+${Math.round(b.width * 2) / 2}`
-                  }).join(' ') || null,
-                },
-              }
-            })
+            const now = await page.evaluate(readBoxes)
             steps++
             if (now.overlap) overlaps++
             seenOverlap.add(now.overlap)
@@ -585,10 +656,49 @@ await run(async () => {
             }
           }
           if (first.limit === undefined) moved.push({ at: hash, control: 'limit', missing: true })
+          const options = (/** @type {string} */ name) => page.evaluate((n) => [...document.querySelectorAll(`[role="listbox"][aria-label="${n}"] [role="option"]`)].map((o) => o.textContent ?? ''), name)
+          const same = async (/** @type {string} */ step, skip = ['columns']) => {
+            const now = await page.evaluate(readBoxes)
+            for (const [k, v] of Object.entries(now.boxes)) if (!skip.includes(k) && (v === null ? k !== 'limit' : first[k] !== v)) shifted.push({ at: `${hash.slice(0, 60)} ${step}`, control: k, from: first[k], to: v })
+            return now
+          }
+          const pair = [String(names[names.length - 1]), String(names[0])]
+          for (const request of await options('Request')) {
+            await choose(page, 'Request', request)
+            for (const length of await options('Input length')) {
+              await choose(page, 'Input length', length)
+              for (const y of pair) {
+                await choose(page, 'Metric', y)
+                const now = await same(`${request}, ${length}, ${y}`)
+                across.steps++
+                if (now.empty) {
+                  across.empty++
+                  if (!across.words.includes(now.empty)) across.words.push(now.empty)
+                }
+              }
+            }
+          }
+          // The last run unticked. The Run select is as wide as no name then, and what follows it on the bar moves with it.
+          if (UNTICKED.includes(hash)) {
+            const run = (await facts(page)).drawn[0]
+            await page.goto(app.base + `#explorer?task=${task}&view=runs&on=${encodeURIComponent(run)}`)
+            await page.waitForFunction((id) => JSON.stringify(JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').drawn) === JSON.stringify([id]), run)
+            await settle(page)
+            Object.assign(first, (await page.evaluate(readBoxes)).boxes)
+            await tick(page, run)
+            await page.waitForFunction(() => !!document.querySelector('[data-pool-chart="none"]'))
+            await settle(page)
+            // The click may have scrolled the column to the run's row.
+            await page.evaluate(() => document.querySelectorAll('[data-slot="scroll-area-viewport"]').forEach((v) => { v.scrollTop = 0 }))
+            await same('the last run unticked', ['columns', 'runSelect', 'openRun', 'limit'])
+            across.unticked++
+          }
           await page.close()
         }
         verdict(`still at ${w} x ${h} with a limit set, no control and no card moves on any metric change${set === 'six' ? ', on six runs' : ', the overlap sentence coming and going'} (0 px)`,
           !moved.length && (set === 'six' || seenOverlap.size === 2), moved.length ? moved : { steps, overlaps })
+        verdict(`still at ${w} x ${h} no control and no card moves on any choice of request, input length and metric, those with an empty chart included${set === 'six' ? '' : ', nor when the last run is unticked'} (0 px)`,
+          !shifted.length && across.empty > 0 && (set === 'six' || across.unticked === UNTICKED.length), shifted.length ? shifted.slice(0, 12) : across)
       }
     }
 
@@ -686,19 +796,25 @@ await run(async () => {
 
     // ---- grid ---------------------------------------------------------------------------------------------------------
     if (parts.includes('grid')) {
-      /** @type {[string, 'embedding' | 'rerank', string[]][]} the address, its task, the metrics read there */
+      /** @type {[string, 'embedding' | 'rerank', { batch: number, len: number }][]} the address, its task, and the request and length it must open */
       const starts = set === 'six'
-        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', METRICS.embedding], ['#explorer?task=embedding&model=s8-embed&batch=16', 'embedding', ['tok']], ['#explorer?task=embedding&model=s8-one', 'embedding', ['tok']], [`${RATES}&len=1024`, 'embedding', ['tok']], ['#explorer?task=rerank&model=s8-rerank', 'rerank', METRICS.rerank], ['#explorer?task=rerank&model=s8-rerank&batch=16', 'rerank', ['seq']]]
-        : [['#explorer?task=embedding', 'embedding', METRICS.embedding], ['#explorer?task=embedding&batch=16&len=8192', 'embedding', ['tok']], ['#explorer?task=rerank', 'rerank', METRICS.rerank]]
+        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', { batch: 1, len: 512 }], ['#explorer?task=embedding&model=s8-embed&batch=16', 'embedding', { batch: 16, len: 512 }], ['#explorer?task=embedding&model=s8-one', 'embedding', { batch: 1, len: 256 }], [`${RATES}&len=1024`, 'embedding', { batch: 1, len: 1024 }], ['#explorer?task=rerank&model=s8-rerank', 'rerank', { batch: 10, len: 512 }], ['#explorer?task=rerank&model=s8-rerank&batch=50', 'rerank', { batch: 50, len: 512 }]]
+        : [['#explorer?task=embedding', 'embedding', { batch: 1, len: 512 }], ['#explorer?task=embedding&batch=16&len=8192', 'embedding', { batch: 16, len: 8192 }], ['#explorer?task=embedding&model=s5-embed&batch=16', 'embedding', { batch: 16, len: 512 }], ['#explorer?task=rerank', 'rerank', { batch: 10, len: 512 }], ['#explorer?task=rerank&batch=50&len=4096', 'rerank', { batch: 50, len: 4096 }]]
       /** @type {string[]} */
       const badCells = []
       /** @type {string[]} */
       const badFacts = []
-      const seen = { grids: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, missedOtherRate: 0, underConcurrency: 0, failed: 0, none: 0, wholeRows: 0, withoutMultiple: 0 }
-      for (const [hash, task, metrics] of starts) {
+      /** @type {string[]} */
+      const badNone = []
+      const seen = { grids: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, missedOtherRate: 0, underConcurrency: 0, failed: 0, none: 0, wholeRows: 0, wholeMeasured: 0, withoutMultiple: 0, unmeasured: 0 }
+      for (const [hash, task, opens] of starts) {
         const page = await open(hash)
         const shown = await facts(page)
-        const views = [...metrics.map((y) => ({ y, table: shown.drawn[0] })), ...shown.drawn.slice(1).map((/** @type {string} */ table) => ({ y: metrics.includes('e2el50') ? 'e2el50' : metrics[0], table }))]
+        /** @type {Record<string, string>} */
+        const bar = {}
+        if (shown.batch !== opens.batch || shown.len !== opens.len) badFacts.push(`${hash}: opens request ${shown.batch} at ${shown.len}, wanted ${opens.batch} at ${opens.len}`)
+        // Every drawn run on every metric.
+        const views = shown.drawn.flatMap((/** @type {string} */ table) => METRICS[task].map((y) => ({ y, table })))
         for (const { y, table } of views) {
           await page.goto(app.base + `${hash}&y=${y}&table=${encodeURIComponent(table)}`)
           await page.waitForFunction((want) => {
@@ -714,11 +830,16 @@ await run(async () => {
           const otherFile = other && (await servedRun(other.id))
           const concs = oracle.poolConcurrenciesOf(await Promise.all(r.drawn.map(servedRun)), r.batch)
           const where = `${hash.slice(0, 70)} ${y} ${table.slice(0, 24)}`
+          if (r.batch !== opens.batch || r.len !== opens.len) badFacts.push(`${where}: request ${r.batch} at ${r.len}, wanted ${opens.batch} at ${opens.len}`)
           const got = await page.evaluate(() => {
             const text = (/** @type {Element | null | undefined} */ e) => e?.textContent ?? null
             const table = document.querySelector('[data-pool-grid] table')
             return {
               facts: JSON.parse(document.querySelector('[data-pool-grid]')?.getAttribute('data-grid-facts') ?? 'null'),
+              state: document.querySelector('[data-pool-grid]')?.getAttribute('data-pool-grid') ?? '',
+              said: text(document.querySelector('[data-pool-grid]')) ?? '',
+              table: !!table,
+              csvOff: /** @type {HTMLButtonElement | null} */ (document.querySelector('[data-control="csv"]'))?.disabled ?? null,
               note: text(document.querySelector('[data-grid-note]')) ?? '',
               heads: [...(table?.querySelectorAll('thead th') ?? [])].map((h) => ({ text: h.textContent, transform: getComputedStyle(h).textTransform })),
               rows: [...(table?.querySelectorAll('tbody tr') ?? [])].map((tr) => ({
@@ -735,6 +856,19 @@ await run(async () => {
             }
           })
           seen.grids++
+          // Never measured at this request: words, and no table (slice 8 task 8). Nothing over them may move: the bar's boxes
+          // are the same as with the first run, which was measured.
+          const boxes = (await page.evaluate(readBoxes)).boxes
+          const held = JSON.stringify([boxes.gridCard, boxes.runSelect, boxes.openRun, boxes.exportCsv])
+          bar[y] ??= held
+          if (held !== bar[y]) badNone.push(`${where}: the grid's card, select, link and button at ${held}, not ${bar[y]}`)
+          if (!oracle.poolConcurrenciesOf([file], r.batch).length) {
+            seen.unmeasured++
+            const words = task === 'rerank' ? `${r.batch} documents / query` : r.batch === 1 ? '1 text / request' : `${r.batch} texts / request`
+            if (got.state !== 'unmeasured' || got.said !== `This run wasn't measured at ${words}.` || got.table || got.csvOff !== true || got.facts.rows.length) badNone.push(`${where}: ${JSON.stringify({ ...got, heads: got.heads.length, rows: got.rows.length })}`)
+            continue
+          }
+          if (got.state !== 'ready' || got.csvOff !== false) badNone.push(`${where}: measured, and yet ${got.state}, "Export CSV" ${got.csvOff ? 'off' : 'on'}`)
           if (got.heads.map((h) => h.text).join() !== ['ISL', ...concs.map((/** @type {number} */ c) => `b${c}`)].join() || got.heads.slice(1).some((h) => h.transform !== 'none')) badCells.push(`${where}: heads ${JSON.stringify(got.heads)}`)
           if (got.rows.map((x) => x.len).join() !== r.lens.join() || got.rows.filter((x) => x.selected).map((x) => x.len).join() !== String(r.len)) badCells.push(`${where}: rows ${JSON.stringify(got.rows.map((x) => [x.len, x.selected]))}, wanted ${r.lens} with ${r.len}`)
           if (other ? !/^Each multiple is .+ over .+\.$/.test(got.note) || got.note.includes('turned so that above 1× is better') === oracle.POOL_METRIC_FACTS[y].higher : got.note !== 'No run of another hardware is drawn, so there is no multiple.') badCells.push(`${where}: note ${got.note}`)
@@ -744,9 +878,10 @@ await run(async () => {
             const row = got.rows[ri]
             const said = got.facts.rows[ri]
             const wants = concs.map((/** @type {number} */ conc) => oracle.poolCellOf(file, { task, len, batch: r.batch, conc, y }))
-            const whole = wants.every((/** @type {any} */ w) => w.kind === 'failed' && w.cutTo === undefined && w.fellTo === undefined && w.reason === wants[0].reason)
-            const sentence = whole ? `Failed at every concurrency${wants[0].reason ? `: ${wants[0].reason.replace(/\.$/, '')}` : ''}.` : null
+            const sentence = oracle.poolWholeRowOf(file, { task, len, batch: r.batch }, concs)
+            const whole = sentence !== null
             if (whole) seen.wholeRows++
+            if (sentence?.includes(' measured')) seen.wholeMeasured++
             if (row?.whole !== sentence || said?.failedWhole !== sentence) badCells.push(`${where} ISL ${len}: the row says ${row?.whole}, wanted ${sentence}`)
             wants.forEach((/** @type {any} */ w, /** @type {number} */ i) => {
               const over = otherFile ? oracle.poolCellOf(otherFile, { task, len, batch: r.batch, conc: concs[i], y }).value : null
@@ -778,10 +913,11 @@ await run(async () => {
         }
         await page.close()
       }
-      const covered = seen.multiples > 0 && seen.truncated > 0 && seen.wholeRows > 0 && (set === 'main' || (Math.min(seen.missed, seen.missedOtherRate, seen.underConcurrency) > 0 && seen.none > 0 && seen.failed > 0 && seen.withoutMultiple > 0))
-      verdict('grid every cell drawn is the served file\'s: its value, its multiple over the first run of another hardware, "↓… tok", "… RPS", "failed" with its reason, a dash where unmeasured; a row says it failed whole only where every cell failed for one reason',
+      const covered = seen.multiples > 0 && seen.truncated > 0 && seen.wholeRows > 0 && (set === 'main' || (Math.min(seen.missed, seen.missedOtherRate, seen.underConcurrency) > 0 && seen.none > 0 && seen.failed > 0 && seen.withoutMultiple > 0 && seen.wholeMeasured > 0))
+      verdict('grid every cell drawn is the served file\'s: its value, its multiple over the first run of another hardware, "↓… tok", "… RPS", "failed" with its reason, a dash where unmeasured; a row says it failed whole only where every cell measured failed for one reason, and that it is of those measured where the run lacks some',
         !badCells.length && covered, badCells.length ? badCells.slice(0, 8) : seen)
       verdict('grid its facts are the served file\'s to 12 digits, on every metric and for every drawn run', !badFacts.length && covered, badFacts.length ? badFacts.slice(0, 8) : seen)
+      verdict('grid a run never measured at the request has a sentence in the grid\'s place, no table, and "Export CSV" off; the card, its Run select, its link and its button stay where they are (0 px)', !badNone.length && seen.unmeasured > 0, badNone.length ? badNone.slice(0, 6) : { unmeasured: seen.unmeasured, grids: seen.grids })
     }
 
     // ---- tip ----------------------------------------------------------------------------------------------------------
@@ -1124,10 +1260,12 @@ await run(async () => {
             ]
             const failure = c.kind !== 'failed' ? null : `b${conc} failed${c.reason ? `: ${c.reason}` : '; no reason was recorded.'}`
             const recorded = file.details?.commands?.[`${len}/0#${batch}/${conc}`]
-            const own = recorded ? [`--max-concurrency ${conc}`, `--random-input-len ${len}`, `--random-batch-size ${batch}`].every((o) => new RegExp(`${o}(?!\\d)`).test(d.command ?? '')) : d.command === null && d.words.includes(`No command was recorded for b${conc}.`)
+            // The whole of it: the served one less what the page takes out on purpose, its line breaks undone.
+            const command = oracle.poolCommandOf(file, { len, batch, conc })
+            const own = recorded ? command !== null && d.command?.replace(/ \\\n\s*/g, ' ') === command : d.command === null && d.words.includes(`No command was recorded for b${conc}.`)
             const good = JSON.stringify(d.at) === JSON.stringify({ run: id, shape: `${len}/0#${batch}`, batch: conc }) && d.lines[0] === (await page.locator('.side-page-main [data-basis="1"]').textContent()) && d.lines[0]?.endsWith(`ISL ${len}, ${words}`) &&
               JSON.stringify(d.rows) === JSON.stringify(rows) && JSON.stringify(d.marks) === JSON.stringify(marks) && d.failed === failure && own
-            if (!good) bad.push({ hash: hash.slice(0, 60), id, conc, own, seen: { ...d, words: undefined, command: d.command?.slice(0, 200) }, rows, marks, failure })
+            if (!good) bad.push({ hash: hash.slice(0, 60), id, conc, own, seen: { ...d, words: undefined, command: d.command }, wanted: command, rows, marks, failure })
             count.points++
             count.figures += rows.length
             if (queries && c.kind !== 'failed') {
@@ -1556,8 +1694,8 @@ await run(async () => {
           const text = seen.note.join(' ')
           const queries = task === 'embedding' && batch === 1
           if (queries && rates.mixed) met.mixed++
-          if (seen.note.length !== 3 || (!queries && /RPS sent|fell behind/.test(text)) || /wait in the server/.test(text) !== want.wait || /query rows|·/.test(text)) bad.push(`${hash} ${y}: ${text}`)
-          if (/RPS sent:/.test(text) !== want.rpsSent || /fell behind/.test(text) !== want.behind || /falls below the RPS sent/.test(text) !== want.below || /sent as soon as one returns/.test(text) !== want.next) badRate.push(`${hash} ${y}: ${text}`)
+          if (seen.note.length !== 3 || (!queries && /RPS sent|falls behind/.test(text)) || /wait in the server/.test(text) !== want.wait || /query rows|·/.test(text)) bad.push(`${hash} ${y}: ${text}`)
+          if (/RPS sent:/.test(text) !== want.rpsSent || /falls behind takes longer/.test(text) !== want.behind || /falls below the RPS sent/.test(text) !== want.below || /sent as soon as one returns/.test(text) !== want.next) badRate.push(`${hash} ${y}: ${text}`)
           if (!seen.caption.includes('Failed points are left off the lines.') || !/Data as of \d+ \w+ \d{4}\./.test(seen.caption) || JSON.stringify(seen.runs) !== JSON.stringify(shown.drawn)) bad.push(`${hash} ${y} caption: ${seen.caption}`)
           await page.close()
         }
@@ -1627,7 +1765,7 @@ await run(async () => {
     }
 
     // ---- empty --------------------------------------------------------------------------------------------------------
-    if (parts.includes('empty')) {
+    if (parts.includes('empty') && set === 'main') {
       const page = await open('#explorer?task=rerank&len=4096&y=e2el50&eslo=0.02')
       const seen = await page.evaluate(() => ({
         words: document.querySelector('[data-pool-chart]')?.textContent ?? '',
@@ -1636,6 +1774,69 @@ await run(async () => {
       verdict('empty every run failed: said in the plot with the one reason, and no limit line alone',
         seen.words.replace(/\s+/g, '').includes("Everyrunfailedatthisinputlength:inputlongerthanthemodel'slimit.") && seen.lines === 0 && (await blob(page)).limit === null, seen)
       if (shots) await fullShot(page, { path: join(shots, 'explorer-rerank-4096-failed-1440.png') })
+      await page.close()
+    }
+    // Slice 8 task 8 (review finding 1): one ticked run was measured at this length, and failed; the others never were.
+    if (parts.includes('empty') && set === 'six') {
+      const page = await open('#explorer?task=rerank&model=s8-rerank&len=4096')
+      const f = await blob(page)
+      const { drawn } = await facts(page)
+      const by = await Promise.all(drawn.map(async (/** @type {string} */ id) => ({ id, ...oracle.poolFailuresOf(await servedRun(id), { len: f.len, batch: f.batch }) })))
+      const failed = by.filter((r) => r.points > 0)
+      const words = await page.evaluate(() => (document.querySelector('[data-pool-chart] [data-slot="pareto-chart"]')?.textContent ?? '').replace(/\s+/g, ' ').trim())
+      const read = await page.evaluate(() => [...document.querySelectorAll('[data-pool-chart] [aria-label]')].map((e) => e.getAttribute('aria-label')).join(' '))
+      const want = 'Only RNGD ×4 was measured at this input length, and it failed.'
+      verdict('empty one run failed and the others were never measured there: said so, in the plot and to a screen reader, and not that every run failed',
+        failed.length === 1 && !!failed[0]?.id.startsWith('RNGD_4_') && by.length > 1 && f.empty === want && words.includes(want) && read.includes(want) && !/Every run/.test(words + read), { words, read, measured: failed.map((r) => r.id), drawn: by.length })
+      if (shots) await fullShot(page, { path: join(shots, 'explorer-rerank-one-failed-1440.png') })
+      await page.close()
+    }
+
+    // ---- csv (six) ----------------------------------------------------------------------------------------------------
+    // Slice 8 task 8 (review findings 6 and 12): a table with missed loads, and a row that failed whole; every drawn run by
+    // "Export CSV" and by the Export menu; a run never measured at the request saves nothing.
+    if (parts.includes('csv')) {
+      const page = await open('#explorer?task=embedding&model=s8-embed')
+      const { drawn } = await facts(page)
+      const names = await page.evaluate(() => [...document.querySelectorAll('[role="listbox"][aria-label="Run"] [role="option"]')].map((o) => o.textContent ?? ''))
+      const menu = async () => {
+        await page.getByRole('button', { name: 'Export', exact: true }).click()
+        await page.getByRole('menu', { name: 'Export' }).waitFor({ state: 'visible' })
+      }
+      const item = page.getByRole('menuitem', { name: 'Table as CSV' })
+      /** @type {string[]} */
+      const bad = []
+      const count = { files: 0, cells: 0, failed: 0, missed: 0, said: 0 }
+      for (const [i, id] of drawn.entries()) {
+        await choose(page, 'Run', String(names[i]))
+        const g = JSON.parse((await page.locator('[data-grid-facts]').getAttribute('data-grid-facts')) ?? 'null')
+        const byButton = await download(page, () => page.getByRole('button', { name: 'Export CSV' }).click())
+        const byMenu = await download(page, async () => {
+          await menu()
+          await item.click()
+        })
+        if (g.run !== id || !byButton.bytes.equals(byMenu.bytes)) bad.push(`${names[i]}: the grid is of ${g.run}; the two files ${byButton.bytes.equals(byMenu.bytes) ? 'are the same' : 'differ'}`)
+        const text = byButton.bytes.toString('utf8')
+        const got = oracle.poolCsvFaults(text, await servedRun(id), { task: 'embedding', batch: g.batch, y: g.y, lens: g.rows.map((/** @type {{ len: number }} */ r) => r.len), concs: g.concs })
+        bad.push(...got.faults.map((/** @type {string} */ f) => `${names[i]}: ${f}`))
+        if (!text.includes(String(names[i])) || text.includes('·')) bad.push(`${names[i]}: ${text.slice(0, 120)}`)
+        count.files += 2
+        for (const k of /** @type {const} */ (['cells', 'failed', 'missed', 'said'])) count[k] += got[k]
+      }
+      verdict('csv of every drawn run, by the button and by the menu: each value the served file\'s, and each failure and missed load said under the table with the concurrencies it holds for', !bad.length && drawn.length > 2 && Math.min(count.failed, count.missed) > 0, bad.length ? bad.slice(0, 8) : count)
+
+      await page.goto(app.base + `#explorer?task=embedding&model=s8-embed&batch=16&table=${encodeURIComponent(drawn.find((/** @type {string} */ id) => id.startsWith('H100')) ?? 'none')}`)
+      await page.waitForFunction(() => document.querySelector('[data-pool-grid]')?.getAttribute('data-pool-grid') === 'unmeasured', null, { timeout: 5000 }).catch(() => {})
+      await settle(page)
+      let saved = 0
+      page.on('download', () => saved++)
+      await page.getByRole('button', { name: 'Export CSV' }).click({ force: true })
+      await menu()
+      const off = await item.getAttribute('aria-disabled')
+      const why = await page.locator('[data-export-why]').textContent()
+      await item.click({ force: true })
+      await page.waitForTimeout(500)
+      verdict('csv a run never measured at the request saves no file by either control, and the menu says why', saved === 0 && off === 'true' && why === "The table's run wasn't measured at 16 texts / request.", { saved, off, why })
       await page.close()
     }
 
@@ -1918,7 +2119,18 @@ await run(async () => {
           await page.keyboard.type('0.05')
           await press('Enter')
         }, () => settled((f) => f.limit.asked === 0.05))
-        await use('the read-out', page.locator('[data-pool-chart] [data-slot="pareto-chart"] svg'), () => press('Home', 'ArrowRight', 'ArrowRight'), async () => page.evaluate(() => /At concurrency/.test(document.querySelector('[data-pool-chart]')?.textContent ?? '')))
+        // The concurrency it shows and says after each key: the first measured, the next two (an arrow moves by one, as the kit
+        // has it), one back, the last measured.
+        const measured = (await blob(page)).series[0].points.map((/** @type {number[]} */ p) => p[0])
+        /** @type {string[]} */
+        const named = []
+        await use('the read-out', page.locator('[data-pool-chart] [data-slot="pareto-chart"] svg'), async () => {
+          for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'End']) {
+            await press(key)
+            named.push(await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-pool-chart] *')].filter((e) => !e.children.length).flatMap((e) => /^At concurrency [\d.]+(?=$|:)/.exec(e.textContent ?? '')?.[0] ?? []))].join(' / ')))
+          }
+        }, async () => measured.length > 3 && JSON.stringify(named) === JSON.stringify([measured[0], measured[0] + 1, measured[0] + 2, measured[0] + 1, measured[measured.length - 1]].map((c) => `At concurrency ${c}`)))
+        if (saw[`the read-out at ${width}`] !== 'as said') saw[`the read-out at ${width}, after each key`] = named
         const note = page.locator('[data-method-note]').first()
         await use('How this is calculated', note, () => press('Enter'), () => page.evaluate(() => !!document.querySelector('[data-method-lines]:popover-open')))
         await use('How this is calculated, closed', note, () => press('Escape'), () => page.evaluate(() => !document.querySelector('[data-method-lines]:popover-open')))
@@ -1966,15 +2178,27 @@ await run(async () => {
         await use('Open this run', link, async () => {
           await press('Enter')
           await waitDrawer(page)
-        }, async () => (await inDrawer(page)).at !== null, 'the focus goes into the drawer, and is back on the link once it closes, which is checked')
+        }, async () => (await inDrawer(page)).at !== null, 'the focus goes into the drawer, and is back on the link once it closes, both of which are checked')
+        // Where the reader is as it opens, before this check puts the focus on anything.
+        const inside = await page.evaluate(() => !!document.activeElement?.closest('dialog.run-drawer'))
+        if (!inside) ok = false
+        saw[`the drawer opened at ${width}`] = inside ? 'as said' : 'the focus is not inside it'
+        // Every step, to the last concurrency and back to the first. Exempt, and a known fault, not a pass: the step to either
+        // end disables its button, and a disabled button drops the focus to the page. Text's drawer is the same one. The next
+        // Tab lands in the drawer (slice 8 task 7's report).
+        const steps = oracle.poolConcurrenciesOf([await servedRun((await inDrawer(page)).at.run)], (await facts(page)).batch)
+        if (steps.length < 3 || (await inDrawer(page)).at.batch !== steps[0]) {
+          ok = false
+          saw[`the drawer's steps at ${width}`] = { steps, opened: (await inDrawer(page)).at }
+        }
+        for (const [way, to] of /** @type {const} */ ([['Next', steps.slice(1)], ['Previous', steps.slice(0, -1).reverse()]])) {
+          const button = d.getByRole('button', { name: new RegExp(`^${way} concurrency`) })
+          for (const [i, conc] of to.entries()) {
+            const end = i === to.length - 1
+            await use(`the drawer's ${way}, to b${conc}`, button, () => press('Enter'), async () => (await inDrawer(page)).at.batch === conc && (await button.isDisabled()) === end, end ? `the step to the ${way === 'Next' ? 'last' : 'first'} concurrency disables the button, which drops the focus: a known fault` : '')
+          }
+        }
         const start = (await inDrawer(page)).at
-        const next = d.getByRole('button', { name: /^Next concurrency/ })
-        await use('the drawer\'s Next', next, () => press('Enter'), async () => (await inDrawer(page)).at.batch > start.batch)
-        const back = d.getByRole('button', { name: /^Previous concurrency/ })
-        // Exempt, and a known fault, not a pass: this step reaches the first concurrency, where Previous is disabled, and a
-        // disabled button drops the focus to the page. Next does the same at the last one; above, it stops short of it.
-        // Text's drawer is the same one. The next Tab lands in the drawer (slice 8 task 7's report).
-        await use('the drawer\'s Previous', back, () => press('Enter'), async () => (await inDrawer(page)).at.batch === start.batch, 'the step to the first concurrency disables the button, which drops the focus: a known fault')
         if (await d.locator('.run-drawer-switcher').count()) await use('the drawer\'s Run', d.locator('.run-drawer-switcher'), () => press('Enter', 'ArrowDown', 'Enter'), async () => (await inDrawer(page)).at.run !== start.run)
         const environment = d.getByRole('button', { name: 'Environment' })
         await use('the drawer\'s Environment', environment, () => press('Enter'), async () => (await environment.getAttribute('aria-expanded')) === 'true')

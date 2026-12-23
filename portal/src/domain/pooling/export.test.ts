@@ -145,6 +145,14 @@ describe('when each can be written, and why not', () => {
   it('no run ticked: neither', () => {
     expect(files(two, { on: '' }).f).toMatchObject({ ready: { picture: false, csv: false }, why: 'No run is drawn.' })
   })
+  it('the grid’s run has no point at the request: no CSV, and the menu says why; nothing measured at all: neither', () => {
+    const some = { r4: file({ conc: 1 }, { conc: 4, batch: 16 }), r8: file({ conc: 1 }) }
+    const f = files(some, { batch: '16', table: 'r8' }).f
+    expect(f).toMatchObject({ ready: { picture: true, csv: false }, why: "The table's run wasn't measured at 16 texts / request." })
+    expect(f.csv.text()).toBe('')
+    expect(files(some, { batch: '16', on: 'r8' }).f).toMatchObject({ ready: { picture: false, csv: false }, why: 'No measured point to draw.' })
+    expect(files(some, { batch: '16' }).f).toMatchObject({ ready: { picture: true, csv: true }, why: undefined })
+  })
   it('every point failed at this length: the table alone', () => {
     expect(files({ r4: file({ conc: 1, ok: false }) }).f).toMatchObject({ ready: { picture: false, csv: true }, why: 'No measured point to draw.' })
   })

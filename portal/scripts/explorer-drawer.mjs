@@ -54,6 +54,7 @@
 //   node scripts/explorer-drawer.mjs --shots dir        also task 9's pictures
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -77,8 +78,7 @@ await run(async () => {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['journey', 'close', 'title', 'back', 'forward', 'outside', 'switcher', 'placement', 'undimmed', 'keys', 'copy', 'newtab', 'absent', 'swatch', 'links']
+  const parts = partsAsked(args, ['journey', 'close', 'title', 'back', 'forward', 'outside', 'switcher', 'placement', 'undimmed', 'keys', 'copy', 'newtab', 'absent', 'swatch', 'links'], { none: true })
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {

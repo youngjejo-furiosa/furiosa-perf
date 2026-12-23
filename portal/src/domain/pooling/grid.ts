@@ -37,7 +37,8 @@ export interface GridRow {
   // The chart's input length.
   selected: boolean
   cells: readonly GridCell[]
-  // The one sentence across the row, where every concurrency failed for one reason and no cell has a mark to lose.
+  // The one sentence across the row, where every concurrency the run measured failed for one reason and no cell has a
+  // mark to lose. It says "measured" where the run lacks a column another run brings.
   failedWhole?: string
 }
 export interface PoolGrid {
@@ -48,6 +49,8 @@ export interface PoolGrid {
   rows: readonly GridRow[]
   // The sentence under the grid: what each multiple compares.
   note: string
+  // Said in place of the table, which then has no column and no row: the run has no point at the request.
+  unmeasured?: string
 }
 
 export const GRID_TITLE = 'Every length × concurrency'
@@ -105,13 +108,14 @@ function cellOf(s: PoolingScenario, conc: number, p: Point | undefined, sent: Ra
 
 function failedWhole(cells: readonly GridCell[]): string | undefined {
   const reasons = new Set<string | undefined>()
-  for (const c of cells) {
+  const measured = cells.filter((c) => c.kind !== 'none')
+  for (const c of measured) {
     if (c.kind !== 'failed' || c.missed || c.truncated) return undefined
     reasons.add(c.reason)
   }
   if (reasons.size !== 1) return undefined
   const [reason] = reasons
-  return `Failed at every concurrency${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`
+  return `Failed at every concurrency${measured.length < cells.length ? ' measured' : ''}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`
 }
 
 // Undefined with no run ticked, or while the run's file is on its way. The columns are every concurrency the drawn runs
@@ -125,6 +129,11 @@ export function poolGrid(s: PoolingScenario, loaded: Loaded): PoolGrid | undefin
   const other = against && loaded.get(against.id)?.points
   const names = shortNames(s)
   const over = against ? `${names.get(against.id)}` : ''
+  const note = against
+    ? `Each multiple is ${names.get(run.id)} over ${over}.${s.metric.higher ? '' : ' It is turned so that above 1× is better.'}`
+    : 'No run of another hardware is drawn, so there is no multiple.'
+  if (!file.points.some((p) => Number(p.batch) === batch))
+    return { run, against, concs: [], heads: [], rows: [], note, unmeasured: `This run wasn't measured at ${requestOption(s.task, batch)}.` }
   const measured = s.drawn.flatMap((r) => (loaded.get(r.id)?.points ?? []).filter((p) => Number(p.batch) === batch).map((p) => Number(p.conc)))
   const concs = [...new Set(measured)].filter((c) => Number.isFinite(c)).sort((a, b) => a - b)
   const rows = s.lens.map((len): GridRow => {
@@ -136,9 +145,6 @@ export function poolGrid(s: PoolingScenario, loaded: Loaded): PoolGrid | undefin
     const whole = failedWhole(cells)
     return { len, label: lengthWords(len), selected: len === s.len, cells, ...(whole === undefined ? {} : { failedWhole: whole }) }
   })
-  const note = against
-    ? `Each multiple is ${names.get(run.id)} over ${over}.${s.metric.higher ? '' : ' It is turned so that above 1× is better.'}`
-    : 'No run of another hardware is drawn, so there is no multiple.'
   return { run, against, concs, heads: concs.map(concHead), rows, note }
 }
 

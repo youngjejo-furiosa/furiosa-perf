@@ -26,6 +26,7 @@
 //   --shots also takes task 9's pictures (1440 and 375), and, with --old, the old page on the default (served on 5183).
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, fullShot, launch, printVerdict, readBasis, run, serve, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -62,8 +63,8 @@ await run(async () => {
   const oldAt = args.indexOf('--old')
   const withOld = oldAt >= 0
   if (withOld) args.splice(oldAt, 1)
-  const only = arg('--only')
-  const parts = only ? only.split(',') : ['click', 'modes', 'views', 'option', 'cold', 'keep', 'narrow']
+  const whole = !args.includes('--only')
+  const parts = partsAsked(args, ['click', 'modes', 'views', 'option', 'cold', 'keep', 'narrow'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -377,7 +378,7 @@ await run(async () => {
     }
 
     // ---- the pictures of task 9 (with --shots) -------------------------------------------------------------------
-    if (shots && !only) {
+    if (shots && whole) {
       // The text-only lines on, the row that draws them in Compare.
       const on = await open(S4)
       await shot(on, 'image-text-lines-on-1440')

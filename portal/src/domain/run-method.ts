@@ -35,9 +35,15 @@ export function runShape(run: RunSummary, asked: string | undefined): string | u
 }
 
 // The settings of the Explorer the back link opens: the run's model and task, and the shape shown, if any (run.js:81).
+// On Embedding and Rerank the shape goes as its request and its input length, which is all that view reads (the old
+// page's link carried `scen` there too, and opened the default request and length).
 export function explorerLink(run: RunSummary, asked: string | undefined): Record<string, string> {
   const scen = runShape(run, asked)
-  return { model: run.model, task: run.task, ...(scen ? { scen } : {}) }
+  const at = { model: run.model, task: run.task }
+  if (!scen) return at
+  if (run.task !== 'embedding' && run.task !== 'rerank') return { ...at, scen }
+  const { isl, batch } = parseShape(scen)
+  return { ...at, batch: String(batch || 1), len: String(isl) }
 }
 
 // One shape a reader can pick, as the old tiles name it (run.js:70): its label, and a second line saying what the

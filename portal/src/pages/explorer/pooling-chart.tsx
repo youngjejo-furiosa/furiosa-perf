@@ -65,12 +65,14 @@ export interface PoolingChartProps {
 
 export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHref, onRunOpen, stage }: PoolingChartProps): React.JSX.Element {
   const head = poolHead(s)
-  const state = poolChartState(s, runs.state)
   const room = useRef<HTMLSpanElement>(null)
   const height = useRoom(room, runs.state !== 'failed')
   const loaded = runs.state === 'ready' ? runs.value : NOTHING
   const lines = useMemo(() => poolLines(s, loaded), [s, loaded])
   const chart = useMemo(() => poolChart(s, lines, loaded), [s, lines, loaded])
+  // Nothing to draw yet and a file still on its way: loading, since what the empty chart says is of every run ticked.
+  const settled = poolChartState(s, runs.state)
+  const state = settled === 'ready' && refreshing && chart.empty !== undefined ? 'loading' : settled
   const rates = useMemo(() => poolRates(s, loaded), [s, loaded])
   const facts = useMemo(() => JSON.stringify(poolChartFacts(s, lines, chart, rates)), [s, lines, chart, rates])
   const name = useMemo(() => poolChartName(s, lines, chart), [s, lines, chart])
@@ -137,7 +139,12 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
           )}
         </div>
       </div>
-      {state !== 'none' && (
+      {/* No run ticked: the two lines one run's caption has, empty, so unticking the last run moves nothing under the chart. */}
+      {state === 'none' ? (
+        <div className="pooling-chart-no-caption" aria-hidden="true">
+          <PanelCaption>{['\u00a0', '\u00a0']}</PanelCaption>
+        </div>
+      ) : (
         <PanelCaption data-chart-caption="">
           {[
             <span key="runs" data-caption="runs">
@@ -157,11 +164,11 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
               {caption.dates}
             </span>,
             ...(caption.colour === undefined ? [] : [<span key="colour" data-chart-note="colour">{caption.colour}</span>]),
-            // Last, its place kept on every metric while any metric brings it (D158, D168): nothing under it moves.
+            // Last, its place kept at every request, length and metric while any brings it (D158, D168): nothing under it moves.
             ...(caption.room === undefined
               ? []
               : [
-                  <span key="overlap" className="pooling-chart-overlap" data-chart-note="overlap" data-room={caption.room}>
+                  <span key="overlap" className="pooling-chart-overlap" data-chart-note="overlap" data-room={caption.room} data-room-here={caption.roomHere ?? ''}>
                     <span>{caption.overlap}</span>
                   </span>,
                 ]),

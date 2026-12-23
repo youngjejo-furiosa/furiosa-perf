@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { RunSummary } from '../data'
+import type { RunSummary, SiteIndex } from '../data'
 import sample from '../data/samples/index.sample.json'
 import { explorerLink, runLine, runShape, shapeChoices } from './run-method'
+import { readPooling, resolvePooling } from './pooling/state'
 
 const runs = sample.runs as RunSummary[]
 const byId = (part: string) => runs.find((r) => r.id.includes(part))!
@@ -65,6 +66,24 @@ describe('explorerLink: where the back link goes (run.js:81)', () => {
   })
   it('no shape when the run has none', () => {
     expect(explorerLink(byId('aiperf-real-columns'), '2000/300')).toEqual({ model: 'aiperf-real-columns', task: 'chat' })
+  })
+  // Explorer's Embedding and Rerank read `batch` and `len`, never `scen` (pooling/state.ts; slice 8 task 8).
+  it('Embedding and Rerank: the shape shown as the request and the input length, not as `scen`', () => {
+    const run = byId('embedding')
+    const link = (task: string, shapes: string[], asked?: string) => explorerLink({ ...run, task, model: 'm', shapes }, asked)
+    expect(link('embedding', ['128/0#1', '2048/0#16'], '2048/0#16')).toEqual({ model: 'm', task: 'embedding', batch: '16', len: '2048' })
+    expect(link('embedding', ['128/0#1', '2048/0#16'], '128/0#1')).toEqual({ model: 'm', task: 'embedding', batch: '1', len: '128' })
+    expect(link('rerank', ['256/0#10', '512/0#50'], '512/0#50')).toEqual({ model: 'm', task: 'rerank', batch: '50', len: '512' })
+    // As resolved, not as asked; a shape that names no request is one text (measuredAt in pooling/state.ts); none, none.
+    expect(link('embedding', ['256/0#16'], 'nonsense')).toEqual({ model: 'm', task: 'embedding', batch: '16', len: '256' })
+    expect(link('embedding', ['512/0'], '512/0')).toEqual({ model: 'm', task: 'embedding', batch: '1', len: '512' })
+    expect(link('embedding', [])).toEqual({ model: 'm', task: 'embedding' })
+  })
+  it('Explorer, given that link, shows the request and length that Run details did', () => {
+    const run = byId('embedding')
+    const index = { generated: '', runs: [{ ...run, shapes: ['512/0', '2048/0#16', '512/0#16'] }] } as SiteIndex
+    for (const [scen, batch, len] of [['2048/0#16', 16, 2048], ['512/0', 1, 512]] as const)
+      expect(resolvePooling(index, readPooling(explorerLink(index.runs[0] as RunSummary, scen))), scen).toMatchObject({ batch, len })
   })
 })
 

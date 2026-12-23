@@ -24,6 +24,17 @@ export const CHECK_SCRIPTS = [
   ['kit-probes', 'kit-probes.mjs', []],
 ]
 
+/**
+ * The arguments a check script runs with: its own, with those passed on the command line (`npm run checks -- <name> …`)
+ * added, never in place of them, so `releases-six --only note` is still the six set's. A passed `--only` chooses among
+ * the parts, so it alone takes the place of a script's own `--only`.
+ * @param {readonly string[]} defaults @param {readonly string[]} passed @returns {string[]}
+ */
+export function scriptArgs(defaults, passed) {
+  const at = passed.includes('--only') ? defaults.indexOf('--only') : -1
+  return [...defaults.filter((_, i) => at < 0 || (i !== at && i !== at + 1)), ...passed]
+}
+
 /** The checks run on the six set's site, which browser-checks.mjs serves beside the main one (Releases task 7; Embedding
  * and Rerank's six-set pass, slice 8 task 2). */
 export const ON_SIX = Object.freeze(['releases-six', 'explorer-pooling-six'])

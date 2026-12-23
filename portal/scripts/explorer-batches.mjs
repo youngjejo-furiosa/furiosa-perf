@@ -61,6 +61,7 @@
 //                                                    panel at 2x, and the page), and part 2's states at 1440 and 375
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, fullShot, launch, printVerdict, readBasis, run } from './harness.mjs'
 
 
@@ -127,9 +128,8 @@ async function main() {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args.splice(onlyAt, 2)[1] ?? '').split(',') : undefined
-  const only = (/** @type {string} */ part) => parts === undefined || parts.includes(part)
+  const parts = partsAsked(args, ['swatch', 'slo', 'two', 'three', 'still'])
+  const only = (/** @type {string} */ part) => parts.includes(part)
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {

@@ -19,6 +19,7 @@
 //                                               probes are in checks-list.mjs: added with the kit bump, as on 0.1.0
 //                                               they fail by design)
 //   node scripts/kit-probes.mjs --only ring     only the probes named, comma-separated
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -33,8 +34,7 @@ const TEXT_RUN = 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--gemma-4-31B-it-FP
 
 async function main() {
   const args = process.argv.slice(2)
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['number', 'legend', 'empty', 'ring', 'controls', 'pointer']
+  const parts = partsAsked(args, ['number', 'legend', 'empty', 'ring', 'controls', 'pointer'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {

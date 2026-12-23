@@ -61,6 +61,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readLinks } from './explorer-old.mjs'
+import { partsAsked } from './gate-lib.mjs'
 import { explorerApp, fullShot, launch, PORTAL, printVerdict, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -95,8 +96,7 @@ await run(async () => {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const onlyAt = args.indexOf('--only')
-  const parts = onlyAt >= 0 ? (args[onlyAt + 1] ?? '').split(',') : ['releases', 'exact', 'best', 'picks', 'picks-click', 'picks-history', 'picks-keep', 'picks-names', 'picks-swatch', 'picks-exact', 'picks-keys', 'picks-untick-focus']
+  const parts = partsAsked(args, ['releases', 'exact', 'best', 'picks', 'picks-click', 'picks-history', 'picks-keep', 'picks-names', 'picks-swatch', 'picks-exact', 'picks-keys', 'picks-untick-focus'], { none: true })
   const picksShotsAt = args.indexOf('--shots-picks')
   const picksShots = picksShotsAt >= 0 ? resolve(args[picksShotsAt + 1] ?? '') : undefined
   if (picksShots) mkdirSync(picksShots, { recursive: true })

@@ -12,7 +12,7 @@ import { decodeRunFile } from '../../data/point'
 import type { RunFile, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/pooling-index.sample.json'
 import files from '../../data/samples/pooling-runs.sample.json'
-import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, POOL_METRIC_FACTS, poolFailuresOf, poolingSelectionOf, poolNoteFactsOf, poolRatesOf, sameLines, type ServedRun } from '../source-oracle.testing'
+import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, poolEmptyOf, POOL_METRIC_FACTS, poolingSelectionOf, poolNoteFactsOf, poolRatesOf, poolWholeRowOf, sameLines, type ServedRun } from '../source-oracle.testing'
 import { swatchColor } from '../explorer/series'
 import { poolChart, poolChartFacts, poolLines } from './chart'
 import { poolDrawer } from './drawer'
@@ -136,18 +136,19 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     expect(seen).toBeGreaterThan(0)
   })
 
-  it('nothing drawn: every run failed, with the reason only when every failed point gives the same one', () => {
+  it('nothing drawn: every run failed only where each was measured there; else which were, and that they failed; the reason only when every failed point gives the same one', () => {
+    const met = { every: 0, only: 0 }
     for (const at of states) {
-      const { v, facts } = drawn(at)
+      const { v, facts, lines } = drawn(at)
       const none = facts.series.every((l) => !l.points.length)
       expect(facts.empty !== null, JSON.stringify(at)).toBe(none)
       if (!none) continue
-      const rows = v.drawn.map((r) => poolFailuresOf(served[r.id] as ServedRun, { len: Number(at.len), batch: Number(at.batch) }))
-      const reasons = [...new Set(rows.flatMap((r) => r.reasons))]
-      expect(facts.empty, JSON.stringify(at)).toBe(
-        !rows.some((r) => r.points) ? 'No ticked run was measured at this input length.' : `Every run failed at this input length${reasons.length === 1 && reasons[0] ? `: ${reasons[0].replace(/\.$/, '')}` : ''}.`,
-      )
+      const want = poolEmptyOf(v.drawn.map((r, i) => ({ name: lines[i]?.shortName as string, file: served[r.id] as ServedRun })), { len: Number(at.len), batch: Number(at.batch) })
+      expect(facts.empty, JSON.stringify(at)).toBe(want)
+      if (want.startsWith('Every run failed')) met.every++
+      if (want.startsWith('Only ')) met.only++
     }
+    expect(met[name === 'main' ? 'every' : 'only']).toBeGreaterThan(0)
   })
 
   // How the runs drawn were sent, by the served files (task 6b).
@@ -187,7 +188,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         const said = JSON.stringify({ ...at, y })
         expect(text[0]?.includes('RPS sent'), said).toBe(want.rpsSent)
         expect(text[1]?.includes('wait in the server'), said).toBe(want.wait)
-        expect(text[1]?.includes('fell behind'), said).toBe(want.behind)
+        expect(text[1]?.includes('falls behind'), said).toBe(want.behind)
         expect(text[1]?.includes('× input length'), said).toBe(want.pairLength)
         expect(text[1]?.startsWith(`${POOL_METRIC_FACTS[y]?.name}: `), said).toBe(true)
         expect(text[2]?.includes(`${at.len} tokens`), said).toBe(true)
@@ -201,7 +202,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
   })
 
   // ---- the grid (task 4) ---------------------------------------------------------------------------------------------------
-  const seen = { states: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, failed: 0, failedMarked: 0, none: 0, wholeRows: 0, tips: 0, figures: 0, sentences: 0 }
+  const seen = { states: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, failed: 0, failedMarked: 0, none: 0, wholeRows: 0, wholeMeasured: 0, unmeasured: 0, tips: 0, figures: 0, sentences: 0 }
   // A figure as the page writes it: grouped from 1,000, fewer decimals the larger it is.
   const written = (v: number | null) => {
     if (v === null) return '—'
@@ -223,6 +224,14 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
           const other = gridOtherOf(run, v.drawn)
           const otherFile = other && (served[other.id] as ServedRun)
           expect([f.run, f.against], said).toEqual([run.id, other?.id ?? null])
+          // A run with nothing at this request has a sentence and no table.
+          if (!poolConcurrenciesOf([file], batch).length) {
+            const words = at.task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
+            expect([grid.unmeasured, f.concs, f.rows, grid.heads], said).toEqual([`This run wasn't measured at ${words}.`, [], [], []])
+            seen.unmeasured++
+            continue
+          }
+          expect(grid.unmeasured, said).toBeUndefined()
           expect(f.concs, said).toEqual(poolConcurrenciesOf(v.drawn.map((r) => served[r.id] as ServedRun), batch))
           expect(grid.heads, said).toEqual(f.concs.map((c) => `b${c}`))
           expect(grid.rows.map((r) => r.label), said).toEqual(v.lens.map((l) => `${l}`))
@@ -259,16 +268,16 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
               if (want.kind === 'failed' && (want.cutTo ?? want.fellTo) !== undefined) seen.failedMarked++
               if (want.kind === 'none') seen.none++
             })
-            const whole = wants.every((w) => w.kind === 'failed' && w.cutTo === undefined && w.fellTo === undefined && w.reason === wants[0]?.reason)
-            const reason = wants[0]?.reason
-            expect(row.failedWhole, `${said} ISL ${row.len}`).toBe(whole ? `Failed at every concurrency${reason ? `: ${reason.replace(/\.$/, '')}` : ''}.` : null)
+            const whole = poolWholeRowOf(file, { task: at.task, len: row.len, batch }, f.concs)
+            expect(row.failedWhole, `${said} ISL ${row.len}`).toBe(whole)
             if (whole) seen.wholeRows++
+            if (whole?.includes(' measured')) seen.wholeMeasured++
           })
         }
     expect(seen.multiples).toBeGreaterThan(100)
     expect(seen.truncated).toBeGreaterThan(0)
     expect(seen.wholeRows).toBeGreaterThan(0)
-    if (name === 'six') expect(Math.min(seen.missed, seen.failedMarked, seen.none)).toBeGreaterThan(0)
+    if (name === 'six') expect(Math.min(seen.missed, seen.failedMarked, seen.none, seen.wholeMeasured, seen.unmeasured)).toBeGreaterThan(0)
   }, 30_000)
 
   it('the tooltip: every figure of both runs for every cell, and each mark’s sentence', () => {
@@ -326,9 +335,12 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         for (const run of viewOf(at).drawn) {
           const v = viewOf({ ...at, y, table: run.id })
           const where = JSON.stringify({ ...at, y, table: run.id })
-          const rows = readCsv(poolFiles(v, loaded, index.generated, { files: 'ready', refreshing: false }).csv.text())
+          const { csv, ready } = poolFiles(v, loaded, index.generated, { files: 'ready', refreshing: false })
+          const rows = readCsv(csv.text())
           const batch = Number(at.batch)
           const file = served[run.id] as ServedRun
+          expect(ready.csv, where).toBe(poolConcurrenciesOf([file], batch).length > 0)
+          if (!ready.csv) continue
           const concs = poolConcurrenciesOf(v.drawn.map((r) => served[r.id] as ServedRun), batch)
           const words = at.task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
           expect([rows[0], rows[3], rows[4], rows[5]], where).toEqual([[`${at.model}, ${at.task === 'rerank' ? 'Rerank' : 'Embedding'}, ${words}`], [`Every length × concurrency: ${POOL_METRIC_FACTS[y]?.name}`], [''], ['Input length', ...concs.map((c) => `b${c}`)]])

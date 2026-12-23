@@ -52,8 +52,9 @@
   position: relative;
 }
 
-/* The overlap sentence over the room of the longest one another metric brings (chart.ts overlapRoom), which is laid out
- * and never shown, so choosing a metric moves nothing under the chart (D168). */
+/* The overlap sentence over the room of the longest one another metric, request or input length brings (chart.ts
+ * overlapRoom), which is laid out and never shown, so choosing one moves nothing under the chart (D168). On a narrow page
+ * only the metric's, and no lines where no run is ticked: there the empty lines would be many. */
 .pooling-chart-overlap {
   display: grid;
 }
@@ -64,4 +65,13 @@
 .pooling-chart-overlap::after {
   content: attr(data-room);
   visibility: hidden;
+}
+@media (width < 60rem) {
+  .pooling-chart-overlap::after {
+    content: attr(data-room-here);
+  }
+  p:has(> .pooling-chart-overlap[data-room-here=""]),
+  .pooling-chart-no-caption {
+    display: none;
+  }
 }

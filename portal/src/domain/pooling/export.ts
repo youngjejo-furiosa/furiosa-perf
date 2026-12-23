@@ -98,11 +98,13 @@ export function poolFiles(s: PoolingScenario, loaded: Loaded, generated: string,
     rackBars: 0,
     batches: grid && { columns: grid.concs, rows: grid.rows },
   }
+  const ready = exportReady(input)
   const nameOf = (run: RunSummary) => poolRunNames(s)[s.drawn.findIndex((r) => r.id === run.id)] as string
   return {
     picture: { text: pictureText(s, lines, limit, loaded, generated), curveDrawn: lines.some((l) => l.points.length > 0), limit },
-    csv: { text: () => (grid ? gridCsv(s, grid, loaded.get(grid.run.id) as LoadedRun, nameOf(grid.run), generated) : '') },
-    ready: exportReady(input),
-    why: exportWhy(input),
+    csv: { text: () => (grid && !grid.unmeasured ? gridCsv(s, grid, loaded.get(grid.run.id) as LoadedRun, nameOf(grid.run), generated) : '') },
+    ready,
+    // Text's words but where the grid has a run and no table: they name Batches, or say that no run is drawn.
+    why: grid?.unmeasured && state.files === 'ready' && !state.refreshing ? (ready.picture ? `The table's run wasn't measured at ${requestOption(s.task, s.batch as number)}.` : 'No measured point to draw.') : exportWhy(input),
   }
 }

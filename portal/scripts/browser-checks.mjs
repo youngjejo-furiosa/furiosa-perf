@@ -173,7 +173,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { CHECK_SCRIPTS, LANES, ON_SIX, OWN } from './checks-list.mjs'
+import { CHECK_SCRIPTS, LANES, ON_SIX, OWN, scriptArgs } from './checks-list.mjs'
 import { linkLines } from './explorer-old.mjs'
 import { compareVerdicts, diagnosticLine, isMachineLine, lanesProblems, repeatedVerdicts, verdictIdLine, verdictList } from './gate-lib.mjs'
 import { checksSummary, launch, noteConditions, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
@@ -1227,7 +1227,7 @@ await run(async () => {
   } else {
     for (const [name, file, defaults] of CHECK_SCRIPTS) {
       if (!wanted(name)) continue
-      const own = only === name && passed.length ? passed : defaults
+      const own = scriptArgs(defaults, only === name ? passed : [])
       const r = await runScript(name, file, own, true)
       results.set(name, r)
       scriptVerdict(r)

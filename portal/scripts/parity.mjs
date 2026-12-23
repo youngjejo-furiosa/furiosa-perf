@@ -75,8 +75,33 @@ function splitKw(hash) {
   return { rest: q ? `${page}?${q}` : page, kw: all.filter(([k]) => k.startsWith('kw_')).map(([k, v]) => `${k}=${v}`).sort() }
 }
 
+/**
+ * An old address to Explorer on Embedding or Rerank, its `scen` written as the request and the input length, which is what
+ * the view reads: "512/0#16" is batch=16&len=512, and "512/0" one text; undefined for any other address. Its kw_ keys
+ * are left out. @param {unknown} hash
+ */
+function pooledLink(hash) {
+  const [page, query = ''] = String(splitKw(hash).rest).split('?')
+  const q = new URLSearchParams(query)
+  const [, len, batch = '1'] = /^(\d+)\/0(?:#(\d+))?$/.exec(q.get('scen') ?? '') ?? []
+  if (page !== '#explorer' || !['embedding', 'rerank'].includes(q.get('task') ?? '') || !len) return undefined
+  q.delete('scen')
+  q.set('batch', batch)
+  q.set('len', len)
+  return `${page}?${q}`
+}
+
 /** @type {Accepted[]} */
 const ACCEPTED = [
+  ...['backTarget', 'arrival'].map((fact) => ({
+    fact,
+    reason:
+      'On Embedding and Rerank the back link names the request and the input length shown; the old one named the shape as `scen`, which that view never read, so it opened the default ones (slice 8 task 8).',
+    holds: (/** @type {any} */ old, /** @type {any} */ now, /** @type {Context} */ { link }) => {
+      const n = splitKw(now)
+      return pooledLink(old) !== undefined && pooledLink(old) === n.rest && JSON.stringify(n.kw) === JSON.stringify(splitKw(link.hash).kw)
+    },
+  })),
   {
     fact: 'title',
     reason:

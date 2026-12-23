@@ -112,6 +112,11 @@ describe('the marks (D160)', () => {
     expect(cells(grid({ r4: file(...ps.map((p) => ({ ...p, batch: 16 }))) }).g).every((c) => c.kind !== 'none' && !c.missed)).toBe(true)
     expect(cells(grid({ r4: file(...ps) }, {}, 'rerank').g).every((c) => c.kind !== 'none' && !c.missed)).toBe(true)
   })
+  it('exactly 90 % of the rate sent is not missed, whatever the fraction does to it in binary; just under it is', () => {
+    // 13 × 0.9 is 11.700000000000001 here, and 11.7 / 13 is 0.8999999999999999.
+    const { g } = grid({ r4: file({ conc: 1, rate: 13, rps: 11.7 }, { conc: 2, rate: 13, rps: 11.699 }, { conc: 4, rate: 0.7, rps: 0.63 }, { conc: 8, rate: 0.7, rps: 0.6299 }) })
+    expect(cells(g).map((c) => (c.kind === 'none' ? '' : c.missed?.achieved))).toEqual([undefined, 11.699, undefined, 0.6299])
+  })
   it('missed load is read against the rate the point was sent at, never its concurrency; none where it was sent without one, or none is recorded', () => {
     const { g } = grid({ r4: file({ conc: 4, rate: 20, rps: 12 }, { conc: 16, rate: 10, rps: 10 }, { conc: 32, rate: 'inf', rps: 5 }, { conc: 64, rate: 'none', rps: 5 }, { conc: 128, rate: null, rps: 5 }) })
     expect(cells(g).map((c) => (c.kind === 'none' ? '' : c.missed))).toEqual([{ achieved: 12, sent: 20, text: '12 RPS' }, undefined, undefined, undefined, undefined])
@@ -125,15 +130,38 @@ describe('the marks (D160)', () => {
   })
 })
 
+describe('a run with no point at the request (slice 8 task 8)', () => {
+  const files = { r4: file({ conc: 1 }, { conc: 4, batch: 16 }), r8: file({ conc: 1 }) }
+  const none = (settings: Record<string, string>, of: Record<string, LoadedRun> = files, task?: string) => grid(of, settings, task).g
+  it('has a sentence and no table, whether or not another drawn run was measured there', () => {
+    for (const settings of [{ batch: '16', table: 'r8' }, { batch: '16', on: 'r8' }] as Record<string, string>[]) {
+      const g = none(settings)
+      expect(g?.run.id).toBe('r8')
+      expect(g?.unmeasured).toBe("This run wasn't measured at 16 texts / request.")
+      expect([g?.heads, g?.rows]).toEqual([[], []])
+    }
+    expect(none({ batch: '50', table: 'r8' }, { r4: file({ conc: 1, batch: 50 }), r8: file({ conc: 1, batch: 10 }) }, 'rerank')?.unmeasured).toBe("This run wasn't measured at 50 documents / query.")
+  })
+  it('a run measured there has its table and no such sentence', () => {
+    expect(none({ batch: '16' })?.unmeasured).toBeUndefined()
+    expect(none({ batch: '16' })?.rows).toHaveLength(1)
+  })
+})
+
 describe('a row that failed whole', () => {
   const whole = (...ps: P[]) => grid({ r4: file(...ps), rtx: file({ conc: 1 }, { conc: 2 }) }).g?.rows[0]?.failedWhole
   it('says so once when every concurrency failed for one reason, or for none given', () => {
     expect(whole({ conc: 1, ok: false, why: 'too long.' }, { conc: 2, ok: false, why: 'too long.' })).toBe('Failed at every concurrency: too long.')
     expect(whole({ conc: 1, ok: false }, { conc: 2, ok: false })).toBe('Failed at every concurrency.')
   })
-  it('keeps its cells where one was measured, one is missing, the reasons differ, or a cell has a mark', () => {
+  it('says "measured" where another run adds a concurrency this run never measured (slice 8 task 8)', () => {
+    expect(whole({ conc: 1, ok: false, why: 'too long.' })).toBe('Failed at every concurrency measured: too long.')
+    expect(whole({ conc: 2, ok: false })).toBe('Failed at every concurrency measured.')
+  })
+  it('keeps its cells where one was measured, none was, the reasons differ, or a cell has a mark', () => {
     expect(whole({ conc: 1, ok: false }, { conc: 2 })).toBeUndefined()
-    expect(whole({ conc: 1, ok: false })).toBeUndefined()
+    expect(whole({ conc: 1, isl: 8192 })).toBeUndefined()
+    expect(whole({ conc: 1, ok: false, text: 100 })).toBeUndefined()
     expect(whole({ conc: 1, ok: false, why: 'a' }, { conc: 2, ok: false })).toBeUndefined()
     expect(whole({ conc: 1, ok: false }, { conc: 2, ok: false, text: 100 })).toBeUndefined()
   })

@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILD_INPUTS_FILE, buildInputs, typecheckInputs } from './build-inputs.mjs'
+import { CHECK_SCRIPTS, scriptArgs } from './checks-list.mjs'
 import {
   bundleHits,
   compareVerdicts,
@@ -12,6 +13,7 @@ import {
   diagnosticLine,
   isAssembledSite,
   lanesProblems,
+  partsAsked,
   plantKind,
   plantText,
   recordsFresh,
@@ -487,5 +489,31 @@ describe('typecheckInputs: everything tsc reads (tooling task 2, #5, #15)', () =
     expect(() => typecheckInputs(portal)).toThrow(/pattern/)
     put('tsconfig.json', JSON.stringify({ include: ['src'], extends: './base.json' }))
     expect(() => typecheckInputs(portal)).toThrow(/extends/)
+  })
+})
+
+// Slice 8 task 8 (review findings 11 and 18).
+describe('a check script\'s arguments', () => {
+  const own = (/** @type {string} */ name) => CHECK_SCRIPTS.find(([n]) => n === name)?.[2] ?? []
+  it('those passed are added to its own, never in place of them', () => {
+    expect(scriptArgs(own('releases-six'), ['--only', 'note'])).toEqual(['--set', 'six', '--only', 'note'])
+    expect(scriptArgs(own('explorer-pooling-six'), ['--shots', 'x'])).toEqual(['--set', 'six', '--shots', 'x'])
+    expect(scriptArgs(own('scroll-checks'), ['--only', 'jump', '--scenario', 'ex-pick-back'])).toEqual(['--gated', '--only', 'jump', '--scenario', 'ex-pick-back'])
+    expect(scriptArgs(own('explorer-chart'), ['--shots', 'x'])).toEqual([...own('explorer-chart'), '--shots', 'x'])
+    for (const [, , defaults] of CHECK_SCRIPTS) expect(scriptArgs(defaults, [])).toEqual(defaults)
+  })
+  it('a passed --only chooses the parts, so it alone replaces a script\'s own', () => {
+    expect(scriptArgs(own('explorer-chart'), ['--only', 'hover'])).toEqual(['--only', 'hover'])
+    expect(scriptArgs(['--only', 'a', '--set', 'six'], ['--only', 'b'])).toEqual(['--set', 'six', '--only', 'b'])
+  })
+  it('--only: every part without it, those named with it, taken out of the arguments; an unknown name or none is refused', () => {
+    const args = ['--base', 'u', '--only', 'b,a', '--shots', 'x']
+    expect(partsAsked(args, ['a', 'b', 'c'])).toEqual(['b', 'a'])
+    expect(args).toEqual(['--base', 'u', '--shots', 'x'])
+    expect(partsAsked([], ['a', 'b'])).toEqual(['a', 'b'])
+    expect(() => partsAsked(['--only', 'a,nope'], ['a', 'b'])).toThrow('--only takes a, b; got nope')
+    expect(() => partsAsked(['--only'], ['a'])).toThrow('got nothing')
+    expect(() => partsAsked(['--only', 'none'], ['a'])).toThrow('got none')
+    expect(partsAsked(['--only', 'none'], ['a'], { none: true })).toEqual([])
   })
 })

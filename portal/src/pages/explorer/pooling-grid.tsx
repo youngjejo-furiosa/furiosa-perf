@@ -68,11 +68,13 @@ export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen, csvReady
   )
   return (
     <Panel title={GRID_TITLE} description={gridLine(s)} bar={bar} raised busy={waiting} data-second-card="">
-      <div data-pool-grid={grid ? 'ready' : waiting ? 'loading' : 'none'} {...(facts === undefined ? {} : { 'data-grid-facts': facts })}>
+      <div data-pool-grid={grid ? (grid.unmeasured ? 'unmeasured' : 'ready') : waiting ? 'loading' : 'none'} {...(facts === undefined ? {} : { 'data-grid-facts': facts })}>
         {s.gridRun === undefined ? (
           <p className="pooling-grid-none">{NO_RUN_TICKED}</p>
         ) : waiting ? (
           <PageLoading />
+        ) : grid?.unmeasured ? (
+          <p className="pooling-grid-none">{grid.unmeasured}</p>
         ) : (
           grid && (
             <>
