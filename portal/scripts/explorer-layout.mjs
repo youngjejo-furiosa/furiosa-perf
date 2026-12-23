@@ -11,12 +11,12 @@
 //             document does not scroll (the app layout, feedback round 1 F1-F2; was: the column sticks)
 //   scrolls   in a short window the column scrolls by itself, inside the window, and its region is then a named tab stop
 //   keyboard  Tab reaches every control of the column, in order, each with a visible ring, then the chart bar's
-//             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, Export; "More" only where Scale applies, F15);
+//             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, Server power, Export; layout plan, task 1);
 //             the Task chips move with the arrows and Space picks; the model list is used with typing, the arrows and
 //             Enter; Compare's view switch is one stop, and all four arrows choose the view they move to, wrapping,
 //             each a history entry, Tab then leaving it (B2 task 5; Codex #2)
-//   narrow    at 375 px nothing is wider than the window; every group open, Power and cost too (feedback round 1, F11); the
-//             Task row stays inside its card's border (B2 task 4; how far it runs into the padding is printed)
+//   narrow    at 375 px nothing is wider than the window; every group open (feedback round 1, F11), and with Server power's
+//             popover open on the chart bar; the Task row stays inside its card's border (B2 task 4; how far it runs into the padding is printed)
 //   whole     at 1440 px every chip, field and title of the column shows whole: no box that clips (the scroll area)
 //             cuts any of it
 //   taskrow   the Task row (four chips that do not wrap, K8) at the column's side padding: no chip cut by any box
@@ -26,9 +26,9 @@
 //             the row sits in is as wide under classic as under overlay (Codex #19); classic scroll bars are forced
 //             by harness.mjs's launch, and where they still cannot be, the classic lines print SKIP (B2 task 3)
 //   fold      nothing folds in the column (feedback round 1, F11; designer, 15 Dec): every group is a level-2 title and
-//             its controls, no button and no caret, Power and cost too; its five fields drawn and in the accessibility
-//             tree from the first sight, each figure followed by "kW", and so after the reader leaves and comes back.
-//             (Layout B2 folded Power and cost alone, closed to one line; the round took the fold away.)
+//             its controls, no button and no caret. The groups are two, Model and scenario and Compare: server power is
+//             on the chart bar (layout plan, task 1), its fields there each followed by "kW" and in the accessibility
+//             tree while its popover is open
 //   cards     the column in layout B2 (L5, L7; B2 task 4): a card per group, the kit's default Card at
 //             --ui-color-surface-muted, 32 px apart, padded 24 px (overlay scroll bars), each title 16 px with its first
 //             field 16 px under it, the fields 24 px apart (Compare's count rows too, ControlStack); the area has no
@@ -38,7 +38,7 @@
 //             (Codex #3); arrows out of Pick runs… and back in, one history entry each, walked by Back and Forward;
 //             Chrome reads it as a radio group named "View" (the arrows themselves: keyboard)
 //   runlist   Pick runs… (L9): hardware folds 24 px apart, rows 8 px, the list's own parts 24 px
-// Task 6 (Compare, Chart, Power and cost; Chart is the chart bar since 14 Dec):
+// Task 6 (Compare, Chart and server power; Chart is the chart bar since 14 Dec, server power is on it too):
 //   views     from a fresh #explorer one click on "Across releases" selects it, writes `view` with a history entry,
 //             draws every release of the default model at its count (the chart's lines and the Batches columns, each
 //             in the order the old address ticks them, newest first: slice 3 task 5), survives a reload, and Back
@@ -48,12 +48,15 @@
 //             Back undoes it; clicking the active shortcut changes nothing and it stays on (decision 8, Codex 17)
 //   hand      a count picked by hand writes counts=hand with both counts, leaves neither shortcut pressed, survives a
 //             reload, and Back undoes it
+//   picks     (layout plan, task 1) picking what is already shown is a pick: the shape shown, picked, stays over a change
+//             of model; the device count shown, pressed, is written with both counts, with no Back step and nothing on
+//             the page moving, a second press writes nothing, and it stays over a change of model
 //   disabled  a count chip the side lacks cannot be chosen by pointer or keyboard (the arrows skip it), and Chrome's
 //             accessibility tree gives its row the reason as its description
-//   power     a server power typed here replaces the address with kw_<family>, shows on the closed group, and is in
+//   power     a server power typed here replaces the address with kw_<family>, shows in its field, and is in
 //             the next page's address (the RNGD vs GPU tab); emptied, the key goes and the default shows
 //   rack      rack power shows 15 kW by default, an override above zero, else 15 (equal to the old page's figure on
-//             every rack link), disabled, with its reason as its description (Codex 11)
+//             every rack link), a working field in Server power's popover while the rack chart is on (Codex 11, D62)
 //   counts    for every link of tests/links/explorer.txt, the Compare group shows resolveCompare's shortcut, rows,
 //             available chips, pressed counts and notes (compare.ts, loaded through this script's Vite server)
 //
@@ -66,7 +69,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { linkLines, readLinks } from './explorer-old.mjs'
 import { partsAsked } from './gate-lib.mjs'
-import { checksSummary, explorerApp, fullShot, launch, PORTAL, printVerdict, readBasis, run, SITE_OLD } from './harness.mjs'
+import { checksSummary, explorerApp, fullShot, launch, openPower, PORTAL, printVerdict, readBasis, run, SITE_OLD } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -75,7 +78,7 @@ await run(async () => {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const parts = partsAsked(args, ['address', 'sticky', 'scrolls', 'keyboard', 'narrow', 'whole', 'taskrow', 'fold', 'cards', 'switch', 'runlist', 'views', 'shortcuts', 'hand', 'disabled', 'power', 'rack', 'releasesbest', 'swap', 'counts'])
+  const parts = partsAsked(args, ['address', 'sticky', 'scrolls', 'keyboard', 'narrow', 'whole', 'taskrow', 'fold', 'cards', 'switch', 'runlist', 'views', 'shortcuts', 'hand', 'picks', 'disabled', 'power', 'rack', 'releasesbest', 'swap', 'counts'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -331,7 +334,7 @@ await run(async () => {
       await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
       /** @type {{ what: string, ring: boolean, inColumn: boolean, region: boolean }[]} */
       const stops = []
-      // Past the column, the chart bar's five stops on TPS per kW (and nothing else first; no "More" there, F15).
+      // Past the column, the chart bar's six stops on TPS per kW (and nothing else first).
       let after = 0
       for (let i = 0; i < 50; i++) {
         await page.keyboard.press('Tab')
@@ -358,38 +361,33 @@ await run(async () => {
         })
         stops.push(stop)
         // The main area itself is a stop while it overflows (the app layout): not one of the bar's stops.
-        if (!stop.inColumn && !stop.region && ++after === 5) break
+        if (!stop.inColumn && !stop.region && ++after === 6) break
       }
       // A list a control opened on focus (the combobox does) is closed by Tab; nothing else is expected to open.
       const inColumn = stops.filter((s) => s.inColumn)
       // Model and scenario and Compare are plain titles (no fold control, so no stop of their own). Since 14 Dec the
       // Chart group's controls are on the chart bar, the next stops after the column.
       const want = ['radio Text', 'combobox Model', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
-        'radio vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2',
-        // Power and cost, always open (feedback round 1 task 3, F11): its five fields, rack power last, are the column's
-        // last stops; no button for its title.
-        'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'spinbutton H100', 'spinbutton H200', 'spinbutton Rack power']
+        'radio vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2']
       const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w
       const reached = want.every((w) => inColumn.some((s) => is(s.what, w)))
       const order = want.map((w) => inColumn.findIndex((s) => is(s.what, w)))
-      const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart|Power and cost)$/.test(s.what))
-      // ("Rack chart", the bar's; Power and cost's rack power field is the column's, always open since F11.)
-      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack chart|^radio (On|Off)$|^switch |^button More|^button Export/.test(s.what))
-      // Nothing folds (F11): rack power, Power and cost's last field, is the column's last stop.
-      const lastIsRack = inColumn.at(-1)?.what === 'spinbutton Rack power'
+      const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart)$/.test(s.what))
+      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack chart|^radio (On|Off)$|^switch |^button Server power|^button Export|^spinbutton (RNGD|RTX PRO 6000|H100|H200|Rack power)$/.test(s.what))
+      // The column ends with Compare's second count row.
+      const lastIsCount = inColumn.at(-1)?.what === 'radio ×2'
       // The view switch is one stop, its chosen row (L8): Tab enters it once and leaves it.
       const viewStops = inColumn.filter((s) => /^radio (vs RTX PRO 6000|Across releases|Pick runs…)$/.test(s.what))
-      verdict('Tab reaches every control of the column in order, each with a visible ring; the view switch one stop; no stop on a group title (Power and cost\'s too: nothing folds, F11); no chart control in the column; rack power the last stop',
-        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && viewStops.length === 1 && titleStops.length === 0 && chartStops.length === 0 && lastIsRack,
+      verdict('Tab reaches every control of the column in order, each with a visible ring; the view switch one stop; no stop on a group title (nothing folds, F11); no chart control and no power in the column; the RTX PRO 6000 count the last stop',
+        reached && order.every((n, i) => i === 0 || n > (order[i - 1] ?? -1)) && inColumn.every((s) => s.ring) && viewStops.length === 1 && titleStops.length === 0 && chartStops.length === 0 && lastIsCount,
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
       // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words; the rack chart's
-      // switch is named by its label, F27, Codex #7). No "More" on TPS per kW, where Scale does not apply (feedback
-      // round 1, F15).
-      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'switch Rack chart', 'button Export']
+      // switch is named by its label, F27, Codex #7; Server power by its words and the figures in use).
+      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'switch Rack chart', 'button Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', 'button Export']
       const outside = stops.filter((s) => !s.inColumn && !s.region)
       const mainStop = stops.filter((s) => !s.inColumn && s.region)
-      verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, Export (no More on TPS per kW, F15), in order, each with a visible ring',
-        outside.map((s) => s.what).join(' | ') === barWant.join(' | ') && outside.every((s) => s.ring) && mainStop.every((s) => s.ring),
+      verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, Server power, Export, in order, each with a visible ring',
+        outside.map((s) => s.what.replace(/\u202F/g, ' ')).join(' | ') === barWant.join(' | ') && outside.every((s) => s.ring) && mainStop.every((s) => s.ring),
         [...mainStop, ...outside].map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
 
       // The Task chips: the arrows move, Space picks.
@@ -457,9 +455,14 @@ await run(async () => {
         walked && ring.focusVisible === true && ring.shows && !leftTo.inSwitch && leftTo.what === 'radio Same count',
         { ring, leftTo, walk: walk.map((w) => `${w.key} → ${w.focused} [${w.checked.join()}] ${w.view} +${w.length - walkStart.length} ${w.hash.replace(/^.*\?/, '')}`) })
 
-      // Power and cost, always open (F11): from the last control before it, Tab goes through the four server power
-      // fields and then rack power, a working field since slice 4 task 5 (D62), each with a ring.
-      await page.getByRole('radiogroup', { name: 'RTX PRO 6000' }).getByRole('radio', { checked: true }).focus()
+      // Server power, on the chart bar (layout plan, task 1): with the rack chart on, Enter on its button opens it, and Tab
+      // goes on through the fields of the hardware drawn and then rack power (D62), each with a ring.
+      await page.goto(base + '#explorer?rackview=show')
+      await page.waitForSelector('[data-control="power"]')
+      await page.waitForTimeout(400)
+      await page.locator('[data-control="power"]').focus()
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(300)
       /** @type {{ what: string, ring: boolean }[]} */
       const powerStops = []
       for (let i = 0; i < 8; i++) {
@@ -475,14 +478,14 @@ await run(async () => {
               (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && c.outlineColor !== 'rgba(0, 0, 0, 0)')
           }
           const label = (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || el.getAttribute('aria-label') || el.textContent?.trim() || ''
-          return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${label}`, ring: ringOf(el) || ringOf(frame), inColumn: !!el.closest('.side-page-column') }
+          return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${label}`, ring: ringOf(el) || ringOf(frame), inPower: !!el.closest('[role="dialog"]') }
         })
-        if (!stop.inColumn) break
+        if (!stop.inPower) break
         powerStops.push(stop)
       }
-      const fieldsReached = ['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power'].map((n) => powerStops.findIndex((x) => x.what === `spinbutton ${n}`))
-      verdict('Power and cost: Tab reaches the four server power fields and then rack power, in order, each with a ring (D62)',
-        fieldsReached.every((n, i) => n >= 0 && (i === 0 || n > (fieldsReached[i - 1] ?? -1))) && powerStops.every((x) => x.ring),
+      const fieldsReached = ['RNGD', 'RTX PRO 6000', 'Rack power'].map((n) => powerStops.findIndex((x) => x.what === `spinbutton ${n}`))
+      verdict('Server power opened by Enter: Tab reaches the server power fields of the hardware drawn and then rack power, in order, each with a ring (D62)',
+        powerStops.length === 3 && fieldsReached.every((n, i) => n >= 0 && (i === 0 || n > (fieldsReached[i - 1] ?? -1))) && powerStops.every((x) => x.ring),
         powerStops.map((x) => `${x.what}${x.ring ? '' : ' (NO RING)'}`).join(' | '))
 
       // The model list: type, arrow, Enter; Escape and Tab leave the field showing the chosen model.
@@ -529,8 +532,6 @@ await run(async () => {
         // Nothing folds in the column (F11): no group is a Collapsible (Pick runs…'s list folds its hardware, a list
         // inside Compare, not shown on this link).
         const states = [...document.querySelectorAll('.side-page-column .control-groups-card > [data-slot="collapsible"], .side-page-column .control-groups-card [data-slot="card-header"] [aria-expanded]')].map((e) => e.getAttribute('data-state') ?? e.getAttribute('aria-expanded'))
-        const power = document.querySelector('.side-page-column .control-groups-card[data-group="power"]')
-        const powerOpen = !!power && [...power.querySelectorAll('.ui-field')].length === 5 && [...power.querySelectorAll('.ui-field')].every((f) => f.checkVisibility())
         const titles = [...document.querySelectorAll('.side-page-column h2')].map((h) => h.textContent?.trim().slice(0, 18))
         // The Task row against its card (B2 task 4, the plan's gate): its last chip inside the card's content box.
         const label = [...document.querySelectorAll('.side-page-column label')].find((l) => l.textContent === 'Task')
@@ -542,23 +543,26 @@ await run(async () => {
         const borderRight = cb ? cb.right - (card?.clientLeft ?? 0) : 0
         const v = /** @type {HTMLElement | null} */ (document.querySelector('.side-page-column [data-slot="scroll-area-viewport"]'))
         const task = { lastChipRight: +(last?.right ?? 0).toFixed(1), contentRight: +contentRight.toFixed(1), borderRight: +borderRight.toFixed(1), intoPadding: +((last?.right ?? 0) - contentRight).toFixed(1), gutter: v ? v.offsetWidth - v.clientWidth : null }
-        return { scrollWidth: document.documentElement.scrollWidth, width: innerWidth, wide, states, powerOpen, titles, task }
+        return { scrollWidth: document.documentElement.scrollWidth, width: innerWidth, wide, states, titles, task }
       })
       await shot(page, 'page-375')
       // The plan's gate: the row stays inside its card's border. It may run into the card's side padding (K8: four
       // chips that do not wrap, 295 px, in a narrower card); how far is printed (contentRight).
-      verdict('at 375 px nothing is wider than the window; every group open, Power and cost too, nothing to fold (F11); the Task row inside its card\'s border',
-        facts.scrollWidth <= facts.width && facts.wide.length === 0 && facts.states.length === 0 && facts.powerOpen &&
-          facts.titles.length === 3 && facts.task.lastChipRight > 0 && facts.task.lastChipRight <= facts.task.borderRight + 0.5, facts)
-      // Every control of the column is on the page (Power and cost always open, F11).
+      verdict('at 375 px nothing is wider than the window; every group open, nothing to fold (F11); the Task row inside its card\'s border',
+        facts.scrollWidth <= facts.width && facts.wide.length === 0 && facts.states.length === 0 &&
+          facts.titles.length === 2 && facts.task.lastChipRight > 0 && facts.task.lastChipRight <= facts.task.borderRight + 0.5, facts)
+      // Server power's popover, on the chart bar: its fields and their "kW" inside the window too.
+      await openPower(page)
+      await page.waitForTimeout(300)
       const allWide = await page.evaluate(() => ({
+        fields: [...document.querySelectorAll('[role="dialog"][aria-label="Server power"] .ui-field')].filter((f) => f.checkVisibility()).length,
         scrollWidth: document.documentElement.scrollWidth,
-        wider: [...document.querySelectorAll('.side-page-column *')]
+        wider: [...document.querySelectorAll('.side-page-column *, [role="toolbar"][aria-label="Chart controls"] *')]
           .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 0.5 || r.left < -0.5) })
           .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${e.textContent?.trim().slice(0, 20)}"`),
       }))
-      await shot(page, 'page-375-all-open')
-      verdict('at 375 px, with Power and cost\'s fields and their "kW", nothing in the column is wider than the window', allWide.wider.length === 0 && allWide.scrollWidth <= 375, allWide)
+      await shot(page, 'page-375-power-open')
+      verdict('at 375 px, with Server power open, its fields and their "kW", nothing in the column or on the chart bar is wider than the window', allWide.fields === 2 && allWide.wider.length === 0 && allWide.scrollWidth <= 375, allWide)
       await page.close()
     } catch (e) {
       verdict('narrow', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
@@ -582,7 +586,7 @@ await run(async () => {
           return clipped.length ? [`${el.getAttribute('role') ?? el.tagName.toLowerCase()} "${el.textContent?.trim() || el.getAttribute('aria-label') || ''}" ${r.left.toFixed(1)}–${r.right.toFixed(1)} cut by ${clipped.join(', ')}`] : []
         })
       })
-      // Every group is open, Power and cost too (F11), so every control of the column is on the page.
+      // Every group is open (F11), so every control of the column is on the page.
       const cut = await cutNow()
       verdict('every control of the column shows whole at 1440 px, every group open (nothing cut by a clipping box)', cut.length === 0, cut.length ? cut : 'none cut')
       await page.close()
@@ -712,8 +716,8 @@ await run(async () => {
     // ---- fold -------------------------------------------------------------------------------------------------
     // Feedback round 1 task 3 (F11; designer, 15 Dec: "I don't understand why Power and Cost panel should be a
     // dropdown"): nothing folds in the column. Every group is a level-2 title and its controls, with no button and no
-    // caret, Power and cost too; its five fields are drawn and in the accessibility tree from the first sight, each
-    // figure followed by "kW"; and it stays so after the reader leaves the page and comes back.
+    // caret, and it stays so after the reader leaves the page and comes back. Power and cost is no longer a group (layout
+    // plan, task 1): its fields are in Server power's popover on the chart bar, each figure followed by "kW".
     if (parts.includes('fold')) try {
       const page = await open('#explorer')
       const state = () => page.evaluate(() => {
@@ -723,7 +727,7 @@ await run(async () => {
         const folds = [...(column?.querySelectorAll('[aria-expanded]:not([aria-haspopup]):not([role="combobox"])') ?? [])]
           .map((b) => `${b.textContent?.trim().slice(0, 14)}=${b.getAttribute('aria-expanded')}`)
         const titles = [...(column?.querySelectorAll('h2') ?? [])].map((h) => ({ title: h.textContent, button: !!h.querySelector('button'), caret: !!h.querySelector('svg') }))
-        const card = column?.querySelector('.control-groups-card[data-group="power"]')
+        const card = document.querySelector('[role="dialog"][aria-label="Server power"]')
         const rows = [...(card?.querySelectorAll('.ui-field') ?? [])].map((f) => {
           const input = f.querySelector('input')
           const b = input?.getBoundingClientRect()
@@ -731,20 +735,20 @@ await run(async () => {
         })
         return { folds, titles, rows, collapsibles: card?.querySelectorAll('[data-slot^="collapsible"]').length ?? -1 }
       })
-      // Chrome's accessibility tree: no button named Power and cost; its heading at level 2; every field in the tree.
+      // Chrome's accessibility tree, with Server power open: its dialog by name, every field in the tree.
       const tree = async () => {
         const cdp = await page.context().newCDPSession(page)
         const { nodes } = await cdp.send('Accessibility.getFullAXTree')
         await cdp.detach()
         const shown = nodes.filter((n) => !n.ignored)
-        const heading = shown.find((n) => n.role?.value === 'heading' && n.name?.value === 'Power and cost')
         return {
-          button: shown.some((n) => n.role?.value === 'button' && /^Power and cost/.test(String(n.name?.value ?? ''))),
-          headingLevel: heading?.properties?.find((p) => p.name === 'level')?.value.value ?? null,
+          dialog: shown.some((n) => n.role?.value === 'dialog' && n.name?.value === 'Server power'),
           fields: ['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power'].filter((name) => shown.some((n) => n.role?.value === 'spinbutton' && n.name?.value === name)),
         }
       }
       /** @typedef {Awaited<ReturnType<typeof state>>} FoldState */
+      const closed = await state()
+      await openPower(page)
       const first = { ...(await state()), tree: await tree() }
       // Kept for the visit: leave for another page and come back.
       await page.evaluate(() => { location.hash = '#summary' })
@@ -752,20 +756,25 @@ await run(async () => {
       await page.evaluate(() => { location.hash = '#explorer' })
       await page.waitForSelector('[data-resolved] .side-page')
       await page.waitForTimeout(400)
+      const returned = await state()
+      await openPower(page)
       const back = await state()
-      const ROWS = 'RNGD kW|RTX PRO 6000 kW|H100 kW|H200 kW|Rack power kW'
+      const ROWS = 'RNGD kW|RTX PRO 6000 kW'
       const isOpen = (/** @type {FoldState} */ x) =>
         x.folds.length === 0 && x.collapsibles === 0 && x.rows.map((r) => `${r.label} ${r.unit}`).join('|') === ROWS && x.rows.every((r) => r.shown)
-      verdict('nothing folds in the column (F11): no fold control; Power and cost\'s five fields drawn, each figure followed by "kW", at first and after the reader comes back',
-        isOpen(first) && isOpen(back), { first: { folds: first.folds, rows: first.rows }, back: { folds: back.folds, rows: back.rows } })
-      verdict('every group is a level-2 title and its controls, with no button and no caret, Power and cost too; its fields in the accessibility tree from the first sight (F11)',
-        first.titles.map((t) => t.title).join('|') === 'Model and scenario|Compare|Power and cost' && first.titles.every((t) => !t.button && !t.caret) &&
-          !first.tree.button && first.tree.headingLevel === 2 && first.tree.fields.length === 5,
+      verdict('nothing folds in the column (F11): no fold control, at first and after the reader comes back; Server power\'s fields, the hardware drawn, each figure followed by "kW", drawn while it is open only',
+        isOpen(first) && isOpen(back) && [closed, returned].every((x) => x.folds.length === 0 && x.collapsibles === 0 && x.rows.every((r) => !r.shown)),
+        { closed: closed.rows, first: { folds: first.folds, rows: first.rows }, back: { folds: back.folds, rows: back.rows } })
+      verdict('every group is a level-2 title and its controls, with no button and no caret (F11): Model and scenario and Compare; Server power is a named dialog on the chart bar, its fields in the accessibility tree while it is open',
+        first.titles.map((t) => t.title).join('|') === 'Model and scenario|Compare' && first.titles.every((t) => !t.button && !t.caret) &&
+          first.tree.dialog && first.tree.fields.join('|') === 'RNGD|RTX PRO 6000',
         { titles: first.titles, tree: first.tree })
       await page.close()
       if (shots) {
-        const sharp = await open('#explorer', 1440, 1800, 2)
-        await shot(sharp, 'power-open-1440-2x', '.side-page-column')
+        const sharp = await open('#explorer', 1440, 1000, 2)
+        await openPower(sharp)
+        await sharp.waitForTimeout(300)
+        await shot(sharp, 'power-open-1440-2x')
         await sharp.close()
       }
     } catch (e) {
@@ -826,24 +835,20 @@ await run(async () => {
           }),
         }
       })
-      // Power and cost is always open (feedback round 1, F11): one measure holds every card as the reader sees it.
       const closed = await measure()
-      const opened = closed
       await ctx.close()
-      const plain = closed.cards.slice(0, 2)
-      const fold = opened.cards[2]
+      const plain = closed.cards
       const every24 = (/** @type {number[][]} */ g) => g.length > 0 && g.every((xs) => xs.every((x) => x === 24))
-      const ok = closed.gutter === 0 && closed.cards.length === 3 &&
+      const ok = closed.gutter === 0 && closed.cards.length === 2 &&
         closed.area.fill === 'rgba(0, 0, 0, 0)' && closed.area.border === '0px' && closed.area.padding === closed.area.frame &&
-        closed.between.every((g) => g === 32) && opened.between.every((g) => g === 32) &&
+        closed.between.join() === '32' &&
         closed.cards.every((c) => c.variant === 'default' && c.fill === closed.muted && c.padding === '24px 24px 24px 24px' && c.titleSize === '16px' && c.titleTop === 24) &&
         plain.every((c) => c.titleToField === 16 && every24(c.fieldGaps) && c.lastToEdge === 24) &&
         // Compare holds three stacks on vs: the card's own, the group's (the switch, then its settings: B2 task 5) and
         // the count rows.
-        (plain[1]?.fieldGaps.length ?? 0) >= 3 && (plain[1]?.fieldGaps[1]?.length ?? 0) >= 1 && (plain[1]?.fieldGaps[2]?.length ?? 0) >= 2 &&
-        !!fold && fold.titleToField === 16 && every24(fold.fieldGaps) && fold.lastToEdge === 24 && fold.padding === '24px 24px 24px 24px'
-      verdict('the column in B2: three cards, the kit default at surface-muted, 32 px apart, padded 24 px, 16 px titles 16 px over the first field, fields 24 px apart (count rows and Power and cost too); the area bare',
-        ok, { closed, powerOpen: fold })
+        (plain[1]?.fieldGaps.length ?? 0) >= 3 && (plain[1]?.fieldGaps[1]?.length ?? 0) >= 1 && (plain[1]?.fieldGaps[2]?.length ?? 0) >= 2
+      verdict('the column in B2: two cards, the kit default at surface-muted, 32 px apart, padded 24 px, 16 px titles 16 px over the first field, fields 24 px apart (count rows too); the area bare',
+        ok, { closed })
     } catch (e) {
       verdict('cards', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }
@@ -998,7 +1003,7 @@ await run(async () => {
       verdict('runlist', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }
 
-    // ---- task 6: Compare, Chart, Power and cost ----------------------------------------------------------------
+    // ---- task 6: Compare, Chart, server power ----------------------------------------------------------------
     const { compareOf } = await dev.ssrLoadModule('/src/domain/explorer/compare.ts')
     const { readExplorer, resolveScenario } = await dev.ssrLoadModule('/src/domain/explorer/state.ts')
     const { serverPower } = await dev.ssrLoadModule('/src/domain/server-power.ts')
@@ -1192,6 +1197,68 @@ await run(async () => {
       verdict('hand', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }
 
+    // ---- picks (layout plan, task 1) ------------------------------------------------------------------------------
+    // The user's rule: what a reader picks always wins, and picking what is already shown is a pick.
+    if (parts.includes('picks')) try {
+      const chooseModel = async (/** @type {Page} */ page, /** @type {string} */ id) => {
+        const input = page.getByRole('combobox', { name: 'Model' })
+        await input.click()
+        await input.fill(id)
+        await page.getByRole('option', { name: id, exact: true }).click()
+        await page.waitForFunction((m) => location.hash.includes(`model=${m}`), id, { timeout: 5000 }).catch(() => {})
+        await page.waitForTimeout(500)
+      }
+      const shapeOf = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Shape · ISL / OSL' }).locator('[data-slot="select-value"]').textContent()
+      const NEXT = 'Qwen3.6-27B-FP8'
+      // Without the pick, the next model draws its own shape: that is what the pick must stop.
+      const plain = await open('#explorer?model=explorer-short-shapes')
+      const drawn = await shapeOf(plain)
+      await chooseModel(plain, NEXT)
+      const unpicked = await shapeOf(plain)
+      await plain.close()
+      const page = await open('#explorer?model=explorer-short-shapes')
+      const start = await at(page)
+      await page.getByRole('combobox', { name: 'Shape · ISL / OSL' }).click()
+      await page.getByRole('option', { selected: true }).click()
+      await page.waitForTimeout(300)
+      const picked = await at(page)
+      await chooseModel(page, NEXT)
+      const kept = await shapeOf(page)
+      const after = await resolved(page)
+      await page.close()
+      verdict('picks the shape already shown, picked in the list, is written with no Back step and stays when the model changes; not picked, the next model draws its own',
+        drawn === '128/128' && unpicked !== drawn && kept === drawn && /scen=128%2F128/.test(picked.hash) && picked.length === start.length && after.model === NEXT,
+        { drawn, unpicked, picked: picked.hash, historyAdded: picked.length - start.length, kept, model: after.model })
+
+      // Device count (the user's rule): RTX PRO 6000 ×2 is drawn; pressed, it is a pick.
+      const count = await open('#explorer?model=explorer-closest', 1440, 1800)
+      const boxes = () => count.evaluate(() => [...document.querySelectorAll('.side-page *')]
+        .filter((e) => !(e instanceof SVGElement)).map((e) => { const b = e.getBoundingClientRect(); return `${e.tagName} ${b.left.toFixed(2)} ${b.top.toFixed(2)} ${b.width.toFixed(2)} ${b.height.toFixed(2)}` }))
+      const before = { ...(await at(count)), counts: await pressedCounts(count), boxes: await boxes() }
+      const two = count.getByRole('radiogroup', { name: 'RTX PRO 6000', exact: true }).getByRole('radio', { name: '×2', exact: true })
+      await two.click()
+      await count.waitForTimeout(500)
+      const pressed = { ...(await at(count)), counts: await pressedCounts(count), boxes: await boxes() }
+      await two.click()
+      await count.waitForTimeout(300)
+      const again = { ...(await at(count)), counts: await pressedCounts(count) }
+      const moved = before.boxes.flatMap((b, i) => (b === pressed.boxes[i] ? [] : [`${b} → ${pressed.boxes[i]}`]))
+      await chooseModel(count, 'explorer-same-count')
+      const stays = await pressedCounts(count)
+      await count.close()
+      const other = await open('#explorer?model=explorer-closest')
+      await chooseModel(other, 'explorer-same-count')
+      const free = await pressedCounts(other)
+      await other.close()
+      verdict('picks the device count already shown, pressed, writes counts=hand and both counts as drawn, with no Back step and nothing on the page moving; pressed again it writes nothing; it stays when the model changes, where without it the next model draws its own',
+        before.counts.rtx === '×2' && /counts=hand/.test(pressed.hash) && pressed.hash.includes(`rn=${before.counts.rngd?.slice(1)}&gn=2`) && pressed.length === before.length &&
+          before.boxes.length > 100 && before.boxes.length === pressed.boxes.length && moved.length === 0 && pressed.counts.rtx === '×2' && pressed.counts.rngd === before.counts.rngd &&
+          again.hash === pressed.hash && again.length === before.length && again.counts.rtx === '×2' && stays.rtx === '×2' && free.rtx !== '×2',
+        { before: before.counts, pressed: { hash: pressed.hash, counts: pressed.counts }, boxes: before.boxes.length, moved: moved.slice(0, 5), again: again.hash, stays, free })
+    } catch (e) {
+      verdict('picks', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
+    }
+
     // ---- disabled -----------------------------------------------------------------------------------------------
     if (parts.includes('disabled')) try {
       // At 2x, in a window tall enough for the whole column: the pictures are of the column.
@@ -1238,8 +1305,9 @@ await run(async () => {
     if (parts.includes('power')) try {
       // At 2x, in a window tall enough for the whole column: the pictures are of the column.
       const page = await open('#explorer', 1440, 1800, 2)
-      // Power and cost is always open (feedback round 1, F11): the RNGD field shows the figure in use, "kW" after it.
-      await shot(page, 'power-open-1440-2x', '.side-page-column')
+      // Server power, on the chart bar (layout plan, task 1): the RNGD field shows the figure in use, "kW" after it.
+      await openPower(page)
+      await shot(page, 'power-field-1440-2x')
       const rngdRow = async () =>
         page.getByRole('spinbutton', { name: 'RNGD', exact: true }).evaluate((el) => `${/** @type {HTMLInputElement} */ (el).value} ${el.closest('.ui-field')?.querySelector('.server-power-unit')?.textContent ?? ''}`)
       const shownFirst = await rngdRow()
@@ -1250,7 +1318,7 @@ await run(async () => {
       await waitHash(page, 'kw_rngd=4')
       const typed = await at(page)
       const shownTyped = await rngdRow()
-      await shot(page, 'power-changed-1440-2x', '.side-page-column')
+      await shot(page, 'power-changed-1440-2x')
       // The next page: the RNGD vs GPU tab.
       await page.getByRole('tab', { name: 'RNGD vs GPU' }).click()
       await page.waitForFunction(() => location.hash.startsWith('#summary'))
@@ -1259,6 +1327,7 @@ await run(async () => {
       await page.waitForSelector('[data-resolved] .side-page')
       await page.waitForTimeout(300)
       // Emptied: the key goes, the default shows.
+      await openPower(page)
       const again = page.getByRole('spinbutton', { name: 'RNGD', exact: true })
       await again.fill('')
       await again.press('Enter')
@@ -1292,6 +1361,7 @@ await run(async () => {
       // The fields show the figures the page computes with, at every digit the address gives (the old inputs held
       // the full value, common.js:157-158, :284-285); the kit's default format stops at three decimals (Codex, task 11).
       const fine = await open('#explorer?slo=20.12345&kw_rngd=3.12345&kw_rtx=0.0001', 1440, 1800)
+      await openPower(fine)
       const shown = {
         slo: await fine.getByRole('spinbutton', { name: 'SLO · tok/s per user' }).inputValue(),
         rngd: await fine.getByRole('spinbutton', { name: 'RNGD', exact: true }).inputValue(),
@@ -1315,18 +1385,18 @@ await run(async () => {
       cases.push({ name: 'rack=0', hash: '#explorer?rack=0', want: 15 })
       const seen = []
       for (const c of cases) {
-        const page = await open(c.hash)
-        // Power and cost is always open (F11): rack power is a row of its own, "kW" after the figure.
+        // Rack power is listed in Server power while the rack chart is on (layout plan, task 1), "kW" after the figure.
+        const page = await open(/rackview=show/.test(c.hash) ? c.hash : `${c.hash}&rackview=show`)
+        await openPower(page)
         const f = await page.getByRole('spinbutton', { name: 'Rack power' }).evaluate((el) => ({
           value: /** @type {HTMLInputElement} */ (el).value,
           disabled: /** @type {HTMLInputElement} */ (el).disabled,
           why: (el.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent).join(' '),
         }))
-        const fold = await page.getByRole('button', { name: 'Power and cost', exact: true }).count()
-        seen.push({ name: c.name, want: c.want, ...f, ok: Number(f.value) === c.want && !f.disabled && f.why === 'kW Rack power is used by the rack capacity chart.' && fold === 0 })
+        seen.push({ name: c.name, want: c.want, ...f, ok: Number(f.value) === c.want && !f.disabled && f.why === 'kW' })
         await page.close()
       }
-      verdict('rack power: 15 kW by default, an override above zero, else 15, equal to the old page; a working field saying what uses it (Codex 11, D62)',
+      verdict('rack power: 15 kW by default, an override above zero, else 15, equal to the old page; a working field in Server power, while the rack chart is on (Codex 11, D62)',
         cases.length >= 5 && seen.every((x) => x.ok), seen.map((x) => `${x.name}: ${x.value} (old ${x.want})${x.ok ? '' : ` NOT OK ${JSON.stringify(x)}`}`))
     } catch (e) {
       verdict('rack', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)

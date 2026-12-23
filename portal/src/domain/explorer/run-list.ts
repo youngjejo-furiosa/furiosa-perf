@@ -57,6 +57,8 @@ export interface RunPick {
   // reference can be (none when no RNGD run is ticked: the select is then disabled).
   lead: RunSummary | undefined
   reference: RunSummary | undefined
+  // The address names this reference (or asks for none) with its own ticks, so picking it again writes nothing.
+  referenceNamed: boolean
   referenceChoices: readonly RunSummary[]
   // "Newest only" (D34: `newest=off` turns it off; absent means on).
   newestOnly: boolean
@@ -213,6 +215,7 @@ export function resolveRunPick(
     gone,
     lead,
     reference,
+    referenceNamed: fromAddress && asked.vs === reference?.id,
     referenceChoices: lead ? ticked.filter((r) => r !== lead) : [],
     newestOnly,
   }
@@ -245,10 +248,11 @@ export function tickPatch(pick: RunPick, runId: string, ticked: boolean): Patch 
   return ticksPatch(pick, ids, pick.reference?.id)
 }
 
-// The reference chosen in the select (D42): '' is None. The lead, a run not ticked, or the reference already shown
-// writes nothing. The ticks are written with it, so a page drawn from the default pair (no `on`) keeps its runs.
+// The reference chosen in the select (D42): '' is None. The lead or a run not ticked writes nothing. The reference shown
+// is written until the address names it (the user's rule, 23 Dec: a reader's pick always wins). The ticks are written
+// with it, so a page drawn from the default pair (no `on`) keeps its runs.
 export function referencePatch(pick: RunPick, runId: string): Patch | undefined {
-  if (runId === (pick.reference?.id ?? '')) return undefined
+  if (pick.referenceNamed && runId === (pick.reference?.id ?? '')) return undefined
   if (runId !== '' && !pick.referenceChoices.some((r) => r.id === runId)) return undefined
   return ticksPatch(pick, new Set(pick.ticked.map((r) => r.id)), runId === '' ? undefined : runId)
 }
@@ -264,7 +268,7 @@ export function newestPatch(pick: RunPick, on: boolean): Patch | undefined {
 // key stays as it is; the drawer does not. The named views stay live.
 //
 // Slice 4, task 2:
-// - Server power (portal-orch on slice 3's Codex #2): the figures in use for each family Power and cost lists, defaults
+// - Server power (portal-orch on slice 3's Codex #2): the figures in use for each known family, defaults
 //   included, so a tab whose address carries another power (the store carries kw_ keys a link lacks) still draws the
 //   sender's figures. Where a run of no known family is drawn and the address gives it no power, kw_other is written
 //   empty, which reads as no power and is not replaced by a carried one.

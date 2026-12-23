@@ -1,13 +1,14 @@
-// Chart options (D54, D55; slice 4 task 2): the four options, always all four and in this order, each with the old
-// page's choices (explorer.js:506-510) in the wireframe's words. A row that does not apply stays, greyed, with its
-// reason, and still shows the value the address asks (Codex 7): that key stays in the address untouched, so it works
-// again once it applies. Since the chart controls placement (option A, 14 Dec) the first three are on the chart bar
-// (chart-bar.tsx; Scale under "More") and the text-only run is in Compare on Image + text (text-only-run.tsx). "Rack
-// chart" is the bar's shorter name for the rack capacity chart. Pure: those parts only draw what this returns.
+// Chart options (D54, D55; slice 4 task 2): the three options, always all three and in this order, each with the old
+// page's choices (explorer.js:506-510) in the wireframe's words. A row that does not apply keeps the value the address
+// asks (Codex 7): that key stays in the address untouched, so it works again once it applies. Since the chart controls
+// placement (option A, 14 Dec) the first two are on the chart bar (chart-bar.tsx) and the text-only run is in Compare on
+// Image + text (text-only-run.tsx). The old fourth, Scale, is entries of the metric list since the layout plan's task 1
+// (metric-bar.ts). "Rack chart" is the bar's shorter name for the rack capacity chart. Pure: those parts only draw what
+// this returns.
 import type { Patch } from '../../settings/types'
-import { OVERLAYS, RACKVIEWS, SCALES, YSCALES, type ExplorerScenario } from './state'
+import { OVERLAYS, RACKVIEWS, YSCALES, type ExplorerScenario } from './state'
 
-export type OptionKey = 'yscale' | 'rackview' | 'scale' | 'overlay'
+export type OptionKey = 'yscale' | 'rackview' | 'overlay'
 
 export interface OptionRow {
   key: OptionKey
@@ -20,25 +21,21 @@ export interface OptionRow {
   reason: string | undefined
 }
 
-// The choices of each row, the default first (state.ts YSCALES, RACKVIEWS, SCALES, OVERLAYS).
+// The choices of each row, the default first (state.ts YSCALES, RACKVIEWS, OVERLAYS).
 const CHOICES: Readonly<Record<OptionKey, readonly { value: string; label: string }[]>> = {
   yscale: YSCALES.map((value) => ({ value, label: value === 'log' ? 'Log' : 'Linear' })),
   rackview: RACKVIEWS.map((value) => ({ value, label: value === 'show' ? 'On' : 'Off' })),
-  scale: SCALES.map((value) => ({ value, label: value === '8card' ? 'Per 8-card server' : 'As measured' })),
   overlay: OVERLAYS.map((value) => ({ value, label: { total: 'Same total length', text: 'Same text length', off: 'Hide' }[value] })),
 }
 const LABEL: Readonly<Record<OptionKey, string>> = {
   yscale: 'Y scale',
   rackview: 'Rack chart',
-  scale: 'Scale',
   overlay: 'Text-only run',
 }
-const ORDER: readonly OptionKey[] = ['yscale', 'rackview', 'scale', 'overlay']
+const ORDER: readonly OptionKey[] = ['yscale', 'rackview', 'overlay']
 
-// Whether a row applies, and why not (D55). Y scale and the rack chart always apply. Scale applies with Output TPS,
-// Total TPS and Power, the totals over a run's devices (explorer.js:256-258); the text-only run with Image + text.
+// Whether a row applies, and why not (D55). Y scale and the rack chart always apply; the text-only run with Image + text.
 function reasonOf(key: OptionKey, s: ExplorerScenario): string | undefined {
-  if (key === 'scale' && !s.y.dependsOn.deviceCount) return 'Does not apply: used with Output TPS, Total TPS and Power'
   if (key === 'overlay' && s.task !== 'image-text') return 'Does not apply: used with Image + text'
   return undefined
 }
@@ -48,9 +45,9 @@ function row(key: OptionKey, s: ExplorerScenario): OptionRow {
   return { key, label: LABEL[key], choices: CHOICES[key], value: s.asked[key], applies: reason === undefined, reason }
 }
 
-export function chartOptions(s: ExplorerScenario): readonly [OptionRow, OptionRow, OptionRow, OptionRow] {
-  const [a, b, c, d] = ORDER.map((k) => row(k, s)) as [OptionRow, OptionRow, OptionRow, OptionRow]
-  return [a, b, c, d]
+export function chartOptions(s: ExplorerScenario): readonly [OptionRow, OptionRow, OptionRow] {
+  const [a, b, c] = ORDER.map((k) => row(k, s)) as [OptionRow, OptionRow, OptionRow]
+  return [a, b, c]
 }
 
 // What choosing a value writes (D52, D53: the page writes it with a replace): the default removes the key, another

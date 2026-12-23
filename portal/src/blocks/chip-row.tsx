@@ -17,6 +17,9 @@ export interface ChipRowProps {
   onChange(value: string): void
   // Pressing the pressed chip again reports '' (the count shortcuts); otherwise one chip always stays pressed.
   allowNone?: boolean
+  // Pressing the pressed chip again reports its own value, for a row where what is shown can be picked (Compare's count
+  // rows: a reader's pick of the count already drawn is kept). Without it such a press reports nothing.
+  reportShown?: boolean
   // The label above the chips (vertical) or beside them (horizontal, lined up by --ui-field-label-width).
   orientation?: 'vertical' | 'horizontal'
   // The chips share the row's width equally.
@@ -78,6 +81,7 @@ export function ChipRow({
   value,
   onChange,
   allowNone = false,
+  reportShown = false,
   orientation = 'vertical',
   fullWidth = false,
   disabled = false,
@@ -100,7 +104,7 @@ export function ChipRow({
       variant="outline"
       onValueChange={(next) => {
         if (disabled) return
-        const chosen = chipValue(next, options, allowNone)
+        const chosen = chipValue(next === '' && reportShown ? value : next, options, allowNone)
         if (chosen !== undefined) onChange(chosen)
       }}
     >

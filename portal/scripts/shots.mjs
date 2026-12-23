@@ -9,7 +9,7 @@
 // Explorer (slice 2, plan section 6, "Pictures the orchestrator looks at"), named explorer-*: at 1440 px the fresh
 // default view and the old Explorer with the same two runs ticked; Best per side; hand-picked unequal counts on Output
 // TPS; X as Concurrency; a latency metric; an SLO one curve does not reach; a model with no RTX PRO 6000 run; the
-// column at 2x with greyed chips and their reason; "Across releases" chosen; Power and cost (always open); the model
+// column at 2x with greyed chips and their reason; "Across releases" chosen; Server power open on the chart bar; the model
 // list open with a search; Batches with a "more" metric, a failed batch and a selected row; another task chosen;
 // loading and a failed load. One at 375 px, full page.
 //
@@ -48,7 +48,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readLinks } from './explorer-old.mjs'
-import { fullShot, launch, needSites, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
+import { fullShot, launch, needSites, openPower, PORTAL, run, serve, SITE_NEW, SITE_OLD } from './harness.mjs'
 
 const PORT_OLD = 5183
 const PORT_NEW = 5184
@@ -214,12 +214,6 @@ await run(async () => {
     !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg') ||
     !!document.querySelector('[data-pool-chart="ready"], [data-pool-chart="none"]')
   const explorer = { ready: DRAWN }
-  /** The element's box, for a picture of part of the page. @param {string} selector */
-  const box = async (selector) => {
-    const b = await page.locator(selector).first().boundingBox()
-    if (!b) throw new Error(`no ${selector}`)
-    return { clip: { x: Math.floor(b.x), y: Math.floor(b.y), width: Math.ceil(b.width), height: Math.ceil(b.height) } }
-  }
   const FRESH = {
     model: 'gemma-4-31B-it-FP8-block',
     rngd: 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--gemma-4-31B-it-FP8-block--202611030300',
@@ -267,16 +261,11 @@ await run(async () => {
   await open(NEW + '#explorer?view=releases', explorer)
   await shot('explorer-across-releases-1440.png')
 
-  // Power and cost, always open (feedback round 1, F11): the column.
-  await open(NEW + '#explorer', explorer)
-  await page.setViewportSize({ width: 1440, height: 1400 })
-  await page.waitForTimeout(200)
-  // The column scrolls by itself: scrolled to its end, so the open group shows whole.
-  await page.evaluate(() => {
-    for (const e of document.querySelectorAll('.side-page-column *')) if (e.scrollHeight > e.clientHeight + 1) e.scrollTop = e.scrollHeight
-  })
+  // Server power open on the chart bar, with the rack chart on, so rack power is among its fields.
+  await open(NEW + '#explorer?rackview=show', explorer)
+  await openPower(page)
   await page.waitForTimeout(250)
-  await shot('explorer-power-cost-open-1440.png', await box('.side-page-column'))
+  await shot('explorer-server-power-open-1440.png', {})
 
   // The model list open, with "qwen" typed.
   await open(NEW + '#explorer', explorer)
@@ -413,7 +402,7 @@ await run(async () => {
     'explorer-no-rtx-run-1440.png',
     'explorer-column-greyed-chips-2x.png',
     'explorer-across-releases-1440.png',
-    'explorer-power-cost-open-1440.png',
+    'explorer-server-power-open-1440.png',
     'explorer-model-list-search-1440.png',
     'explorer-batches-more-failed-selected-1440.png',
     'explorer-other-task-1440.png',

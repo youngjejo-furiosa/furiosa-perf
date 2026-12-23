@@ -664,10 +664,11 @@ await run(async () => {
       let ok = true
       const h100 = 'H100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
       const cases = [
-        // Y, the SLO, a reference that is not the first rival, server power, a selected batch, and a drawer key. The
+        // Y, the SLO, a reference that is not the first rival, server power (read by the Batches table's TPS per kW, so it
+        // is on the chart bar with Y as Output TPS), a selected batch, and a drawer key. The
         // drawer key names a run that is not on the chart, so no drawer opens over the list (D45; slice 3 task 9: an
         // open drawer is modal) and the key stays in the address the link is copied from.
-        `${picksLink('three hardware; vs is the second GPU').new.replace(/&vs=[^&]+/, '')}&vs=${h100}&y=out&slo=30&kw_rngd=4&b=8&drawer=not-a-run-on-the-chart`,
+        `${picksLink('three hardware; vs is the second GPU').new.replace(/&vs=[^&]+/, '')}&vs=${h100}&y=out&table=tps_kw&slo=30&kw_rngd=4&b=8&drawer=not-a-run-on-the-chart`,
         // X as Concurrency, TPS per kW with server power changed for one side: the points read the power.
         `${picksLink('six runs across four hardware').new}&x=conc&kw_rtx=7&newest=off`,
       ]
@@ -699,8 +700,8 @@ await run(async () => {
                 against: f.against,
                 multiple: f.multiple,
                 axes: [r.x, r.y, r.slo, r.model, r.shape, r.view],
-                // Power and cost's figures as drawn (always open, feedback round 1 F11): each row's name, figure and unit.
-                power: [...document.querySelectorAll('.control-groups-card[data-group="power"] .ui-field')].map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`).join(' | '),
+                // Server power's figures (layout plan, task 1; on the page while its button is): each row's name, figure and unit.
+                power: [...document.querySelectorAll('[role="dialog"][aria-label="Server power"] .ui-field')].map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`).join(' | '),
               }
             })),
             two: basis?.lines[1] ?? '',
@@ -736,8 +737,8 @@ await run(async () => {
         const good =
           copied.length >= 1 && label === 'Copied' && status === 'Copied' && after === 'Copy link to these exact runs' && link.startsWith(app.base) &&
           !keys.has('drawer') && written && JSON.stringify(reopened) === JSON.stringify(before) && before.differs.length === 0 &&
-          // Power and cost's rows were read, so their equality means something (Codex #24 on the B2 plan).
-          /Rack power \d+(\.\d+)? kW$/.test(before.power) &&
+          // Server power's rows were read, so their equality means something (Codex #24 on the B2 plan).
+          /^RNGD \d+(\.\d+)? kW \| .+ kW$/.test(before.power) &&
           (hash.includes('kw_rngd=4') ? keys.get('kw_rngd') === '4' && keys.get('vs') === h100 : keys.get('kw_rtx') === '7')
         if (!good) ok = false
         seen.push({ hash: hash.slice(0, 60), link: link.slice(app.base.length, app.base.length + 80), label, status, after, keys: [...keys.keys()], same: JSON.stringify(reopened) === JSON.stringify(before), multiple: before.multiple, power: before.power, ...(good ? {} : { before, reopened }) })
@@ -767,8 +768,8 @@ await run(async () => {
           return {
             ...(await p.evaluate(() => ({
               series: JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').series.map((/** @type {{ run: string, points: unknown }} */ s) => [s.run, s.points]),
-              // Power and cost's figures as drawn (always open, feedback round 1 F11).
-              power: [...document.querySelectorAll('.control-groups-card[data-group="power"] .ui-field')].map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`).join(' | '),
+              // Server power's figures (layout plan, task 1; on the page while its button is).
+              power: [...document.querySelectorAll('[role="dialog"][aria-label="Server power"] .ui-field')].map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`).join(' | '),
             }))),
             three: basis?.lines[2] ?? '',
             differs: basis?.differs ?? ['no chart'],
@@ -800,7 +801,7 @@ await run(async () => {
         const keys = qs(new URL(link).hash)
         const pinned = ['kw_rngd', 'kw_rtx', 'kw_h100', 'kw_h200'].map((k) => keys.get(k))
         const good = JSON.stringify(pinned) === JSON.stringify(['3', '6.5', '10.2', '10.2']) && carried.power.includes('RNGD 5 kW') &&
-          JSON.stringify(opened) === JSON.stringify(before) && before.differs.length === 0 && !qs(hash).has('kw_other') && /Rack power \d+(\.\d+)? kW$/.test(before.power)
+          JSON.stringify(opened) === JSON.stringify(before) && before.differs.length === 0 && !qs(hash).has('kw_other') && /^RNGD \d+(\.\d+)? kW \| .+ kW$/.test(before.power)
         verdict('picks-exact-power: copied with no power of its own, opened in a tab whose address carries RNGD 5 kW and RTX PRO 6000 9 kW, the link draws the sender\'s figures and points (slice 3 Codex #2)',
           good, good ? { pinned, power: opened.power } : { pinned, carried: carried.power, before, opened, hash })
       }

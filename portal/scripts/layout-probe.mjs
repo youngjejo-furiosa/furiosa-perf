@@ -29,7 +29,7 @@
 // `npm run site` first. Exit 1 when a region is missing, or a count differs from --lines.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { launch, launchClassic, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
+import { launch, launchClassic, openPower, PORTAL, run, serve, SITE_NEW } from './harness.mjs'
 import { dividerOf, shadowStrokes, transparentColour } from './measure-lib.mjs'
 
 const PICKS =
@@ -240,8 +240,8 @@ await run(async () => {
     await page.addScriptTag({ content: lib })
     if (args.plant) await page.addStyleTag({ content: args.plant })
     if (state === 'power-open') {
-      // Power and cost: always open since feedback round 1 (F11); nothing to press, the card must be there.
-      if (!(await page.locator('.side-page-column .control-groups-card[data-group="power"]').count())) throw new Error('power-open: no Power and cost card in the column')
+      // Server power, in its popover on the chart bar (layout plan, task 1).
+      await openPower(page)
     }
     await page.mouse.move(1438, 998)
     await page.waitForTimeout(500)

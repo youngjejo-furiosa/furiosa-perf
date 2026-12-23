@@ -28,8 +28,9 @@
 //           column where it is
 //   fold    nothing folds in the column (feedback round 1 task 3, F11): on each of the report's fold scenarios (Power
 //           and cost closing, 454 px; Server power closing at the page end, 80 px; Power and cost opening, the 25 px
-//           wobble) the column has no fold control to press, Power and cost or Server power is drawn with every field
-//           and its "kW", and with the column at its end, nothing in the column moves for 900 ms (sampled every frame)
+//           wobble) the column has no fold control to press; Server power is drawn with every field and its "kW" (on
+//           Explorer, where it is on the chart bar since the layout plan's task 1, the column has no such group); and
+//           with the column at its end, nothing in the column moves for 900 ms (sampled every frame)
 //   jump    a click in the column (or a choice on the bar) moves nothing that the reader did not move: the clicked
 //           control, the column's scroll and the main area's, sampled every frame for 900 ms (Codex #7), each within
 //           1 px. Each scenario first proves its own fixture (Codex #8): the target is in view and is what the pointer
@@ -88,7 +89,7 @@ const PARTS = ['fit', 'title', 'fade', 'wheel', 'fold', 'jump', 'load', 'tab', '
 // task 4 on). `keys` holds before the round (the document is the main area) and must keep holding, so from task 1.
 // Each task that switches a part on raises ROUND_TASK; `npm run checks` runs `--gated`.
 // Task 3 switches on `fold`: the report's fold scenarios (454 and 80 px, the 25 px wobble) can no longer be set up,
-// because nothing folds. `tab` (on from task 2) now runs through Power and cost's and Server power's fields, always
+// because nothing folds. `tab` (on from task 2) now runs through Server power's fields, always
 // open, so it holds the Tab-through-the-column jump (0 -> 477 on the fold's button) on every column page.
 // Task 11 (F30 A, the designer's pick of 17 Dec) switches on `title` and `fade`, and rewrites `fit`'s title verdict.
 const GATES = /** @type {Record<string, number>} */ ({ keys: 1, fit: 2, tab: 2, wheel: 2, back: 2, narrow: 2, fold: 3, jump: 4, load: 4, edge: 4, title: 11, fade: 11 })
@@ -251,7 +252,7 @@ await run(async () => {
       await page.waitForTimeout(350)
     }
   }
-  /** The Power and cost fold's or Server power's trigger, if the column still has a fold. @param {Page} page @param {string} name */
+  /** A group's fold trigger by its name (Server power's), if the column still has a fold. @param {Page} page @param {string} name */
   const foldOf = async (page, name) => {
     const b = page.locator('[data-region="column"], .side-page-column').first().getByRole('button', { name, exact: true })
     return (await b.count()) && (await b.first().getAttribute('aria-expanded')) !== null ? b.first() : null
@@ -578,7 +579,6 @@ await run(async () => {
       const page = await open(route, w, h)
       const label = `fold ${name} (#${route} ${w}x${h})`
       try {
-        const cardName = route === 'explorer' ? 'Power and cost' : 'Server power'
         const seen = await page.evaluate(() => {
           const column = /** @type {any} */ (window).__regions().columnBox
           // A fold control: whatever shows and hides a part of the column in place (a list's popup or a combobox is not
@@ -590,10 +590,11 @@ await run(async () => {
             unit: f.querySelector('.server-power-unit')?.textContent ?? '',
             drawn: f.checkVisibility() && !f.closest('[inert]'),
           }))
-          return { folds, title: card?.querySelector('h2')?.textContent ?? null, rows }
+          return { folds, titles: [...(column?.querySelectorAll('h2') ?? [])].map((h) => h.textContent), title: card?.querySelector('h2')?.textContent ?? null, rows }
         })
-        verdict(`${label}: no fold control in the column (F11), so ${report ? `the report's ${report} px` : 'a fold jump'} cannot be set up`, seen.folds.length === 0 && (await foldOf(page, cardName)) === null, seen.folds)
-        verdict(`${label}: ${cardName} drawn, every field shown with "kW" after its figure`, seen.title === cardName && seen.rows.length > 0 && seen.rows.every((r) => r.drawn && r.unit === 'kW'), seen)
+        verdict(`${label}: no fold control in the column (F11), so ${report ? `the report's ${report} px` : 'a fold jump'} cannot be set up`, seen.folds.length === 0 && (await foldOf(page, 'Server power')) === null, seen.folds)
+        if (route === 'explorer') verdict(`${label}: the column is Model and scenario and Compare, with no power group (it is on the chart bar)`, seen.titles.join('|') === 'Model and scenario|Compare' && seen.title === null, seen)
+        else verdict(`${label}: Server power drawn, every field shown with "kW" after its figure`, seen.title === 'Server power' && seen.rows.length > 0 && seen.rows.every((r) => r.drawn && r.unit === 'kW'), seen)
         // At the column's end, nothing in the column moves by itself: its scroll and its length, every frame for 900 ms.
         await toEnd(page, 'column')
         await page.evaluate(() => {
@@ -662,7 +663,7 @@ await run(async () => {
       { name: 'ex-releases-800', route: 'explorer', vp: [1440, 800], fold: 'closed', main: 82, col: 'end', target: radio('Across releases'), changed: 'hash', report: { figure: 195, of: 'target' } },
       { name: 'su-power-close-bottom', route: 'summary', vp: [1440, 1000], fold: 'needed', pre: openFold('Server power'), main: 'end', col: 'end', target: button('Server power'), changed: 'expanded', report: { figure: 80, of: 'main' } },
       { name: 'ex-power-open-wobble', route: 'explorer', vp: [1440, 1000], fold: 'needed', main: 82, col: 'end', target: button('Power and cost'), changed: 'expanded', report: { figure: 25, of: 'colPeak' } },
-      // The unfolded column (Codex #8): Power and cost and Server power open, as they always are from task 3; the column
+      // The unfolded column (Codex #8): Server power open, as it always is from task 3; the column
       // scrolled as far toward its end as still shows the control, so a shrink would clamp it.
       // Measured in task 1 on the build before the round: with Power and cost open, "Pick runs…" then "vs" (1440x1000,
       // 1440x800, 1280x720) and "Across releases" (1440x800, 1280x720) cannot clamp from any column scroll that still
@@ -674,7 +675,7 @@ await run(async () => {
       // (probed in task 4: the content left below the control is taller than the column's view). Each is held
       // (F9) and then read for the hold itself (`hold`): the space kept, not scrolled into, gone on the way back up, and
       // never a gap at the start.
-      { name: 'ex-releases-open', route: 'explorer', vp: [1440, 1000], fold: 'open', pre: openFold('Power and cost'), main: 82, col: 'near-end', target: radio('Across releases'), changed: 'hash', hold: 'column' },
+      { name: 'ex-releases-open', route: 'explorer', vp: [1440, 1000], fold: 'open', main: 82, col: 'near-end', target: radio('Across releases'), changed: 'hash', hold: 'column' },
       { name: 'su-metric-power-goes', route: 'summary', vp: [1440, 1000], fold: 'open', pre: openFold('Server power'), main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
       { name: 'su-metric-power-goes-800', route: 'summary', vp: [1440, 800], fold: 'open', main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
       { name: 'su-metric-power-goes-720', route: 'summary', vp: [1280, 720], fold: 'open', main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },

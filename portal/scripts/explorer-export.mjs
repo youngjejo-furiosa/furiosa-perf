@@ -312,7 +312,7 @@ await run(async () => {
       verdict('svg no var( and no currentColor anywhere in the file', paints.length === 0, { found: paints.length })
       // The exported block is the title, its lines, the curve and the rack chart: the bar above them stays out.
       const words = [...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, '')).join('\n')
-      const barWords = ['Chart controls', 'Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'Export']
+      const barWords = ['Chart controls', 'Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Server power', 'More', 'Export']
       const inFile = barWords.filter((w) => words.includes(w))
       verdict('svg the chart bar is not in the picture: none of its words in the file\'s text', words.length > 0 && inFile.length === 0, { inFile, words: words.split('\n').length })
       // Drawn alone in a blank page, for the builder to look at.

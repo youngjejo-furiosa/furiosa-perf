@@ -49,7 +49,7 @@ export function slotOf(hw: string): number {
 
 // Hardware named as written (D48): RNGD as "RNGD", RTX PRO 6000 as "RTX PRO 6000", any other hardware as the data has
 // it, its dashes as spaces ("H100 80GB HBM3", "RTX 4090", "MI300X"). Until slice 3 any RTX card read "RTX PRO 6000".
-// Server power keeps its family names (FAMILY_NAME), as Power and cost does. Lifted to platforms.ts (slice 5 task 2),
+// Server power keeps its family names (FAMILY_NAME), as the Server power rows do. Lifted to platforms.ts (slice 5 task 2),
 // with the naming rule written there; still exported from here.
 export { hardwareLabel }
 

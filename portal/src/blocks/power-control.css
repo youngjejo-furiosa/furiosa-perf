@@ -1,0 +1,52 @@
+/* Server power on the chart bar (power-control.tsx): the select trigger's own looks (its class), as wide as its words and
+ * not as its box, and never wider than the bar leaves it: the figures then end in an ellipsis, and the popover and the
+ * spoken name keep them whole. Tokens only; no rule aims at a kit class. */
+.power-control {
+  inline-size: auto;
+  min-inline-size: 0;
+}
+.power-control-label {
+  flex: none;
+  color: var(--ui-color-foreground-muted);
+}
+/* The figures and the room kept for them share one cell. */
+.power-control-value {
+  display: grid;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+.power-control-face,
+.power-control-room {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.power-control-room {
+  visibility: hidden;
+}
+/* The select's arrow, which turns over while the panel is open. */
+.power-control-caret {
+  display: inline-flex;
+  flex: none;
+  transition: rotate var(--ui-transition-base);
+}
+.power-control[data-state='open'] .power-control-caret {
+  rotate: 180deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .power-control-caret {
+    transition: none;
+  }
+}
+/* The kit's widest panel (20rem), so the panel has one width whatever it lists. */
+.power-control-panel {
+  inline-size: 20rem;
+}
+/* On a narrow screen there is room for the name alone. */
+@media (max-width: 40rem) {
+  .power-control-value {
+    display: none;
+  }
+}

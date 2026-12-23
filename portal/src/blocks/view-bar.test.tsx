@@ -3,14 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SelectItem } from '@furiosa-ai/ui-kit/components'
 import type { SelectControl } from '../domain/controls'
-import { ViewBar, ViewBarChips, ViewBarControl, ViewBarMenu, ViewBarSelect, ViewBarSwitch, type ViewBarMenuGroup } from './view-bar'
+import { ViewBar, ViewBarChips, ViewBarControl, ViewBarSelect, ViewBarSwitch } from './view-bar'
 
 // The view bar (chart controls placement, option A; 14 Dec): the kit's Toolbar pattern on a result panel. One row
 // named as a toolbar, its controls in the order given and its actions at the far end; each control labelled beside
-// it; "More" a kit menu of radio groups, a group that does not apply disabled with its reason describing each item.
-// A choice is made by calling what the kit's control was given.
+// it. A choice is made by calling what the kit's control was given.
 
-const kit = vi.hoisted(() => ({ toggles: [] as ((v: string) => void)[], selects: [] as ((v: string) => void)[], radios: [] as ((v: string) => void)[], switches: [] as ((v: boolean) => void)[] }))
+const kit = vi.hoisted(() => ({ toggles: [] as ((v: string) => void)[], selects: [] as ((v: string) => void)[], switches: [] as ((v: boolean) => void)[] }))
 vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
   const real = await importOriginal<typeof import('@furiosa-ai/ui-kit/components')>()
   return {
@@ -24,10 +23,6 @@ vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
       if (props.onValueChange) kit.selects.push(props.onValueChange)
       return createElement(real.Select, props)
     },
-    DropdownMenuRadioGroup: (props: Parameters<typeof real.DropdownMenuRadioGroup>[0]) => {
-      if (props.onValueChange) kit.radios.push(props.onValueChange)
-      return createElement(real.DropdownMenuRadioGroup, props)
-    },
     Switch: (props: Parameters<typeof real.Switch>[0]) => {
       if (props.onCheckedChange) kit.switches.push(props.onCheckedChange)
       return createElement(real.Switch, props)
@@ -37,27 +32,9 @@ vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
 beforeEach(() => {
   kit.toggles = []
   kit.selects = []
-  kit.radios = []
   kit.switches = []
 })
 
-const SCALE: ViewBarMenuGroup = {
-  key: 'scale',
-  label: 'Scale',
-  choices: [
-    { value: 'measured', label: 'As measured' },
-    { value: '8card', label: 'Per 8-card server' },
-  ],
-  value: 'measured',
-}
-const OFF = 'Does not apply: used with Output TPS, Total TPS and Power'
-const menuItems = (h: string) =>
-  [...h.matchAll(/<div[^>]*role="menuitemradio"[^>]*>(?:<[^>]+>)*([^<]+)</g)].map((m) => ({
-    text: m[1],
-    checked: /aria-checked="true"/.test(m[0]),
-    disabled: /aria-disabled="true"/.test(m[0]),
-    describedBy: /aria-describedby="([^"]+)"/.exec(m[0])?.[1],
-  }))
 
 describe('ViewBar', () => {
   it('one row named as a toolbar (the kit pattern), wrapping, its controls lined up on their bottom edge, in order, the actions last', () => {
@@ -257,62 +234,25 @@ describe('ViewBarControl', () => {
   })
 })
 
-describe('ViewBarMenu', () => {
-  it('"More": a menu button with the kit caret and the button classes; each group a label and its choices as radio items', () => {
-    const h = renderToStaticMarkup(<ViewBarMenu label="More" groups={[{ ...SCALE, value: '8card' }]} onChoose={() => {}} />)
-    expect(h).toMatch(/<button[^>]*data-variant="outline"[^>]*class="ui-dropdown-menu-trigger ui-button"[^>]*>More<span[^>]*ui-dropdown-menu-caret/)
-    expect(h).toMatch(/role="menu"[^>]*aria-label="More"|aria-label="More"[^>]*role="menu"/)
-    const label = /<div [^>]*id="([^"]+)"[^>]*>Scale<\/div>/.exec(h)?.[1]
-    expect(label).toBeTruthy()
-    expect(h).toMatch(new RegExp(`role="group"[^>]*aria-labelledby="${label}"|aria-labelledby="${label}"[^>]*role="group"`))
-    expect(menuItems(h)).toEqual([
-      { text: 'As measured', checked: false, disabled: false, describedBy: undefined },
-      { text: 'Per 8-card server', checked: true, disabled: false, describedBy: undefined },
-    ])
-  })
-  it('a group that does not apply: its items disabled, its value still checked, its reason under them describing each', () => {
-    const h = renderToStaticMarkup(<ViewBarMenu label="More" groups={[{ ...SCALE, disabled: true, reason: OFF }]} onChoose={() => {}} />)
-    const items = menuItems(h)
-    expect(items.map((i) => [i.checked, i.disabled])).toEqual([[true, true], [false, true]])
-    const id = items[0]!.describedBy
-    expect(id).toBeTruthy()
-    expect(items[1]!.describedBy).toBe(id)
-    expect(h).toMatch(new RegExp(`<div[^>]*id="${id}"[^>]*>${OFF}</div>`))
-  })
-  it('a choice reports its group and value; the value shown, an unknown value and a group that does not apply report nothing', () => {
-    const onChoose = vi.fn()
-    renderToStaticMarkup(<ViewBarMenu label="More" groups={[SCALE]} onChoose={onChoose} />)
-    kit.radios[0]!('8card')
-    kit.radios[0]!('measured')
-    kit.radios[0]!('nope')
-    expect(onChoose.mock.calls).toEqual([['scale', '8card']])
-    const off = vi.fn()
-    renderToStaticMarkup(<ViewBarMenu label="More" groups={[{ ...SCALE, disabled: true, reason: OFF }]} onChoose={off} />)
-    kit.radios.at(-1)!('8card')
-    expect(off).not.toHaveBeenCalled()
-  })
-  // Codex code review of this change, findings 2 and 7.
-  it('every group disabled: the button itself is described by each group\'s name and reason (read on the button before it opens; kit 0.1.3 then focuses the panel, K47)', () => {
-    const h = renderToStaticMarkup(<ViewBarMenu label="More" groups={[{ ...SCALE, disabled: true, reason: OFF }]} onChoose={() => {}} />)
-    const ids = /<button[^>]*data-slot="dropdown-menu-trigger"[^>]*aria-describedby="([^"]+)"/.exec(h)?.[1]?.split(' ') ?? []
-    const text = ids.map((id) => new RegExp(`id="${id}"[^>]*>([^<]*)<`).exec(h)?.[1])
-    expect(text).toEqual(['Scale', OFF])
-    // A group that can be chosen: the button is not described (focus goes into the menu).
-    expect(renderToStaticMarkup(<ViewBarMenu label="More" groups={[SCALE]} onChoose={() => {}} />)).not.toMatch(/dropdown-menu-trigger"[^>]*aria-describedby/)
-  })
-  it('ids do not come from the groups\' keys: a key with a space, or one ending in "-why", names nothing else', () => {
+describe('ViewBar, two rows', () => {
+  it('given a second row: one toolbar of two rows, 16 px apart, the first holding the controls, the second its own and the actions at its end', () => {
     const h = renderToStaticMarkup(
-      <ViewBarMenu
-        label="More"
-        groups={[{ ...SCALE, key: 'sort by', label: 'Sort by', disabled: true, reason: 'A' }, { ...SCALE, key: 'sort by-why', label: 'Other' }]}
-        onChoose={() => {}}
-      />,
+      <ViewBar label="Chart controls" second={<i>two</i>} end={<b>EXPORT</b>}>
+        <u>one</u>
+      </ViewBar>,
     )
-    const refs = [...h.matchAll(/aria-(?:labelledby|describedby)="([^"]+)"/g)].flatMap((m) => (m[1] ?? '').split(' '))
-    expect(refs.every((r) => !/sort/.test(r))).toBe(true)
-    const ids = [...h.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])
-    expect(new Set(ids).size).toBe(ids.length)
-    for (const r of refs) expect(ids, r).toContain(r)
+    expect(h.match(/role="toolbar"/g)).toHaveLength(1)
+    expect(h).toMatch(/^<div [^>]*data-direction="column"[^>]*data-gap="md"/)
+    const [, first = '', second = ''] = h.split(/(?=<div [^>]*data-direction="row")/)
+    expect(first).toMatch(/data-gap="lg"[\s\S]*<u>one<\/u>/)
+    expect(first).not.toMatch(/two|EXPORT/)
+    expect(second).toMatch(/class="[^"]*view-bar-second[^"]*"[\s\S]*<i>two<\/i><div class="view-bar-end"><b>EXPORT<\/b><\/div>/)
+  })
+  it('the second row stays with nothing in it (null), and is not there where none is asked for', () => {
+    expect(renderToStaticMarkup(<ViewBar label="x" second={null}>a</ViewBar>)).toMatch(/view-bar-second/)
+    const one = renderToStaticMarkup(<ViewBar label="x" end={<b>E</b>}>a</ViewBar>)
+    expect(one).not.toMatch(/view-bar-second|data-direction="column"/)
+    expect(one).toMatch(/a<div class="view-bar-end"><b>E<\/b><\/div><\/div>$/)
   })
 })
 

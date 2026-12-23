@@ -90,7 +90,7 @@ describe('platforms: hardware names and server power family names are two rules 
     expect((FAMILY_NAME as Readonly<Record<string, string>>)[c.family]).toBe(c.power)
   })
 
-  it('server power keeps its family names: Power and cost lists RNGD, RTX PRO 6000, H100, H200', () => {
+  it('server power keeps its family names: its rows are RNGD, RTX PRO 6000, H100, H200', () => {
     expect(powerFigures({}).server.map((s) => s.name)).toEqual(['RNGD', 'RTX PRO 6000', 'H100', 'H200'])
   })
 

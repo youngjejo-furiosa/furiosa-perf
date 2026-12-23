@@ -14,7 +14,8 @@
 //   bar      the chart card's bar, down to the end of its box (B2: no rule under it; before B2, the rule)
 //   head     the chart card's head: title and basis lines
 //   batches  the Batches card's head, down to its table's header row
-//   power    the Power and cost group (always open since feedback round 1, F11; measured last)
+//   power    the Server power group of RNGD vs GPU and Releases (always open since feedback round 1, F11; measured
+//            last). Explorer has none: its server power is on the chart bar (layout plan, task 1)
 //   formula  the formula panel under the chart (only when named in --regions; it is there only with Y on a formula)
 //   Named in --regions only (Explorer layout B2, task 1; the first two from the B2 prototype):
 //   chartcard the whole chart card, bar to caption
@@ -66,7 +67,7 @@ const LABELS = /** @type {Record<string, string>} */ ({
   head: 'Chart card head',
   caption: 'Under the chart',
   batches: 'Batches head',
-  power: 'Power and cost',
+  power: 'Server power',
   formula: 'Formula panel',
   batchcard: 'Batches card, whole',
   chartcard: 'Chart card, whole',
@@ -113,7 +114,7 @@ function install() {
         const r = /** @type {DOMRect} */ (box(area))
         return { root: area, top: r.top, bottom: r.bottom, scroller, content }
       }
-      // The Power and cost group: a plain card, always open (feedback round 1, F11).
+      // The Server power group: a plain card, always open (feedback round 1, F11).
       const item = area.querySelector('.control-groups-card[data-group="power"]')
       if (!item) return null
       const r = /** @type {DOMRect} */ (box(item))
@@ -688,7 +689,7 @@ await run(async () => {
       return v ? v.offsetWidth - v.clientWidth : null
     })
     if (args.overlay && gutters[width]) throw new Error(`--overlay: the control column still keeps ${gutters[width]} px for a scroll bar at ${width} px`)
-    // Power and cost last (it used to open, which moved the column; it is always open since F11).
+    // Server power last (it used to open, which moved the column; it is always open since F11).
     const order = [...args.regions].sort((a, b) => (a === 'power' ? 1 : 0) - (b === 'power' ? 1 : 0))
     for (const name of order) {
       const data = await page.evaluate(collect, { name, colors })

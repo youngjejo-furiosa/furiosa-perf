@@ -75,12 +75,14 @@ export interface CompareGroupProps {
 }
 
 // One side's count row: every count of the task, those the side lacks disabled; the reason, then why the count drawn
-// is not the one asked, each on its own line under the row, describing it.
+// is not the one asked, each on its own line under the row, describing it. A press on the count shown is reported too
+// (countPatch: a pick like any other).
 function CountChips({ row, onCount }: { row: CountRow; onCount: CompareGroupProps['onCount'] }) {
   const lines = [row.reason, row.note].filter((x): x is string => x !== undefined)
   return (
     <ChipRow
       label={row.label}
+      reportShown
       orientation="horizontal"
       options={row.chips.map((c) => ({ value: String(c.n), label: `×${c.n}`, disabled: !c.available }))}
       value={row.picked === undefined ? '' : String(row.picked)}

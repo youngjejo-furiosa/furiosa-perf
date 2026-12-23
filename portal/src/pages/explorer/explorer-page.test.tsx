@@ -17,7 +17,7 @@ import { createSettingsStore } from '../../settings/store'
 import { SettingsProvider } from '../../settings'
 import { AppShell } from '../../shell/app-shell'
 import { SidePage } from '../../shell/side-page'
-import { CHANGES, DRAWER, DRAWER_MARK, drawerFocusTarget, drawerOf, explorerLoads, ExplorerView, GROUPS, isPlainClick, metricContext, POWER, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
+import { CHANGES, DRAWER, DRAWER_MARK, drawerFocusTarget, drawerOf, explorerLoads, ExplorerView, GROUPS, isPlainClick, metricContext, runsToLoad, shownCopyText, swapNoteKey, withTextOnly } from './explorer-page'
 import { createDataSource } from '../../data/source'
 import { I_INDEX, IMAGE_LINKS, imageCtx, imageLink, imageLoaded, imageRun, imageRunFile, imageScenario } from '../../domain/explorer-image.testing'
 import { textOnlyRuns, textOnlyToLoad } from '../../domain/explorer/image-text'
@@ -120,28 +120,28 @@ describe('ExplorerView', () => {
   })
 
   // Chart controls placement, option A (designer, 14 Dec): the Chart group left the column for the chart bar.
-  it('the control column holds the three groups, always, in order; Model and scenario holds its controls', () => {
-    const html = draw(scenario({}))
-    const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    // Each title a level-2 heading, Power and cost's too (F11: nothing folds).
-    const titles = [...column.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, ''))
-    expect(titles).toEqual(['Model and scenario', 'Compare', 'Power and cost'])
-    expect([...GROUPS.map((g) => g.title), POWER.title]).toEqual([...titles.slice(0, 2), 'Power and cost'])
-    for (const label of ['>Task<', '>Model<', '>Shape · ISL / OSL<', '>SLO · tok/s per user<']) expect(column).toContain(label)
+  it('the control column holds the two groups, always, in order; Model and scenario holds its controls', () => {
+    for (const settings of [{}, { rackview: 'show' }, { y: 'ttft50' }] as Record<string, string>[]) {
+      const html = draw(scenario(settings), NO_RUNS, settings)
+      const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
+      const titles = [...column.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, ''))
+      expect(titles).toEqual(['Model and scenario', 'Compare'])
+      expect(GROUPS.map((g) => g.title)).toEqual(titles)
+      for (const label of ['>Task<', '>Model<', '>Shape · ISL / OSL<', '>SLO · tok/s per user<']) expect(column).toContain(label)
+    }
   })
 
-  it('Compare and Power and cost hold their controls; no chart control is left in the column', () => {
-    const html = draw(scenario({}))
+  it('Compare holds its controls; no chart control and no power is left in the column', () => {
+    const html = draw(scenario({ rackview: 'show' }), NO_RUNS, { rackview: 'show' })
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    for (const label of ['vs RTX PRO 6000', 'Across releases', 'Pick runs…', '>Device counts<', '>RNGD<', '>RTX PRO 6000<',
-      '>Server power<', '>Rack power<']) expect(column, label).toContain(label)
-    for (const label of ['>Y axis · metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', '>Export<'])
+    for (const label of ['vs RTX PRO 6000', 'Across releases', 'Pick runs…', '>Device counts<', '>RNGD<', '>RTX PRO 6000<']) expect(column, label).toContain(label)
+    for (const label of ['>Y axis · metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', '>Export<', 'Power and cost', 'Server power', 'Rack power', '>H100<'])
       expect(column, label).not.toContain(label)
   })
 
-  it('the chart bar: first in the chart card, in its own box above its title, no rule under it; Y axis · metric, X axis, Y scale, Rack chart, More (where Scale applies, F15), then Export at its end (B2 L10)', () => {
-    for (const [y, want] of [['out', ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'More', 'Export']], ['tps_kw', ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Export']]] as const) {
-      const html = draw(scenario({ y }))
+  it('the chart bar: first in the chart card, in its own box above its title, no rule under it; Y axis · metric, X axis, Y scale, Rack chart, then Server power (where it is used) and Export at the end (B2 L10; layout plan, task 1)', () => {
+    for (const [y, second] of [['tps_kw', ['Server power', 'Export']], ['out', ['Export']]] as const) {
+      const html = draw(scenario({ y }), NO_RUNS, { y })
       const main = html.slice(html.indexOf('side-page-main'))
       const from = main.indexOf('data-slot="card"')
       // The chart's card alone, up to the next card (Batches).
@@ -158,8 +158,10 @@ describe('ExplorerView', () => {
       // closed lists, are not rules on the card).
       expect(card.slice(0, card.indexOf('data-slot="card-content"'))).not.toMatch(/data-slot="separator"|role="separator"(?![^>]*dropdown-menu-separator)|<hr\b/)
       expect(head).toBeLessThan(card.indexOf('<h2'))
-      const along = [...bar.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)</g)].map((m) => m[1] ?? m[2])
-      expect(along, y).toEqual(want)
+      // The closed popover's own fields are not on the bar.
+      const face = bar.replace(/<div [^>]*data-slot="popover-content"[\s\S]*?(?=<div class="view-bar-end")/, '')
+      const along = [...face.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)<|<span class="power-control-label">([^<]+)</g)].map((m) => m[1] ?? m[2] ?? m[3])
+      expect(along, y).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', ...second])
       // Export is no longer at the right of the title's head.
       expect(card).not.toContain('card-action')
     }
@@ -194,38 +196,35 @@ describe('ExplorerView', () => {
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     const at = (s: string) => column.indexOf(s)
     expect(at('>Text-only run<')).toBeGreaterThan(at('Pick runs…'))
-    expect(at('>Text-only run<')).toBeLessThan(at('Power and cost'))
     expect(column).toMatch(/role="option"[^>]*aria-selected="true"[^>]*>(?:<[^>]+>)*Hide</)
     expect(html.match(/>Text-only run</g)).toHaveLength(1)
     expect(draw(scenario({}))).not.toContain('Text-only run')
   })
 
-  // Feedback round 1 task 3 (F11; designer, 15 Dec: "I don't understand why Power and Cost panel should be a
-  // dropdown"): Power and cost is a plain card like the others, always open, in every state; the closed line is gone.
-  const powerCard = (html: string) => {
-    const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-    return /<div data-slot="card"[^>]*data-group="power"[\s\S]*$/.exec(column)?.[0] ?? ''
+  // Layout plan, task 1: Server power is a button on the bar whose popover holds the figures the page uses.
+  const barOf = (settings: Record<string, string>) => {
+    const html = draw(scenario(settings), NO_RUNS, settings)
+    const main = html.slice(html.indexOf('side-page-main'))
+    return main.slice(main.indexOf('role="toolbar"'), main.indexOf('data-slot="card-header"'))
   }
-  it('nothing folds: Power and cost is a plain card, open, with no button, caret, closed line or inert content', () => {
-    for (const settings of [{}, { kw_rngd: '4' }, { rack: '20' }, { view: 'runs', on: '' }] as Record<string, string>[]) {
-      const html = draw(scenario(settings), NO_RUNS, settings)
-      const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
-      // (Pick runs…'s list folds its hardware groups, inside Compare: a list, not a card of the column.)
-      expect(column, JSON.stringify(settings)).not.toMatch(/control-groups-fold|control-groups-summary|power-line/)
-      expect(powerCard(html)).not.toMatch(/data-slot="collapsible|aria-expanded|\binert=/)
-      // No title holds a button: every heading in the column is a plain title.
-      expect([...column.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].filter((m) => /<button/.test(m[1] ?? ''))).toEqual([])
-      const card = powerCard(html)
-      expect(card).toMatch(/<h2\b[^>]*>Power and cost<\/h2>/)
-      expect(card).toContain('>Rack power<')
+  const said = (bar: string) => /aria-label="(Server power: [^"]*)"/.exec(bar)?.[1]
+  it('Server power: the hardware drawn with the address\'s figures; the rack while its chart is on', () => {
+    expect(said(barOf({ kw_rngd: '4', kw_h100: '9', rack: '20' }))).toBe('Server power: RNGD 4\u202FkW, RTX PRO 6000 6.5\u202FkW')
+    const bar = barOf({ kw_rngd: '4', rack: '20', rackview: 'show' })
+    expect(said(bar)).toBe('Server power: RNGD 4\u202FkW, RTX PRO 6000 6.5\u202FkW, rack 20\u202FkW')
+    const panel = bar.slice(bar.indexOf('data-slot="popover-content"'))
+    expect([...panel.matchAll(/<label [^>]*>([^<]+)<\/label>/g)].map((m) => m[1])).toEqual(['RNGD', 'RTX PRO 6000', 'Rack power'])
+    expect(panel).not.toContain('placeholder')
+  })
+  it('Server power is drawn only where the metric, the Batches metric or the rack chart uses it; Best per side and a custom Y do not', () => {
+    for (const settings of [{}, { y: 'ttft50', table: 'tps_kw' }, { y: 'ttft50', rackview: 'show' }, { counts: 'best' }] as Record<string, string>[]) expect(said(barOf(settings)), JSON.stringify(settings)).toMatch(/^Server power: RNGD 3\u202FkW/)
+    for (const settings of [{ y: 'ttft50' }, { y: 'power', scale: '8card' }, { y: 'custom' }, { y: 'ttft50', counts: 'best' }, { y: 'out', kw_rngd: '9', rack: '20' }] as Record<string, string>[]) {
+      expect(barOf(settings), JSON.stringify(settings)).not.toMatch(/Server power|Rack power/)
     }
   })
-  it('its fields show the address\'s figures, each followed by "kW": four server rows, then rack power', () => {
-    const settings = { kw_rngd: '4', rack: '20' }
-    const card = powerCard(draw(scenario(settings), NO_RUNS, settings))
-    expect([...card.matchAll(/<label [^>]*>([^<]+)<\/label>/g)].map((m) => m[1])).toEqual(['RNGD', 'RTX PRO 6000', 'H100', 'H200', 'Rack power'])
-    expect([...card.matchAll(/\svalue="([^"]*)"/g)].map((m) => m[1])).toEqual(['4', '6.5', '10.2', '10.2', '20'])
-    expect(card.match(/<span class="server-power-unit"[^>]*>kW<\/span>/g)).toHaveLength(5)
+  it('Across releases lists RNGD alone; Pick runs… with nothing ticked draws no Server power', () => {
+    expect(said(barOf({ view: 'releases' }))).toBe('Server power: RNGD 3\u202FkW')
+    expect(barOf({ view: 'runs', on: '' })).not.toContain('Server power')
   })
 
   it('the main column: the chart under its Y metric, with basis line 1 (what is shown) under the title (B2 L10), then Batches', () => {
@@ -736,7 +735,10 @@ describe('per 8-card server on the page (D56)', () => {
     const html = page({ scale: '8card', table: 'power' })
     expect(resolved(html)).toMatchObject({ y: 'tps_kw', scale: 'measured', options: { scale: '8card' } })
     expect(html).toMatch(/<table [^>]*aria-label="Batches · Power"/)
-    expect(text(html)).not.toContain('per 8-card server')
+    // Nowhere but in the metric list's own entries.
+    const list = /<div [^>]*role="listbox"[^>]*aria-label="Y axis · metric"[\s\S]*?(?=>X axis<)|<div [^>]*aria-label="Y axis · metric"[^>]*role="listbox"[\s\S]*?(?=>X axis<)/.exec(html)?.[0] ?? ''
+    expect(list).toContain('per 8-card server')
+    expect(text(html.replace(list, ''))).not.toContain('per 8-card server')
   })
 })
 
@@ -744,25 +746,21 @@ describe('CHANGES: the chart options (D52, D53)', () => {
   const s = (settings: Record<string, string>) => (scenario(settings) as { value: ExplorerScenario }).value
   it('an option replaces the address; its default removes the key; the value shown or an option that does not apply writes nothing', () => {
     expect(CHANGES.option('yscale', 'log', s({}))).toEqual({ patch: { yscale: 'log' }, history: 'replace' })
-    expect(CHANGES.option('scale', 'measured', s({ y: 'out', scale: '8card' }))).toEqual({ patch: { scale: null }, history: 'replace' })
     expect(CHANGES.option('yscale', 'linear', s({}))).toBeUndefined()
-    expect(CHANGES.option('scale', '8card', s({}))).toBeUndefined()
+    expect(CHANGES.option('overlay', 'off', s({}))).toBeUndefined()
   })
 })
 
-// The chart's options on the page (slice 4 tasks 3 and 5, D54, D55): the bar's three rows, as options.ts gives them;
+// The chart's options on the page (slice 4 tasks 3 and 5, D54, D55): the bar's two rows, as options.ts gives them;
 // the text-only run's row, on Image + text, in Compare (chart controls placement, option A).
 describe('the chart options on the page', () => {
   const s = (settings: Record<string, string>) => (scenario(settings) as { value: ExplorerScenario }).value
-  it('the bar: Y scale, Rack chart and Scale, in that order', () => {
-    expect(barRows(s({})).map((r) => r.key)).toEqual(['yscale', 'rackview', 'scale'])
+  it('the bar: Y scale and Rack chart, in that order', () => {
+    expect(barRows(s({})).map((r) => r.key)).toEqual(['yscale', 'rackview'])
   })
-  it('on Text: Y scale and the rack chart apply, Scale greyed on TPS per kW and live on Output TPS; no text-only run', () => {
-    const [y, rack, scale] = barRows(s({}))
-    expect([y!.applies, rack!.applies, rack!.value, scale!.applies, scale!.reason]).toEqual([
-      true, true, 'hide', false, 'Does not apply: used with Output TPS, Total TPS and Power',
-    ])
-    expect(barRows(s({ y: 'out' }))[2]).toMatchObject({ applies: true, reason: undefined })
+  it('on Text: Y scale and the rack chart apply; no text-only run', () => {
+    const [y, rack] = barRows(s({}))
+    expect([y!.applies, rack!.applies, rack!.value]).toEqual([true, true, 'hide'])
     expect(barRows(s({ rackview: 'show', x: 'conc', y: 'ttft50' }))[1]).toMatchObject({ key: 'rackview', applies: true, value: 'show' })
     expect(textOnlyRow(s({ overlay: 'text' }))).toBeUndefined()
   })
@@ -788,9 +786,27 @@ describe('CHANGES: what each control writes to the address (D17)', () => {
     expect(CHANGES.model('Qwen3.6-27B-FP8', s)).toEqual({ patch: { model: 'Qwen3.6-27B-FP8', on: null, vs: null }, history: 'push' })
     expect(CHANGES.shape('128/128', s)).toEqual({ patch: { scen: '128/128' }, history: 'push' })
   })
-  it('choosing the model or shape already shown writes nothing, so Back has no empty step', () => {
-    expect(CHANGES.model(s.model!, s)).toBeUndefined()
-    expect(CHANGES.shape(s.shape!, s)).toBeUndefined()
+  // A reader's pick always wins (the user's rule, 23 Dec): the model or shape shown, picked, is written until the address
+  // names it, with no Back step and no tick removed.
+  it('choosing the model or shape already shown writes it until the address names it, with no Back step', () => {
+    expect(CHANGES.model(s.model!, s)).toEqual({ patch: { model: s.model }, history: 'replace' })
+    expect(CHANGES.shape(s.shape!, s)).toEqual({ patch: { scen: s.shape }, history: 'replace' })
+    const named = resolveScenario(INDEX, FEATURED, readExplorer({ model: s.model!, scen: s.shape! }))
+    expect(CHANGES.model(s.model!, named)).toBeUndefined()
+    expect(CHANGES.shape(s.shape!, named)).toBeUndefined()
+    // An address that names a model or shape the site lacks does not name what is shown.
+    const wrong = resolveScenario(INDEX, FEATURED, readExplorer({ model: 'no-such-model', scen: '9/9' }))
+    expect([wrong.model, wrong.shape]).toEqual([s.model, s.shape])
+    expect(CHANGES.model(s.model!, wrong)).toEqual({ patch: { model: s.model }, history: 'replace' })
+    expect(CHANGES.shape(s.shape!, wrong)).toEqual({ patch: { scen: s.shape }, history: 'replace' })
+  })
+  it('a shape picked while it is shown stays when the model changes; one never picked is the new model\'s default', () => {
+    const at = (settings: Record<string, string>) => resolveScenario(INDEX, FEATURED, readExplorer(settings))
+    const from = at({ model: 'explorer-short-shapes' })
+    expect(from.shape).toBe('128/128')
+    const picked = CHANGES.shape('128/128', from)!.patch as Record<string, string>
+    expect(at({ model: 'Qwen3.6-27B-FP8' }).shape).not.toBe('128/128')
+    expect(at({ model: 'Qwen3.6-27B-FP8', ...picked }).shape).toBe('128/128')
   })
   it('SLO replaces; an emptied field or a number not above zero removes the key, so the default 20 shows', () => {
     expect(CHANGES.slo(35, s)).toEqual({ patch: { slo: 35 }, history: 'replace' })
@@ -799,7 +815,7 @@ describe('CHANGES: what each control writes to the address (D17)', () => {
   })
 })
 
-describe('CHANGES: Compare, Chart, Power and cost (D17; decision 8, Codex 17)', () => {
+describe('CHANGES: Compare, Chart, Server power (D17; decision 8, Codex 17)', () => {
   const s = resolveScenario(INDEX, FEATURED, readExplorer({}))
   const compare = compareOf(INDEX, s, {}, undefined, CTX)!
   const shownOf = (settings: Record<string, string>) => {
@@ -826,12 +842,16 @@ describe('CHANGES: Compare, Chart, Power and cost (D17; decision 8, Codex 17)', 
     expect(CHANGES.shortcut('', compare)).toBeUndefined()
     expect(CHANGES.shortcut('same', compare)).toBeUndefined()
   })
-  it('a count adds a history entry and writes both counts; the count drawn writes nothing', () => {
+  it('a count adds a history entry and writes both counts; the count drawn writes them with no Back step', () => {
     expect(CHANGES.count('rngd', '8', compare)).toEqual({ patch: { counts: 'hand', rn: 8, gn: 2 }, history: 'push' })
-    expect(CHANGES.count('rngd', '4', compare)).toBeUndefined()
+    expect(CHANGES.count('rngd', '4', compare)).toEqual({ patch: { counts: 'hand', rn: 4, gn: 2 }, history: 'replace' })
+    const byHand = compareOf(INDEX, s, { counts: 'hand', rn: 4, gn: 2 }, undefined, CTX)!
+    expect(CHANGES.count('rngd', '4', byHand)).toBeUndefined()
   })
   it('Y and X replace the address; "Cost (TCO) or custom…" is a Y like any other (task 7); the one drawn or an unknown value writes nothing', () => {
-    expect(CHANGES.y('out', s)).toEqual({ patch: { y: 'out' }, history: 'replace' })
+    expect(CHANGES.y('out', s)).toEqual({ patch: { y: 'out', scale: null }, history: 'replace' })
+    expect(CHANGES.y('out@8card', s)).toEqual({ patch: { y: 'out', scale: '8card' }, history: 'replace' })
+    expect(CHANGES.y('ttft50', s)).toEqual({ patch: { y: 'ttft50' }, history: 'replace' })
     expect(CHANGES.y('tps_kw', s)).toBeUndefined()
     expect(CHANGES.y('custom', s)).toEqual({ patch: { y: 'custom' }, history: 'replace' })
     const custom = resolveScenario(INDEX, FEATURED, readExplorer({ y: 'custom' }), { y: 'custom' })
@@ -915,7 +935,7 @@ describe('the rack chart on the page (D59, D70)', () => {
     expect(html).toMatch(/<h3\b[^>]*>Users per rack at 20\u202Ftok\/s per user<\/h3>/)
     expect(html).not.toMatch(/data-rack-empty/)
   })
-  it('Power and cost: the rack power field is editable (D62)', () => {
+  it('Server power: the rack power field is editable (D62)', () => {
     const html = page({ rackview: 'show', rack: '20' })
     const field = /<input [^>]*id="([^"]+)"[^>]*>/g
     const id = /<label [^>]*for="([^"]+)"[^>]*>Rack power<\/label>/.exec(html)?.[1]
@@ -976,6 +996,11 @@ describe('CHANGES: Pick runs… (D35, D41; Codex 3)', () => {
     const s = resolveScenario(R_INDEX, R_FEATURED, asked)
     return { s, shown: resolveShown(R_INDEX, s, asked, compareOf(R_INDEX, s, asked, undefined, R_CTX)) }
   }
+  it('the reference shown, picked, is written with no Back step', () => {
+    const { shown } = at({ model: PICKS, view: 'runs' })
+    const change = CHANGES.reference(shown.pick!, shown.reference!.id)
+    expect(change).toMatchObject({ patch: { view: 'runs', vs: shown.reference!.id }, history: 'replace' })
+  })
   it('a tick, an untick and the reference each add a history entry, so Back undoes them one at a time', () => {
     const { shown } = at({ model: PICKS, view: 'runs', on: `${R4}~${RTX2}`, vs: RTX2 })
     expect(CHANGES.tick(shown.pick!, H100, true)).toEqual({ patch: { view: 'runs', on: `${R4}~${H100}~${RTX2}`, vs: RTX2 }, history: 'push' })
@@ -1652,7 +1677,7 @@ describe('a number and its unit are joined on the page (B2 task 6)', () => {
   const UNIT = /(\d[\d.,]*)( |&nbsp;|\u00A0)+(kW|W|ms|s|tok\/s|TPS\/kW|TPS\/W|TPS)(?![\p{L}\p{N}])/gu
   const gaps = (html: string) => [...shown(html).matchAll(UNIT)].map((m) => m[0])
   const joined = (html: string) => (shown(html).match(/\d\u202F(kW|W|ms|s|tok\/s|TPS)/gu) ?? []).length
-  it('the caption’s two lines, and Batches’ SLO line (the closed Power and cost line is gone, F11)', () => {
+  it('the caption’s two lines, and Batches’ SLO line', () => {
     const html = page({ kw_rngd: '10.2' })
     expect(gaps(html)).toEqual([])
     // The caption keeps line 2's figure and its words where the chart shows no number (B2 L11): X as Concurrency.
@@ -1669,7 +1694,7 @@ describe('a number and its unit are joined on the page (B2 task 6)', () => {
     expect(shown(html)).toContain('20\u202FkW rack, filled with whole 8-card servers')
     expect(shown(html)).toContain('rack power: 20\u202FkW')
   })
-  it('Power and cost (always open, F11), and Output TPS on X as Concurrency', () => {
+  it('Server power on the bar, and Output TPS on X as Concurrency', () => {
     for (const settings of [{ kw_rngd: '4' }, { x: 'conc', y: 'out' }] as Record<string, string>[]) {
       const html = page(settings)
       expect(gaps(html), JSON.stringify(settings)).toEqual([])

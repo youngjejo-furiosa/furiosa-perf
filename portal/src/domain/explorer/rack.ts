@@ -142,7 +142,7 @@ export function buildRack(
     against: shown.against,
     multiple,
     heading: `Users per rack at ${slo} ${PER_USER}`,
-    // Numbers as JavaScript writes them, as Power and cost shows them (common.js:159).
+    // Numbers as JavaScript writes them, as Server power shows them (common.js:159).
     lines: [`${rackKw} kW rack, filled with whole 8-card servers`, ...(line ? [line] : [])],
     empty: bars.length ? undefined : `No run here has both a server power and a result at ${slo} ${PER_USER}.`,
     note: rackNote(slo).join(' '),

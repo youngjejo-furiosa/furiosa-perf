@@ -5,8 +5,8 @@ import { PowerRow, ServerPowerFields } from './server-power-fields'
 
 // Server power as rows (feedback round 1, F11; designer, 15 Dec, question 3: "always open, each figure with kW"): a
 // row per hardware, its label, its number field and "kW" after it, lined up as the kit's field-rows pattern; one line
-// under the rows says which figures are placeholders and describes every field. Explorer adds its rack power row to the
-// same set and its own notes after (pages/explorer/power-cost-group.tsx).
+// under the rows says which figures are placeholders and describes every field. Explorer's popover adds its rack power
+// row to the same set and says its own line (power-control.tsx).
 
 const kit = vi.hoisted(() => ({ fields: [] as { id?: string; f: (v: number | null) => void }[] }))
 vi.mock('@furiosa-ai/ui-kit/components', async (importOriginal) => {
@@ -62,18 +62,22 @@ describe('ServerPowerFields (F11)', () => {
     expect(html).toMatch(/<fieldset [^>]*aria-labelledby="power-title"/)
     expect(html).not.toContain('<legend')
   })
-  it('rows given after the server rows join the same set; notes given come after the placeholder line', () => {
+  it('rows given after the server rows join the same set, before the line; a line given is said in place of the usual one, and null says none', () => {
     const html = renderToStaticMarkup(
-      <ServerPowerFields figures={FIGURES} onChange={() => {}} after={<PowerRow id="rack" label="Rack power" kw={15} onChange={() => {}} />} notes={<p>a note</p>} />,
+      <ServerPowerFields figures={FIGURES} onChange={() => {}} after={<PowerRow id="rack" label="Rack power" kw={15} onChange={() => {}} />} />,
     )
     expect(rows(html).map((x) => [x.label, x.value, x.after])).toEqual([
       ['RNGD', '3', 'kW'],
       ['H100', '10.2', 'kW'],
       ['Rack power', '15', 'kW'],
     ])
-    const placeholder = html.indexOf('H100 is a placeholder figure')
-    expect(placeholder).toBeGreaterThan(html.indexOf('Rack power'))
-    expect(html.indexOf('a note')).toBeGreaterThan(placeholder)
+    expect(html.indexOf('H100 is a placeholder figure')).toBeGreaterThan(html.indexOf('Rack power'))
+    const own = renderToStaticMarkup(<ServerPowerFields figures={FIGURES} onChange={() => {}} line="Ask the vendor." />)
+    expect(own).not.toContain('placeholder figure')
+    expect(rows(own).map((x) => x.described)).toEqual([['kW', 'Ask the vendor.'], ['kW', 'Ask the vendor.']])
+    const none = renderToStaticMarkup(<ServerPowerFields figures={FIGURES} onChange={() => {}} line={null} />)
+    expect(none).not.toContain('data-slot="field-description"')
+    expect(rows(none).map((x) => x.described)).toEqual([['kW'], ['kW']])
   })
   it('a change reports its family and the figure; an emptied field null', () => {
     const onChange = vi.fn()

@@ -132,6 +132,8 @@ export interface CompareModel {
   rtx: RunSummary | undefined
   /** Best per side before its scores: every candidate must be loaded first, and no pair is drawn yet. */
   pending: boolean
+  /** The address says exactly the counts drawn, by hand: pressing one again writes nothing. */
+  named: boolean
   /** Run ids the page must load: the pair, or every candidate of both sides for Best per side. */
   toLoad: readonly string[]
 }
@@ -225,6 +227,9 @@ export function resolveCompare(
       }
       rn = fallback(asked.rn, rHave, rDefault, 0)
       gn = fallback(asked.gn, gHave, gDefault, 1)
+      // RTX PRO 6000 asked at the closest count to RNGD's, which it lacks: said as under Same count, so pressing a count
+      // already shown there changes no line under the rows.
+      if (rn !== undefined && gn !== undefined && gn === asked.gn && !gHave.includes(rn) && gn === closestCount(rn, gHave)) swaps[1] = { want: rn, shown: gn, why: 'closest' }
     } else {
       rn = rDefault
       gn = rn !== undefined && gHave.includes(rn) ? rn : gDefault
@@ -241,6 +246,7 @@ export function resolveCompare(
     rngd,
     rtx,
     pending,
+    named: shortcut === 'hand' && asked.rn === rngd?.n && asked.gn === rtx?.n,
     toLoad: shortcut === 'best' ? [...c.rngd, ...c.rtx].map((r) => r.id) : pair,
   }
 }
@@ -283,16 +289,17 @@ export function shortcutPatch(current: Shortcut, clicked: string): Patch | undef
   return { counts: clicked, rn: null, gn: null }
 }
 
-// A click on a count chip: both counts are written and the shortcut becomes "hand" (D21). The count already drawn, a
-// count the side lacks, or "" from the chip row does nothing. The other side is written as drawn; a side with no run
-// is left out of the address.
+// A press on a count chip: both counts are written and the shortcut becomes "hand" (D21). The other side is written as
+// drawn; a side with no run is left out of the address. The count already drawn is a pick like any other (the user's
+// rule, 23 Dec: a reader's pick always wins), so it stays when another choice would change the default: it writes the
+// same, until the address says exactly that. A count the side lacks, or "", does nothing.
 export function countPatch(model: CompareModel, side: Side, clicked: string): Patch | undefined {
   const n = Number(clicked)
   const [r, g] = model.rows
   const mine = side === 'rngd' ? r : g
   // While Best per side waits for its scores neither count is known, so both could not be written (Codex, task 11).
   if (model.pending) return undefined
-  if (!clicked || !mine.chips.some((x) => x.n === n && x.available) || mine.picked === n) return undefined
+  if (!clicked || !mine.chips.some((x) => x.n === n && x.available) || (mine.picked === n && model.named)) return undefined
   return { counts: 'hand', rn: side === 'rngd' ? n : (r.picked ?? null), gn: side === 'rtx' ? n : (g.picked ?? null) }
 }
 

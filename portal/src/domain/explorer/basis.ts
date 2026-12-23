@@ -393,7 +393,7 @@ function daySpan(days: readonly Day[]): string {
 
 // Line 3: when the runs were measured (UTC days, in run order; a run with no readable date named), "data as of" the
 // index's stamp, and the server power of each family shown when the metric divides by it, by its family's name, as
-// Power and cost names it (explorer.js:445; D48).
+// Server power names it (explorer.js:445; D48).
 function facts(i: BasisInput): BasisPart[] {
   const out: string[] = []
   const named = sentenceNames(i.runs)
@@ -440,7 +440,7 @@ function facts(i: BasisInput): BasisPart[] {
 
 // The server power of each family drawn, in run order, each family once: "RNGD 3 kW, RTX PRO 6000 6.5 kW"; undefined
 // when no run drawn has one. A hardware of no known family with a power (kw_other) by its own name (Codex 16).
-// Numbers as JavaScript writes them, as Power and cost shows them (common.js:159).
+// Numbers as JavaScript writes them, as Server power shows them (common.js:159).
 function powerList(i: BasisInput): string | undefined {
   const kw = new Map<string, number>()
   for (const r of i.runs) {

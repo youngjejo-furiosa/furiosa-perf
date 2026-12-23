@@ -14,7 +14,6 @@ import { ModelScenarioGroup } from './model-scenario-group'
 
 const INDEX = sample.index as unknown as SiteIndex
 const FEATURED = sample.featured as Featured
-const UNUSED = { applies: false, reason: 'Not used here.' }
 const draw = (settings: Record<string, string> = {}, use?: Parameters<typeof ModelScenarioGroup>[0]['use']) =>
   renderToStaticMarkup(
     <ModelScenarioGroup
@@ -86,7 +85,7 @@ describe('ModelScenarioGroup', () => {
   // and Image + text) is. Rewritten from task 1's "marked data-unused in place".
   it('SLO not used (settingUse): not drawn, Shape alone in the row; used, drawn', () => {
     for (const settings of [{}, { task: 'image-text' }] as Record<string, string>[]) expect(draw(settings), JSON.stringify(settings)).toContain('SLO · tok/s per user')
-    const html = draw({ slo: '35' }, { slo: UNUSED })
+    const html = draw({ slo: '35' }, { slo: false })
     expect(html).not.toContain('SLO · tok/s per user')
     expect(html).not.toContain('data-unused')
     expect(html).toContain('Shape · ISL / OSL')

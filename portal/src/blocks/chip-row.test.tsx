@@ -42,6 +42,21 @@ describe('chipValue: what a chip click reports', () => {
   })
 })
 
+describe('ChipRow, pressed again', () => {
+  it('reportShown: the pressed chip pressed again reports its own value (a pick of what is shown); without it, nothing', () => {
+    const at = (props: Partial<Parameters<typeof ChipRow>[0]>) => {
+      const onChange = vi.fn()
+      renderToStaticMarkup(<ChipRow label="Task" options={TASKS} value="text" onChange={onChange} {...props} />)
+      picks.last!('')
+      return onChange.mock.calls
+    }
+    expect(at({ reportShown: true })).toEqual([['text']])
+    expect(at({})).toEqual([])
+    expect(at({ reportShown: true, value: '' })).toEqual([])
+    expect(at({ reportShown: true, disabled: true })).toEqual([])
+  })
+})
+
 describe('ChipRow', () => {
   const draw = (props: Partial<Parameters<typeof ChipRow>[0]> = {}) =>
     renderToStaticMarkup(<ChipRow label="Task" options={TASKS} value="text" onChange={() => {}} {...props} />)

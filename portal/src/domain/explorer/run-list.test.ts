@@ -312,7 +312,23 @@ describe('referencePatch (D42)', () => {
   it('"" is None: vs is removed', () => {
     expect(referencePatch(three(), '')).toEqual({ view: 'runs', on: [RNGD2, RNGD4, H100, RTX2].join('~'), vs: null })
   })
-  it('the lead, a run not ticked, the reference already chosen, or None with none chosen write nothing', () => {
+  // A reader's pick always wins (the user's rule): the reference shown, picked, is written until the address names it.
+  it('the reference shown is a pick: with no on key it writes the default pair and it; once the address names it, nothing', () => {
+    const { pick: p } = pick({ model: 's3-picks', view: 'runs' })
+    expect(p.reference?.id).toBe(RTX2)
+    expect(p.referenceNamed).toBe(false)
+    const patch = referencePatch(p, RTX2)
+    expect(patch).toEqual({ view: 'runs', on: [RNGD4, RTX2].join('~'), vs: RTX2 })
+    const after = pick({ model: 's3-picks', ...(patch as Record<string, string>) }).pick
+    expect([after.reference?.id, after.referenceNamed]).toEqual([RTX2, true])
+    expect(referencePatch(after, RTX2)).toBeUndefined()
+  })
+  it('None shown because `vs` names a run that is not ticked: picked, it clears that `vs`', () => {
+    const { pick: p } = pick({ ...on(RNGD4, RTX2), vs: H100 })
+    expect([p.reference, p.referenceNamed]).toEqual([undefined, false])
+    expect(referencePatch(p, '')).toEqual({ view: 'runs', on: [RNGD4, RTX2].join('~'), vs: null })
+  })
+  it('the lead, a run not ticked, the reference the address names, or None with none asked write nothing', () => {
     expect(referencePatch(three(), RNGD2)).toBeUndefined()
     expect(referencePatch(three(), H200)).toBeUndefined()
     expect(referencePatch(three(), H100)).toBeUndefined()

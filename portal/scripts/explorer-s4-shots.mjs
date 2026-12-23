@@ -88,9 +88,10 @@ await run(async () => {
     made.push(name)
     console.log(`  ${name}`)
   }
-  // Since 14 Dec (chart controls placement, option A) the options are on the chart bar: "unfolding" opens its "More".
+  // The options are on the chart bar: "unfolding" opens its metric list, where the totals per 8-card server are (layout
+  // plan, task 1).
   const openFold = async (/** @type {Page} */ page) => {
-    const t = page.getByRole('toolbar', { name: 'Chart controls' }).getByRole('button', { name: 'More', exact: true })
+    const t = page.getByRole('toolbar', { name: 'Chart controls' }).getByRole('combobox', { name: 'Y axis · metric' })
     await t.scrollIntoViewIfNeeded()
     if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click()
     await page.waitForTimeout(500)
@@ -117,10 +118,8 @@ await run(async () => {
       for (const [name, hash, unfold] of /** @type {[string, string, boolean][]} */ ([
         ['options-closed', '#explorer', false],
         ['options-open', '#explorer?task=image-text&model=s4-image&y=out', true],
-        // ('options-open-disabled-rows' went with feedback round 1, F15: "More" is not drawn where Scale does not
-        // apply, so there is no menu of disabled rows to picture.)
       ])) {
-        // The options are on the chart bar since 14 Dec: the window, with "More" open where asked.
+        // The options are on the chart bar since 14 Dec: the window, with the metric list open where asked.
         const page = await open(hash, width, width === 1440 ? { scale } : {})
         if (unfold) await openFold(page)
         await shot(page, `${name}-${w}.png`, unfold && width === 375 ? 'window' : 'page')

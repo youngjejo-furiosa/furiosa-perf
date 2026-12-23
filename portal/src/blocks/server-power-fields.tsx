@@ -6,8 +6,8 @@
 // key and the default shows, as the old page did (common.js:466). The kit's min would clamp it, so the field's floor is
 // 0, which the page never keeps.
 //
-// Explorer's Power and cost adds its rack power row to the same set of rows (`after`, a PowerRow) and its own notes
-// after the placeholder line (`notes`).
+// Explorer's Server power on the chart bar (power-control.tsx) adds its rack power row to the same set of rows
+// (`after`, a PowerRow) and says its own line, or none (`line`).
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@furiosa-ai/ui-kit/components'
 import { useId, type ReactNode } from 'react'
 import type { PowerFamily } from '../domain/server-power'
@@ -31,17 +31,13 @@ export interface PowerRowProps {
   describedBy?: string | undefined
   // null: the field was emptied.
   onChange(kw: number | null, typedAt?: string): void
-  // The figure is not used by what the page draws (Explorer's settingUse; slice 8): the row is not drawn (D168). Drawn
-  // by default.
-  unused?: boolean
 }
 
 // One row: the label, the number field, and "kW" after it. ui-kit-gap: the kit's NumberField has no unit of its own
 // (its formatOptions take only the units ECMA-402 sanctions, and a kilowatt is not one), so the unit is a span after
 // the field, in the place the field-rows pattern gives a read-out, and it describes the field (kit ask K70).
-export function PowerRow({ id, label, kw, at, describedBy, onChange, unused = false }: PowerRowProps): React.JSX.Element | null {
+export function PowerRow({ id, label, kw, at, describedBy, onChange }: PowerRowProps): React.JSX.Element {
   const unitId = `${id}-unit`
-  if (unused) return null
   return (
     <Field orientation="horizontal">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -69,48 +65,43 @@ export interface ServerPowerFieldsProps {
   // null: the field was emptied.
   onChange(family: PowerFamily, kw: number | null, typedAt?: string): void
   // The id of what names the fields in place of their own legend: RNGD vs GPU's and Releases' card title, "Server
-  // power". Without it, the legend is drawn (Explorer, whose card is "Power and cost").
+  // power". Without it, the legend is drawn (Explorer's popover, which shows no title of its own).
   labelledBy?: string
   // Rows after the server rows, in the same set (Explorer's rack power).
   after?: ReactNode
-  // Notes after the placeholder line (Explorer's rack power and cost lines).
-  notes?: ReactNode
-  // The server figures are not used by what the page draws (Explorer's settingUse; slice 8): the server rows, their
-  // legend and the placeholder line are not drawn (D168); `after` and `notes` still are. Drawn by default.
-  unused?: boolean
+  // The line under the rows, describing every server field, in place of the one that names the placeholder figures;
+  // null: no line.
+  line?: string | null
 }
 
-export function ServerPowerFields({ figures, at, onChange, labelledBy, after, notes, unused = false }: ServerPowerFieldsProps): React.JSX.Element {
+export function ServerPowerFields({ figures, at, onChange, labelledBy, after, line }: ServerPowerFieldsProps): React.JSX.Element {
   const id = useId()
-  const placeholders = unused ? [] : figures.filter((f) => f.placeholder).map((f) => f.name)
+  const placeholders = figures.filter((f) => f.placeholder).map((f) => f.name)
+  const usual = placeholders.length
+    ? `Per 8-card server. ${placeholders.join(' and ')} ${placeholders.length === 1 ? 'is a placeholder figure' : 'are placeholder figures'}.`
+    : null
+  const words = line === undefined ? usual : line
   const lineId = `${id}-line`
   return (
     <div className="server-power-fields">
-      {!unused && (
-        <FieldSet aria-labelledby={labelledBy}>
-          {labelledBy === undefined && <FieldLegend variant="label">Server power</FieldLegend>}
-          <FieldGroup className="server-power-rows">
-            {figures.map((f) => (
-              <PowerRow
-                key={f.family}
-                id={`${id}-${f.family}`}
-                label={f.name}
-                kw={f.kw}
-                at={at}
-                describedBy={placeholders.length ? lineId : undefined}
-                onChange={(kw, typedAt) => onChange(f.family, kw, typedAt)}
-              />
-            ))}
-          </FieldGroup>
-        </FieldSet>
-      )}
+      <FieldSet aria-labelledby={labelledBy}>
+        {labelledBy === undefined && <FieldLegend variant="label">Server power</FieldLegend>}
+        <FieldGroup className="server-power-rows">
+          {figures.map((f) => (
+            <PowerRow
+              key={f.family}
+              id={`${id}-${f.family}`}
+              label={f.name}
+              kw={f.kw}
+              at={at}
+              describedBy={words === null ? undefined : lineId}
+              onChange={(kw, typedAt) => onChange(f.family, kw, typedAt)}
+            />
+          ))}
+        </FieldGroup>
+      </FieldSet>
       {after}
-      {placeholders.length > 0 && (
-        <FieldDescription id={lineId}>
-          Per 8-card server. {placeholders.join(' and ')} {placeholders.length === 1 ? 'is a placeholder figure' : 'are placeholder figures'}.
-        </FieldDescription>
-      )}
-      {notes}
+      {words !== null && <FieldDescription id={lineId}>{words}</FieldDescription>}
     </div>
   )
 }

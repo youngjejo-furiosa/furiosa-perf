@@ -71,7 +71,7 @@ export function ModelScenarioGroup({ scenario: s, pool, use, onTask, onModel, on
             onChange={onShape}
           />
         )}
-        {use.slo.applies && (
+        {use.slo && (
           <Field>
             <FieldLabel htmlFor={`${id}-slo`}>SLO · tok/s per user</FieldLabel>
             {/* No clamp to 1: as on the old page (explorer.js:260), a typed figure above zero is kept, and 0 or below

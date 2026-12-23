@@ -12,6 +12,10 @@
 .view-bar-select {
   inline-size: calc(var(--ui-space-48) + var(--ui-space-4));
 }
+/* Explorer's metric list: wide enough for "Output TPS · per 8-card server", one width whatever it shows. */
+.view-bar-select-wide {
+  inline-size: 16rem;
+}
 /* A number field's width in the row, set here for the same reason: room for its two buttons and a figure such as
  * "0.0025". */
 .view-bar-number {
@@ -26,16 +30,15 @@
   align-items: center;
   block-size: var(--ui-control-size-md);
 }
-/* The actions at the far end: pushed there even when the row has wrapped and they start a line of their own. */
+/* The actions at the far end: pushed there even when the row has wrapped and they start a line of their own. They keep
+ * their width: on a second row, which does not wrap, what stands before them gives way. */
 .view-bar-end {
+  flex: none;
   margin-inline-start: auto;
 }
-/* The line under a group of "More" that does not apply: a sentence, in the caption's type and the quieter colour, in
- * sentence case, not the kit's capitals for a group's name (as the Export menu's line). */
-.view-bar-why {
-  font: var(--ui-text-caption);
-  text-transform: none;
-  color: var(--ui-color-foreground-muted);
+/* A second row (ViewBar's `second`) is a control's height whatever it holds, nothing included. */
+.view-bar-second {
+  min-block-size: var(--ui-control-size-md);
 }
 /* A chip row that scrolls sideways (ChipRow's scrollLabel: Batches' metric chips) keeps 4 px above and below its chips
  * inside its box for the focus ring (chip-row.css). In the bar that room is taken back out of the row, so the chips

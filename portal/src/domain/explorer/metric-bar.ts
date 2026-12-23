@@ -1,8 +1,9 @@
 // What Explorer's chart bar holds (slice 8, the seam for round 4): the metric select, the X chips and the bar's option
-// rows, each able to say it does not apply and why. ChartBar draws only this, so round 4's Measure and Scale change
-// this function and the bar's metric area, and nothing else. On Text and Image + text it holds what the bar held
-// before: the Y list by group (metrics.ts), both axes, and Y scale, the rack chart and Scale from options.ts. Pure.
-import { AXES, metricGroups, type AxisId } from '../metrics'
+// rows, each able to say it does not apply and why. ChartBar draws only this. On Text and Image + text: one Metric list
+// (layout plan, task 1), by group (metrics.ts), each total followed by itself per 8-card server; both axes; and Y
+// scale and the rack chart from options.ts. Pure.
+import type { Patch } from '../../settings/types'
+import { AXES, findMetric, isYChoice, metricGroups, metricLabel, type AxisId } from '../metrics'
 import { isPooling, type PoolingScenario } from '../pooling/state'
 import { POOL_SEPARATOR, type Separator } from '../separator'
 import { chartOptions, type OptionKey, type OptionRow } from './options'
@@ -20,10 +21,9 @@ export interface Choice {
 }
 
 export interface MetricBar {
-  // The select. A group with a heading is drawn under it; one without follows a rule (Power, alone under its own name;
-  // "Cost (TCO) or custom…", last), unless it is the first (Embedding and Rerank's one list). `single`: one entry of the group's own name (Power), drawn as one item rather than
-  // as a list of one, which keeps the item ids the bar had before this seam.
-  metric: { label: string; value: string; groups: readonly { heading?: string; single?: true; choices: readonly Choice[] }[] }
+  // The select. A group with a heading is drawn under it; one without follows a rule ("Cost (TCO) or custom…", last),
+  // unless it is the first (Embedding and Rerank's one list).
+  metric: { label: string; value: string; groups: readonly { heading?: string; choices: readonly Choice[] }[] }
   x: { label: string; value: string; choices: readonly (Choice & Applies)[] }
   rows: readonly OptionRow[]
   // Embedding and Rerank's E2EL limit (slice 8, D157), right after the metric: only while the metric takes one (lower is
@@ -32,7 +32,7 @@ export interface MetricBar {
 }
 
 // The bar's option rows: options.ts's, but for the text-only run, which is Compare's on Image + text.
-const BAR_KEYS: ReadonlySet<OptionKey> = new Set<OptionKey>(['yscale', 'rackview', 'scale'])
+const BAR_KEYS: ReadonlySet<OptionKey> = new Set<OptionKey>(['yscale', 'rackview'])
 export function barRows(s: ExplorerScenario): OptionRow[] {
   return chartOptions(s).filter((r) => BAR_KEYS.has(r.key))
 }
@@ -40,10 +40,31 @@ export function barRows(s: ExplorerScenario): OptionRow[] {
 // Under 'comma', round 4's settled name (separator.ts).
 const METRIC_LABEL: Readonly<Record<Separator, string>> = { dot: 'Y axis · metric', comma: 'Metric' }
 // Embedding and Rerank (slice 8, D155): the task's metrics as one list; X is Concurrency alone, so ChartBar draws no X
-// chips; no option row (Y scale, the rack chart and Scale don't apply: D168). The limit's unit goes in its label (the
+// chips; no option row (Y scale and the rack chart don't apply: D168). The limit's unit goes in its label (the
 // designer, 22 Dec).
 const LIMIT_LABEL = 'E2EL limit (s)'
 const ONE_X: MetricBar['x'] = { label: 'X axis', value: 'conc', choices: [{ value: 'conc', label: AXES.conc.label, applies: true, reason: undefined }] }
+
+// ---- the metric list's entries ---------------------------------------------------------------------------------------
+// A total (Output TPS, Total TPS, Power) is two entries: as measured, and per 8-card server. An entry's value is the
+// metric's id, and "@8card" after it for the scaled one; the address keeps the two keys it had (`y`, `scale`).
+const PER_SERVER = '@8card'
+
+// The entry shown: the scaled one where the address scales the metric (s.scale, the scale in use).
+function metricChoiceOf(s: ExplorerScenario): string {
+  return s.scale === '8card' ? s.y.id + PER_SERVER : s.y.id
+}
+
+// What choosing an entry writes, in one patch: its metric, and for a total its scale, removed as measured. A metric
+// with no scaled entry leaves `scale` as the address has it: it does nothing there, and picking a total writes it anew.
+// The entry shown, and one the list lacks, write nothing.
+export function metricPatch(s: ExplorerScenario, choice: string): Patch | undefined {
+  const scaled = choice.endsWith(PER_SERVER)
+  const y = scaled ? choice.slice(0, -PER_SERVER.length) : choice
+  const total = findMetric(y)?.dependsOn.deviceCount === true
+  if (choice === metricChoiceOf(s) || !isYChoice(y) || (scaled && !total)) return undefined
+  return total ? { y, scale: scaled ? '8card' : null } : { y }
+}
 
 export function metricBar(s: ExplorerScenario | PoolingScenario): MetricBar {
   if (isPooling(s)) {
@@ -57,11 +78,13 @@ export function metricBar(s: ExplorerScenario | PoolingScenario): MetricBar {
   return {
     metric: {
       label: METRIC_LABEL.dot,
-      value: s.y.id,
+      value: metricChoiceOf(s),
       groups: metricGroups().map((g) => {
-        const choices = g.metrics.map((m) => ({ value: m.id, label: m.label }))
-        // No heading over one entry of the group's own name (it would say the name twice), nor over Custom.
-        if (g.metrics.length === 1 && g.metrics[0]!.label === g.group) return { single: true as const, choices }
+        const choices = g.metrics.flatMap((m) => [
+          { value: m.id, label: m.label },
+          ...(m.dependsOn.deviceCount ? [{ value: m.id + PER_SERVER, label: metricLabel(m, { scale: '8card' }) }] : []),
+        ])
+        // No heading over Custom: its one entry says what it is.
         return g.group === 'Custom' ? { choices } : { heading: g.group, choices }
       }),
     },

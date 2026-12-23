@@ -1354,3 +1354,16 @@ export async function noteChecks(o) {
     verdict('note in a 375x170 window the panel scrolls inside itself: focused by Tab, scrolled by the keys while staying open; Esc then focuses the trigger', inPanel.focus === 'panel' && !!inPanel.scroll && inPanel.scroll.height > inPanel.scroll.client && !!scrolled.scroll && scrolled.scroll.top > 0 && scrolled.shown && !escaped.shown && escaped.focus === 'trigger', { focus: inPanel.focus, scroll: inPanel.scroll, after: scrolled.scroll, escaped: { shown: escaped.shown, focus: escaped.focus } })
   }
 }
+
+// ---- Explorer's chart bar --------------------------------------------------------------------------------------------
+
+/**
+ * Opens Explorer's Server power popover on the chart bar, if it is not open (layout plan, task 1): its fields are drawn
+ * only while it is. It closes on Escape, on a press outside and on a scroll that moves its button.
+ * @param {import('playwright-core').Page} page
+ */
+export async function openPower(page) {
+  const button = page.locator('[role="toolbar"][aria-label="Chart controls"] [data-control="power"]')
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+  await page.getByRole('dialog', { name: 'Server power' }).waitFor({ state: 'visible', timeout: 5000 })
+}

@@ -20,7 +20,7 @@
 //   keep      unknown `y`, `table` and `eslo` fall back and stay in the address; `x`, `slo` and the power keys are
 //             never written here, and Text shows its SLO again on return; `table` naming a drawn run picks the grid's
 //             run
-//   absent    on both tasks, not in the page: SLO, the Power and cost card, the X chips, Y scale, Rack chart, the view
+//   absent    on both tasks, not in the page: SLO, Server power, the X chips, Y scale, Rack chart, the view
 //             switch, Reference run
 //   ticks     an old `on` naming no run of the model gives the defaults; `view=runs&on=` gives "No run ticked."
 //   embed     #embed opens Embedding with the Explorer tab marked; Run details marks none
@@ -386,13 +386,13 @@ await run(async () => {
           const labels = [...(main?.querySelectorAll('label, legend, h2, [role="radiogroup"][aria-label]') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.textContent ?? '')
           return {
             labels,
-            power: !!document.querySelector('[data-group="power"]'),
+            power: !!document.querySelector('[data-group="power"], [data-control="power"]'),
             switches: [...document.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label') ?? document.querySelector(`label[for="${s.id}"]`)?.textContent ?? ''),
           }
         })
         const gone = ['SLO · tok/s per user', 'X axis', 'Y scale', 'Rack chart', 'View', 'Reference run', 'Server power', 'Rack power', 'Power and cost']
         const found = gone.filter((g) => seen.labels.includes(g))
-        verdict(`absent ${task}: SLO, the Power and cost card, the X chips, Y scale, Rack chart, the view switch and Reference run are not in the page`,
+        verdict(`absent ${task}: SLO, Server power, the X chips, Y scale, Rack chart, the view switch and Reference run are not in the page`,
           !found.length && !seen.power && !seen.switches.includes('Rack chart'), { found, power: seen.power, switches: seen.switches })
         await page.close()
       }

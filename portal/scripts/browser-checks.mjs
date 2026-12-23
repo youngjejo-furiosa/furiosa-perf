@@ -176,7 +176,7 @@ import { dirname, join } from 'node:path'
 import { CHECK_SCRIPTS, LANES, ON_SIX, OWN, scriptArgs } from './checks-list.mjs'
 import { linkLines } from './explorer-old.mjs'
 import { compareVerdicts, diagnosticLine, isMachineLine, lanesProblems, repeatedVerdicts, verdictIdLine, verdictList } from './gate-lib.mjs'
-import { checksSummary, launch, noteConditions, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
+import { checksSummary, launch, noteConditions, openPower, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
 import { PORTS } from './ports.mjs'
 import { SETS, sentinelHolds, setOfIndex } from './site-sets.mjs'
 import { runOut } from './run-out.mjs'
@@ -718,11 +718,12 @@ await run(async () => {
     await page.waitForFunction(() => !document.querySelector('[data-resolved] [aria-busy="true"]'), null, { timeout: 15000 })
     await page.waitForTimeout(250)
   }
-  /** What the page holds: the address, what it resolved, and the Power and cost fields. @param {Page} page */
+  /** What the page holds: the address, what it resolved, and the fields drawn, Server power's among them. @param {Page} page */
   const holds = async (page) => {
     const r = await resolvedOf(page)
-    // Power and cost's fields, always open (feedback round 1 task 3, F11).
-    await page.getByRole('spinbutton', { name: 'Rack power' }).waitFor()
+    // Server power's fields are on the page while its button is on the chart bar, its popover open or closed (layout
+    // plan, task 1).
+    await page.locator('[data-control="power"]').waitFor()
     const power = await page.evaluate(() =>
       [...document.querySelectorAll('label')].flatMap((l) => {
         const input = /** @type {HTMLInputElement | null} */ (l.htmlFor ? document.getElementById(l.htmlFor) : null)
@@ -763,8 +764,10 @@ await run(async () => {
         await page.getByRole('option', { name: 'Output TPS', exact: true }).click()
       })
       await step('X: Concurrency', false, () => page.getByRole('radiogroup', { name: 'X axis' }).getByRole('radio', { name: 'Concurrency', exact: true }).click())
-      await step('Batches metric: TPOT p50', false, () => page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TPOT p50', exact: true }).click())
+      // TPS per kW for the table, so server power is still a setting in use with Y as Output TPS.
+      await step('Batches metric: TPS per kW', false, () => page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TPS per kW', exact: true }).click())
       await step('server power RNGD 4', false, async () => {
+        await openPower(page)
         const field = page.getByRole('spinbutton', { name: 'RNGD', exact: true })
         await field.fill('4')
         await field.press('Enter')
@@ -791,7 +794,7 @@ await run(async () => {
       await page.waitForSelector('[data-resolved] .side-page')
       await settle(page)
       const reloaded = await holds(page)
-      const survives = JSON.stringify(reloaded) === JSON.stringify(end)
+      const survives = JSON.stringify(reloaded) === JSON.stringify(end) && end.power.includes('RNGD 4')
       // Back: one step per push, in reverse order; each lands on the address before that step.
       const pushes = steps.map((x, i) => ({ ...x, before: i ? steps[i - 1]?.hash : '' })).filter((x) => x.push).reverse()
       /** @type {{ step: string, want: string | undefined, got: string }[]} */
@@ -871,9 +874,9 @@ await run(async () => {
         // A switch (the rack chart, F27) by its label, its accessible name (Codex #7); anything else by its words.
         const name = (/** @type {Element} */ e) =>
           e.getAttribute('role') === 'switch' ? `switch "${(e.id && document.querySelector(`label[for="${e.id}"]`)?.textContent) || ''}"` : `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`
-        // The bar's stops: the Y list's button, each chip row's pressed chip, the rack chart's switch, "More", and Export
-        // at its end.
-        const bar = [...(document.querySelector('[role="toolbar"][aria-label="Chart controls"]')?.querySelectorAll('[data-slot="select-trigger"], [role="radio"][aria-checked="true"], [role="switch"], [data-slot="dropdown-menu-trigger"]') ?? [])].map(name)
+        // The bar's stops: the Y list's button, each chip row's pressed chip, the rack chart's switch, Server power, and
+        // Export at its end.
+        const bar = [...(document.querySelector('[role="toolbar"][aria-label="Chart controls"]')?.querySelectorAll('[data-slot="select-trigger"], [role="radio"][aria-checked="true"], [role="switch"], [data-control="power"], [data-slot="dropdown-menu-trigger"]') ?? [])].map(name)
         // The method note's trigger under line 1 (feedback round 1 task 6, F14), written out here: the chart's head.
         const note = ['button "How this is calculated"']
         // The run names in the caption under the chart (B2 task 7, L11): after the chart in document order.
@@ -947,9 +950,9 @@ await run(async () => {
   if (wanted('explorer-units')) {
     // B2 task 6: every number the portal writes with a unit (kW, W, s, ms, tok/s, TPS) is joined to it by a narrow
     // no-break space, as the kit's guide asks (FieldValue), so no line breaks between "10.2" and "kW" (task 5 saw the
-    // closed Power and cost line do so). Read off the text the page shows, in every state that writes a unit: the
-    // column (four servers, and kw_other hardware; changed figures), the basis lines, the rack chart's lines, the
-    // drawer, the chart's read-out on hover, and Run details. Then, on the four-server page, Power and cost's figures
+    // closed Power and cost line, since gone, do so). Read off the text the page shows, in every state that writes a unit: the
+    // chart bar's Server power (four servers, and kw_other hardware; changed figures), the basis lines, the rack chart's lines, the
+    // drawer, the chart's read-out on hover, and Run details. Then, on the four-server page, Server power's figures
     // each whole in their field with "kW" after it, at 1440 and at 375 (feedback round 1 task 3, F11).
     const PICKS4 =
       '#explorer?model=s3-picks&scen=1024%2F1024&view=runs&on=RNGD_2_furiosa-llm_2026.3.0--baseline--text--s3-picks--202609150300%7ERNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7ERNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300%7EH100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7EH200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300%7ERTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300&vs=H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
@@ -958,7 +961,7 @@ await run(async () => {
     /** @type {[string, string, string][]} */
     const states = [
       ['default', '#explorer', ''],
-      ['Power and cost with changed figures', '#explorer?kw_rngd=4&rack=20', ''],
+      ['Server power with changed figures', '#explorer?kw_rngd=4&rack=20&rackview=show', ''],
       ['four servers', PICKS4, ''],
       ['kw_other hardware, rack chart', ODD, ''],
       ['rack chart, 20 kW', '#explorer?rackview=show&rack=20', ''],
@@ -994,16 +997,18 @@ await run(async () => {
       seen.push({ state: name, units: (text.match(/\d\u202F(kW|W|ms|s|tok\/s|TPS)/gu) ?? []).length, gaps: unitGaps(text) })
       await page.context().close()
     }
-    // Feedback round 1 task 3 (F11): Power and cost is always open, each figure in its field followed by "kW". On the
-    // four-server page at 1440 and 375, each row's figure whole in its field (nothing cut), and its "kW" on the field's
-    // line, after it, inside the card.
-    /** @type {{ width: number, rows: { label: string, value: string, unit: string, whole: boolean, after: boolean, inCard: boolean }[] }[]} */
+    // Feedback round 1 task 3 (F11): each figure in its field followed by "kW", in Server power's popover on the chart
+    // bar (layout plan, task 1). On the four-server page with the rack chart on, at 1440 and 375, each row's figure whole in its field (nothing cut), and its "kW" on the field's
+    // line, after it, inside the popover.
+    /** @type {{ width: number, rows: { label: string, value: string, unit: string, whole: boolean, after: boolean, inPanel: boolean }[] }[]} */
     const laid = []
     for (const width of [1440, 375]) {
-      const page = await explorer(PICKS4, width)
+      const page = await explorer(`${PICKS4}&rackview=show`, width)
+      await openPower(page)
+      await page.waitForTimeout(300)
       laid.push(
         await page.evaluate((w) => {
-          const card = document.querySelector('.control-groups-card[data-group="power"]')
+          const card = document.querySelector('[role="dialog"][aria-label="Server power"]')
           const cb = card?.getBoundingClientRect()
           const rows = [...(card?.querySelectorAll('.ui-field') ?? [])].map((f) => {
             const input = /** @type {HTMLInputElement | null} */ (f.querySelector('input'))
@@ -1016,7 +1021,7 @@ await run(async () => {
               unit: unit?.textContent ?? '',
               whole: !!input && input.scrollWidth <= input.clientWidth + 0.5,
               after: !!ib && !!ub && ub.left >= ib.right - 0.5 && ub.top >= ib.top - 0.5 && ub.bottom <= ib.bottom + 0.5,
-              inCard: !!cb && !!ub && ub.right <= cb.right + 0.5,
+              inPanel: !!cb && !!ub && ub.right <= cb.right + 0.5,
             }
           })
           return { width: w, rows }
@@ -1076,8 +1081,8 @@ await run(async () => {
     const ok =
       seen.every((s) => s.gaps.length === 0) &&
       seen.filter((s) => s.units > 0).length >= 10 &&
-      laid.every((l) => l.rows.map((r) => r.label).join(',') === 'RNGD,RTX PRO 6000,H100,H200,Rack power' && l.rows.every((r) => r.unit === 'kW' && r.whole && r.after && r.inCard))
-    verdict('explorer-units every number written with a unit is joined to it by a narrow no-break space, in 13 states; on the four-server page Power and cost\'s five figures each sit whole in their field with "kW" after it, inside the card, at 1440 and 375 (F11)', ok, {
+      laid.every((l) => l.rows.map((r) => r.label).join(',') === 'RNGD,RTX PRO 6000,H100,H200,Rack power' && l.rows.every((r) => r.unit === 'kW' && r.whole && r.after && r.inPanel))
+    verdict('explorer-units every number written with a unit is joined to it by a narrow no-break space, in 13 states; on the four-server page Server power\'s five figures each sit whole in their field with "kW" after it, inside its popover, at 1440 and 375 (F11)', ok, {
       states: seen.map((s) => `${s.state}: ${s.units} joined${s.gaps.length ? `, GAPS ${JSON.stringify([...new Set(s.gaps.map((g) => `${g.what}: ${g.seen}`))])}` : ''}`),
       laid,
     })

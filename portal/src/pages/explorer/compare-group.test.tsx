@@ -209,10 +209,18 @@ describe('CompareGroup', () => {
     expect(onShortcut.mock.calls).toEqual([[''], ['best']])
     rngd!('8')
     rtx!('1')
-    // A disabled chip is never reported (ChipRow), nor "" from a count row.
+    // A disabled chip is never reported (ChipRow).
     rngd!('2')
-    rtx!('')
     expect(onCount.mock.calls).toEqual([['rngd', '8'], ['rtx', '1']])
+    // The count shown, pressed again: the kit sends "", and the row reports the count, a pick like any other.
+    rtx!('')
+    expect(onCount.mock.calls.at(-1)).toEqual(['rtx', '2'])
+    // While Best per side waits for its scores no count is shown, so "" reports nothing.
+    const waiting = vi.fn()
+    draw('vs', compareFor({ counts: 'best' }), { onCount: waiting })
+    kit.toggles.at(-1)!('')
+    kit.toggles.at(-2)!('')
+    expect(waiting).not.toHaveBeenCalled()
   })
 
   it('viewByArrow: the four arrows step through the views in order and wrap, as a radio group\'s do; other keys none', () => {

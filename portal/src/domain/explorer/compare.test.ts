@@ -303,6 +303,10 @@ describe('resolveCompare: counts picked by hand (D21)', () => {
     expect(picked(half)).toEqual([8, 2])
     expect(half.rows[1].note).toBeUndefined()
     expect(half.rows[1].asked).toBeUndefined()
+    // Both asked, RTX PRO 6000 at the closest to RNGD's: the line Same count has there, and still no swap.
+    const closest = resolveCompare(of(GEMMA), { counts: 'hand', rn: 8, gn: 2 }).rows[1]
+    expect([closest.note, closest.asked]).toEqual(['The closest to ×8 is ×2', undefined])
+    expect(resolveCompare(of(GEMMA), { counts: 'hand', rn: 8, gn: 1 }).rows[1].note).toBeUndefined()
     // Under Same count nothing was asked by hand: the closest RTX count is the shortcut's rule, not a swap.
     expect(resolveCompare(of(GEMMA), {}).rows.map((r) => r.asked)).toEqual([undefined, undefined])
   })
@@ -461,14 +465,48 @@ describe('a count picked by hand', () => {
     expect(countPatch(same, 'rtx', '1')).toEqual({ counts: 'hand', rn: 4, gn: 1 })
   })
 
-  it('does nothing for the count already drawn, a count the side lacks, or ""', () => {
+  // A reader's pick always wins (the user's rule, 23 Dec; device counts ruled in on 24 Dec): the count shown, pressed, is
+  // written until the address says it, so it stays when another choice would change the default.
+  it('the count already drawn is a pick: hand, with both counts as drawn, until the address says exactly that', () => {
+    expect(countPatch(same, 'rngd', '4')).toEqual({ counts: 'hand', rn: 4, gn: 2 })
+    expect(countPatch(same, 'rtx', '2')).toEqual({ counts: 'hand', rn: 4, gn: 2 })
+    const picked = resolveCompare(of(GEMMA), { counts: 'hand', rn: 4, gn: 2 })
+    expect(countPatch(picked, 'rngd', '4')).toBeUndefined()
+    expect(countPatch(picked, 'rtx', '2')).toBeUndefined()
+    // By hand with a count left out, or one the side lacks: the address does not say what is drawn yet.
+    expect(countPatch(resolveCompare(of(GEMMA), { counts: 'hand', rn: 4 }), 'rngd', '4')).toEqual({ counts: 'hand', rn: 4, gn: 2 })
+    expect(countPatch(resolveCompare(of(GEMMA), { counts: 'hand', rn: 4, gn: 8 }), 'rngd', '4')).toEqual({ counts: 'hand', rn: 4, gn: resolveCompare(of(GEMMA), { counts: 'hand', rn: 4, gn: 8 }).rows[1].picked })
+  })
+  it('the count drawn by Best per side, pressed once it is scored, is a pick too', () => {
+    const best = resolveCompare(of(GEMMA), { counts: 'best' }, () => 1)
+    expect(best.pending).toBe(false)
+    const [r, g] = best.rows
+    expect(countPatch(best, 'rngd', String(r.picked))).toEqual({ counts: 'hand', rn: r.picked, gn: g.picked })
+  })
+  it('pressing the count shown changes nothing drawn: the same pair, and the same lines under the rows', () => {
+    for (const model of [GEMMA, 'explorer-closest', 'explorer-same-count', 'explorer-older-count']) {
+      const before = resolveCompare(of(model), {})
+      const patch = countPatch(before, 'rngd', String(before.rows[0].picked)) as { rn: number; gn: number | null }
+      const after = resolveCompare(of(model), { counts: 'hand', rn: patch.rn, gn: patch.gn ?? undefined })
+      expect([after.rngd?.id, after.rtx?.id], model).toEqual([before.rngd?.id, before.rtx?.id])
+      expect(after.rows, model).toEqual(before.rows)
+    }
+  })
+  it('it stays when the model changes: explorer-closest at ×2, then explorer-same-count still at ×2, not its own default', () => {
+    const closest = resolveCompare(of('explorer-closest'), {})
+    expect(closest.rows[1].picked).toBe(2)
+    const patch = countPatch(closest, 'rtx', '2') as { rn: number; gn: number }
+    expect(resolveCompare(of('explorer-same-count'), {}).rows[1].picked).not.toBe(2)
+    expect(resolveCompare(of('explorer-same-count'), { counts: 'hand', rn: patch.rn, gn: patch.gn }).rows[1].picked).toBe(2)
+  })
+
+  it('does nothing for a count the side lacks, for "", or while Best per side waits for its scores', () => {
     // While Best per side waits for its scores neither count is known: a click then would write one count and drop
     // the other (counts=hand&rn=8, no gn), so it does nothing until the pair is drawn (Codex, task 11).
     const waiting = resolveCompare(of(GEMMA), { counts: 'best' })
     expect(waiting.pending).toBe(true)
     expect(countPatch(waiting, 'rngd', '8')).toBeUndefined()
     expect(countPatch(waiting, 'rtx', '1')).toBeUndefined()
-    expect(countPatch(same, 'rngd', '4')).toBeUndefined()
     expect(countPatch(same, 'rngd', '2')).toBeUndefined()
     expect(countPatch(same, 'rtx', '8')).toBeUndefined()
     expect(countPatch(same, 'rngd', '')).toBeUndefined()
@@ -477,7 +515,7 @@ describe('a count picked by hand', () => {
 
   it('writes the other side as drawn, even when it was a fallback', () => {
     const fell = resolveCompare(of('explorer-older-count'), { counts: 'hand', rn: 8, gn: 2 })
-    expect(countPatch(fell, 'rtx', '2')).toBeUndefined()
+    expect(countPatch(fell, 'rtx', '2')).toEqual({ counts: 'hand', rn: 4, gn: 2 })
     const c: Candidates = of(GEMMA)
     const hand = resolveCompare(c, { counts: 'hand', rn: 8, gn: 4 })
     expect(countPatch(hand, 'rngd', '4')).toEqual({ counts: 'hand', rn: 4, gn: 2 })
@@ -485,7 +523,7 @@ describe('a count picked by hand', () => {
 
   it('leaves the other side out where it has no run', () => {
     const alone = resolveCompare(of('no-client-command'), {})
-    expect(countPatch(alone, 'rngd', '4')).toBeUndefined()
+    expect(countPatch(alone, 'rngd', '4')).toEqual({ counts: 'hand', rn: 4, gn: null })
     const m = resolveCompare({ ...of(GEMMA), rtx: [] }, {})
     expect(countPatch(m, 'rngd', '8')).toEqual({ counts: 'hand', rn: 8, gn: null })
   })

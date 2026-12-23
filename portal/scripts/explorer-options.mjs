@@ -1,44 +1,47 @@
 /// <reference lib="dom" />
 // Chart options in the browser (slice 4, plan tasks 3 and 5; D53-D62), and since 14 Dec the chart bar that holds them
 // (chart controls placement, option A): Y scale as chips and the rack chart as a switch (feedback round 1, F27) on the
-// bar, Scale in its "More" menu, the
-// text-only run in Compare on Image + text; the rack chart on the page and rack power as a working field. Run by
-// `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
+// bar, a total per 8-card server as an entry of the metric list and Server power on the bar's second row (layout plan,
+// task 1), the text-only run in Compare on Image + text; the rack chart on the page and rack power as a working field.
+// Run by `npm run checks` against the assembled site; on its own, against the Vite dev server on 5181 (harness.mjs
 // explorerApp). Exit 1 on any FAIL.
 //
 //   bar       the chart bar is the chart card's first part (in Panel's own box), above its title with no rule under it
-//             and the head 24 px under it (layout B2, L10), named "Chart
-//             controls": Y axis · metric, X axis, Y scale, Rack chart, "More", then Export at its end; the column holds
-//             no chart control; on Output TPS "More" opens by pointer, Enter and Space and closes with Esc, focus back on it, and
-//             opening it writes nothing to the address; the bar is not sticky (it moves with the page)
+//             and the head 24 px under it (layout B2, L10), named "Chart controls": Y axis · metric, X axis, Y scale,
+//             Rack chart, then Server power, then Export at its end; the column holds no chart control and no power;
+//             Server power opens by pointer, Enter and Space and closes with Esc, focus back on it, and opening it
+//             writes nothing to the address; the bar is not sticky (it moves with the page)
 //   panels    (layout B2 task 3, L2-L4, L7) on the default view and with the formula panel: every card of the main column
 //             is the kit's default Card, its fill computing to --ui-color-surface-muted, its title a level-2 heading at
 //             16 px; no rule in a card's bar or head; the plot has no fill of its own and a marker's ring is its card's
 //             fill; the column is 352 px and the chart card 1,008 px at 1440
-//   fit       at 1440 the bar is one row, its items level on their bottom edge, nothing in it cut; on Image + text the
-//             text-only run's Select fits the column. Prints whether the bar is one row at 1280 too (not a check)
-//   address   Log, Linear, Per 8-card server and As measured each replace the address (no Back step), the default
-//             removes its key, and each survives a reload, drawn as chosen
-//   more      (feedback round 1, F15) "More" is drawn exactly where Scale applies: Output TPS, Total TPS and Power, on
-//             each of the ten Y entries opened with scale=8card, Scale live in it, the asked value kept everywhere;
-//             nothing else on the bar moves when it comes or goes (every other control's box, Output TPS against TPS
-//             per kW); a press on the Scale group's name keeps focus in the menu and Esc then closes it (K47)
-//   disabled  Scale where it does not apply (TPS per kW): since F15 no "More", no Scale row and no reason drawn, the
-//             asked value kept in the address and the page's facts; Tab along the bar goes Y scale, Rack chart,
-//             Export. The text-only run on Text: not drawn, its asked value kept in the address
-//   keep      with Output TPS per 8-card server, choosing TPS per kW takes "More" away and keeps `scale=8card` in the
-//             address and the facts, after a reload too; choosing Output TPS again draws it per 8-card server
+//   fit       the bar's two rows (layout plan, task 1), at 1440 and at 1280 × 720, with Server power drawn and not: each
+//             one line, 16 px between them, Export at the right end of the second, which stays when Server power is not
+//             drawn; nothing cut; on Image + text the text-only run's Select fits the column
+//   address   Log, Linear, and Output TPS per 8-card server and as measured, chosen in the metric list by pointer and by
+//             keys, each replace the address (no Back step), the default removes its key, and each survives a reload,
+//             drawn as chosen
+//   entries   (layout plan, task 1) every entry of the metric list, chosen in turn, with the rack chart off and on, at
+//             1440 and at 1280 × 720: no control of the bar moves or changes size (0 px); Server power is drawn on TPS
+//             per kW, and on every entry while the rack chart is on, and nowhere else, always in the same box
+//   disabled  the text-only run on Text: not drawn, its asked value kept in the address
+//   keep      scale=8card on a metric with no per-server entry does nothing and stays in the address and the page's
+//             facts, after a reload too; Output TPS then picked as measured removes it
+//   power     (layout plan, task 1) what Server power lists: the hardware drawn, Rack power only while the rack chart is
+//             on, the placeholder line only with an H100 or H200; drawn for the Batches metric too, not for Best per side
+//             alone; a figure typed is written on Esc, on a press outside and on Tab; a figure in the address stays there
+//             while Server power is not drawn
 //   log       Codex 11, read from the drawing: on TPS per kW and on TTFT p50, the y ticks are placed by their logarithm
 //             (and on linear by their value), the axis title ends with the kit's words; the blob's points, the
 //             multiple, the header's line 2 and the arrow's number equal the linear chart's; a point at zero is left
 //             off and the kit's note says how many
-//   narrow    at 375 px with "More" open, nothing is wider than the window
+//   narrow    at 375 px with Server power open, nothing is wider than the window
 //   switch    (feedback round 1, task 11b, F27) the rack chart is a switch named "Rack chart" (its label, tied to it) and
 //             no radio group of that name; a click, Space, Enter and a press on the label each flip it; on writes
 //             rackview=show and off removes the key, each replacing the address (no Back step), and each is kept on a
 //             reload; rackview=hide and an unknown value open off and stay as written; after a flip by keyboard focus
 //             stays on the switch with its ring (Codex #12: the ring is required after keyboard activation only); Tab
-//             along the bar goes Y scale, Rack chart, then "More" or Export (Codex #7, by accessible name); at 1440 the
+//             along the bar goes Y scale, Rack chart, then Server power or Export (Codex #7, by accessible name); at 1440 the
 //             label's top equals "Y scale"'s and the switch's middle the chips' middle, to 0.5 px, and no bar control
 //             moves when it flips; at 375 the item is whole and nothing is wider than the window
 //   rack      (task 5) one click on the switch turns the rack chart on with no Back step, and it survives a reload; the
@@ -68,27 +71,27 @@
 //   powerdraft (follow-up, 14 Dec) as `rackdraft`, for the RNGD and the RTX PRO 6000 server power fields
 //   formulanarrow (task 7) at 375 px with the formula panel shown: nothing wider than the window
 //   persist   (task 12) every option and field of this slice, set from the page in one visit (Y scale, the rack chart,
-//             Scale, the text-only run, rack power; then Name, Formula and a parameter): no Back step for any; after a
+//             Output TPS per 8-card server, the text-only run, rack power; then Name, Formula and a parameter): no Back step for any; after a
 //             reload each is shown as set and is in the address
 //   allnarrow (task 12) at 375 px with the rack chart on, the formula panel shown and the Export menu open, all at
 //             once: nothing wider than the window, the text the kit draws inside its charts included (K40)
 //   keyorder  (task 12; the chart bar, 14 Dec) Tab from the text-only run's Select reaches, in this order and each with
-//             a visible ring: that Select, rack power, the bar's Y axis · metric, X axis, Y scale, Rack chart, "More"
-//             and Export (Scale, inside "More", is no Tab stop), the formula's Name, Formula and parameter fields, then
+//             a visible ring: that Select, the bar's Y axis · metric, X axis, Y scale, Rack chart, Server power (its
+//             fields, while it is closed, are no Tab stops) and Export, the formula's Name, Formula and parameter fields, then
 //             the Batches bar: its first chip, "More" (named for the custom metric) and "Export CSV" (B2 task 8)
 //
 //   node scripts/explorer-options.mjs [--base <url>] [--only fold,log] [--shots dir]
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { partsAsked } from './gate-lib.mjs'
-import { explorerApp, fullShot, launch, printVerdict, readBasis, run } from './harness.mjs'
+import { explorerApp, fullShot, launch, openPower, printVerdict, readBasis, run } from './harness.mjs'
 import { readLinks } from './explorer-old.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const SCALE_REASON = 'Does not apply: used with Output TPS, Total TPS and Power'
-// What describes the rack power field: its unit, then the note under Power and cost's rows (feedback round 1, F11).
-const RACK_WHY = 'kW Rack power is used by the rack capacity chart.'
+// What describes the rack power field: its unit.
+const RACK_WHY = 'kW'
+const PLACEHOLDER_LINE = 'H100 and H200 are placeholder figures (10.2 kW, an HGX server) until there is an official one.'
 const LOG_WORDS = ', LOG SCALE'
 const FORMULA_TITLE = 'Cost (TCO) or custom metric'
 const CUSTOM_ENTRY = 'Cost (TCO) or custom…'
@@ -100,7 +103,7 @@ await run(async () => {
   const shotsAt = args.indexOf('--shots')
   const shots = shotsAt >= 0 ? resolve(args[shotsAt + 1] ?? '') : undefined
   if (shots) mkdirSync(shots, { recursive: true })
-  const parts = partsAsked(args, ['bar', 'panels', 'fit', 'address', 'more', 'disabled', 'keep', 'log', 'narrow', 'switch', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder'])
+  const parts = partsAsked(args, ['bar', 'panels', 'fit', 'address', 'entries', 'disabled', 'keep', 'power', 'log', 'narrow', 'switch', 'rack', 'names', 'racknarrow', 'formula', 'sci', 'draft', 'rackdraft', 'slodraft', 'powerdraft', 'formulanarrow', 'persist', 'allnarrow', 'keyorder'])
   let failed = 0
   /** @type {(name: string, ok: boolean, saw: unknown) => void} */
   const verdict = (name, ok, saw) => {
@@ -127,38 +130,26 @@ await run(async () => {
   const settle = (/** @type {Page} */ page) => page.waitForTimeout(500)
   const query = (/** @type {Page} */ page) => page.evaluate(() => Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] ?? '')))
   const historyLength = (/** @type {Page} */ page) => page.evaluate(() => history.length)
-  // The chart bar (chart controls placement, option A) and its "More" menu.
+  // The chart bar (chart controls placement, option A), its metric list and its Server power.
   const bar = (/** @type {Page} */ page) => page.getByRole('toolbar', { name: 'Chart controls' })
-  const moreButton = (/** @type {Page} */ page) => bar(page).getByRole('button', { name: 'More', exact: true })
-  const moreMenu = (/** @type {Page} */ page) => page.getByRole('menu', { name: 'More' })
-  const moreOpen = (/** @type {Page} */ page) => page.evaluate(() => !!document.querySelector('[role="menu"][aria-label="More"]')?.matches(':popover-open'))
-  const openMore = async (/** @type {Page} */ page) => {
-    if ((await moreButton(page).getAttribute('aria-expanded')) !== 'true') await moreButton(page).click()
-    await moreMenu(page).waitFor({ state: 'visible', timeout: 5000 })
-    await settle(page)
-  }
-  const closeMore = async (/** @type {Page} */ page) => {
-    if (await moreOpen(page)) await page.keyboard.press('Escape')
-    await settle(page)
-  }
-  // Scale, chosen in "More"; the menu is closed again after.
-  const pickScale = async (/** @type {Page} */ page, /** @type {string} */ name) => {
-    await openMore(page)
-    await moreMenu(page).getByRole('menuitemradio', { name, exact: true }).click()
+  const powerButton = (/** @type {Page} */ page) => bar(page).locator('[data-control="power"]')
+  const powerOpen = (/** @type {Page} */ page) => page.evaluate(() => !!document.querySelector('[role="dialog"][aria-label="Server power"]')?.matches(':popover-open'))
+  const metricList = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Y axis · metric' })
+  const pickMetric = async (/** @type {Page} */ page, /** @type {string} */ name) => {
+    await metricList(page).click()
+    await page.getByRole('option', { name, exact: true }).click()
     await drawn(page)
     await settle(page)
-    await closeMore(page)
   }
+  const askedScale = (/** @type {Page} */ page) => page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').options?.scale)
   /**
    * What the chart's options show, wherever they are drawn: the bar's chip rows (Y scale) and switches (Rack chart, F27,
-   * read as the chips were: "On" when checked, else "Off"), the groups of
-   * its "More" menu (Scale; read whether the menu is open or not), and the text-only run's Select in Compare. Each with
+   * read as the chips were: "On" when checked, else "Off"), and the text-only run's Select in Compare. Each with
    * its label, place, pressed or chosen value, whether it is disabled, and its reason.
    */
   const options = (/** @type {Page} */ page) =>
     page.evaluate(() => {
       const toolbar = document.querySelector('[role="toolbar"][aria-label="Chart controls"]')
-      const menu = toolbar?.querySelector('[role="menu"][aria-label="More"]')
       /** @type {{ label: string, place: string, kind: string, value: string, disabled: boolean, note: string | null }[]} */
       const rows = []
       for (const f of toolbar?.querySelectorAll('[data-slot="field"]') ?? []) {
@@ -186,35 +177,23 @@ await run(async () => {
           note: f.querySelector('[data-slot="field-description"]')?.textContent ?? null,
         })
       }
-      for (const group of menu?.querySelectorAll('[role="group"]') ?? []) {
-        const items = [...group.querySelectorAll('[role="menuitemradio"]')]
-        const why = items[0]?.getAttribute('aria-describedby')
-        rows.push({
-          label: document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? '',
-          place: 'more',
-          kind: 'menu',
-          value: items.find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? '',
-          disabled: items.length > 0 && items.every((r) => r.getAttribute('aria-disabled') === 'true'),
-          note: why ? (document.getElementById(why)?.textContent ?? null) : null,
-        })
-      }
       const l = [...document.querySelectorAll('.side-page-column label')].find((x) => x.textContent === 'Text-only run')
       const select = l ? /** @type {HTMLButtonElement | null} */ (document.getElementById(l.getAttribute('for') ?? '')) : null
       if (l && select)
         rows.push({ label: 'Text-only run', place: 'compare', kind: 'select', value: select.querySelector('[data-slot="select-value"]')?.textContent ?? '', disabled: select.disabled, note: null })
-      return { rows, menuOpen: !!menu?.matches(':popover-open') }
+      return { rows }
     })
   const rowOf = async (/** @type {Page} */ page, /** @type {string} */ label) => (await options(page)).rows.find((r) => r.label === label)
 
   try {
     // ---- bar -------------------------------------------------------------------------------------------------------
     if (parts.includes('bar')) {
-      const page = await open('#explorer?y=out')
+      const page = await open('#explorer')
       const place = await page.evaluate(() => {
         const t = /** @type {HTMLElement} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"]'))
         const card = t.closest('[data-slot="card"]')
         const h2 = card?.querySelector('h2')
-        const end = t.querySelector(':scope > .view-bar-end')
+        const end = t.querySelector(':scope > :last-child > .view-bar-end')
         const column = document.querySelector('.side-page-column')
         // Panel's box for the bar (B2): the card's first child, holding the toolbar and nothing else.
         const box = t.parentElement
@@ -227,32 +206,35 @@ await run(async () => {
           noRule: box?.nextElementSibling === header && ![box, header].some((e) => e?.querySelector('[data-slot="separator"], hr')),
           barToHead: header ? +(header.getBoundingClientRect().top - t.getBoundingClientRect().bottom).toFixed(1) : null,
           aboveTitle: !!h2 && t.getBoundingClientRect().bottom <= h2.getBoundingClientRect().top,
-          along: [...t.querySelectorAll('label, [data-slot="dropdown-menu-trigger"]')].map((e) => (e.matches('label') ? e.textContent : `[${e.textContent}]`)),
-          endIsExport: end?.querySelector('[data-slot="dropdown-menu-trigger"]')?.textContent === 'Export' && t.lastElementChild === end,
-          columnHolds: ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Chart options', 'Scale', 'Export'].filter((w) =>
+          along: [...t.querySelectorAll('label, [data-slot="dropdown-menu-trigger"], .power-control-label')].filter((e) => !e.closest('[role="dialog"]')).map((e) => (e.matches('label') ? e.textContent : `[${e.textContent}]`)),
+          endIsExport: end?.querySelector('[data-slot="dropdown-menu-trigger"]')?.textContent === 'Export' && end?.parentElement?.lastElementChild === end,
+          columnHolds: ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Chart options', 'Scale', 'Export', 'Power and cost', 'Server power', 'Rack power'].filter((w) =>
             [...(column?.querySelectorAll('label, h2, button') ?? [])].some((e) => e.textContent?.trim() === w || e.textContent?.startsWith(`${w}`) && w === 'Chart options')),
           position: [getComputedStyle(t).position, getComputedStyle(/** @type {Element} */ (card)).position],
         }
       })
       const before = { q: await query(page), h: await historyLength(page) }
-      await moreButton(page).click()
+      await powerButton(page).click()
       await settle(page)
-      const clickOpen = await moreOpen(page)
+      const clickOpen = await powerOpen(page)
       await page.keyboard.press('Escape')
       await settle(page)
-      const escClosed = !(await moreOpen(page))
-      const focusBack = await page.evaluate(() => document.activeElement?.textContent === 'More')
-      await moreButton(page).focus()
+      const escClosed = !(await powerOpen(page))
+      const focusBack = await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.dataset.control === 'power')
       await page.keyboard.press('Enter')
       await settle(page)
-      const enterOpen = await moreOpen(page)
+      const enterOpen = await powerOpen(page)
       await page.keyboard.press('Escape')
       await settle(page)
       await page.keyboard.press('Space')
       await settle(page)
-      const spaceOpen = await moreOpen(page)
+      const spaceOpen = await powerOpen(page)
+      // Its fields are the next stop, and Esc from one closes it, focus back on the button.
+      await page.keyboard.press('Tab')
+      const inside = await page.evaluate(() => { const a = document.activeElement; return `${a?.closest('[role="dialog"]')?.getAttribute('aria-label')}: ${a?.id ? document.querySelector(`label[for="${a.id}"]`)?.textContent : ''}` })
       await page.keyboard.press('Escape')
       await settle(page)
+      const escInside = { closed: !(await powerOpen(page)), focusBack: await page.evaluate(() => /** @type {HTMLElement | null} */ (document.activeElement)?.dataset.control === 'power') }
       const after = { q: await query(page), h: await historyLength(page) }
       // Not sticky: it moves with the main area (the app layout's region from feedback round 1; the page before).
       const top0 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
@@ -260,13 +242,13 @@ await run(async () => {
       await page.waitForTimeout(300)
       const top1 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
       await page.close()
-      verdict('the chart bar: first in the chart card, above its title with no rule under it and the head 24 px under it; Y axis · metric, X axis, Y scale, Rack chart, More, Export at its end; the column holds no chart control; not sticky',
+      verdict('the chart bar: first in the chart card, above its title with no rule under it and the head 24 px under it; Y axis · metric, X axis, Y scale, Rack chart, Server power, Export at its end; the column holds no chart control and no power; not sticky',
         place.inChartCard && place.first && place.noRule && place.barToHead !== null && Math.abs(place.barToHead - 24) <= 0.5 && place.aboveTitle && place.endIsExport && place.columnHolds.length === 0 &&
-          place.along.join('|') === 'Y axis · metric|X axis|Y scale|Rack chart|[More]|[Export]' && Math.abs(top0 - top1 - 300) < 1,
+          place.along.join('|') === 'Y axis · metric|X axis|Y scale|Rack chart|[Server power]|[Export]' && Math.abs(top0 - top1 - 300) < 1,
         { ...place, moved: top0 - top1 })
-      verdict('"More": pointer, Enter and Space open it, Esc closes it with focus back on its button; opening writes nothing to the address',
-        clickOpen && escClosed && focusBack && enterOpen && spaceOpen && JSON.stringify(before) === JSON.stringify(after),
-        { clickOpen, escClosed, focusBack, enterOpen, spaceOpen, address: [before, after] })
+      verdict('Server power on the bar: pointer, Enter and Space open it, Tab goes on to its first field, Esc closes it with focus back on its button, from the button and from a field; opening writes nothing to the address',
+        clickOpen && escClosed && focusBack && enterOpen && spaceOpen && inside === 'Server power: RNGD' && escInside.closed && escInside.focusBack && JSON.stringify(before) === JSON.stringify(after),
+        { clickOpen, escClosed, focusBack, enterOpen, spaceOpen, inside, escInside, address: [before, after] })
     }
 
     // ---- panels ----------------------------------------------------------------------------------------------------
@@ -334,21 +316,40 @@ await run(async () => {
       const measure = (/** @type {Page} */ page) =>
         page.evaluate(() => {
           const t = /** @type {HTMLElement} */ (document.querySelector('[role="toolbar"][aria-label="Chart controls"]'))
-          const items = [...t.children].filter((e) => !e.matches('[role="menu"]'))
-          const bottoms = items.map((e) => Math.round(e.getBoundingClientRect().bottom))
-          const cut = [...t.querySelectorAll('[data-slot="toggle-group"], [data-slot="select-trigger"], [data-slot="dropdown-menu-trigger"], [role="radio"], [role="switch"], label')]
-            .filter((e) => e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > t.getBoundingClientRect().right + 0.5)
+          const rows = [...t.children]
+          const items = (/** @type {Element} */ row) => [...row.children].filter((e) => !e.matches('[role="dialog"]')).map((e) => e.getBoundingClientRect())
+          const [a, b] = rows.map((r) => r.getBoundingClientRect())
+          const end = t.querySelector('.view-bar-end')?.getBoundingClientRect()
+          const cut = [...t.querySelectorAll('[data-slot="toggle-group"], [data-slot="select-trigger"], [data-slot="dropdown-menu-trigger"], [data-control="power"], [data-slot="select-value"], .power-control-face, [role="radio"], [role="switch"], label')]
+            .filter((e) => !e.closest('[role="dialog"]') && (e.scrollWidth > e.clientWidth + 0.5 || e.getBoundingClientRect().right > t.getBoundingClientRect().right + 0.5))
             .map((e) => e.textContent)
-          return { rows: new Set(bottoms).size, bottoms, height: Math.round(t.getBoundingClientRect().height), cut }
+          return {
+            rows: rows.length,
+            // Each row one line: its items level on their bottom edge.
+            lines: rows.map((r) => new Set(items(r).map((x) => Math.round(x.bottom))).size),
+            gap: a && b ? +(b.top - a.bottom).toFixed(2) : null,
+            exportAtEnd: !!end && !!b && Math.abs(end.right - t.getBoundingClientRect().right) <= 0.5 && Math.abs(end.top - b.top) <= 0.5,
+            power: !!t.querySelector('[data-control="power"]'),
+            height: +t.getBoundingClientRect().height.toFixed(2),
+            cut,
+          }
         })
-      const page = await open('#explorer?y=out')
-      const wide = await measure(page)
-      await page.close()
-      const narrower = await open('#explorer?y=out', 1280, 1000)
-      const at1280 = await measure(narrower)
-      await narrower.close()
-      verdict('at 1440 the chart bar is one row, its items level on their bottom edge, nothing in it cut', wide.rows === 1 && wide.cut.length === 0, wide)
-      console.log(`      (not a check) at 1280 the bar is ${at1280.rows} row${at1280.rows === 1 ? '' : 's'}, ${at1280.height} px tall: ${JSON.stringify(at1280)}`)
+      /** @type {Record<string, Awaited<ReturnType<typeof measure>>>} */
+      const seen = {}
+      for (const [w, h] of /** @type {const} */ ([[1440, 1000], [1280, 720]]))
+        for (const [name, hash] of /** @type {const} */ ([['Server power drawn', '#explorer'], ['with the rack', '#explorer?rackview=show'], ['Server power not drawn', '#explorer?y=out&scale=8card'], ['Embedding', '#explorer?task=embedding']])) {
+          const page = hash.includes('embedding') ? await browser.newPage({ viewport: { width: w, height: h } }) : await open(hash, w, h)
+          if (hash.includes('embedding')) {
+            await page.goto(app.base + hash)
+            await page.waitForSelector('[data-pool-chart="ready"]', { timeout: 15000 })
+            await settle(page)
+          }
+          seen[`${w} ${name}`] = await measure(page)
+          await page.close()
+        }
+      const all = Object.entries(seen)
+      verdict('fit the chart bar is two rows 16 px apart at 1440 and at 1280, each one line, Export at the right end of the second, nothing in it cut; the second row stays, the same height, where Server power is not drawn, and on Embedding',
+        all.every(([k, m]) => m.rows === 2 && m.lines.every((n) => n === 1) && m.gap === 16 && m.exportAtEnd && m.cut.length === 0 && m.height === all[0]?.[1].height && m.power === !/not drawn|Embedding/.test(k)), seen)
       const image = await open('#explorer?task=image-text&model=s4-image')
       const m = await image.evaluate(() => {
         const l = [...document.querySelectorAll('.side-page-column label')].find((x) => x.textContent === 'Text-only run')
@@ -369,12 +370,13 @@ await run(async () => {
       let ok = true
       for (const [start, label, chip, key, value, title] of /** @type {const} */ ([
         ['#explorer', 'Y scale', 'Log', 'yscale', 'log', /, LOG SCALE$/],
-        ['#explorer?y=out', 'Scale', 'Per 8-card server', 'scale', '8card', / · PER 8-CARD SERVER$/],
+        ['#explorer?y=out', 'Y axis · metric', 'Output TPS · per 8-card server', 'scale', '8card', / · PER 8-CARD SERVER$/],
       ])) {
         const page = await open(start)
         const h0 = await historyLength(page)
-        // Y scale on the bar; Scale in its "More" menu.
-        if (label === 'Scale') await pickScale(page, chip)
+        // Y scale's chips; the metric list by pointer here, by keys after the reload.
+        const inList = label !== 'Y scale'
+        if (inList) await pickMetric(page, chip)
         else {
           await page.getByRole('radiogroup', { name: label }).getByRole('radio', { name: chip, exact: true }).click()
           await drawn(page)
@@ -384,12 +386,21 @@ await run(async () => {
         const h1 = await historyLength(page)
         await page.reload()
         await drawn(page)
-        const reloaded = await rowOf(page, label)
+        const reloaded = inList ? { value: (await metricList(page).locator('[data-slot="select-value"]').textContent()) ?? '' } : await rowOf(page, label)
         const yTitle = await page.evaluate(() => document.querySelectorAll('[data-facts] .ui-pareto-chart-axis-title')[1]?.textContent ?? '')
         const blob = await page.evaluate(() => JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}'))
         // The default chosen again removes the key, and adds no Back step either.
-        const other = label === 'Y scale' ? 'Linear' : 'As measured'
-        if (label === 'Scale') await pickScale(page, other)
+        const other = inList ? 'Output TPS' : 'Linear'
+        if (inList) {
+          // By keys: the list opens on the entry chosen, and the total as measured is the one above it.
+          await metricList(page).focus()
+          await page.keyboard.press('Enter')
+          await settle(page)
+          await page.keyboard.press('ArrowUp')
+          await page.keyboard.press('Enter')
+          await drawn(page)
+          await settle(page)
+        }
         else {
           await page.getByRole('radiogroup', { name: label }).getByRole('radio', { name: other, exact: true }).click()
           await drawn(page)
@@ -398,136 +409,170 @@ await run(async () => {
         const q2 = await query(page)
         const h2 = await historyLength(page)
         const one = q1[key] === value && h1 === h0 && reloaded?.value === chip && title.test(yTitle) &&
-          (key === 'yscale' ? blob.yScale === 'log' : blob.scale === '8card') && !(key in q2) && h2 === h0
+          (key === 'yscale' ? blob.yScale === 'log' : blob.scale === '8card' && q2.y === 'out' && (await metricList(page).locator('[data-slot="select-value"]').textContent()) === other) && !(key in q2) && h2 === h0
         ok &&= one
         seen.push({ start, chip, q1, history: [h0, h1, h2], reloaded: reloaded?.value, yTitle, blob: [blob.yScale, blob.scale], q2 })
         await page.close()
       }
-      verdict('Log and Per 8-card server each replace the address (no Back step), survive a reload drawn as chosen, and the default chosen again removes the key', ok, seen)
+      verdict('Log, and Output TPS per 8-card server in the metric list, each replace the address (no Back step), survive a reload drawn as chosen; Linear, and Output TPS as measured chosen by keys, remove the key', ok, seen)
     }
 
-    // ---- more (feedback round 1, F15) -----------------------------------------------------------------------------
-    // "More" is drawn exactly where Scale applies (dependsOn.deviceCount: Output TPS, Total TPS and Power), on every
-    // entry of the Y list, each opened from its address; where it is drawn, Scale in it is live. Nothing else on the
-    // bar moves when it comes or goes: every other control's box is the same on Output TPS as on TPS per kW.
-    if (parts.includes('more')) {
-      const ys = ['tps_kw', 'tpw', 'out', 'total', 'ttft50', 'ttft99', 'tpot50', 'tpot99', 'power', 'custom']
-      const CUSTOM_Y = 'y=custom&fy=a&p.a.RNGD.4=1e3&p.a.RTX-PRO-6000.2=1e-3'
+    // ---- entries (layout plan, task 1) ----------------------------------------------------------------------------
+    // The user's rule: nothing moves when a setting changes. Every entry of the metric list, chosen in turn, with the
+    // rack chart off and on: every control of the bar in the box it had. A control drawn in one state and not in another
+    // is Server power alone, and where it is drawn its box is the same.
+    if (parts.includes('entries')) {
       /** @type {Record<string, unknown>} */
       const seen = {}
-      /** @type {Record<string, { what: string, box: number[] }[]>} */
-      const places = {}
-      for (const y of ys) {
-        const page = await open(`#explorer?${y === 'custom' ? CUSTOM_Y : `y=${y}`}&scale=8card`)
-        const drawnMore = (await moreButton(page).count()) === 1
-        const scale = drawnMore ? (await openMore(page), await rowOf(page, 'Scale')) : undefined
-        if (drawnMore) await closeMore(page)
-        const blob = await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}'))
-        seen[y] = { more: drawnMore, scale: scale ? { value: scale.value, disabled: scale.disabled } : null, asked: blob.options?.scale, q: (await query(page)).scale }
-        if (y === 'out' || y === 'tps_kw')
-          places[y] = await bar(page).evaluate((t) =>
-            // Export is found by its words, wherever it is drawn.
-            [...t.querySelectorAll('[data-slot="select-trigger"], [role="radiogroup"], [role="switch"], label'), ...[...t.querySelectorAll('[data-slot="dropdown-menu-trigger"]')].filter((e) => e.textContent === 'Export')].map((e) => {
-              const r = e.getBoundingClientRect()
-              // Named by its part, not its words (the Y trigger shows the metric, which differs on purpose).
-              return { what: e.matches('label') ? `label ${e.textContent}` : `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`, box: [r.left, r.top, r.width, r.height] }
-            }),
-          )
+      let still = true
+      let used = true
+      for (const [w, h] of /** @type {const} */ ([[1440, 1000], [1280, 720]])) {
+        const page = await open('#explorer', w, h)
+        const read = () =>
+          bar(page).evaluate((t) => {
+            const top = t.closest('[data-slot="card"]')?.getBoundingClientRect().top ?? 0
+            return Object.fromEntries(
+              [...t.querySelectorAll('label, [data-slot="select-trigger"], [role="radiogroup"], [role="switch"], [data-slot="dropdown-menu-trigger"], [data-control="power"]')]
+                .filter((e) => !e.closest('[role="dialog"]'))
+                .map((e) => {
+                  const r = e.getBoundingClientRect()
+                  // Named by its part, not its words (the metric list shows the entry, which differs on purpose).
+                  const name = e.matches('label') ? `label ${e.textContent}` : e.matches('[data-control="power"]') ? 'Server power' : e.matches('[data-slot="dropdown-menu-trigger"]') ? `button ${e.textContent}` : `${e.getAttribute('role')} ${document.getElementById(e.getAttribute('aria-labelledby') ?? '')?.textContent ?? ''}`
+                  return [name, [r.left, r.top - top, r.width, r.height].map((v) => +v.toFixed(2))]
+                }),
+            )
+          })
+        const names = await page.evaluate(() => [...document.querySelectorAll('[role="listbox"][aria-label="Y axis · metric"] [role="option"]')].map((o) => o.textContent ?? ''))
+        /** @type {Record<string, number[]>} */
+        let first = {}
+        /** @type {string[]} */
+        const moved = []
+        /** @type {Record<string, string[]>} */
+        const power = { off: [], on: [] }
+        for (const rack of /** @type {const} */ (['off', 'on'])) {
+          if (rack === 'on') {
+            await page.getByRole('switch', { name: 'Rack chart', exact: true }).click()
+            await settle(page)
+          }
+          for (const name of names) {
+            await metricList(page).click()
+            await page.getByRole('option', { name, exact: true }).click()
+            await page.waitForTimeout(250)
+            const m = await read()
+            if (Object.keys(first).length === 0) first = m
+            // Every control but Server power is there in every state.
+            const others = Object.keys(first).filter((k) => k !== 'Server power')
+            if (others.join('|') !== Object.keys(m).filter((k) => k !== 'Server power').join('|')) moved.push(`${rack} ${name}: ${Object.keys(m).join('|')}`)
+            for (const [k, box] of Object.entries(m)) if (JSON.stringify(box) !== JSON.stringify(first[k])) moved.push(`${rack} ${name}: ${k} ${box} for ${first[k]}`)
+            if ('Server power' in m) power[rack]?.push(name)
+          }
+        }
         await page.close()
+        still &&= names.length === 13 && Object.keys(first).length === 10 && 'Server power' in first && moved.length === 0
+        used &&= power.off?.join() === 'TPS per kW' && power.on?.join() === names.join()
+        seen[w] = { entries: names, controls: first, moved, power }
       }
-      const want = new Set(['out', 'total', 'power'])
-      const rule = ys.every((y) => {
-        const v = /** @type {{ more: boolean, scale: { value: string, disabled: boolean } | null, asked: string, q: string }} */ (seen[y])
-        return v.more === want.has(y) && (!v.more || (v.scale?.value === 'Per 8-card server' && v.scale.disabled === false)) && v.asked === '8card' && v.q === '8card'
-      })
-      verdict('more "More" is drawn exactly on Output TPS, Total TPS and Power of the ten Y entries (custom included), Scale live in it; scale=8card asked and kept in the address on all ten (F15)', rule, seen)
-      const a = places.out ?? []
-      const b = places.tps_kw ?? []
-      const still = a.length === 9 && a.length === b.length && a.every((x, i) => x.what === b[i]?.what && x.box.every((v, k) => Math.abs(v - (b[i]?.box[k] ?? NaN)) <= 0.01))
-      verdict('more nothing else on the bar moves when "More" comes or goes: Y axis · metric, X axis, Y scale, Rack chart and Export in the same boxes on Output TPS and TPS per kW (0.01 px)', still, { out: a, tpsKw: b })
-      // K47 (kit 0.1.3): a press on what cannot be chosen in the menu, here the Scale group's name, keeps the menu's
-      // keys. On kit 0.1.2 it moved focus out of the menu to the page, where Esc no longer reached it, until a stand-in
-      // in view-bar.tsx kept the press from moving focus; 0.1.3's panel takes that focus itself (its tabindex -1).
-      {
-        const page = await open('#explorer?y=out')
-        await openMore(page)
-        const name = await moreMenu(page).getByText('Scale', { exact: true }).boundingBox()
-        if (name) await page.mouse.click(name.x + name.width / 2, name.y + name.height / 2)
-        await settle(page)
-        const pressed = { open: await moreOpen(page), focusInMenu: await page.evaluate(() => !!document.activeElement?.closest('[role="menu"][aria-label="More"]')) }
-        await page.keyboard.press('Escape')
-        await settle(page)
-        const escaped = { open: await moreOpen(page), focus: await page.evaluate(() => document.activeElement?.textContent ?? null) }
-        verdict('more a press on the Scale group\'s name in "More" keeps focus in the menu, and Esc then closes it with focus back on its button (K47)',
-          !!name && pressed.open && pressed.focusInMenu && !escaped.open && escaped.focus === 'More', { pressedAt: name, pressed, escaped })
-        await page.close()
-      }
+      verdict('entries no control of the bar moves or changes size over every entry of the metric list, the rack chart off and on, at 1440 and at 1280 × 720 (0 px)', still, seen)
+      verdict('entries Server power is drawn on TPS per kW, and on every entry while the rack chart is on; on no other entry with it off', used, Object.fromEntries(Object.entries(seen).map(([k, v]) => [k, /** @type {any} */ (v).power])))
     }
 
     // ---- disabled --------------------------------------------------------------------------------------------------
-    // Since feedback round 1 (F15) Scale where it does not apply is not drawn at all: no "More", no greyed group, no
-    // reason on the page (Codex #17 on the round's plan: the visibility assertion migrated, the asked value checked on
-    // its own). The asked value stays in the address and the page's facts.
     if (parts.includes('disabled')) {
-      const page = await open('#explorer?scale=8card&overlay=text')
+      const page = await open('#explorer?overlay=text')
       const { rows } = await options(page)
-      const q0 = await query(page)
-      const shown = await page.evaluate((why) => ({ more: [...document.querySelectorAll('[role="toolbar"][aria-label="Chart controls"] [data-slot="dropdown-menu-trigger"]')].some((b) => b.textContent === 'More'), menu: !!document.querySelector('[role="menu"][aria-label="More"]'), reason: (document.body.textContent ?? '').includes(why) }), SCALE_REASON)
-      const asked = await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').options?.scale)
-      // Tab along the bar: Y scale, Rack chart (a switch named by its label, F27), Export.
-      await page.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
-      /** @type {string[]} */
-      const tabs = []
-      for (let i = 0; i < 2; i++) {
-        await page.keyboard.press('Tab')
-        tabs.push(await page.evaluate(() => {
-          const a = document.activeElement
-          if (a?.getAttribute('role') === 'switch') return `switch ${(a.id && document.querySelector(`label[for="${a.id}"]`)?.textContent) || ''}`
-          const group = a?.closest('[role="radiogroup"]')
-          const name = group ? document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ?? '' : ''
-          return `${name ? `${name}: ` : ''}${a?.textContent?.trim() ?? ''}`
-        }))
-      }
       const q1 = await query(page)
       await page.close()
-      verdict('Scale where it does not apply (TPS per kW, scale=8card): no "More", no Scale row and no reason drawn; scale=8card kept in the address and the page\'s facts; Tab along the bar goes Rack chart, Export (F15)',
-        !shown.more && !shown.menu && !shown.reason && !rows.some((r) => r.label === 'Scale') && q0.scale === '8card' && q1.scale === '8card' && asked === '8card' && tabs.join(' | ') === 'switch Rack chart | Export',
-        { shown, rows: rows.map((r) => r.label), q: [q0.scale, q1.scale], asked, tabs })
       verdict('the text-only run on Text: not drawn anywhere, its asked value kept in the address',
-        !rows.some((r) => r.label === 'Text-only run') && q0.overlay === 'text' && q1.overlay === 'text', { rows: rows.map((r) => r.label), overlay: q1.overlay })
+        !rows.some((r) => r.label === 'Text-only run') && q1.overlay === 'text', { rows: rows.map((r) => r.label), overlay: q1.overlay })
     }
 
     // ---- keep ------------------------------------------------------------------------------------------------------
-    // The plan's gate for F15: scale=8card survives a metric change to one where Scale does not apply, and a reload
-    // there; back on Output TPS it is drawn per 8-card server again, Scale live in "More".
+    // A scale the address carries to a metric with no per-server entry (Codex 7): nothing scaled, the key kept. Picking a
+    // total as measured is a choice of its own, and removes it.
     if (parts.includes('keep')) {
       const page = await open('#explorer?y=out&scale=8card')
-      const pick = async (/** @type {string} */ name) => {
-        await page.getByRole('combobox', { name: 'Y axis · metric' }).click()
-        await page.getByRole('option', { name, exact: true }).click()
-        await drawn(page)
-        await settle(page)
-      }
       const look = async () => ({
         q: await query(page),
-        more: (await moreButton(page).count()) === 1,
-        asked: await page.evaluate(() => JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').options?.scale),
+        asked: await askedScale(page),
+        shown: await metricList(page).locator('[data-slot="select-value"]').textContent(),
         title: await page.evaluate(() => document.querySelectorAll('[data-facts] .ui-pareto-chart-axis-title')[1]?.textContent ?? ''),
       })
-      await pick('TPS per kW')
+      const start = await look()
+      await pickMetric(page, 'TPS per kW')
       const gone = await look()
       await page.reload()
       await drawn(page)
       await settle(page)
       const reloaded = await look()
-      await pick('Output TPS')
-      const back = { ...(await look()), row: (await openMore(page), await rowOf(page, 'Scale')) }
-      await closeMore(page)
+      await pickMetric(page, 'Output TPS')
+      const measured = await look()
       await page.close()
-      const kept = (/** @type {{ q: Record<string, string>, more: boolean, asked: string, title: string }} */ x) => x.q.scale === '8card' && (x.q.y ?? 'tps_kw') === 'tps_kw' && !x.more && x.asked === '8card' && !/8-CARD/.test(x.title)
-      verdict('keep choosing TPS per kW takes "More" away and keeps scale=8card in the address and the facts, after a reload too; Output TPS again is drawn per 8-card server, Scale live in "More"',
-        kept(gone) && kept(reloaded) && back.q.scale === '8card' && back.q.y === 'out' && back.more && back.row?.disabled === false && back.row.value === 'Per 8-card server' && / · PER 8-CARD SERVER$/.test(back.title),
-        { gone, reloaded, back })
+      const kept = (/** @type {Awaited<ReturnType<typeof look>>} */ x) => x.q.scale === '8card' && x.q.y === 'tps_kw' && x.asked === '8card' && x.shown === 'TPS per kW' && !/8-CARD/.test(x.title)
+      verdict('keep scale=8card on a metric with no per-server entry (TPS per kW) does nothing and stays in the address and the facts, after a reload too; Output TPS then picked as measured is drawn as measured and removes it',
+        start.shown === 'Output TPS · per 8-card server' && / · PER 8-CARD SERVER$/.test(start.title) && kept(gone) && kept(reloaded) &&
+          measured.q.y === 'out' && !('scale' in measured.q) && measured.asked === 'measured' && measured.shown === 'Output TPS' && !/8-CARD/.test(measured.title),
+        { start, gone, reloaded, measured })
+    }
+
+    // ---- power (layout plan, task 1) ---------------------------------------------------------------------------------
+    if (parts.includes('power')) {
+      const read = (/** @type {Page} */ page) =>
+        page.evaluate(() => {
+          const button = document.querySelector('[role="toolbar"][aria-label="Chart controls"] [data-control="power"]')
+          const panel = document.querySelector('[role="dialog"][aria-label="Server power"]')
+          const words = (/** @type {string | null | undefined} */ t) => (t ?? '').replace(/\u202F/g, ' ')
+          return {
+            said: button ? words(button.getAttribute('aria-label')) : null,
+            face: button ? words(button.querySelector('.power-control-face')?.textContent) : null,
+            rows: [...(panel?.querySelectorAll('label') ?? [])].map((l) => l.textContent),
+            line: words([...(panel?.querySelectorAll('[data-slot="field-description"]') ?? [])].map((e) => e.textContent).join(' ')),
+          }
+        })
+      const RNGD_RTX = 'RNGD 3 kW, RTX PRO 6000 6.5 kW'
+      const byLink = (/** @type {string} */ name) => readLinks(undefined, { slice: 3 }).find((x) => x.name === name)?.new ?? ''
+      /** @type {Record<string, unknown>} */
+      const seen = {}
+      let ok = true
+      for (const [hash, face, rows, line] of /** @type {const} */ ([
+        ['#explorer', RNGD_RTX, 'RNGD|RTX PRO 6000', ''],
+        ['#explorer?rackview=show&y=ttft50&rack=20', `${RNGD_RTX}, rack 20 kW`, 'RNGD|RTX PRO 6000|Rack power', ''],
+        ['#explorer?y=ttft50&table=tps_kw&kw_rngd=4.25', 'RNGD 4.25 kW, RTX PRO 6000 6.5 kW', 'RNGD|RTX PRO 6000', ''],
+        ['#explorer?view=releases', 'RNGD 3 kW', 'RNGD', ''],
+        // Runs ticked of four hardware: the two placeholder figures, and the line that says so.
+        [byLink('six runs across four hardware, vs H200'), 'RNGD 3 kW, RTX PRO 6000 6.5 kW, H100 10.2 kW, H200 10.2 kW', 'RNGD|RTX PRO 6000|H100|H200', PLACEHOLDER_LINE],
+        ['#explorer?y=ttft50&counts=best', null, '', ''],
+        ['#explorer?y=ttft50&kw_rngd=4&rack=20', null, '', ''],
+        ['#explorer?y=power&scale=8card', null, '', ''],
+      ])) {
+        const page = await open(hash)
+        const m = await read(page)
+        const q = await query(page)
+        await page.close()
+        seen[hash] = { ...m, q }
+        ok &&= m.face === face && m.said === (face === null ? null : `Server power: ${face}`) && m.rows.join('|') === rows && m.line === line && [...new URLSearchParams(hash.split('?')[1])].every(([k, v]) => q[k] === v)
+      }
+      verdict('power Server power lists the hardware drawn and says their figures, the rack only while its chart is on and the placeholder line only with an H100 or H200; drawn for the Batches metric too; not for Best per side alone or a metric that uses no power, whose figures stay in the address', ok, seen)
+
+      // A figure typed is not lost when the popover closes: Tab, Esc and a press outside each write it, with no Back step.
+      /** @type {Record<string, unknown>} */
+      const typed = {}
+      let written = true
+      const page = await open('#explorer?rackview=show')
+      const h0 = await historyLength(page)
+      for (const [how, label, key, value] of /** @type {const} */ ([['Tab', 'RNGD', 'kw_rngd', '4'], ['Escape', 'RTX PRO 6000', 'kw_rtx', '7'], ['outside', 'Rack power', 'rack', '21'], ['outside', 'RNGD', 'kw_rngd', '5.5']])) {
+        await openPower(page)
+        await page.getByRole('spinbutton', { name: label, exact: true }).click()
+        await page.keyboard.press('ControlOrMeta+a')
+        await page.keyboard.type(value)
+        if (how === 'outside') await page.locator('main h1').click()
+        else await page.keyboard.press(how)
+        await settle(page)
+        const m = { q: (await query(page))[key], open: await powerOpen(page), face: (await read(page)).face, h: (await historyLength(page)) - h0 }
+        typed[`${label} ${value}, ${how}`] = m
+        written &&= m.q === value && m.open === (how === 'Tab') && !!m.face?.includes(`${value} kW`) && m.h === 0
+      }
+      await page.close()
+      verdict('power a figure typed is written on Tab, on Esc and on a press outside, which close the popover, with no Back step, and the button then says it', written, typed)
     }
 
     // ---- log (Codex 11) --------------------------------------------------------------------------------------------
@@ -587,10 +632,11 @@ await run(async () => {
 
     // ---- narrow ----------------------------------------------------------------------------------------------------
     if (parts.includes('narrow')) {
-      const page = await open('#explorer?y=out&scale=8card', 375, 800)
+      const page = await open('#explorer?rackview=show', 375, 800)
       await bar(page).scrollIntoViewIfNeeded()
-      await openMore(page)
-      const menuShown = await moreOpen(page)
+      await openPower(page)
+      await settle(page)
+      const menuShown = await powerOpen(page)
       const r = await page.evaluate(() => ({
         width: document.documentElement.scrollWidth,
         wide: [...document.querySelectorAll('body *')]
@@ -601,9 +647,9 @@ await run(async () => {
           })
           .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`),
       }))
-      if (shots) await page.screenshot({ path: join(shots, 'more-open-375.png') })
+      if (shots) await page.screenshot({ path: join(shots, 'power-open-375.png') })
       await page.close()
-      verdict('at 375 px with "More" open, nothing is wider than the window', menuShown && r.width <= 375 && r.wide.length === 0, { menuShown, ...r })
+      verdict('at 375 px with Server power open, nothing is wider than the window', menuShown && r.width <= 375 && r.wide.length === 0, { menuShown, ...r })
     }
 
     // ---- rack (task 5) -------------------------------------------------------------------------------------------
@@ -730,34 +776,34 @@ await run(async () => {
         verdict('switch rackview=hide and an unknown value', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
       }
 
-      // Tab along the bar (Codex #7, by accessible name): Y scale's chips, Rack chart, then Export on TPS per kW and
-      // "More" on Output TPS.
+      // Tab along the bar (Codex #7, by accessible name): Y scale's chips, Rack chart, then Server power on TPS per kW and
+      // Export on Output TPS.
       try {
         /** @type {Record<string, unknown>} */
         const seen = {}
         let ok = true
-        for (const [y, next] of /** @type {const} */ ([['tps_kw', 'Export'], ['out', 'More']])) {
+        for (const [y, next] of /** @type {const} */ ([['tps_kw', /^Server power: /], ['out', /^Export$/]])) {
           const page = await open(`#explorer?y=${y}`)
           await page.getByRole('radiogroup', { name: 'Y scale', exact: true }).getByRole('radio', { name: 'Linear', exact: true }).focus()
           await page.keyboard.press('Tab')
           const one = await isFocused(sw(page))
           await page.keyboard.press('Tab')
-          const two = await isFocused(bar(page).getByRole('button', { name: next, exact: true }))
+          const two = await isFocused(bar(page).getByRole('button', { name: next }))
           await page.keyboard.press('Shift+Tab')
           const back = await isFocused(sw(page))
           await page.keyboard.press('Shift+Tab')
           const yScale = await isFocused(page.getByRole('radiogroup', { name: 'Y scale', exact: true }).getByRole('radio', { checked: true }))
           await page.close()
-          seen[y] = { rackChart: one, [next]: two, backToSwitch: back, backToYScale: yScale }
+          seen[y] = { rackChart: one, [String(next)]: two, backToSwitch: back, backToYScale: yScale }
           ok &&= one && two && back && yScale
         }
-        verdict('switch Tab along the bar goes Y scale, Rack chart, then Export (TPS per kW) or More (Output TPS), and Shift+Tab back, each found by its accessible name (Codex #7)', ok, seen)
+        verdict('switch Tab along the bar goes Y scale, Rack chart, then Server power (TPS per kW) or Export (Output TPS), and Shift+Tab back, each found by its accessible name (Codex #7)', ok, seen)
       } catch (e) {
         verdict('switch Tab along the bar', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`)
       }
 
       // Where it sits, at 1440: its label level with "Y scale"'s, its middle with the chips' middle (0.5 px); and no
-      // control on the bar moves when it flips (0.01 px), on TPS per kW and on Output TPS (with "More").
+      // control on the bar moves when it flips (0.01 px), on TPS per kW and on Output TPS.
       try {
         const boxes = (/** @type {Page} */ page) =>
           bar(page).evaluate((t) => {
@@ -769,8 +815,8 @@ await run(async () => {
             const yScaleLabel = labelOf('Y scale')
             const chips = t.querySelector(`[role="radiogroup"][aria-labelledby="${yScaleLabel?.id}"]`)
             const sw = t.querySelector('[role="switch"]')
-            const all = [...t.querySelectorAll('[data-slot="select-trigger"], [role="radiogroup"], [role="switch"], label, [data-slot="dropdown-menu-trigger"]')].map((e) => ({
-              what: e.matches('label') ? `label ${e.textContent}` : `${e.getAttribute('role') ?? e.getAttribute('data-slot')} ${e.getAttribute('aria-label') ?? (e.matches('[data-slot="dropdown-menu-trigger"]') ? e.textContent : '')}`,
+            const all = [...t.querySelectorAll('[data-slot="select-trigger"], [role="radiogroup"], [role="switch"], label, [data-slot="dropdown-menu-trigger"], [data-control="power"]')].filter((e) => !e.closest('[role="dialog"]')).map((e) => ({
+              what: e.matches('[data-control="power"]') ? 'Server power' : e.matches('label') ? `label ${e.textContent}` : `${e.getAttribute('role') ?? e.getAttribute('data-slot')} ${e.getAttribute('aria-label') ?? (e.matches('[data-slot="dropdown-menu-trigger"]') ? e.textContent : '')}`,
               box: r(e)?.box,
             }))
             return { yScaleLabel: r(yScaleLabel), rackLabel: r(labelOf('Rack chart')), chips: r(chips), sw: r(sw), all }
@@ -788,6 +834,8 @@ await run(async () => {
           await page.close()
           const level = !!off.yScaleLabel && !!off.rackLabel && Math.abs(off.yScaleLabel.top - off.rackLabel.top) <= 0.5
           const middle = !!off.chips && !!off.sw && Math.abs(off.chips.mid - off.sw.mid) <= 0.5
+          // Server power comes with the rack chart on Output TPS, on the row kept for it; it is in both on TPS per kW.
+          if (y === 'out') on.all = on.all.filter((x) => x.what !== 'Server power')
           const still = off.all.length > 0 && off.all.length === on.all.length && off.all.every((x, i) => x.what === on.all[i]?.what && (x.box ?? []).every((v, k) => Math.abs(v - (on.all[i]?.box?.[k] ?? NaN)) <= 0.01))
           seen[y] = { labelTops: [off.yScaleLabel?.top, off.rackLabel?.top], middles: [off.chips?.mid, off.sw?.mid], switchBox: off.sw?.box, still, controls: off.all.length }
           ok &&= level && middle && still
@@ -874,7 +922,8 @@ await run(async () => {
         at30.q.slo === '30' && at30.h === hS && at30.rack.facts?.slo === 30 && barsOf(at30.rack) !== barsOf(before) && at30.rack.heading === 'Users per rack at 30 tok/s per user',
         { q: at30.q, history: [hS, at30.h], before: barsOf(before), after: barsOf(at30.rack), heading: at30.rack.heading })
 
-      // Rack power typed: the bars change, a replace, and its field (always open, F11) shows it with "kW".
+      // Rack power typed: the bars change, a replace, and its field, in Server power's popover, shows it with "kW".
+      await openPower(page)
       const field = page.getByRole('spinbutton', { name: 'Rack power' })
       const fieldState = await field.evaluate((el) => ({
         disabled: /** @type {HTMLInputElement} */ (el).disabled,
@@ -920,8 +969,8 @@ await run(async () => {
       verdict('with X as Concurrency the rack column stays and the curve has no guide; on TPS / User the guide is drawn with a latency while the rack chart is on (D59), and not with it off',
         c.on && c.bars > 0 && c.guides === 0 && l.on && l.guides > 0 && lo.guides === 0, { conc: { on: c.on, bars: c.bars, guides: c.guides }, latency: l.guides, latencyOff: lo.guides })
 
-      // Keyboard: Tab from Y scale reaches the rack switch with a ring; Space turns it on (F27). In Power and cost,
-      // Tab reaches rack power after the four server power fields; typing and Enter writes it.
+      // Keyboard: Tab from Y scale reaches the rack switch with a ring; Space turns it on (F27). In Server power,
+      // Tab reaches rack power after the server power fields; typing and Enter writes it.
       const kb = await open('#explorer')
       await kb.getByRole('radiogroup', { name: 'Y scale' }).getByRole('radio', { name: 'Linear', exact: true }).focus()
       await kb.keyboard.press('Tab')
@@ -941,7 +990,8 @@ await run(async () => {
       await waitRack(kb).catch(() => {})
       await settle(kb)
       const kq = await query(kb)
-      await kb.getByRole('spinbutton', { name: 'H200' }).focus()
+      await openPower(kb)
+      await kb.getByRole('spinbutton', { name: 'RTX PRO 6000' }).focus()
       await kb.keyboard.press('Tab')
       const fieldStop = await ringOn()
       await kb.keyboard.press('ControlOrMeta+a')
@@ -950,7 +1000,7 @@ await run(async () => {
       await kb.waitForFunction(() => location.hash.includes('rack=13'), null, { timeout: 5000 }).catch(() => {})
       const kq2 = await query(kb)
       await kb.close()
-      verdict('keyboard: Tab reaches the rack switch with a visible ring and Space turns it on; Tab from H200 reaches rack power with a ring, and typing and Enter writes it',
+      verdict('keyboard: Tab reaches the rack switch with a visible ring and Space turns it on; Tab from RTX PRO 6000 reaches rack power with a ring, and typing and Enter writes it',
         rowStop.what === 'switch Rack chart' && rowStop.ring && rowStop.visible && kq.rackview === 'show' && fieldStop.what === 'spinbutton Rack power' && fieldStop.ring && kq2.rack === '13',
         { rowStop, q: kq, fieldStop, q2: kq2 })
     }
@@ -1172,14 +1222,14 @@ await run(async () => {
     // Rack power (task 13), and the SLO and the server power fields (follow-up, 14 Dec): each a kit NumberField that
     // keeps what is typed until the field is left, also across a Back.
     const DRAFTS = [
-      // Power and cost is always open (feedback round 1, F11): every field is typed into straight away.
-      { part: 'rackdraft', name: 'Codex review finding 4: … a rack power', label: 'Rack power', typed: '25', key: 'rack' },
+      // `power`: the field is in Server power's popover on the chart bar, opened first.
+      { part: 'rackdraft', name: 'Codex review finding 4: … a rack power', label: 'Rack power', typed: '25', key: 'rack', power: true, start: '#explorer?rackview=show' },
       { part: 'slodraft', name: 'follow-up 14 Dec: … the SLO', label: 'SLO · tok/s per user', typed: '35', key: 'slo' },
-      { part: 'powerdraft', name: 'follow-up 14 Dec: … RNGD’s server power', label: 'RNGD', typed: '4.5', key: 'kw_rngd' },
-      { part: 'powerdraft', name: 'follow-up 14 Dec: … RTX PRO 6000’s server power', label: 'RTX PRO 6000', typed: '7.5', key: 'kw_rtx' },
+      { part: 'powerdraft', name: 'follow-up 14 Dec: … RNGD’s server power', label: 'RNGD', typed: '4.5', key: 'kw_rngd', power: true },
+      { part: 'powerdraft', name: 'follow-up 14 Dec: … RTX PRO 6000’s server power', label: 'RTX PRO 6000', typed: '7.5', key: 'kw_rtx', power: true },
     ]
     for (const d of DRAFTS.filter((x) => parts.includes(x.part))) {
-      const page = await open('#explorer')
+      const page = await open(d.start ?? '#explorer')
       const start = await page.evaluate(() => location.hash)
       const s0 = JSON.parse((await page.locator('[data-resolved]').getAttribute('data-resolved')) ?? '{}')
       const other = s0.shapes.find((/** @type {string} */ x) => x !== s0.shape)
@@ -1190,6 +1240,7 @@ await run(async () => {
       await settle(page)
       const shaped = await page.evaluate(() => location.hash)
       const h1 = await historyLength(page)
+      if (d.power) await openPower(page)
       const field = page.getByRole('spinbutton', { name: d.label, exact: true })
       await field.click()
       await page.keyboard.press('ControlOrMeta+a')
@@ -1207,6 +1258,7 @@ await run(async () => {
       await settle(page)
       const forward = { hash: await page.evaluate(() => location.hash), h: await historyLength(page) }
       // The same field typed and left on its own entry is written there (the fix must not stop a plain edit).
+      if (d.power) await openPower(page)
       await field.click()
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.type(d.typed)
@@ -1302,14 +1354,14 @@ await run(async () => {
     const chip = (/** @type {Page} */ page, /** @type {string} */ group, /** @type {string} */ name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true })
 
     if (parts.includes('persist')) {
-      // The options and rack power, on Image + text with Y as Output TPS (so Scale and the text-only run both apply).
+      // The options and rack power, on Image + text with Y as Output TPS.
       const page = await open('#explorer?task=image-text&model=s4-image&y=out')
       const h0 = await historyLength(page)
       await chip(page, 'Y scale', 'Log').click()
       await settle(page)
       await page.getByRole('switch', { name: 'Rack chart', exact: true }).click()
       await settle(page)
-      await pickScale(page, 'Per 8-card server')
+      await pickMetric(page, 'Output TPS · per 8-card server')
       // The kit's Select closes on a scroll that moves its trigger (K27): scrolled into view first, opened again if shut.
       const overlay = page.getByRole('combobox', { name: 'Text-only run' })
       const option = page.getByRole('listbox', { name: 'Text-only run' }).getByRole('option', { name: 'Same text length', exact: true })
@@ -1321,6 +1373,7 @@ await run(async () => {
       }
       await option.click()
       await settle(page)
+      await openPower(page)
       const rack = page.getByRole('spinbutton', { name: 'Rack power' })
       await rack.fill('20')
       await rack.press('Enter')
@@ -1332,14 +1385,15 @@ await run(async () => {
       await drawn(page)
       await settle(page)
       const rows = Object.fromEntries((await options(page)).rows.map((r) => [r.label, r.value]))
-      const after = { q: await query(page), rows, yScale: await page.evaluate(() => JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').yScale), rackShown: (await page.locator('[data-rack]').count()) === 1 }
+      const after = { q: await query(page), rows, yScale: await page.evaluate(() => JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').yScale), rackShown: (await page.locator('[data-rack]').count()) === 1, metric: await metricList(page).locator('[data-slot="select-value"]').textContent() }
+      await openPower(page)
       const rackValue = await rack.inputValue()
       await page.close()
       const want = { yscale: 'log', rackview: 'show', scale: '8card', overlay: 'text', rack: '20' }
       const okOptions = h1 === h0 && Object.entries(want).every(([k, v]) => q1[k] === v && after.q[k] === v) &&
-        rows['Y scale'] === 'Log' && rows['Rack chart'] === 'On' && rows['Scale'] === 'Per 8-card server' && rows['Text-only run'] === 'Same text length' &&
+        rows['Y scale'] === 'Log' && rows['Rack chart'] === 'On' && after.metric === 'Output TPS · per 8-card server' && rows['Text-only run'] === 'Same text length' &&
         after.yScale === 'log' && after.rackShown && rackValue === '20'
-      verdict('persist the four options and rack power, set from the page: no Back step; after a reload each shows as set and is in the address', okOptions, { history: [h0, h1], q: q1, after, rackValue })
+      verdict('persist the options, Output TPS per 8-card server and rack power, set from the page: no Back step; after a reload each shows as set and is in the address', okOptions, { history: [h0, h1], q: q1, after, rackValue })
 
       // The formula's Name, Formula and a parameter.
       const f = await open('#explorer?y=custom&p.a.RNGD.4=3&p.a.RTX-PRO-6000.2=6.5')
@@ -1368,7 +1422,7 @@ await run(async () => {
         { history: [g0, g1], q: fq, shown })
     }
 
-    // One address with the rack chart on and the formula panel shown, Image + text so every option row applies but Scale.
+    // One address with the rack chart on and the formula panel shown, Image + text so every option row applies.
     const ALL = '#explorer?task=image-text&model=s4-image&y=custom&fname=Tokens+per+dollar&fy=out+*+a&p.a.RNGD.4=2&p.a.RTX-PRO-6000.4=1&rackview=show'
 
     if (parts.includes('allnarrow')) {
@@ -1412,8 +1466,8 @@ await run(async () => {
       }
       await page.close()
       // In this order, each with a ring.
-      // A custom Y: Scale does not apply, so the chart bar has no "More" (feedback round 1, F15).
-      const want = [/^combobox Text-only run/, /Rack power$/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^switch Rack chart$/, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
+      // The rack chart is on, so Server power is drawn on a custom Y too.
+      const want = [/^combobox Text-only run/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^switch Rack chart$/, /^button Server power: /, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
         // The Batches bar (B2 task 8, L15; Codex #21): the table follows the custom Y, so no chip is pressed and the
         // first chip takes the group's stop; "More" names the custom metric; then "Export CSV" at the bar's end.
         /^radio Metric: TPS per kW$/, /^button (Metric: )?Tokens per dollar$/, /^button Export CSV$/]
@@ -1428,21 +1482,22 @@ await run(async () => {
           at++
         }
       }
-      const scaleReached = stops.some((st) => /^(radio|menuitemradio) (Scale: )?(As measured|Per 8-card server)$/.test(st.what) || /^button More$/.test(st.what))
-      verdict('keyorder Tab from the text-only run reaches it, rack power, the bar\'s Y axis · metric, X axis, Y scale, Rack chart and Export (no "More" on a custom Y, F15; Scale never a stop), the formula\'s Name, Formula and a parameter, then the Batches bar\'s first chip, More (named for the custom metric) and Export CSV, in order, each with a ring', at === want.length && !scaleReached, { reached, scaleReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
+      const powerReached = stops.some((st) => /^input (RNGD|RTX PRO 6000|Rack power)$/.test(st.what))
+      verdict('keyorder Tab from the text-only run reaches it, the bar\'s Y axis · metric, X axis, Y scale, Rack chart, Server power (closed: its fields are no stops) and Export, the formula\'s Name, Formula and a parameter, then the Batches bar\'s first chip, More (named for the custom metric) and Export CSV, in order, each with a ring', at === want.length && !powerReached, { reached, powerReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
     }
 
     // ---- pictures (not checks) -------------------------------------------------------------------------------------
     if (shots) {
-      // The chart card's head with "More" open, as the reader sees it.
+      // The chart card's head with Server power open, as the reader sees it.
       const head = async (/** @type {string} */ hash, /** @type {string} */ file) => {
         const page = await open(hash, 1440, 1000, 2)
-        await openMore(page)
+        await openPower(page)
+        await settle(page)
         await page.screenshot({ path: join(shots, file), clip: /** @type {any} */ (await page.locator('[data-facts]').locator('xpath=ancestor::*[@data-slot="card"][1]').boundingBox()) })
         await page.close()
       }
-      await head('#explorer?y=power', 'more-open-power-1440.png')
-      await head('#explorer?y=out&scale=8card', 'more-open-out-scaled-1440.png')
+      await head('#explorer', 'power-open-1440.png')
+      await head('#explorer?y=out&scale=8card&rackview=show', 'power-open-rack-1440.png')
       const page = await open('#explorer?yscale=log', 1440, 1000)
       await page.screenshot({ path: join(shots, 'page-log-tps-kw-1440.png') })
       await page.close()

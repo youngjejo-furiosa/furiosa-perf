@@ -1,6 +1,6 @@
 /* Server power's rows (feedback round 1, F11): one label column, so every field starts at the same place (the kit's
  * field-rows pattern), as wide as Compare's count rows, so the column's labels line up from group to group. The set of
- * rows (the server rows, and Explorer's rack power row after them) and the notes under it are one stack at the kit's
+ * rows (the server rows, and Explorer's rack power row after them) and the line under it are one stack at the kit's
  * 16 px between rows (--ui-space-4, the FieldGroup's own gap), so the rack power row sits as one more row of the set.
  * No rule aims at a kit class. */
 .server-power-fields {

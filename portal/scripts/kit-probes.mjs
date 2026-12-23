@@ -20,7 +20,7 @@
 //                                               they fail by design)
 //   node scripts/kit-probes.mjs --only ring     only the probes named, comma-separated
 import { partsAsked } from './gate-lib.mjs'
-import { explorerApp, launch, printVerdict, run } from './harness.mjs'
+import { explorerApp, launch, openPower, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -63,9 +63,11 @@ async function main() {
       ['Rack power', '1e2', 'rack', '100', 'K41'],
       ['RNGD', '6,5', 'kw_rngd', '6.5', 'K55'],
     ])) {
-      const page = await open('#explorer')
+      // Both fields are in Server power's popover on the chart bar, rack power while the rack chart is on.
+      const page = await open('#explorer?rackview=show')
       await drawn(page)
       const before = await page.evaluate(() => location.hash)
+      await openPower(page)
       const field = page.getByRole('spinbutton', { name: label, exact: true })
       await field.fill(typed)
       await field.press('Enter')

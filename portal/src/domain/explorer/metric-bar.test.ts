@@ -1,11 +1,11 @@
 // The chart bar's contents (slice 8, the seam for round 4): metricBar is what ChartBar draws, so round 4 changes the
-// bar in one place. On Text and Image + text it holds what the bar held before: the Y list by group, the X chips and
-// the bar's option rows from options.ts.
+// bar in one place. On Text and Image + text: the one Metric list, its totals each with a per-server entry beside it
+// (layout plan, task 1), the X chips and the bar's option rows from options.ts.
 import { describe, expect, it } from 'vitest'
 import type { Featured, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/explorer-scenario.sample.json'
-import { AXES, isYChoice, metricGroups, METRICS } from '../metrics'
-import { barRows, metricBar } from './metric-bar'
+import { AXES, metricGroups } from '../metrics'
+import { barRows, metricBar, metricPatch } from './metric-bar'
 import { chartOptions } from './options'
 import { readExplorer, resolveScenario } from './state'
 import { readPooling, resolvePooling } from '../pooling/state'
@@ -15,23 +15,30 @@ const FEATURED = sample.featured as Featured
 const scenario = (settings: Record<string, string>) => resolveScenario(INDEX, FEATURED, readExplorer(settings), settings)
 
 describe('metricBar on Text', () => {
-  it('the metric: "Y axis · metric", the Y shown, and every Y choice once, grouped with a heading where the bar draws one', () => {
+  it('the metric: "Y axis · metric", every Y choice in its group under a heading, each total followed by itself per 8-card server; "Cost (TCO) or custom…" last, with no heading', () => {
     const bar = metricBar(scenario({ y: 'ttft99' }))
     expect(bar.metric.label).toBe('Y axis · metric')
     expect(bar.metric.value).toBe('ttft99')
-    expect(bar.metric.groups.map((g) => g.heading)).toEqual(['Efficiency', 'Throughput', 'Latency', undefined, undefined])
-    expect(bar.metric.groups.map((g) => g.single === true)).toEqual([false, false, false, true, false])
-    expect(bar.metric.groups.map((g) => g.choices.map((c) => c.label))).toEqual([
-      ['TPS per kW', 'Output TPS / W'],
-      ['Output TPS', 'Total TPS'],
-      ['TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99'],
-      ['Power'],
-      ['Cost (TCO) or custom…'],
+    expect(bar.metric.groups.map((g) => [g.heading, g.choices.map((c) => c.label)])).toEqual([
+      ['Efficiency', ['TPS per kW', 'Output TPS / W']],
+      ['Throughput', ['Output TPS', 'Output TPS · per 8-card server', 'Total TPS', 'Total TPS · per 8-card server']],
+      ['Latency', ['TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99']],
+      ['Power', ['Power', 'Power · per 8-card server']],
+      [undefined, ['Cost (TCO) or custom…']],
     ])
     const values = bar.metric.groups.flatMap((g) => g.choices.map((c) => c.value))
-    expect(values).toEqual(metricGroups().flatMap((g) => g.metrics.map((m) => m.id)))
-    expect([...values].sort()).toEqual(METRICS.filter((m) => isYChoice(m.id)).map((m) => m.id).sort())
+    expect(values.filter((v) => !v.includes('@'))).toEqual(metricGroups().flatMap((g) => g.metrics.map((m) => m.id)))
+    expect(values.filter((v) => v.includes('@'))).toEqual(['out@8card', 'total@8card', 'power@8card'])
+    expect(new Set(values).size).toBe(values.length)
     expect(metricBar(scenario({ y: 'custom' })).metric.value).toBe('custom')
+  })
+  it('the entry shown: a total the address scales is its per-server entry; a scale left on another metric changes nothing', () => {
+    for (const y of ['out', 'total', 'power']) {
+      expect(metricBar(scenario({ y, scale: '8card' })).metric.value).toBe(`${y}@8card`)
+      expect(metricBar(scenario({ y })).metric.value).toBe(y)
+      expect(metricBar(scenario({ y, scale: 'nonsense' })).metric.value).toBe(y)
+    }
+    for (const y of ['tps_kw', 'ttft50', 'custom']) expect(metricBar(scenario({ y, scale: '8card' })).metric.value).toBe(y)
   })
 
   it('X: "X axis", the axis shown, both axes and both apply', () => {
@@ -44,22 +51,45 @@ describe('metricBar on Text', () => {
     }
   })
 
-  it('the rows: Y scale, the rack chart and Scale, as options.ts gives them; the text-only run is Compare’s', () => {
+  it('the rows: Y scale and the rack chart, as options.ts gives them; the text-only run is Compare’s', () => {
     for (const settings of [{}, { task: 'image-text' }, { y: 'out', scale: '8card' }, { rackview: 'show', yscale: 'log' }] as Record<string, string>[]) {
       const s = scenario(settings)
-      expect(metricBar(s).rows, JSON.stringify(settings)).toEqual(chartOptions(s).slice(0, 3))
-      expect(barRows(s), JSON.stringify(settings)).toEqual(chartOptions(s).slice(0, 3))
+      expect(metricBar(s).rows, JSON.stringify(settings)).toEqual(chartOptions(s).slice(0, 2))
+      expect(barRows(s).map((r) => [r.key, r.applies, r.reason]), JSON.stringify(settings)).toEqual([['yscale', true, undefined], ['rackview', true, undefined]])
     }
   })
+})
 
-  it('a row that does not apply carries its reason; one that applies carries none', () => {
-    const scale = metricBar(scenario({ y: 'tps_kw', scale: '8card' })).rows.find((r) => r.key === 'scale')
-    expect(scale).toMatchObject({ applies: false, value: '8card', reason: 'Does not apply: used with Output TPS, Total TPS and Power' })
-    for (const y of METRICS.filter((m) => isYChoice(m.id)).map((m) => m.id))
-      for (const task of ['text', 'image-text'])
-        for (const r of metricBar(scenario({ y, task })).rows) {
-          expect(typeof r.reason === 'string' && r.reason.length > 0, `${task} ${y} ${r.key}`).toBe(!r.applies)
-        }
+describe('metricPatch: what an entry of the list writes', () => {
+  const patch = (settings: Record<string, string>, choice: string) => metricPatch(scenario(settings), choice)
+  it('a metric with no scaled entry writes y alone, so a scale in the address stays for the next total', () => {
+    expect(patch({}, 'ttft50')).toEqual({ y: 'ttft50' })
+    expect(patch({ y: 'out', scale: '8card' }, 'ttft50')).toEqual({ y: 'ttft50' })
+    expect(patch({}, 'custom')).toEqual({ y: 'custom' })
+  })
+  it('a per-server entry writes its metric and the scale; the total as measured clears the scale', () => {
+    for (const y of ['out', 'total', 'power']) {
+      expect(patch({}, `${y}@8card`)).toEqual({ y, scale: '8card' })
+      expect(patch({ y }, `${y}@8card`)).toEqual({ y, scale: '8card' })
+      expect(patch({ y, scale: '8card' }, y)).toEqual({ y, scale: null })
+      expect(patch({ scale: '8card' }, y)).toEqual({ y, scale: null })
+    }
+  })
+  it('the entry shown, an entry the list lacks and an unknown one write nothing', () => {
+    expect(patch({}, 'tps_kw')).toBeUndefined()
+    expect(patch({ y: 'out' }, 'out')).toBeUndefined()
+    expect(patch({ y: 'out', scale: '8card' }, 'out@8card')).toBeUndefined()
+    for (const c of ['nope', '', 'ttft50@8card', 'tps_kw@8card', 'custom@8card', 'out@', 'out@measured', '@8card']) expect(patch({}, c), c).toBeUndefined()
+  })
+  it('every entry of the list, chosen from any other, is the entry then shown', () => {
+    const all = metricBar(scenario({})).metric.groups.flatMap((g) => g.choices.map((c) => c.value))
+    for (const from of all)
+      for (const to of all) {
+        const start = (from === 'tps_kw' ? {} : metricPatch(scenario({}), from)) as Record<string, string>
+        const p = metricPatch(scenario(start), to)
+        if (from === to) expect(p, from).toBeUndefined()
+        else expect(metricBar(scenario(Object.fromEntries(Object.entries({ ...start, ...p }).filter(([, v]) => v !== null)) as Record<string, string>)).metric.value, `${from} to ${to}`).toBe(to)
+      }
   })
 })
 

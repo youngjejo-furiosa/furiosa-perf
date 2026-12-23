@@ -174,6 +174,7 @@ export function resolvePooling(index: SiteIndex, asked: PoolingAsked): PoolingSc
     gone,
     lead: undefined,
     reference: undefined,
+    referenceNamed: false,
     referenceChoices: [],
     newestOnly,
   }

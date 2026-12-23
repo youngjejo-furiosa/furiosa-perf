@@ -1,5 +1,6 @@
 // The power of an 8-card server and of a rack, which the efficiency metrics divide by.
 import type { Patch, RawSettings } from '../settings/types'
+import { NARROW_NBSP } from './format'
 import { family, type Family } from './platforms'
 
 export type PowerFamily = 'rngd' | 'rtx' | 'h100' | 'h200'
@@ -37,7 +38,7 @@ export function rackPower(settings: RawSettings): number {
   return o > 0 ? o : RACK_KW
 }
 
-// The families Power and cost lists, in the old order; H100 and H200 are placeholder figures (common.js:144).
+// The families with a server power to set, in the old order; H100 and H200 are placeholder figures (common.js:144).
 export const POWER_FAMILIES: readonly PowerFamily[] = ['rngd', 'rtx', 'h100', 'h200']
 const PLACEHOLDER: ReadonlySet<PowerFamily> = new Set(['h100', 'h200'])
 
@@ -46,7 +47,7 @@ export interface PowerFigures {
   rack: number
 }
 
-// What Power and cost shows: each family's server power and the rack power, read from the address by the old rules.
+// Every figure in use: each family's server power and the rack power, read from the address by the old rules.
 export function powerFigures(settings: RawSettings): PowerFigures {
   return {
     server: POWER_FAMILIES.map((f) => ({
@@ -106,5 +107,50 @@ export function powerCard(families: readonly PowerFamily[], settings: RawSetting
       const fig = figures.find((x) => x.family === f)
       return { family: f, name: FAMILY_NAME[f], kw: fig?.kw ?? SERVER_KW[f], placeholder: fig?.placeholder ?? false }
     }),
+  }
+}
+
+// ---- Explorer's "Server power" control on the chart bar (layout plan, task 1) ----------------------------------------
+// One button whose face says the figures in use, and a popover that edits them. Drawn only where the page uses server
+// power (explorer/setting-use.ts), for the hardware drawn; rack power is in it only while the rack chart is on.
+
+export interface PowerControl {
+  fields: readonly PowerField[]
+  // The rack's figure, while the rack chart uses it.
+  rack: number | undefined
+  // The button's words after its name: "RNGD 3 kW, RTX PRO 6000 6.5 kW, rack 15 kW".
+  face: string
+  // The face with the rack in it, whether or not it is used: the button keeps this width, so it holds still when the
+  // rack chart is switched.
+  widest: string
+  // What assistive technology reads on the button.
+  said: string
+  // Which figures are placeholders, where one is listed.
+  note: string | undefined
+}
+
+// The families of the hardware drawn, each once, in the old order. Hardware of no known family has no figure to set.
+export function powerFamilies(hw: readonly string[]): PowerFamily[] {
+  const drawn = new Set<Family>(hw.map(family))
+  return POWER_FAMILIES.filter((f) => drawn.has(f))
+}
+
+// A figure as JavaScript writes it, every digit kept (the field shows the same), held to its unit.
+const kwText = (kw: number) => `${kw}${NARROW_NBSP}kW`
+const PLACEHOLDER_NOTE = `H100 and H200 are placeholder figures (${kwText(SERVER_KW.h100)}, an HGX server) until there is an official one.`
+
+export function powerControl(families: readonly PowerFamily[], rackUsed: boolean, figures: PowerFigures): PowerControl | undefined {
+  const fields = figures.server.filter((f) => families.includes(f.family))
+  if (!fields.length && !rackUsed) return undefined
+  const servers = fields.map((f) => `${f.name} ${kwText(f.kw)}`)
+  const widest = [...servers, `rack ${kwText(figures.rack)}`].join(', ')
+  const face = rackUsed ? widest : servers.join(', ')
+  return {
+    fields,
+    rack: rackUsed ? figures.rack : undefined,
+    face,
+    widest,
+    said: `Server power: ${face}`,
+    note: fields.some((f) => f.placeholder) ? PLACEHOLDER_NOTE : undefined,
   }
 }

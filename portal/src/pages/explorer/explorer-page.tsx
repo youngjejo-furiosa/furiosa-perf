@@ -1,6 +1,6 @@
-// Explorer (slice 2): the page layout and the control column's four groups: Model and scenario (task 5), Compare,
-// Chart, and Power and cost (task 6); in the main column the curve of the runs drawn (task 7) under its three basis
-// lines (task 8), then Batches (task 9): its metric chips, the table, the selected batch and "copy all metrics". Which
+// Explorer (slice 2): the page layout and the control column's two groups, Model and scenario (task 5) and Compare; in
+// the main column the chart bar (chart-bar.tsx), which holds Server power where it is used (layout plan, task 1), then
+// the curve of the runs drawn (task 7) under its three basis lines (task 8), then Batches (task 9): its metric chips, the table, the selected batch and "copy all metrics". Which
 // runs are drawn comes from one resolver, whatever the view (shown.ts, D33; slice 3 task 3). Pick runs… (slice 3 task
 // 7) adds its run list under the chosen row and, above the chart, the warning for ticked runs that cannot be drawn.
 // The run drawer (task 9) opens from a run's name in header line 2 or a Batches column head, and is in the address
@@ -11,6 +11,7 @@ import { useToast } from '@furiosa-ai/ui-kit/components'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { keptRuns, useFeatured, useIndex, useRunsKeeping, type KeptRuns, type Loadable, type LoadedRun } from '../../data'
 import type { Point, RunSummary, SiteIndex } from '../../data/types'
+import { PowerControl } from '../../blocks/power-control'
 import { typedHere } from '../../blocks/typed-number-field'
 import { buildBasis, type Basis } from '../../domain/explorer/basis'
 import { compareOf, countPatch, shortcutPatch, swapPatch, swapsOf, withSwaps, type CompareModel, type Side, type Swaps } from '../../domain/explorer/compare'
@@ -20,7 +21,7 @@ import type { ReleaseChanges } from '../../domain/explorer/releases'
 import { buildRack, type RackModel } from '../../domain/explorer/rack'
 import { buildSeries, colourNote, figureOnChart, viewCallout, type ChangeFacts, type ExplorerSeries, type SeriesIdentity } from '../../domain/explorer/series'
 import { imageTokenMap, textOnlyNote, textOnlyRuns } from '../../domain/explorer/image-text'
-import { metricBar } from '../../domain/explorer/metric-bar'
+import { metricBar, metricPatch } from '../../domain/explorer/metric-bar'
 import { exactLink, newestPatch, referencePatch, tickPatch, type RunPick } from '../../domain/explorer/run-list'
 import { buildRunDrawer, drawerRunNames, type RunDrawerModel } from '../../domain/explorer/run-drawer'
 import { resolveShown, shownChanges, shownMultiple, shownPoints, viewPatch, type ShownRuns } from '../../domain/explorer/shown'
@@ -32,12 +33,12 @@ import { everUndrawn, NOT_DRAWN, poolMix, undrawnRuns } from '../../domain/pooli
 import { poolDrawer } from '../../domain/pooling/drawer'
 import { poolFileName, poolFiles } from '../../domain/pooling/export'
 import { limitPatch, poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingKey, type PoolingView } from '../../domain/pooling/state'
-import { AXES, isYChoice, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
+import { AXES, type MetricContext, type MetricDef, type MetricId } from '../../domain/metrics'
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
 import { taskName, TASKS, type TaskId } from '../../domain/scenario'
 import { POOL_SEPARATOR } from '../../domain/separator'
-import { FAMILY_NAME, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
+import { FAMILY_NAME, powerControl, powerFamilies, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, OnePage, PageEmpty, PageFailed, PageLoading, Panel, SidePage } from '../../shell'
 import { BatchesPanel } from './batches-panel'
@@ -49,7 +50,6 @@ import { useExport, type Notice } from './use-export'
 import { FormulaPanel } from './formula-panel'
 import { CompareGroup } from './compare-group'
 import { ModelScenarioGroup } from './model-scenario-group'
-import { PowerCostGroup } from './power-cost-group'
 import { RunDrawer } from './run-drawer'
 import { TextOnlyRun, textOnlyRow } from './text-only-run'
 import { GoneRuns, RunList } from './run-list'
@@ -149,18 +149,26 @@ function facts(s: ExplorerScenario, shown: ShownRuns | undefined) {
   }
 }
 
-// The three groups of the control column, always, in this order (structure doc; the Chart group became the chart
-// bar, chart controls placement, option A, 14 Dec). All three are always open: nothing folds (feedback round 1, F11;
-// designer, 15 Dec: "I don't understand why Power and Cost panel should be a dropdown").
+// The two groups of the control column, always, in this order (structure doc; the Chart group became the chart bar,
+// chart controls placement, option A, 14 Dec; Power and cost became Server power on that bar, layout plan, task 1).
+// Both are always open: nothing folds (feedback round 1, F11).
 export const GROUPS = [
   { id: 'model', title: 'Model and scenario' },
   { id: 'compare', title: 'Compare' },
 ] as const
-export const POWER = { id: 'power', title: 'Power and cost' } as const
+
+// The hardware the page draws, for Server power's rows: the runs drawn, or while Best per side waits for its scores the
+// runs it chooses from.
+function hardwareDrawn(s: ExplorerScenario, shown: ShownRuns | undefined): string[] {
+  if (shown === undefined) return []
+  const runs = shown.pending ? s.runs.filter((r) => shown.toLoad.includes(r.id)) : shown.runs
+  return runs.map((r) => r.hw)
+}
 
 // What each control writes to the address (D17): a view, Model, Shape, a count and a count shortcut add a history
-// entry, so Back undoes them; Task, SLO, both axes, the Batches metric and server power replace the address. Choosing what is already
-// shown writes nothing. An SLO that is not above zero, or an emptied field, removes the key, so the default shows
+// entry, so Back undoes them; Task, SLO, both axes, the Batches metric and server power replace the address. The model,
+// shape, reference or count already shown, picked, is written with a replace until the address names it (shownPick);
+// any other choice already shown writes nothing. An SLO that is not above zero, or an emptied field, removes the key, so the default shows
 // (explorer.js:260); server power likewise (common.js:466). Clicking the active count shortcut changes nothing and
 // the shortcut stays on (decision 8, Codex 17).
 export interface Change {
@@ -174,10 +182,10 @@ export const CHANGES = {
   // view=runs, so a view opened by inference from an old link's ticks stays Pick runs… (Codex 3).
   task: (task: TaskId, s: ExplorerScenario): Change => ({ patch: { task, on: null, vs: null, ...keepRuns(s) }, history: 'replace' }),
   model: (model: string, s: ExplorerScenario): Change | undefined =>
-    model === s.model ? undefined : { patch: { model, on: null, vs: null, ...keepRuns(s) }, history: 'push' },
+    model === s.model ? shownPick(s.named.model, { model }) : { patch: { model, on: null, vs: null, ...keepRuns(s) }, history: 'push' },
   // A shape keeps the ticks (D41); a ticked run with no results at the new shape is named by the warning (D43).
   shape: (scen: string, s: ExplorerScenario): Change | undefined =>
-    scen === s.shape ? undefined : { patch: { scen, ...keepRuns(s) }, history: 'push' },
+    scen === s.shape ? shownPick(s.named.shape, { scen }) : { patch: { scen, ...keepRuns(s) }, history: 'push' },
   slo: (slo: number | null, _s: ExplorerScenario): Change => ({
     patch: { slo: slo !== null && slo > 0 ? slo : null },
     history: 'replace',
@@ -187,16 +195,26 @@ export const CHANGES = {
   view: (view: ViewId, shown: ShownRuns): Change | undefined => pushed(viewPatch(view, shown)),
   // Pick runs… (D35): a tick or untick and the reference add an entry, so Back undoes each; "Newest only" replaces.
   tick: (pick: RunPick, runId: string, ticked: boolean): Change | undefined => pushed(tickPatch(pick, runId, ticked)),
-  reference: (pick: RunPick, runId: string): Change | undefined => pushed(referencePatch(pick, runId)),
+  reference: (pick: RunPick, runId: string): Change | undefined => {
+    const patch = referencePatch(pick, runId)
+    return patch === undefined ? undefined : { patch, history: runId === (pick.reference?.id ?? '') ? 'replace' : 'push' }
+  },
   newest: (pick: RunPick, on: boolean): Change | undefined => {
     const patch = newestPatch(pick, on)
     return patch === undefined ? undefined : { patch, history: 'replace' }
   },
   shortcut: (clicked: string, c: CompareModel): Change | undefined => pushed(shortcutPatch(c.shortcut, clicked)),
-  count: (side: Side, clicked: string, c: CompareModel): Change | undefined => pushed(countPatch(c, side, clicked)),
+  count: (side: Side, clicked: string, c: CompareModel): Change | undefined => {
+    const patch = countPatch(c, side, clicked)
+    const shown = c.rows.find((r) => r.side === side)?.picked
+    return patch === undefined ? undefined : { patch, history: Number(clicked) === shown ? 'replace' : 'push' }
+  },
   // "Cost (TCO) or custom…" is a Y as any other (slice 4 task 7): it draws the address's formula and opens its panel.
-  y: (y: string, s: ExplorerScenario): Change | undefined =>
-    y === s.y.id || !isYChoice(y) ? undefined : { patch: { y }, history: 'replace' },
+  // An entry of the metric list: a metric, or a total per 8-card server (metric-bar.ts).
+  y: (choice: string, s: ExplorerScenario): Change | undefined => {
+    const patch = metricPatch(s, choice)
+    return patch === undefined ? undefined : { patch, history: 'replace' }
+  },
   x: (x: string, s: ExplorerScenario): Change | undefined =>
     x === s.x || !Object.hasOwn(AXES, x) ? undefined : { patch: { x }, history: 'replace' },
   // The Batches metric, as the old `table` key (explorer.js:411-414). Picking the chart's own metric while the table
@@ -235,6 +253,10 @@ export const CHANGES = {
 export function metricContext(settings: RawSettings, s: ExplorerScenario | undefined): MetricContext {
   return { serverPower: serverPower(settings), scale: s?.scale ?? 'measured' }
 }
+// What is shown, picked: written until the address names it, so it stays when another choice would change the default (the
+// user's rule, 23 Dec: a reader's pick always wins; Embedding and Rerank's rule is poolingPatch). It replaces: nothing
+// on the page changes, so it is no Back step, and no tick is removed.
+const shownPick = (named: boolean, patch: Patch): Change | undefined => (named ? undefined : { patch, history: 'replace' })
 const keepRuns = (s: ExplorerScenario): Patch => (s.view === 'runs' ? { view: 'runs' } : {})
 
 // The run drawer in the address (D34, D35, D45). Opening it adds an entry carrying the mark, so Back closes it and
@@ -530,10 +552,15 @@ function Resolved({
       onCopyLink={() => void exporting.copyLink()}
     />
   )
-  // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title; the
-  // Export menu at its end (D71).
-  const chartBar = (end?: React.ReactNode) => <ChartBar bar={metricBar(pooling ?? s)} onMetric={onY} onX={onX} onOption={onOption} onLimit={onLimit} at={at} end={end} />
+  // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title; Server
+  // power on it where the page uses it (layout plan, task 1); the Export menu at its end (D71). A figure not drawn keeps
+  // its value in the address.
   const use = settingUse(pooling ?? s)
+  const powerModel = use.serverPower ? powerControl(powerFamilies(hardwareDrawn(s, shown)), use.rackPower, power) : undefined
+  const powerButton = powerModel && <PowerControl control={powerModel} at={at} onPower={onPower} onRack={onRack} />
+  const chartBar = (end?: React.ReactNode) => (
+    <ChartBar bar={metricBar(pooling ?? s)} onMetric={onY} onX={onX} onOption={onOption} onLimit={onLimit} at={at} power={powerButton} end={end} />
+  )
   const textOnly = pooling === undefined ? textOnlyRow(s) : undefined
   const runList = pick && (
     <RunList pick={pick} identities={identities} exactHref={exactHref} onTick={onTick} onReference={onReference} onNewestOnly={onNewestOnly} />
@@ -555,13 +582,10 @@ function Resolved({
         at={at}
       />
     )
-  // Power and cost is not drawn while neither figure is used (D168): its values stay in the address.
-  const powerUsed = use.serverPower.applies || use.rackPower.applies
   const controls = (
     <ControlGroups
       label="Controls"
-      groups={[
-        ...GROUPS.map((g) => ({
+      groups={GROUPS.map((g) => ({
         ...g,
         children: {
           model: modelGroup,
@@ -579,10 +603,7 @@ function Resolved({
             />
           ),
         }[g.id],
-        })),
-        // Power and cost, last, always open (F11): the server rows and rack power as one set of rows, each with "kW".
-        ...(powerUsed ? [{ ...POWER, children: <PowerCostGroup power={power} use={use} onPower={onPower} at={at} onRack={onRack} /> }] : []),
-      ]}
+      }))}
     />
   )
   return (
@@ -955,8 +976,7 @@ function ShownBatches({
 }
 
 // Bound to the address and the data. On an old #embed link a Task choice also leaves the alias, so it survives a
-// reload (Codex 15, settings/old-links.ts). Whether Power and cost is open is kept for the visit, not in the address
-// (D27).
+// reload (Codex 15, settings/old-links.ts).
 export function ExplorerPage(): React.JSX.Element {
   const route = useRoute()
   const index = useIndex()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OLD } from './explorer-samples.testing'
 import { oldViewer } from './old-viewer.testing'
-import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerCard, powerFigures, powerPatch, rackPatch, rackPower, serverPower } from './server-power'
+import { FAMILY_NAME, POWER_FAMILIES, RACK_KW, SERVER_KW, powerCard, powerControl, powerFamilies, powerFigures, powerPatch, rackPatch, rackPower, serverPower, type PowerFamily } from './server-power'
 
 const OLDV = oldViewer()
 const HW = ['RNGD', 'RTX-PRO-6000', 'H100-80GB-HBM3', 'H200', 'MI300X', '']
@@ -43,7 +43,7 @@ describe('rack power (explorer.js:453, common.js:203; Codex 11)', () => {
   })
 })
 
-describe('the Power and cost figures (structure doc; Codex 11)', () => {
+describe('every figure in use (structure doc; Codex 11)', () => {
   it('one server figure per family, in the old order, with H100 and H200 the placeholder ones', () => {
     expect(POWER_FAMILIES).toEqual(['rngd', 'rtx', 'h100', 'h200'])
     const f = powerFigures({})
@@ -122,5 +122,43 @@ describe('powerCard: the server power card over the families the caller names', 
   it('each figure is the one the page computes with (powerFigures): zero, text or below zero keep the default', () => {
     for (const v of ['0', '-1', 'abc', '']) expect(powerCard(['rngd'], { kw_rngd: v })?.fields[0]?.kw).toBe(3)
     expect(powerCard(['rngd'], { kw_rngd: '4.25' })?.fields[0]?.kw).toBe(4.25)
+  })
+})
+
+// Explorer's Server power control on the chart bar (layout plan, task 1): what its trigger says, what its popover holds.
+describe('powerControl', () => {
+  const N = '\u202F'
+  const control = (families: PowerFamily[], rack: boolean, settings: Record<string, string> = {}) => powerControl(families, rack, powerFigures(settings))
+  it('the face: each family listed with its figure, in the old order, then the rack while the rack chart uses it', () => {
+    expect(control(['rtx', 'rngd'], false)?.face).toBe(`RNGD 3${N}kW, RTX PRO 6000 6.5${N}kW`)
+    expect(control(['rngd', 'rtx'], true, { kw_rngd: '4.25', rack: '20' })?.face).toBe(`RNGD 4.25${N}kW, RTX PRO 6000 6.5${N}kW, rack 20${N}kW`)
+    expect(control([], true)?.face).toBe(`rack 15${N}kW`)
+  })
+  it('the widest face, which the trigger keeps room for: with the rack, whether or not it is used', () => {
+    for (const rack of [false, true]) expect(control(['rngd'], rack)?.widest).toBe(`RNGD 3${N}kW, rack 15${N}kW`)
+  })
+  it('spoken: its name, then the face', () => {
+    expect(control(['rngd'], false)?.said).toBe(`Server power: RNGD 3${N}kW`)
+  })
+  it('the popover: a field per family listed, and rack power only while it is used', () => {
+    const c = control(['rngd', 'h100'], true, { kw_h100: '9', rack: '12' })
+    expect(c?.fields.map((f) => [f.family, f.name, f.kw])).toEqual([['rngd', 'RNGD', 3], ['h100', 'H100', 9]])
+    expect(c?.rack).toBe(12)
+    expect(control(['rngd'], false, { rack: '12' })?.rack).toBeUndefined()
+  })
+  it('the placeholder note only where H100 or H200 is listed', () => {
+    const note = `H100 and H200 are placeholder figures (10.2${N}kW, an HGX server) until there is an official one.`
+    expect(control(['rngd', 'rtx'], true)?.note).toBeUndefined()
+    for (const f of ['h100', 'h200'] as const) expect(control(['rngd', f], false)?.note).toBe(note)
+  })
+  it('nothing to list: no control', () => {
+    expect(control([], false)).toBeUndefined()
+  })
+})
+
+describe('powerFamilies: the families of the hardware drawn', () => {
+  it('each once, in the old order; hardware of no known family has no figure to set', () => {
+    expect(powerFamilies(['RTX-PRO-6000', 'RNGD', 'RNGD', 'H200', 'MI300X'])).toEqual(['rngd', 'rtx', 'h200'])
+    expect(powerFamilies([])).toEqual([])
   })
 })

@@ -184,6 +184,11 @@ export interface ExplorerScenario {
    */
   asked: { yscale: YScale; scale: Scale; rackview: RackView; overlay: OverlayMode }
   /**
+   * Whether the address names the model and the shape shown. One it does not name is the page's default, so it may
+   * change with another choice; picking it writes it (the user's rule, 23 Dec: a reader's pick always wins).
+   */
+  named: { model: boolean; shape: boolean }
+  /**
    * Custom Y (D63-D65; slice 4 task 7): the formula, its name and its parameters, while Y is custom; then `y` is its
    * metric (customMetric). Undefined for any other Y.
    */
@@ -288,6 +293,7 @@ export function resolveScenario(index: SiteIndex, featured: Featured, asked: Exp
     rack: asked.rackview === 'show',
     overlay: task === 'image-text' ? (asked.overlay ?? 'total') : 'off',
     asked: { yscale: asked.yscale ?? 'linear', scale: asked.scale ?? 'measured', rackview: asked.rackview ?? 'hide', overlay: asked.overlay ?? 'total' },
+    named: { model: model !== undefined && model === asked.model, shape: shape !== undefined && shape === asked.scen },
     custom,
     metrics,
     runs,
