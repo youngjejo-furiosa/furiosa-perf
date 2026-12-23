@@ -94,7 +94,7 @@ function Group({ group, base, identities, undrawn, onTick }: { group: RunGroup; 
       }}
     >
       <CollapsibleTrigger>
-        {/* One child: the trigger spaces its children apart, and the words are one line ("RNGD · 4 runs"). */}
+        {/* One child: the trigger spaces its children apart, and the words are one line ("RNGD, 4 runs"). */}
         <span>
           <span id={hwId}>{group.name}</span>
           {group.label.slice(group.name.length)}

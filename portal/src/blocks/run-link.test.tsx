@@ -22,9 +22,9 @@ describe('RunLink', () => {
   })
   it('passes its name and its click through', () => {
     let clicked = 0
-    const el = RunLink({ href: '#x', 'aria-label': 'RNGD ×4 · furiosa-llm 2026.4.0', onClick: () => clicked++, children: 'RNGD ×4' })
+    const el = RunLink({ href: '#x', 'aria-label': 'RNGD ×4, furiosa-llm 2026.4.0', onClick: () => clicked++, children: 'RNGD ×4' })
     const html = renderToStaticMarkup(el)
-    expect(tag(html)).toContain('aria-label="RNGD ×4 · furiosa-llm 2026.4.0"')
+    expect(tag(html)).toContain('aria-label="RNGD ×4, furiosa-llm 2026.4.0"')
     const props = el.props as { onClick?: (e: unknown) => void }
     props.onClick?.({})
     expect(clicked).toBe(1)

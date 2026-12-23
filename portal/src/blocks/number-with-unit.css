@@ -1,0 +1,15 @@
+/* The field takes the row's room, its unit its own width, in the quiet small type of Server power's "kW". */
+.number-with-unit {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.number-with-unit > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+.number-with-unit-unit {
+  flex: none;
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+}

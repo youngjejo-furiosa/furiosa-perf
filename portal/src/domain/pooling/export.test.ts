@@ -88,7 +88,7 @@ describe('the picture’s words: the head, the conditions, the lines under the c
   it('the shared-colour sentence without the read-out a file does not have; the overlap sentence as on the page', () => {
     const { f } = files({ r4: file({ conc: 1 }, { conc: 4 }), r8: file({ conc: 1 }, { conc: 4 }), r2: file({ conc: 1 }, { conc: 4 }) })
     expect(f.picture.text.notes).toEqual([
-      'RNGD ×2, 2026.4.0 and RNGD ×8, 2026.5.0 are drawn in the same colour. The chart has two shades for each hardware.',
+      'RNGD ×2, 2026.4.0, and RNGD ×8, 2026.5.0, are drawn in the same colour. The chart has two shades for each hardware.',
       'RNGD ×2, RNGD ×4 and RNGD ×8 have the same values here, so their lines overlap.',
     ])
   })

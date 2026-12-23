@@ -51,7 +51,7 @@ describe('SummaryView: the page in layout B2', () => {
   it('the column holds what is compared: RNGD, Compare with, Devices; Task, Shape, the SLO; then server power', () => {
     const column = html.split('<div class="side-page-main">')[0] ?? ''
     // The last two are the server power fields, in their card, always open (F11).
-    expect(labels(column)).toEqual(['RNGD', 'Compare with', 'Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD', 'RTX PRO 6000'])
+    expect(labels(column)).toEqual(['RNGD', 'Compare with', 'Devices', 'Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'RNGD', 'RTX PRO 6000'])
   })
   it('Metric and Models are on the panel\'s bar, a toolbar first in the panel; no Show while Models is Featured (F17)', () => {
     const bar = barOf(html)
@@ -109,7 +109,7 @@ describe('SummaryView: the page in layout B2', () => {
     const top = draw({ show: '10' })
     const s10 = scenario({ show: '10' })
     const r10 = rank(s10, new Map(s10.toLoad.map((id) => [id, sampleFile(id)])))
-    expect(r10?.more?.text).toMatch(/^Show (top 20|all \d+) · \d+ more$/)
+    expect(r10?.more?.text).toMatch(/^Show (top 20|all \d+), \d+ more$/)
     expect(main(top)).toContain('summary-more')
     expect(text(main(top))).toContain(r10?.more?.text)
   })
@@ -151,14 +151,14 @@ describe('SummaryView: the page in layout B2', () => {
 describe('controls come and go with the metric (D99)', () => {
   it('rack: SLO and Rack power; server power', () => {
     const html = draw({ metric: 'rack' })
-    expect(labels(html)).toContain('Rack power · kW')
-    expect(labels(html)).toContain('SLO · tok/s per user')
+    expect(labels(html)).toContain('Rack power')
+    expect(labels(html)).toContain('SLO (tok/s per user)')
     expect(text(html)).toContain('Server power')
   })
   it('Output TPS: neither SLO, nor Rack power, nor server power', () => {
     const html = draw({ metric: 'tps' })
-    expect(labels(html)).not.toContain('SLO · tok/s per user')
-    expect(labels(html)).not.toContain('Rack power · kW')
+    expect(labels(html)).not.toContain('SLO (tok/s per user)')
+    expect(labels(html)).not.toContain('Rack power')
     expect(text(html)).not.toContain('Server power')
   })
 })
@@ -235,7 +235,7 @@ describe("D101's states", () => {
     expect(text(main(html))).toContain('No RNGD points for this task and ISL/OSL.')
     expect([...main(html).matchAll(/class="[^"]*summary-more/g)].length).toBe(1)
     expect(text(main(html))).toContain('Show all models')
-    expect(text(main(html))).not.toMatch(/Show all 1 · 1 more/)
+    expect(text(main(html))).not.toMatch(/Show all 1, 1 more/)
     expect(facts(html).more).toEqual({ value: 'all', text: 'Show all models' })
     // The Featured line says why: none of the featured models is among those ranked.
     expect(text(main(html))).toContain('0 featured models of 1 ranked.')

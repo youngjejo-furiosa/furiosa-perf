@@ -6,14 +6,15 @@
 // (the Y metric) and, under the chart, a caption written here from the same parts: what was compared, then line 3.
 import type { RunSummary } from '../../data/types'
 import type { CustomY, ParameterRow } from '../custom-y'
-import { shapeLabel } from '../../data/shapes'
+import { shapeLabel, shapePhrase } from '../../data/shapes'
 import { metricLabel, metricPhrase, type MetricContext, type MetricDef } from '../metrics'
 import { backendLabel, family } from '../platforms'
 import { FAMILY_NAME } from '../server-power'
 import { TASKS, type TaskId } from '../scenario'
-import { multipleText, type Multiple } from '../slo'
+import { ITEM_SEPARATOR } from '../separator'
+import { multipleText, PER_USER, type Multiple } from '../slo'
 import { changeText, type Change, type ReleaseChanges } from './releases'
-import { distinctNames, hardwareLabel, nameParts, runName, runShortName, variantShort, type NamePart } from './series'
+import { closed, distinctNames, hardwareLabel, nameList, nameParts, NAME_SEPARATOR, runName, runShortName, variantShort, type NamePart } from './series'
 
 // What the view compares (D33): one kind per view, "vs RTX PRO 6000" (task 3), Across releases (task 4) and Pick runs…
 // (task 6).
@@ -83,7 +84,14 @@ export type BasisPart =
   // "2.0×", with its unrounded value (decision 2: one decimal, as the arrow).
   | { kind: 'multiple'; text: string; value: number }
 
+// Line 1's items, in order: the model, the task and the shape. Whatever keeps an item whole reads them from here, never by
+// splitting the line, since an item can hold a comma of its own ("ISL 512, 1 text / request").
+export interface ShownLine {
+  readonly items: readonly string[]
+}
+
 export interface Basis {
+  shown: ShownLine
   // What every export repeats.
   lines: readonly [readonly BasisPart[], readonly BasisPart[], readonly BasisPart[]]
   // The caption under the chart on the screen (B2 L11): what was compared (line 2's runs and sentences, the figure
@@ -101,8 +109,6 @@ interface Compared {
 }
 const same = (parts: BasisPart[]): Compared => ({ line: parts, caption: parts })
 
-// The SLO's unit, as the SLO field names it (model-scenario-group.tsx).
-export const PER_USER = 'tok/s per user'
 // Per 8-card server (D56): said whenever the scale is on, whether or not the counts differ, in place of the sentence
 // that totals at different counts are as measured.
 export const SCALED_SENTENCE = 'Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).'
@@ -164,11 +170,11 @@ export function dayList(days: readonly Day[]): string {
 
 const text = (t: string): BasisPart => ({ kind: 'text', text: t })
 
-// Line 1: model · task · shape, the shape as the Shape control names it.
-function shown(i: BasisInput): BasisPart[] {
+// Line 1: "gemma-4-31B-it-FP8-block, Text, 1024/1024", the shape as the Shape control names it.
+function shown(i: BasisInput): ShownLine {
   const task = TASKS.find((t) => t.id === i.task)?.label
   const shape = i.shape === undefined || i.task === undefined ? undefined : shapeLabel(i.shape, i.task)
-  return [text([i.model, task, shape].filter((x) => x !== undefined && x !== '').join(' · '))]
+  return { items: [i.model, task, shape].filter((x): x is string => x !== undefined && x !== '') }
 }
 
 // A run's name in a sentence: told apart from the other runs drawn (D47; Codex 15), "RNGD ×4" where it is unique.
@@ -190,11 +196,11 @@ function comparison(i: BasisInput): Compared {
   const named = sentenceNames(i.runs)
   const runs: BasisPart[] = []
   i.runs.forEach((r, n) => {
-    if (n > 0) runs.push(text(n === 1 ? ' vs ' : ', '))
-    // "RNGD ×4 (×8 not measured) · furiosa-llm 2026.4.0": a swapped count is said with its run (designer, 13 Dec).
+    if (n > 0) runs.push(text(n === 1 ? ' vs ' : NAME_SEPARATOR))
+    // "RNGD ×4 (×8 not measured), furiosa-llm 2026.4.0": a swapped count is said with its run (designer, 13 Dec).
     const asked = c.asked?.[r.id]
     const swap = asked === undefined ? '' : ` (×${asked} not measured)`
-    runs.push({ kind: 'run', runId: r.id, text: `${runShortName(r)}${swap} · ${backendLabel(r.backend)} ${r.ver}` })
+    runs.push({ kind: 'run', runId: r.id, text: `${runShortName(r)}${swap}, ${backendLabel(r.backend)} ${r.ver}` })
   })
   const m = c.multiple
   const phrase = metricPhrase(i.y, i.ctx)
@@ -220,7 +226,7 @@ type RunsCompare = Extract<BasisCompare, { view: 'runs' }>
 // was measured all the same: the formula does not read, or a parameter of the run has none. Otherwise, or when it has
 // every parameter, it was not measured at the SLO.
 function whyNone(i: BasisInput, run: RunSummary, name: string): string {
-  return customGap(i, run, name) ?? `${name} was not measured at ${i.slo} ${PER_USER}`
+  return customGap(i, run, name) ?? `${closed(name)} was not measured at ${i.slo} ${PER_USER}`
 }
 function customGap(i: BasisInput, run: RunSummary, name: string): string | undefined {
   const c = i.custom?.custom
@@ -228,7 +234,7 @@ function customGap(i: BasisInput, run: RunSummary, name: string): string | undef
   if (c.error !== undefined) return 'the formula is not valid'
   const missing = c.params.filter((p) => c.param(p, run) === undefined)
   if (!missing.length) return undefined
-  return `${name} has no value for ${missing.length > 1 ? 'parameters' : 'parameter'} ${list(missing, 'and')}`
+  return `${closed(name)} has no value for ${missing.length > 1 ? 'parameters' : 'parameter'} ${list(missing, 'and')}`
 }
 
 // The sentences after a multiple, as "vs RTX PRO 6000" writes them: why there is none (the run not measured at the SLO,
@@ -246,9 +252,10 @@ function multipleSentences(i: BasisInput, m: Multiple | undefined, lead: RunSumm
 }
 
 // Line 2 of Pick runs… (the plan's wording, task 6):
-// - the lead and its reference alone: as the default view's line 2, "RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 ·
+// - the lead and its reference alone: as the default view's line 2, "RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2,
 //   vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user";
-// - more runs: every run, each with its backend and version and what tells it from the others (D47), then the multiple
+// - more runs: every run, each with its backend and version and what tells it from the others (D47), ";" between two
+//   since a name holds commas, then the multiple
 //   as a sentence, "RNGD ×4 against H200 ×1 → 1.6× the tokens per second per kW at 20 tok/s per user.";
 // - no reference: the runs alone (question 6); nothing ticked: "No run ticked."
 // Why there is no multiple, and that device counts differ, follow as in "vs RTX PRO 6000".
@@ -264,7 +271,7 @@ function runsComparison(i: BasisInput, c: RunsCompare): Compared {
   const pair = runs.length === 2 && c.lead !== undefined && c.against !== undefined && runs[0] === c.lead && runs[1] === c.against
   const names: BasisPart[] = []
   runs.forEach((r, k) => {
-    if (k > 0) names.push(text(pair ? ' vs ' : ', '))
+    if (k > 0) names.push(text(pair ? ' vs ' : NAME_SEPARATOR))
     names.push(full(r, k))
   })
   const m = c.multiple
@@ -282,8 +289,8 @@ function runsComparison(i: BasisInput, c: RunsCompare): Compared {
     }
     const lead = named(c.lead as RunSummary)
     const against = named(c.against as RunSummary)
-    const line = [...names, text(`. ${lead} against ${against} → `), multiple, text(`${at}.`), ...after(' ')]
-    return { line, caption: i.figureOnChart ? [...names, text(`. The multiple on the chart compares ${lead} with ${against}.`), ...after(' ')] : line }
+    const line = [...names, text(`. ${closed(lead)} against ${closed(against)} → `), multiple, text(`${at}.`), ...after(' ')]
+    return { line, caption: i.figureOnChart ? [...names, text(`. The multiple on the chart compares ${closed(lead)} with ${against}.`), ...after(' ')] : line }
   }
   return same([...names, ...after('. ')])
 }
@@ -307,7 +314,7 @@ const andList = (xs: readonly string[]) => list(xs, 'and')
 //   figures it has (two decimals, question 2), each version a link to its run;
 // - a figure missing because a release was not measured at the SLO: "No change figure: 2026.3.0 was not measured at
 //   20 tok/s per user." when there is no figure at all, else "No change from 2026.3.0: it was not measured at …";
-// - one release: "RNGD ×8 · furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.";
+// - one release: "RNGD ×8, furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.";
 // - no RNGD run: as "vs" says it. No figure and no sentence for a metric with no multiple, an older value that is not
 //   above zero (explorer.js:400), or while a file is on its way.
 // The caption (B2 L11): the same, its figures kept (the chart shows none here, D38), without the metric's words the
@@ -321,7 +328,7 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): Compared {
   const scaled = i.ctx.scale === '8card' && i.y.dependsOn.deviceCount ? ` ${SCALED_SENTENCE}` : ''
   if (runs.length === 1) {
     return same([
-      { kind: 'run', runId: newest.id, text: `${runShortName(newest)} · ${backendLabel(newest.backend)} ${newest.ver}` },
+      { kind: 'run', runId: newest.id, text: `${runShortName(newest)}, ${backendLabel(newest.backend)} ${newest.ver}` },
       text(`, the only release with a run at ×${count} for this model and shape.${scaled}`),
     ])
   }
@@ -370,13 +377,13 @@ function releasesComparison(i: BasisInput, c: ReleasesCompare): Compared {
 }
 
 // The releases of the task with no run at the count, for line 3 (question 4): up to three named, newest first, then
-// "and N earlier releases". "no ×4 run of this model on 2026.5.0b0".
+// "and N earlier releases". "No ×4 run of this model on 2026.5.0b0".
 function missingText(count: number, missing: readonly string[]): string | undefined {
   if (!missing.length) return undefined
   const named = missing.slice(0, 3)
   const rest = missing.length - named.length
   const items = rest ? [...named, `${rest} earlier ${rest === 1 ? 'release' : 'releases'}`] : named
-  return `no ×${count} run of this model on ${andList(items)}`
+  return `No ×${count} run of this model on ${andList(items)}`
 }
 
 const dayKey = (d: Day) => d.year * 10000 + MONTHS.indexOf(d.month) * 100 + d.day
@@ -391,8 +398,8 @@ function daySpan(days: readonly Day[]): string {
   return `${a.day} ${a.month}${a.year === b.year ? '' : ` ${a.year}`} to ${b.day} ${b.month} ${b.year}`
 }
 
-// Line 3: when the runs were measured (UTC days, in run order; a run with no readable date named), "data as of" the
-// index's stamp, and the server power of each family shown when the metric divides by it, by its family's name, as
+// Line 3, a sentence each: when the runs were measured (UTC days, in run order; a run with no readable date named), "Data
+// as of" the index's stamp, and the server power of each family shown when the metric divides by it, by its family's name, as
 // Server power names it (explorer.js:445; D48).
 function facts(i: BasisInput): BasisPart[] {
   const out: string[] = []
@@ -405,25 +412,24 @@ function facts(i: BasisInput): BasisPart[] {
   const releases = i.compare.view === 'releases' ? i.compare : undefined
   const days = releases ? daySpan(dated) : dayList(dated)
   if (dated.length) {
-    out.push(`${dated.length > 1 ? 'Runs' : 'Run'} measured ${days}${undated.length ? `; no date recorded for ${list(undated, 'or')}` : ''}`)
-  } else if (undated.length) out.push(`No date recorded for ${list(undated, 'or')}`)
+    out.push(`${dated.length > 1 ? 'Runs' : 'Run'} measured ${days}`)
+  }
+  if (undated.length) out.push(`No date recorded for ${nameList(undated, 'or')}`)
   const asOf = measuredDay(i.generated)
-  if (asOf) out.push(`data as of ${asOf.day} ${asOf.month} ${asOf.year}`)
+  if (asOf) out.push(`Data as of ${asOf.day} ${asOf.month} ${asOf.year}`)
   // With one release drawn, line 2 already says it is the only one, so line 3 names no release with none (portal-orch,
   // 13 Dec: say it once).
   const missing = releases?.count === undefined || i.runs.length < 2 ? undefined : missingText(releases.count, releases.missing)
   if (missing) out.push(missing)
   // Image + text (D67): what the server prepended for the image, for each run drawn that recorded it, so a forwarded
-  // chart says it; a changed image setting changes it. A run with no counter is not named. A name that carries a
-  // changed option ends in a figure of its own ("max_soft_tokens=560"), so a colon parts it from the count: "RNGD ×4 ·
-  // max_soft_tokens=560: 560" (portal-orch, task 9).
-  const parts = nameParts(i.runs)
-  const tokens = i.runs.flatMap((r, k) => {
+  // chart says it; a changed image setting changes it. A run with no counter is not named. Where a name holds a
+  // comma ("RNGD ×4, max_soft_tokens=560"), a colon parts each from its count and ";" one run from the next.
+  const tokens = i.runs.flatMap((r) => {
     const v = i.imageTokens?.get(r.id)
-    const option = !!r.variant && !!parts[k]?.has('variant')
-    return v === undefined ? [] : [`${named(r)}${option ? ':' : ''} ${v}`]
+    return v === undefined ? [] : [{ name: named(r), v }]
   })
-  if (tokens.length) out.push(`image tokens per request: ${tokens.join(', ')}`)
+  const apart = tokens.some((t) => t.name.includes(','))
+  if (tokens.length) out.push(`Image tokens per request: ${tokens.map((t) => `${t.name}${apart ? ':' : ''} ${t.v}`).join(apart ? NAME_SEPARATOR : ', ')}`)
   // A custom Y (D64, D70): what it is, so a forwarded chart says what its Y means.
   if (i.custom) out.push(...customText(i.custom.custom, i.custom.rows))
   // The server power, where the metric divides by it or the rack chart reads it (D70). A hardware of no known family
@@ -432,10 +438,10 @@ function facts(i: BasisInput): BasisPart[] {
   // difference in parity. In the CSV, also where the table's metric divides by it (portal-orch, 14 Dec).
   if (i.y.dependsOn.serverPower || i.table?.dependsOn.serverPower || i.rack) {
     const kw = powerList(i)
-    if (kw) out.push(`server power: ${kw}`)
+    if (kw) out.push(`Server power: ${kw}`)
   }
-  if (i.rack) out.push(`rack power: ${i.rack.rackKw} kW`)
-  return [text(out.join(' · '))]
+  if (i.rack) out.push(`Rack power: ${i.rack.rackKw} kW`)
+  return out.length ? [text(out.map((x) => `${x}.`).join(' '))] : []
 }
 
 // The server power of each family drawn, in run order, each family once: "RNGD 3 kW, RTX PRO 6000 6.5 kW"; undefined
@@ -456,8 +462,8 @@ function powerList(i: BasisInput): string | undefined {
 // whole (explorer.js:444-446, :483-484, :519), so the note is never empty, one sentence a line, in the portal's names:
 // - what is drawn: "gemma-4-31B-it-FP8-block, 1024/1024 ISL/OSL.";
 // - the runs drawn, in chart order, each as the old list named it: hardware and count (and layout), backend and
-//   version, a changed server option, and on Image + text its image tokens: "RNGD ×4 · furiosa-llm 2026.4.0 · 280
-//   image tokens, RTX PRO 6000 ×2 · vLLM 0.12.0.";
+//   version, a changed server option, and on Image + text its image tokens: "RNGD ×4, furiosa-llm 2026.4.0, 280
+//   image tokens; RTX PRO 6000 ×2, vLLM 0.12.0.";
 // - where Y divides by the server power: "Per-device throughput scaled to 8-card server power: RNGD 3 kW, …" (as line
 //   3 names the families, kw_other's hardware too; left out where no run drawn has a power);
 // - where Scale is on: the scaling sentence line 2 says (SCALED_SENTENCE);
@@ -466,14 +472,14 @@ function powerList(i: BasisInput): string | undefined {
 // the old page on every Explorer link (explorer-parity.mjs), after the renamings of method-words.testing.ts.
 export function methodLines(i: BasisInput): string[] {
   if (i.model === undefined || i.shape === undefined || i.task === undefined) return []
-  const out = [`${i.model}, ${shapeLabel(i.shape, i.task)} ISL/OSL.`]
+  const out = [`${i.model}, ${shapePhrase(i.shape, i.task)}.`]
   const name = (r: RunSummary) => {
     const tokens = i.imageTokens?.get(r.id)
-    return [`${runShortName(r)} · ${backendLabel(r.backend)} ${r.ver}`, r.variant ? variantShort(r.variant) : '', tokens === undefined ? '' : `${tokens} image tokens`]
+    return [runShortName(r), `${backendLabel(r.backend)} ${r.ver}`, r.variant ? variantShort(r.variant) : '', tokens === undefined ? '' : `${tokens} image tokens`]
       .filter((x) => x !== '')
-      .join(' · ')
+      .join(ITEM_SEPARATOR)
   }
-  if (i.runs.length) out.push(`${i.runs.map(name).join(', ')}.`)
+  if (i.runs.length) out.push(`${i.runs.map(name).join(NAME_SEPARATOR)}.`)
   const kw = i.y.dependsOn.serverPower ? powerList(i) : undefined
   if (kw) out.push(`Per-device throughput scaled to 8-card server power: ${kw}.`)
   if (i.ctx.scale === '8card' && i.y.dependsOn.deviceCount) out.push(SCALED_SENTENCE)
@@ -481,22 +487,25 @@ export function methodLines(i: BasisInput): string[] {
   return out
 }
 
-// "y = out / n * 8 / a", then one part per parameter with each row's value as the address holds it, "a: RNGD ×4 3,
-// RTX PRO 6000 ×2 6.5", "empty" where a row has none (the runs it leaves out). A formula that does not read: the old
+// "Formula: y = out / n * 8 / a", then one sentence per parameter with each row's value as the address holds it,
+// "Parameter a: RNGD ×4 3, RTX PRO 6000 ×2 6.5", "empty" where a row has none (the runs it leaves out). A formula that
+// does not read: the old
 // message after it.
 function customText(custom: CustomY, rows: readonly ParameterRow[]): string[] {
-  if (custom.error !== undefined) return [`y = ${custom.formula}`, `not valid: ${custom.error}`]
+  const formula = `Formula: y = ${custom.formula}`
+  if (custom.error !== undefined) return [formula, `Not valid: ${custom.error}`]
   const params = custom.params.map((param, k) => {
     const values = rows.map((r) => `${r.label} ${r.cells[k]?.text || 'empty'}`)
-    return `${param}: ${values.join(', ')}`
+    return `Parameter ${param}: ${values.join(', ')}`
   })
-  return [`y = ${custom.formula}`, ...(rows.length ? params : [])]
+  return [formula, ...(rows.length ? params : [])]
 }
 
 export function buildBasis(input: BasisInput): Basis {
   const compared = comparison(input)
   const three = facts(input)
-  return { lines: [shown(input), compared.line, three], caption: [compared.caption, three], method: methodLines(input) }
+  const first = shown(input)
+  return { shown: first, lines: [[text(first.items.join(ITEM_SEPARATOR))], compared.line, three], caption: [compared.caption, three], method: methodLines(input) }
 }
 
 // The same three lines as plain text, for a file or a paste.

@@ -645,7 +645,7 @@ export function captionWords(parts, numberShown, view) {
     if (p.kind === 'text' && p.text.endsWith(' → ')) {
       const t = p.text.slice(0, -' → '.length)
       const m = /^\. (.+) against (.+)$/.exec(t)
-      out += m ? `. The multiple on the chart compares ${m[1]} with ${m[2]}` : t
+      out += m ? `. The multiple on the chart compares ${m[1]} with ${m[2]?.replace(/,$/, '')}` : t
       skipping = true
       continue
     }
@@ -655,8 +655,8 @@ export function captionWords(parts, numberShown, view) {
 }
 
 /**
- * Line 1 as this check works it out from what the page resolved (the plan's Codex review, #5): model · task · shape,
- * the task by its chip's name and an image shape as the Shape control names it ("768/1024 · 512² image").
+ * Line 1 as this check works it out from what the page resolved (the plan's Codex review, #5): model, task, shape,
+ * the task by its chip's name and an image shape as the Shape control names it ("768/1024 with a 512² image").
  * @param {{ model?: string, task?: string, shape?: string }} r
  */
 export function lineOneOf(r) {
@@ -665,9 +665,9 @@ export function lineOneOf(r) {
   if (shape !== undefined) {
     const [pair = '', img = ''] = shape.split('#')[0]?.split('@') ?? []
     const m = /^(\d+)x(\d+)$/.exec(img)
-    shape = img ? `${pair} · ${m ? (m[1] === m[2] ? `${m[1]}²` : `${m[1]}×${m[2]}`) : img} image` : pair
+    shape = img ? `${pair} with a ${m ? (m[1] === m[2] ? `${m[1]}²` : `${m[1]}×${m[2]}`) : img} image` : pair
   }
-  return [r.model, task, shape].filter((x) => x !== undefined && x !== '').join(' · ')
+  return [r.model, task, shape].filter((x) => x !== undefined && x !== '').join(', ')
 }
 
 /**
@@ -694,7 +694,8 @@ const runOfHref = (href) => {
   return q.get('drawer') ?? q.get('id')
 }
 
-const SCALED = ' · per 8-card server'
+// In a scaled total's title, before its unit where it writes one: "Power per 8-card server (W)".
+const SCALED = ' per 8-card server'
 
 /**
  * What the page draws that is not the blob's, one entry per fault: empty when the head is the chart's Y axis title over
@@ -713,8 +714,8 @@ export function basisDiffers(blob, drawn) {
   // The head (L10): the title, as the chart's Y axis writes it, and line 1 under it; nothing else, no link, no figure.
   const title = drawn.title
   if (!title || (drawn.yAxisTitle !== null && kitCase(title, drawn.yLog) !== drawn.yAxisTitle)) say('title', title, `the Y axis's ${JSON.stringify(drawn.yAxisTitle)}`)
-  else if (drawn.resolved.scale === '8card' && !title.endsWith(SCALED)) say('title', title, `a title ending "${SCALED}" (the page scales)`)
-  else if (drawn.resolved.scale !== '8card' && title.endsWith(SCALED)) say('title', title, 'no per 8-card server (the page does not scale)')
+  else if (drawn.resolved.scale === '8card' && !title.includes(SCALED)) say('title', title, `a title with "${SCALED}" (the page scales)`)
+  else if (drawn.resolved.scale !== '8card' && title.includes(SCALED)) say('title', title, 'no per 8-card server (the page does not scale)')
   if (plainSpaces(drawn.lines[0] ?? '') !== blob.lines[0]) say('line 1 under the title', drawn.lines[0] ?? null, blob.lines[0])
   const one = lineOneOf(drawn.resolved)
   if (one !== blob.lines[0]) out.push(`line 1, as worked out from the address: ${JSON.stringify(one)}, the blob's ${JSON.stringify(blob.lines[0])}`)
@@ -1366,4 +1367,27 @@ export async function openPower(page) {
   const button = page.locator('[role="toolbar"][aria-label="Chart controls"] [data-control="power"]')
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
   await page.getByRole('dialog', { name: 'Server power' }).waitFor({ state: 'visible', timeout: 5000 })
+}
+
+/**
+ * In the page: every "·" a reader sees or hears (the designer, 22 Dec; layout plan task 2): the title, each text, each
+ * spoken name, description and tooltip, each field's value, and what a style writes. Each as "where: words".
+ * @returns {string[]}
+ */
+export function dotsInPage() {
+  /** @type {Set<string>} */
+  const dots = new Set()
+  const say = (/** @type {string} */ where, /** @type {string | null | undefined} */ words) => {
+    if (words && /[·•∙⋅‧・]/.test(words)) dots.add(`${where}: ${words.trim().slice(0, 120)}`)
+  }
+  say('the page title', document.title)
+  for (const e of document.body.querySelectorAll('*')) {
+    if (e.matches('script, style')) continue
+    const tag = e.tagName.toLowerCase()
+    for (const n of e.childNodes) if (n.nodeType === 3) say(`${tag} text`, n.textContent)
+    for (const a of e.attributes) if (/^(aria-(?!labelledby|describedby|controls|owns)|title$|alt$|placeholder$|value$|label$)/.test(a.name)) say(`${tag} ${a.name}`, a.value)
+    if (e instanceof HTMLInputElement) say('input value', e.value)
+    for (const part of ['::before', '::after']) say(`${tag} ${part}`, getComputedStyle(e, part).content)
+  }
+  return [...dots]
 }

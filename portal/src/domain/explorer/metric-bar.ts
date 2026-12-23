@@ -5,7 +5,6 @@
 import type { Patch } from '../../settings/types'
 import { AXES, findMetric, isYChoice, metricGroups, metricLabel, type AxisId } from '../metrics'
 import { isPooling, type PoolingScenario } from '../pooling/state'
-import { POOL_SEPARATOR, type Separator } from '../separator'
 import { chartOptions, type OptionKey, type OptionRow } from './options'
 import type { ExplorerScenario } from './state'
 
@@ -37,8 +36,8 @@ export function barRows(s: ExplorerScenario): OptionRow[] {
   return chartOptions(s).filter((r) => BAR_KEYS.has(r.key))
 }
 
-// Under 'comma', round 4's settled name (separator.ts).
-const METRIC_LABEL: Readonly<Record<Separator, string>> = { dot: 'Y axis · metric', comma: 'Metric' }
+// Batches' own metric row says "Batches metric" aloud (batches-panel.tsx), so the two controls are told apart by name.
+const METRIC_LABEL = 'Metric'
 // Embedding and Rerank (slice 8, D155): the task's metrics as one list; X is Concurrency alone, so ChartBar draws no X
 // chips; no option row (Y scale and the rack chart don't apply: D168). The limit's unit goes in its label (the
 // designer, 22 Dec).
@@ -69,7 +68,7 @@ export function metricPatch(s: ExplorerScenario, choice: string): Patch | undefi
 export function metricBar(s: ExplorerScenario | PoolingScenario): MetricBar {
   if (isPooling(s)) {
     return {
-      metric: { label: METRIC_LABEL[POOL_SEPARATOR], value: s.metric.id, groups: [{ choices: s.metrics.map((m) => ({ value: m.id, label: m.label })) }] },
+      metric: { label: METRIC_LABEL, value: s.metric.id, groups: [{ choices: s.metrics.map((m) => ({ value: m.id, label: m.label })) }] },
       x: ONE_X,
       rows: [],
       ...(s.limit.applies ? { limit: { label: LIMIT_LABEL, value: s.limit.asked } } : {}),
@@ -77,7 +76,7 @@ export function metricBar(s: ExplorerScenario | PoolingScenario): MetricBar {
   }
   return {
     metric: {
-      label: METRIC_LABEL.dot,
+      label: METRIC_LABEL,
       value: metricChoiceOf(s),
       groups: metricGroups().map((g) => {
         const choices = g.metrics.flatMap((m) => [

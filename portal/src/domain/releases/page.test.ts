@@ -27,7 +27,10 @@ function ready(l: ReleasesLink, settings = l.settings) {
 }
 
 // D149 (11): the shared names and labels the portal gives the old controls.
-const LABEL: Readonly<Record<string, string>> = { 'ISL / OSL': 'Shape · ISL / OSL', 'SLO · tok/s/user': 'SLO · tok/s per user' }
+const LABEL: Readonly<Record<string, string>> = { 'ISL / OSL': 'Shape (ISL / OSL)', 'SLO · tok/s/user': 'SLO (tok/s per user)', 'Rack power · kW': 'Rack power' }
+// An old option after the writing rule (separator.ts).
+const inWords = (label: string) =>
+  label.replace('Users at SLO · per 8-card server', 'Users per 8-card server at SLO').replace(' · per ', ' per ').replace(/ · (\S+ image)/, ' with a $1')
 function oldControl(l: ReleasesLink, key: string): OldControl | undefined {
   return l.facts.controls?.flatMap((g) => g.controls).find((c) => c.key === key || (key === 'power' && c.kind === 'server power'))
 }
@@ -58,7 +61,7 @@ describe('every reference link: the controls equal the old page\'s, after the re
         const now = shownControl(c, key)
         expect(old, key).toBeDefined()
         expect(now?.label).toBe(LABEL[old?.label as string] ?? old?.label)
-        expect(now?.options.map((o) => [o.value, o.label])).toEqual(old?.options?.map((o) => [o.value, o.label]))
+        expect(now?.options.map((o) => [o.value, o.label])).toEqual(old?.options?.map((o) => [o.value, inWords(o.label)]))
         // The value shown: the old one, but `dev=04` shows ×4 (D131, D149 (7)).
         const want = key === 'dev' && link.settings.dev === '04' && !link.tags.fallback ? '4' : old?.value
         expect(now?.value, key).toBe(want)

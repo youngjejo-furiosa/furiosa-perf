@@ -1,13 +1,12 @@
 // Embedding and Rerank's files (slice 8 task 6, D162): the picture's words, the CSV, their one name, and when each can be
 // written, for Explorer's own Export menu (explorer/export.ts has Text's). Every word is the page's: the head and the
-// caption (words.ts), the grid and its cells' sentences (grid.ts). No "·" (separator.ts). Pure: use-export.tsx draws
+// caption (words.ts), the grid and its cells' sentences (grid.ts). Pure: use-export.tsx draws
 // the picture from these and saves the files.
 import type { LoadedRun, RunSummary } from '../../data/types'
 import { csvText, SHEET_CSV } from '../../export/csv'
 import { exportReady, exportWhy, safeName, type PictureText, type TextPart } from '../explorer/export'
 import { colourNote } from '../explorer/series'
 import { taskName } from '../scenario'
-import { POOL_SEPARATOR } from '../separator'
 import { poolChart, poolLines, type PoolLimit } from './chart'
 import { GRID_TITLE, poolGrid, sentencesOf, type PoolGrid } from './grid'
 import { pointAt } from './points'
@@ -39,7 +38,7 @@ function pictureText(s: PoolingScenario, lines: ReturnType<typeof poolLines>, li
     lines: [head.title, head.line, conditions.map((p) => p.text).join('')],
     parts: [[text(head.title)], [text(head.line)], conditions],
     rack: undefined,
-    notes: [caption.sent, colourNote(lines, 'file', POOL_SEPARATOR), caption.overlap].filter((n) => n !== undefined),
+    notes: [caption.sent, colourNote(lines, 'file'), caption.overlap].filter((n) => n !== undefined),
   }
 }
 

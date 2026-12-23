@@ -27,7 +27,7 @@
   font: var(--ui-text-body-sm);
   color: var(--ui-color-foreground-muted);
 }
-/* A batch in the line, kept whole: "b8 · 1.22×" never breaks at its dot. */
+/* A batch in the line, kept whole: "b8 (1.22×)" never breaks inside it. */
 .batch-bars-item {
   white-space: nowrap;
 }

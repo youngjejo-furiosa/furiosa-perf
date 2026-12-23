@@ -201,7 +201,7 @@ describe('ChartPanel', () => {
     expect(h.title).toBe('Tokens per second (TPS) per kW')
     expect(h.title).toBe(props.y?.title)
     expect(h.sub).toBe(basisText(basis)[0])
-    expect(h.sub).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
+    expect(h.sub).toBe('gemma-4-31B-it-FP8-block, Text, 1024/1024')
     // The heading sits in the kit's CardTitle (a div), so the page outline has it at level 2.
     expect(html).toMatch(/data-slot="card-title"[^>]*><h2\b/)
     // No multiple, no run name, no date in the head; no line 2 or 3 there. Under line 1, the method note alone
@@ -232,7 +232,7 @@ describe('ChartPanel', () => {
   it('the title follows the scale (“· per 8-card server”) and a custom Y’s name, as the axis does', () => {
     const scaled = draw({ y: 'out', scale: '8card' })
     expect(head(scaled.html).title).toBe(metricAxisTitle(metric('out'), { scale: '8card' }))
-    expect(head(scaled.html).title).toMatch(/ · per 8-card server$/)
+    expect(head(scaled.html).title).toMatch(/ per 8-card server$/)
     expect(head(scaled.html).title).toBe(scaled.props.y?.title)
     const custom = draw({ y: customMetric(readCustomY({ y: 'custom', fname: 'Tokens per dollar', fy: 'out * 2' })) })
     expect(head(custom.html).title).toBe('Tokens per dollar')
@@ -244,7 +244,7 @@ describe('ChartPanel', () => {
     const [compared, facts] = basis.caption.map((parts) => parts.map((p) => p.text).join(''))
     // As drawn, each number and its unit joined (B2 task 6).
     expect([h.compared, h.three]).toEqual([joinUnits(compared ?? ''), joinUnits(facts ?? '')])
-    expect(h.compared).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(h.compared).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0')
     expect(facts).toBe(basisText(basis)[2])
     expect(html.indexOf('data-chart-caption')).toBeGreaterThan(html.indexOf('data-chart-note'))
     expect(html.indexOf('data-chart-caption')).toBeGreaterThan(html.indexOf('ui-pareto-chart-curve'))
@@ -253,7 +253,7 @@ describe('ChartPanel', () => {
   it('the run names in the caption are run links, through runHref, in line 2’s order', () => {
     const { html, basis } = draw()
     const h = head(html)
-    expect(linksIn(h.comparedHtml)).toEqual(PAIR.shown.map((id, i) => [HREF(id), ['RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'][i]]))
+    expect(linksIn(h.comparedHtml)).toEqual(PAIR.shown.map((id, i) => [HREF(id), ['RNGD ×4, furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2, vLLM 0.12.0'][i]]))
     expect(linksIn(h.comparedHtml)).toEqual(basis.lines[1].flatMap((p) => (p.kind === 'run' ? [[HREF(p.runId), p.text]] : [])))
     expect(h.comparedHtml.match(/data-run-link=""/g)).toHaveLength(2)
   })
@@ -302,7 +302,7 @@ describe('ChartPanel', () => {
     // "0.97×" is a fall as written, though it rounds to 1.0 at one decimal; "1.00×" is not.
     const tone = (value: number) => {
       const two = [{ kind: 'multiple' as const, text: changeText(value), value }]
-      const basis: Basis = { lines: [[{ kind: 'text', text: 'm' }], two, [{ kind: 'text', text: 'd' }]], caption: [two, [{ kind: 'text', text: 'd' }]], method: [] }
+      const basis: Basis = { shown: { items: ['m'] }, lines: [[{ kind: 'text', text: 'm' }], two, [{ kind: 'text', text: 'd' }]], caption: [two, [{ kind: 'text', text: 'd' }]], method: [] }
       return /data-basis-multiple="([^"]*)"/.exec(head(draw({ basis }).html).comparedHtml)?.[1]
     }
     expect([1.0089, 0.996, 0.97, 0.951].map(tone)).toEqual(['up', 'up', 'down', 'down'])
@@ -464,8 +464,8 @@ describe('the chart with text-only lines (D69; Codex 2)', () => {
       const sub = /<span data-basis="1">(.*?)<\/span><\/div>/.exec(html)?.[1] ?? ''
       expect(plain(sub)).toBe(basisText(basis)[0])
       const whole = [...sub.matchAll(/<span class="chart-panel-whole">([^<]*)<\/span>/g)].map((m) => unescape(m[1] ?? ''))
-      expect(whole).toEqual((basisText(basis)[0] ?? '').split(' · ').slice(1))
-      expect(whole.at(-1)).toMatch(/^\S+ image$/)
+      expect(whole).toEqual((basisText(basis)[0] ?? '').split(', ').slice(1))
+      expect(whole.at(-1)).toMatch(/ with a \S+ image$/)
       expect(whole).toContain('Image + text')
       // D80: the blob carries each run's image tokens, and each text-only line marked with what it is.
       const blob = JSON.parse(unescape(/data-facts="([^"]*)"/.exec(html)?.[1] ?? '{}'))

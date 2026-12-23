@@ -7,7 +7,7 @@
 // explorerApp). Exit 1 on any FAIL.
 //
 //   bar       the chart bar is the chart card's first part (in Panel's own box), above its title with no rule under it
-//             and the head 24 px under it (layout B2, L10), named "Chart controls": Y axis · metric, X axis, Y scale,
+//             and the head 24 px under it (layout B2, L10), named "Chart controls": Metric, X axis, Y scale,
 //             Rack chart, then Server power, then Export at its end; the column holds no chart control and no power;
 //             Server power opens by pointer, Enter and Space and closes with Esc, focus back on it, and opening it
 //             writes nothing to the address; the bar is not sticky (it moves with the page)
@@ -76,7 +76,7 @@
 //   allnarrow (task 12) at 375 px with the rack chart on, the formula panel shown and the Export menu open, all at
 //             once: nothing wider than the window, the text the kit draws inside its charts included (K40)
 //   keyorder  (task 12; the chart bar, 14 Dec) Tab from the text-only run's Select reaches, in this order and each with
-//             a visible ring: that Select, the bar's Y axis · metric, X axis, Y scale, Rack chart, Server power (its
+//             a visible ring: that Select, the bar's Metric, X axis, Y scale, Rack chart, Server power (its
 //             fields, while it is closed, are no Tab stops) and Export, the formula's Name, Formula and parameter fields, then
 //             the Batches bar: its first chip, "More" (named for the custom metric) and "Export CSV" (B2 task 8)
 //
@@ -134,7 +134,7 @@ await run(async () => {
   const bar = (/** @type {Page} */ page) => page.getByRole('toolbar', { name: 'Chart controls' })
   const powerButton = (/** @type {Page} */ page) => bar(page).locator('[data-control="power"]')
   const powerOpen = (/** @type {Page} */ page) => page.evaluate(() => !!document.querySelector('[role="dialog"][aria-label="Server power"]')?.matches(':popover-open'))
-  const metricList = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Y axis · metric' })
+  const metricList = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Metric' })
   const pickMetric = async (/** @type {Page} */ page, /** @type {string} */ name) => {
     await metricList(page).click()
     await page.getByRole('option', { name, exact: true }).click()
@@ -208,7 +208,7 @@ await run(async () => {
           aboveTitle: !!h2 && t.getBoundingClientRect().bottom <= h2.getBoundingClientRect().top,
           along: [...t.querySelectorAll('label, [data-slot="dropdown-menu-trigger"], .power-control-label')].filter((e) => !e.closest('[role="dialog"]')).map((e) => (e.matches('label') ? e.textContent : `[${e.textContent}]`)),
           endIsExport: end?.querySelector('[data-slot="dropdown-menu-trigger"]')?.textContent === 'Export' && end?.parentElement?.lastElementChild === end,
-          columnHolds: ['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Chart options', 'Scale', 'Export', 'Power and cost', 'Server power', 'Rack power'].filter((w) =>
+          columnHolds: ['Metric', 'X axis', 'Y scale', 'Rack chart', 'Chart options', 'Scale', 'Export', 'Power and cost', 'Server power', 'Rack power'].filter((w) =>
             [...(column?.querySelectorAll('label, h2, button') ?? [])].some((e) => e.textContent?.trim() === w || e.textContent?.startsWith(`${w}`) && w === 'Chart options')),
           position: [getComputedStyle(t).position, getComputedStyle(/** @type {Element} */ (card)).position],
         }
@@ -242,9 +242,9 @@ await run(async () => {
       await page.waitForTimeout(300)
       const top1 = await bar(page).evaluate((t) => t.getBoundingClientRect().top)
       await page.close()
-      verdict('the chart bar: first in the chart card, above its title with no rule under it and the head 24 px under it; Y axis · metric, X axis, Y scale, Rack chart, Server power, Export at its end; the column holds no chart control and no power; not sticky',
+      verdict('the chart bar: first in the chart card, above its title with no rule under it and the head 24 px under it; Metric, X axis, Y scale, Rack chart, Server power, Export at its end; the column holds no chart control and no power; not sticky',
         place.inChartCard && place.first && place.noRule && place.barToHead !== null && Math.abs(place.barToHead - 24) <= 0.5 && place.aboveTitle && place.endIsExport && place.columnHolds.length === 0 &&
-          place.along.join('|') === 'Y axis · metric|X axis|Y scale|Rack chart|[Server power]|[Export]' && Math.abs(top0 - top1 - 300) < 1,
+          place.along.join('|') === 'Metric|X axis|Y scale|Rack chart|[Server power]|[Export]' && Math.abs(top0 - top1 - 300) < 1,
         { ...place, moved: top0 - top1 })
       verdict('Server power on the bar: pointer, Enter and Space open it, Tab goes on to its first field, Esc closes it with focus back on its button, from the button and from a field; opening writes nothing to the address',
         clickOpen && escClosed && focusBack && enterOpen && spaceOpen && inside === 'Server power: RNGD' && escInside.closed && escInside.focusBack && JSON.stringify(before) === JSON.stringify(after),
@@ -370,7 +370,7 @@ await run(async () => {
       let ok = true
       for (const [start, label, chip, key, value, title] of /** @type {const} */ ([
         ['#explorer', 'Y scale', 'Log', 'yscale', 'log', /, LOG SCALE$/],
-        ['#explorer?y=out', 'Y axis · metric', 'Output TPS · per 8-card server', 'scale', '8card', / · PER 8-CARD SERVER$/],
+        ['#explorer?y=out', 'Metric', 'Output TPS per 8-card server', 'scale', '8card', / PER 8-CARD SERVER$/],
       ])) {
         const page = await open(start)
         const h0 = await historyLength(page)
@@ -442,7 +442,7 @@ await run(async () => {
                 }),
             )
           })
-        const names = await page.evaluate(() => [...document.querySelectorAll('[role="listbox"][aria-label="Y axis · metric"] [role="option"]')].map((o) => o.textContent ?? ''))
+        const names = await page.evaluate(() => [...document.querySelectorAll('[role="listbox"][aria-label="Metric"] [role="option"]')].map((o) => o.textContent ?? ''))
         /** @type {Record<string, number[]>} */
         let first = {}
         /** @type {string[]} */
@@ -509,7 +509,7 @@ await run(async () => {
       await page.close()
       const kept = (/** @type {Awaited<ReturnType<typeof look>>} */ x) => x.q.scale === '8card' && x.q.y === 'tps_kw' && x.asked === '8card' && x.shown === 'TPS per kW' && !/8-CARD/.test(x.title)
       verdict('keep scale=8card on a metric with no per-server entry (TPS per kW) does nothing and stays in the address and the facts, after a reload too; Output TPS then picked as measured is drawn as measured and removes it',
-        start.shown === 'Output TPS · per 8-card server' && / · PER 8-CARD SERVER$/.test(start.title) && kept(gone) && kept(reloaded) &&
+        start.shown === 'Output TPS per 8-card server' && / PER 8-CARD SERVER$/.test(start.title) && kept(gone) && kept(reloaded) &&
           measured.q.y === 'out' && !('scale' in measured.q) && measured.asked === 'measured' && measured.shown === 'Output TPS' && !/8-CARD/.test(measured.title),
         { start, gone, reloaded, measured })
     }
@@ -909,7 +909,7 @@ await run(async () => {
         { off: off.on, q: on.q, history: [h0, on.h], beside: on.rack.beside, bars: on.rack.bars, heading: on.rack.heading, lines: on.rack.lines, reloaded: reloaded.q })
 
       // The SLO changes the bars, with a replace.
-      const slo = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+      const slo = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)' })
       const hS = await historyLength(page)
       const before = await rackOf(page)
       await slo.fill('30')
@@ -1057,7 +1057,7 @@ await run(async () => {
         return {
           shown: !!card,
           name: field('Name'),
-          formula: field('Formula · y ='),
+          formula: field('Formula'),
           validity: card?.querySelector('[data-formula-validity]')?.textContent ?? null,
           params: [...(card?.querySelectorAll('input[data-param]') ?? [])].map((i) => [i.getAttribute('data-param'), /** @type {HTMLInputElement} */ (i).value]),
           chartText: host?.querySelector('[data-slot="pareto-chart"]')?.textContent ?? '',
@@ -1082,7 +1082,7 @@ await run(async () => {
       const h0 = await historyLength(page)
       // The Y list: "Cost (TCO) or custom…" is an entry like any other, chosen by pointer.
       // A click that scrolls the column would close the list the kit opens (K27): scrolled into view first.
-      const yList = page.getByRole('combobox', { name: 'Y axis · metric' })
+      const yList = page.getByRole('combobox', { name: 'Metric' })
       await yList.scrollIntoViewIfNeeded()
       await yList.click()
       const entry = page.getByRole('option', { name: CUSTOM_ENTRY, exact: true })
@@ -1112,7 +1112,7 @@ await run(async () => {
 
       // A broken formula: its message as it is typed, before it is written; Enter writes it; the chart draws nothing
       // and says why. Then a blur writes nothing more (Enter then blur, once).
-      const formula = page.getByRole('textbox', { name: 'Formula · y =', exact: true })
+      const formula = page.getByRole('textbox', { name: 'Formula', exact: true })
       await formula.click()
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.type('out / (n * 8')
@@ -1167,14 +1167,14 @@ await run(async () => {
         await page.keyboard.press('Tab')
         stops.push(await ring())
       }
-      const yTrigger = page.getByRole('combobox', { name: 'Y axis · metric' })
+      const yTrigger = page.getByRole('combobox', { name: 'Metric' })
       await yTrigger.focus()
       await page.keyboard.press('Shift+Tab')
       await page.keyboard.press('Tab')
       const yStop = await ring()
-      const want = ['input Name', 'input Formula · y =', 'input a for RNGD ×4', 'input a for RTX PRO 6000 ×2']
+      const want = ['input Name', 'input Formula', 'input a for RNGD ×4', 'input a for RTX PRO 6000 ×2']
       verdict('keyboard: the panel’s Name, Formula and parameter fields in that order, each with a visible ring; the chart’s Y list reached with a ring',
-        JSON.stringify(stops.map((x) => x.what)) === JSON.stringify(want) && stops.every((x) => x.ring && x.visible) && yStop.what.startsWith('combobox Y axis') && yStop.ring,
+        JSON.stringify(stops.map((x) => x.what)) === JSON.stringify(want) && stops.every((x) => x.ring && x.visible) && yStop.what.startsWith('combobox Metric') && yStop.ring,
         { stops, yStop })
 
       // The accessibility tree (Codex 17): each parameter field named by its parameter, hardware and count; the
@@ -1183,7 +1183,7 @@ await run(async () => {
       const { nodes } = /** @type {{ nodes: any[] }} */ (await cdp.send('Accessibility.getFullAXTree'))
       const named = nodes.filter((n) => n.role?.value === 'textbox').map((n) => [n.name?.value ?? '', n.description?.value ?? ''])
       verdict('the accessibility tree names each parameter field by its parameter, hardware and count, and gives the formula field its validity line as its description (Codex 17)',
-        named.some(([n]) => n === 'a for RNGD ×4') && named.some(([n]) => n === 'a for RTX PRO 6000 ×2') && named.some(([n, d]) => n === 'Formula · y =' && d === 'The formula is valid.'),
+        named.some(([n]) => n === 'a for RNGD ×4') && named.some(([n]) => n === 'a for RTX PRO 6000 ×2') && named.some(([n, d]) => n === 'Formula' && d === 'y = The formula is valid.'),
         named)
       await page.close()
     }
@@ -1224,7 +1224,7 @@ await run(async () => {
     const DRAFTS = [
       // `power`: the field is in Server power's popover on the chart bar, opened first.
       { part: 'rackdraft', name: 'Codex review finding 4: … a rack power', label: 'Rack power', typed: '25', key: 'rack', power: true, start: '#explorer?rackview=show' },
-      { part: 'slodraft', name: 'follow-up 14 Dec: … the SLO', label: 'SLO · tok/s per user', typed: '35', key: 'slo' },
+      { part: 'slodraft', name: 'follow-up 14 Dec: … the SLO', label: 'SLO (tok/s per user)', typed: '35', key: 'slo' },
       { part: 'powerdraft', name: 'follow-up 14 Dec: … RNGD’s server power', label: 'RNGD', typed: '4.5', key: 'kw_rngd', power: true },
       { part: 'powerdraft', name: 'follow-up 14 Dec: … RTX PRO 6000’s server power', label: 'RTX PRO 6000', typed: '7.5', key: 'kw_rtx', power: true },
     ]
@@ -1233,7 +1233,7 @@ await run(async () => {
       const start = await page.evaluate(() => location.hash)
       const s0 = JSON.parse((await page.locator('[data-resolved]').getAttribute('data-resolved')) ?? '{}')
       const other = s0.shapes.find((/** @type {string} */ x) => x !== s0.shape)
-      await page.getByRole('combobox', { name: 'Shape · ISL / OSL' }).click()
+      await page.getByRole('combobox', { name: 'Shape (ISL / OSL)' }).click()
       await page.getByRole('option', { name: other, exact: true }).click()
       await page.waitForFunction((x) => location.hash.includes(`scen=${encodeURIComponent(x)}`), other)
       await drawn(page)
@@ -1278,14 +1278,14 @@ await run(async () => {
       const start = await page.evaluate(() => location.hash)
       const s0 = JSON.parse((await page.locator('[data-resolved]').getAttribute('data-resolved')) ?? '{}')
       const other = s0.shapes.find((/** @type {string} */ x) => x !== s0.shape)
-      await page.getByRole('combobox', { name: 'Shape · ISL / OSL' }).click()
+      await page.getByRole('combobox', { name: 'Shape (ISL / OSL)' }).click()
       await page.getByRole('option', { name: other, exact: true }).click()
       await page.waitForFunction((x) => location.hash.includes(`scen=${encodeURIComponent(x)}`), other)
       await drawn(page)
       await settle(page)
       const shaped = await page.evaluate(() => location.hash)
       const h1 = await historyLength(page)
-      const formula = page.getByRole('textbox', { name: 'Formula · y =', exact: true })
+      const formula = page.getByRole('textbox', { name: 'Formula', exact: true })
       await formula.click()
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.type('out * 2')
@@ -1297,7 +1297,7 @@ await run(async () => {
       const focusedAfterBack = await page.evaluate(() => {
         const el = /** @type {HTMLInputElement | null} */ (document.activeElement)
         const label = el?.id ? document.querySelector(`label[for="${el.id}"]`)?.textContent : null
-        return label === 'Formula · y =' ? el?.value ?? null : null
+        return label === 'Formula' ? el?.value ?? null : null
       })
       await page.locator('main h1').click()
       await settle(page)
@@ -1361,7 +1361,7 @@ await run(async () => {
       await settle(page)
       await page.getByRole('switch', { name: 'Rack chart', exact: true }).click()
       await settle(page)
-      await pickMetric(page, 'Output TPS · per 8-card server')
+      await pickMetric(page, 'Output TPS per 8-card server')
       // The kit's Select closes on a scroll that moves its trigger (K27): scrolled into view first, opened again if shut.
       const overlay = page.getByRole('combobox', { name: 'Text-only run' })
       const option = page.getByRole('listbox', { name: 'Text-only run' }).getByRole('option', { name: 'Same text length', exact: true })
@@ -1391,7 +1391,7 @@ await run(async () => {
       await page.close()
       const want = { yscale: 'log', rackview: 'show', scale: '8card', overlay: 'text', rack: '20' }
       const okOptions = h1 === h0 && Object.entries(want).every(([k, v]) => q1[k] === v && after.q[k] === v) &&
-        rows['Y scale'] === 'Log' && rows['Rack chart'] === 'On' && after.metric === 'Output TPS · per 8-card server' && rows['Text-only run'] === 'Same text length' &&
+        rows['Y scale'] === 'Log' && rows['Rack chart'] === 'On' && after.metric === 'Output TPS per 8-card server' && rows['Text-only run'] === 'Same text length' &&
         after.yScale === 'log' && after.rackShown && rackValue === '20'
       verdict('persist the options, Output TPS per 8-card server and rack power, set from the page: no Back step; after a reload each shows as set and is in the address', okOptions, { history: [h0, h1], q: q1, after, rackValue })
 
@@ -1467,10 +1467,10 @@ await run(async () => {
       await page.close()
       // In this order, each with a ring.
       // The rack chart is on, so Server power is drawn on a custom Y too.
-      const want = [/^combobox Text-only run/, /^combobox Y axis · metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^switch Rack chart$/, /^button Server power: /, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
+      const want = [/^combobox Text-only run/, /^combobox Metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^switch Rack chart$/, /^button Server power: /, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
         // The Batches bar (B2 task 8, L15; Codex #21): the table follows the custom Y, so no chip is pressed and the
         // first chip takes the group's stop; "More" names the custom metric; then "Export CSV" at the bar's end.
-        /^radio Metric: TPS per kW$/, /^button (Metric: )?Tokens per dollar$/, /^button Export CSV$/]
+        /^radio Batches metric: TPS per kW$/, /^button (Batches metric: )?Tokens per dollar$/, /^button Export CSV$/]
       let at = 0
       /** @type {string[]} */
       const reached = []
@@ -1483,7 +1483,7 @@ await run(async () => {
         }
       }
       const powerReached = stops.some((st) => /^input (RNGD|RTX PRO 6000|Rack power)$/.test(st.what))
-      verdict('keyorder Tab from the text-only run reaches it, the bar\'s Y axis · metric, X axis, Y scale, Rack chart, Server power (closed: its fields are no stops) and Export, the formula\'s Name, Formula and a parameter, then the Batches bar\'s first chip, More (named for the custom metric) and Export CSV, in order, each with a ring', at === want.length && !powerReached, { reached, powerReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
+      verdict('keyorder Tab from the text-only run reaches it, the bar\'s Metric, X axis, Y scale, Rack chart, Server power (closed: its fields are no stops) and Export, the formula\'s Name, Formula and a parameter, then the Batches bar\'s first chip, More (named for the custom metric) and Export CSV, in order, each with a ring', at === want.length && !powerReached, { reached, powerReached, stops: at === want.length ? stops.length : stops.map((x) => x.what) })
     }
 
     // ---- pictures (not checks) -------------------------------------------------------------------------------------

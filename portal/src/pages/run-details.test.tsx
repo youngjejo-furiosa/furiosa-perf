@@ -14,17 +14,17 @@ describe('Run details: the head', () => {
   it('the back link to Explorer, the title, the model ID as written and the run line', () => {
     const run = byId('tp2-dp2')
     const html = renderToStaticMarkup(<RunDetailsView id={run.id} state={ready(run)} backHref={backHref} />)
-    expect(html).toMatch(/<a [^>]*href="#explorer\?model=gemma-4-31B-it-FP8-block"[^>]*>← Explorer · gemma-4-31B-it-FP8-block<\/a>/)
+    expect(html).toMatch(/<a [^>]*href="#explorer\?model=gemma-4-31B-it-FP8-block"[^>]*>← gemma-4-31B-it-FP8-block in Explorer<\/a>/)
     expect(h1(html)).toEqual(['Run details'])
     expect(html).toContain(
-      '<p class="page-head-description page-head-data">google/gemma-4-31B-it-FP8-block<br/>FURIOSA RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 · baseline · text · measured 2026-11-03 03:00 UTC</p>',
+      '<p class="page-head-description page-head-data">google/gemma-4-31B-it-FP8-block<br/>FURIOSA RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0, baseline, text, measured 2026-11-03 03:00 UTC</p>',
     )
   })
 
   it('a variant, written into the run line as recorded', () => {
     const run = byId('max_soft_tokens-560')
     const html = renderToStaticMarkup(<RunDetailsView id={run.id} state={ready(run)} backHref={backHref} />)
-    expect(html).toContain('image-text · mm-processor-kwargs={&quot;image&quot;: {&quot;max_soft_tokens&quot;: 560}} · measured')
+    expect(html).toContain('image-text, mm-processor-kwargs={&quot;image&quot;: {&quot;max_soft_tokens&quot;: 560}}, measured')
   })
 })
 
@@ -98,6 +98,6 @@ describe('Run details: how the run was measured (task 6)', () => {
     )
     expect([...html.matchAll(/<h2 [^>]*>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual(['Server', 'Benchmark', 'Environment'])
     expect(html.indexOf('>Server</h2>')).toBeGreaterThan(html.indexOf('page-head-data'))
-    expect(html).toContain('Full command of b64 · 128/128 — click a batch below to switch')
+    expect(html).toContain('Full command of b64 for 128/128. Click a batch below to switch.')
   })
 })

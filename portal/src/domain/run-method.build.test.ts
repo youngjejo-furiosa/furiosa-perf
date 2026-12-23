@@ -42,8 +42,8 @@ describe('buildRunMethod: shapes (run.js:44, 70)', () => {
     ])
     expect(buildRunMethod(rerank, rerankRun, {}).shapes[1]).toEqual({
       key: '256/0#50',
-      label: 'ISL 256 · 50 documents / query',
-      kind: 'ISL · request',
+      label: 'ISL 256, 50 documents / query',
+      kind: 'ISL, documents per query',
     })
   })
 
@@ -211,7 +211,7 @@ describe('benchmarkNotes: the warnings, worded as built (run.js:72-73)', () => {
 describe('pickedCaption (run.js:71)', () => {
   it('names the batch and the shape as written', () => {
     expect(pickedCaption(buildRunMethod(rerank, rerankRun, { shape: '256/0#50', batch: '64' }))).toBe(
-      'Full command of b64 · 256/0#50 — click a batch below to switch',
+      'Full command of b64 for 256/0#50. Click a batch below to switch.',
     )
   })
   it('none without a picked batch', () => {
@@ -241,7 +241,7 @@ describe('batchMethod: the drawer’s Benchmark section for the batch shown', ()
   it('a batch with a command: the command and its caption, no line for a missing one; slice 1’s count note', () => {
     expect(batchMethod(buildRunMethod(oneShape, some, { batch: '8' }), '8')).toEqual({
       command: { conc: '8', command: cmd(8) },
-      caption: 'Full command of b8 · 1024/1024',
+      caption: 'Full command of b8 for 1024/1024',
       missing: null,
       notes: ['1 of 3 batches have no recorded command.'],
     })
@@ -274,7 +274,7 @@ describe('batchMethod: the drawer’s Benchmark section for the batch shown', ()
   })
 
   it('the shape is written as the address has it', () => {
-    expect(batchMethod(buildRunMethod(rerank, rerankRun, { shape: '256/0#50', batch: '64' }), '64').caption).toBe('Full command of b64 · 256/0#50')
+    expect(batchMethod(buildRunMethod(rerank, rerankRun, { shape: '256/0#50', batch: '64' }), '64').caption).toBe('Full command of b64 for 256/0#50')
   })
 })
 

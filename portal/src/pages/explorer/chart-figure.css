@@ -2,8 +2,8 @@
  * each other below it. 59rem, not the 60rem of slice 4 (layout B2 task 3): the 352 px control column leaves the chart
  * card 1,008 px at 1440 and the figure inside its padding 958 px, 2 px under 60rem, which put the rack column under the
  * curve at 1440; 59rem (944 px) keeps it beside, as D59 has it, and the names check holds at that width. Equal, not D72's two to one: measured at 1440 (slice 4 task 5), a third of the figure (319 px)
- * leaves the kit's names column 128 px and two fifths (383 px) 153 px, and a bar's name such as "RTX PRO 6000 ×2 ·
- * 0.12.0 · 2 servers × 467 users" is then cut short on its second line; at a half (479 px) every name of the rack
+ * leaves the kit's names column 128 px and two fifths (383 px) 153 px, and a bar's name such as "RTX PRO 6000 ×2,
+ * 0.12.0 (2 servers × 467 users)" is then cut short on its second line; at a half (479 px) every name of the rack
  * links takes two whole lines. No rule aims at a kit class. */
 .chart-figure {
   container-type: inline-size;

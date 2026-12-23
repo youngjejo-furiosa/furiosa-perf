@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import type { LoadedRun, RunSummary, SiteIndex, Value } from '../../data/types'
 import { toPoint } from '../../data/point'
 import { colourNote, swatchColor } from '../explorer/series'
-import { POOL_SEPARATOR } from '../separator'
 import { overlapNote, overlapRoom, poolChart, poolChartFacts, poolIdentities, poolLimit, poolLines } from './chart'
 import { poolRates } from './rate'
 import { poolingView, readPooling, resolvePooling, type PoolingView } from './state'
@@ -115,6 +114,14 @@ describe('the direction and the empty sentence (D163)', () => {
     expect(empty({ r4: file({ conc: 1, ok: false, why }, { conc: 2, ok: false }) })).toBe('Every run failed at this input length.')
     expect(empty({ r4: file({ conc: 1, ok: false, why }), rtx: file({ conc: 1, ok: false, why: 'Timed out.' }) })).toBe('Every run failed at this input length.')
   })
+  it('a dated name is closed by its comma before the sentence goes on', () => {
+    const twice = [R4, { ...R4, id: 'r4b', date: '2026-12-01T03:00:00+00:00' }]
+    const bad = file({ conc: 1, ok: false })
+    const { v, lines, loaded } = view({ r4: bad, r4b: file({ conc: 1, isl: 8192 }) }, { len: '512' }, twice)
+    expect(poolChart(v, lines, loaded).empty).toBe('Only RNGD ×4, measured 3 Nov 2026, was measured at this input length, and it failed.')
+    const both = view({ r4: bad, r4b: bad, rtx: file({ conc: 1, isl: 8192 }) }, { len: '512' }, [...twice, RTX])
+    expect(poolChart(both.v, both.lines, both.loaded).empty).toBe('Only RNGD ×4, measured 1 Dec 2026, and RNGD ×4, measured 3 Nov 2026, were measured at this input length, and both failed.')
+  })
   it('a run never measured there did not fail: what failed is named, or counted past two, and the rest said not to be measured, in one sentence', () => {
     const why = "The input is longer than the model's limit."
     const failed = (reason?: string) => file({ conc: 1, ok: false, ...(reason ? { why: reason } : {}) }, { conc: 2, ok: false, ...(reason ? { why: reason } : {}) })
@@ -152,6 +159,16 @@ describe('overlapNote (D156)', () => {
     const { lines } = view({ r4: same, r4old: same, rtx: same }, { y: 'reqps' })
     expect(overlapNote(lines)).toBe('RNGD ×4, 2026.5.0; RNGD ×4, 2026.4.0; and RTX PRO 6000 ×1 have the same values here, so their lines overlap.')
   })
+  it('a name that holds a comma is closed by one before the sentence goes on; a plain list of three is not', () => {
+    expect(overlapNote(view({ r4: same, r4old: same }, { y: 'reqps' }).lines)).toBe('RNGD ×4, 2026.5.0, and RNGD ×4, 2026.4.0, have the same values here, so their lines overlap.')
+    expect(overlapNote(view({ r4: same, rtx: same, h100: same }, { y: 'reqps' }).lines)).not.toContain(', have')
+  })
+  it('dated names, each closed by its comma', () => {
+    const twice = [R4, { ...R4, id: 'r4b', date: '2026-12-01T03:00:00+00:00' }]
+    expect(overlapNote(view({ r4: same, r4b: same }, { y: 'reqps' }, twice).lines)).toBe(
+      'RNGD ×4, measured 1 Dec 2026, and RNGD ×4, measured 3 Nov 2026, have the same values here, so their lines overlap.',
+    )
+  })
   it('two groups, a sentence each; runs with nothing drawn overlap nothing', () => {
     const other = file({ conc: 1, rps: 9 })
     expect(overlapNote(view({ r4: same, r8: other, rtx: same, h100: other }, { y: 'reqps' }).lines)).toBe(
@@ -181,10 +198,10 @@ describe('the shared-colour sentence with no Batches on the page', () => {
   it('names exactly the runs that share a shade, and the read-out alone', () => {
     const f = file({ conc: 1 })
     const { lines } = view({ r4: f, r8: f, r4old: f, rtx: f })
-    expect(colourNote(lines, 'no-batches', POOL_SEPARATOR)).toBe(
-      'RNGD ×4, 2026.4.0 and RNGD ×8, 2026.5.0 are drawn in the same colour. The chart has two shades for each hardware. The read-out names each line.',
+    expect(colourNote(lines, 'no-batches')).toBe(
+      'RNGD ×4, 2026.4.0, and RNGD ×8, 2026.5.0, are drawn in the same colour. The chart has two shades for each hardware. The read-out names each line.',
     )
-    expect(colourNote(view({ r4: f, rtx: f }).lines, 'no-batches', POOL_SEPARATOR)).toBeUndefined()
+    expect(colourNote(view({ r4: f, rtx: f }).lines, 'no-batches')).toBeUndefined()
   })
 })
 

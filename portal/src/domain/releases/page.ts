@@ -8,8 +8,9 @@
 // panel's bar, and the view switch at its end (D128, D140).
 import type { NumberControl, SelectControl } from '../controls'
 import { batchLine } from '../batch-chart'
-import { shapeChoices } from '../run-method'
+import { shapeChoices, shapeControlLabel } from '../run-method'
 import { taskName } from '../scenario'
+import { SLO_LABEL } from '../slo'
 import { powerCard, type PowerCard } from '../server-power'
 import { featuredLine, listChoices, listOf, rowChoices, showChoices } from '../show'
 import type { Patch, RawSettings } from '../../settings/types'
@@ -59,9 +60,9 @@ export function releasesControls(s: ReleasesScenario, settings: RawSettings): Re
     },
     task: { key: 'task', label: 'Task', value: task, options: s.tasks.map((t) => ({ value: t, label: taskName(t) })) },
     // The shared shape picker's label (D149 (11)); a generation task's shapes are always ISL / OSL.
-    shape: { key: 'scen', label: 'Shape · ISL / OSL', value: s.shape ?? '', options: shapeChoices(s.shapes, task).map((c) => ({ value: c.key, label: c.label })) },
-    slo: s.metric.uses.slo ? { key: 'slo', label: 'SLO · tok/s per user', value: s.slo } : undefined,
-    rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power · kW', value: s.rackKw } : undefined,
+    shape: { key: 'scen', label: shapeControlLabel(task), value: s.shape ?? '', options: shapeChoices(s.shapes, task).map((c) => ({ value: c.key, label: c.label })) },
+    slo: s.metric.uses.slo ? { key: 'slo', label: SLO_LABEL, value: s.slo } : undefined,
+    rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power', unit: 'kW', value: s.rackKw } : undefined,
     power: powerCard(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
     sort: { key: 'sort', label: 'Sort by', value: s.sort.fixed ? s.sort.applied : s.sort.shown, options: RELEASE_SORTS, fixed: s.sort.fixed ? SORT_FIXED : undefined },

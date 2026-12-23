@@ -27,6 +27,8 @@ export interface ChipRowProps {
   // Every chip disabled: the row does not apply (Chart options, D55). The chosen chip still shows pressed; say why in
   // the note.
   disabled?: boolean
+  // The group's spoken name, where the label alone would name two groups on one page alike: it holds the label's words.
+  spoken?: string
   // One line under the row, which describes the group (why a chip is disabled).
   note?: ReactNode
   // After the last chip, inside the group: the Batches "more" menu.
@@ -85,6 +87,7 @@ export function ChipRow({
   orientation = 'vertical',
   fullWidth = false,
   disabled = false,
+  spoken,
   note,
   trailing,
   scrollLabel,
@@ -96,7 +99,8 @@ export function ChipRow({
   const group = (
     <ToggleGroup
       aria-describedby={note === undefined ? undefined : noteId}
-      aria-labelledby={labelId}
+      aria-label={spoken}
+      aria-labelledby={spoken === undefined ? labelId : undefined}
       disabled={disabled}
       fullWidth={fullWidth}
       type="single"

@@ -1064,7 +1064,7 @@ await run(async () => {
       const clickFile = refBytes('default', 'model', 'bge-m3')
       const nowFile = refBytes('hw=RNGD', 'model', 'bge-m3')
       verdict('held once its file comes, the tile saves the file of its click (the filters then, #3) and is free; the status line says it was saved; three files in all, each once (#2)',
-        late.name === 'furiosa-perf_bge-m3.csv' && late.bytes.equals(clickFile) && !late.bytes.equals(nowFile) && free.busy === null && free.ariaDisabled === null && free.line === '1 run · 56 points · CSV' && (await statusText(page)) === 'Saved furiosa-perf_bge-m3.csv.' && all.length === 3 && all.map((f) => f.name).join() === [other.name, under.name, 'furiosa-perf_bge-m3.csv'].join(),
+        late.name === 'furiosa-perf_bge-m3.csv' && late.bytes.equals(clickFile) && !late.bytes.equals(nowFile) && free.busy === null && free.ariaDisabled === null && free.line === '1 run, 56 points' && (await statusText(page)) === 'Saved furiosa-perf_bge-m3.csv.' && all.length === 3 && all.map((f) => f.name).join() === [other.name, under.name, 'furiosa-perf_bge-m3.csv'].join(),
         { late: { name: late.name, lines: late.bytes.toString('utf8').split('\n').length - 1 }, free, status: await statusText(page), files: all.map((f) => f.name) })
       await close(page)
     }

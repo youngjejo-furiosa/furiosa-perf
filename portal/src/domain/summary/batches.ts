@@ -27,7 +27,7 @@ export function modelTiles(rows: readonly RankedRow[], asked: string | undefined
   return { items, pick: items.some((x) => x.model === asked) ? asked : items[0]?.model }
 }
 
-// A batch of the chart; its label is "b64 · 2.30×", the batch, and its multiple where both sides have a reading above
+// A batch of the chart; its label is "b64 (2.30×)", the batch, and its multiple where both sides have a reading above
 // zero (question 10, until K13).
 export interface BatchGroup extends BatchChartGroup {
   rngd: number | null
@@ -46,8 +46,8 @@ export interface BatchBars extends BatchChartInput {
   runs: { rngd: string; gpu: string }
 }
 
-// The name D96 gives a side's series: "RNGD ×8 · furiosa-llm 2026.4.0", "RTX PRO 6000 ×2 · vLLM 0.12.0".
-const seriesName = (run: RunSummary, n: number) => `${hardwareLabel(run.hw)} ×${n} · ${backendLabel(run.backend)} ${run.ver}`
+// The name D96 gives a side's series: "RNGD ×8, furiosa-llm 2026.4.0", "RTX PRO 6000 ×2, vLLM 0.12.0".
+const seriesName = (run: RunSummary, n: number) => `${hardwareLabel(run.hw)} ×${n}, ${backendLabel(run.backend)} ${run.ver}`
 
 // A picked row's chart (common.js:336-368). The batches are every concurrency either run recorded at the shape, in
 // order; a side's reading at a batch is its first OK record there, the ranking reading the last (Codex #4); a reading that
@@ -76,7 +76,7 @@ export function batchBars(s: SummaryScenario, row: RankedRow, loaded: ReadonlyMa
     .map((g): BatchGroup => {
       const ratio = (!mix || mix.like(g.conc)) && g.rngd !== null && g.gpu !== null && g.rngd > 0 && g.gpu > 0 ? (m.higher ? g.rngd / g.gpu : g.gpu / g.rngd) : null
       const multiple = ratio === null ? undefined : comparisonMultipleText(ratio, m.higher)
-      return { conc: g.conc, label: `b${g.conc}${multiple ? ` · ${multiple}` : ''}`, rngd: g.rngd, gpu: g.gpu, ratio, multiple }
+      return { conc: g.conc, label: `b${g.conc}${multiple ? ` (${multiple})` : ''}`, rngd: g.rngd, gpu: g.gpu, ratio, multiple }
     })
   return {
     heading: { model: row.model, comparison: row.comparison },

@@ -2,7 +2,7 @@
 // the table's order in words and the empty line. The old texts word for word (releases.js:111-119, common.js:419-438),
 // with the shared task names, `dev` read as a number (D131), and the sentences each body adds after the old ones: the
 // band and the counts row for the table, what the marks are for the arrows, how tiles are ordered for per-batch. Pure.
-import { shapeLabel } from '../../data/shapes'
+import { shapePhrase } from '../../data/shapes'
 import { taskName } from '../scenario'
 import { CHANGE_BAND } from './band'
 import type { ReleasePerBatch } from './batches'
@@ -38,7 +38,7 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
   // it, and the bound's mark.
   const dev = s.dev.applied === 'all' ? 'Every RNGD device count.' : `RNGD ×${s.dev.applied}.`
   const one =
-    `${taskName(s.task ?? '')}, ${shapeLabel(s.shape, s.task ?? '')} ISL/OSL. ${dev}` +
+    `${taskName(s.task ?? '')}, ${shapePhrase(s.shape, s.task ?? '')}. ${dev}` +
     (m.uses.serverPower ? ` 8-card server power: RNGD ${s.power('RNGD')} kW.` : '') +
     (m.uses.slo ? ' ≥ = lower bound.' : '')
 

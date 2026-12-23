@@ -18,6 +18,9 @@ import {
 import { serverPower } from './server-power'
 import { EVALUATED, oldWithPoints, RANKED, runAt, RUNS, runPoints, SETTINGS, shapePoints } from './summary-metrics.testing'
 
+// The old label after the writing rule (separator.ts): "Output TPS · per 8-card server" is "Output TPS per 8-card server".
+const inWords = (old: string) => old.replace('Users at SLO · per 8-card server', 'Users per 8-card server at SLO').replace(' · per ', ' per ')
+
 const { old: OLD, points: OLD_POINTS } = oldWithPoints()
 const TASKS = ['text', 'image-text', 'embedding', 'rerank'] as const
 
@@ -61,10 +64,10 @@ describe('the list: the old page\'s 15 metrics, per task (common.js:215-247)', (
       expect(runMetricsFor(task).map((m) => [m.id, m.label, m.higher])).toEqual([
         ['tpkw', 'TPS per kW at SLO', true],
         ['rack', 'Users per rack at SLO', true],
-        ['users', 'Users at SLO · per 8-card server', true],
+        ['users', 'Users per 8-card server at SLO', true],
         ['tps', 'Output TPS', true],
         ['total', 'Total TPS', true],
-        ['out', 'Output TPS · per 8-card server', true],
+        ['out', 'Output TPS per 8-card server', true],
         ['tpw', 'Output TPS / W', true],
         ['tpu', 'TPS / User', true],
         ['tpot', 'TPOT p50 (ms)', false],
@@ -92,12 +95,12 @@ describe('the list: the old page\'s 15 metrics, per task (common.js:215-247)', (
       ).toEqual(
         Object.entries(old).map(([id, M]) => ({
           id,
-          label: M.label,
+          label: inWords(M.label),
           higher: M.higher,
           slo: !!M.slo,
           rack: !!M.rack,
           kw: !!M.kw,
-          point: M.point ? { label: M.point.label, read: OLD.pointRead(id) } : null,
+          point: M.point ? { label: inWords(M.point.label), read: OLD.pointRead(id) } : null,
         })),
       )
     }

@@ -6,7 +6,7 @@ import type { LoadedRun, Point } from '../../data/types'
 import { drawerRunNames, measuredText, type DrawerNumbers, type RunDrawerModel } from '../explorer/run-drawer'
 import { formatNumber } from '../format'
 import { batchCommand, buildRunMethod } from '../run-method'
-import { POOL_SEPARATOR, SEPARATOR } from '../separator'
+import { ITEM_SEPARATOR } from '../separator'
 import { markSentences } from './grid'
 import { failReason, pointsOf, truncatedTo, type PoolMetric } from './points'
 import { rateSent, shapeOf, type RateSent } from './rate'
@@ -40,7 +40,7 @@ function numbersOf(p: Point, s: PoolingScenario, sent: RateSent): DrawerNumbers 
 // "7 concurrencies, none failed", "1 concurrency, 1 failed".
 function pointCount(points: readonly Point[]): string {
   const failed = points.filter((p) => !p.ok).length
-  return `${points.length} ${points.length === 1 ? 'concurrency' : 'concurrencies'}, ${failed ? `${failed} failed` : 'none failed'}`
+  return `${points.length} ${points.length === 1 ? 'concurrency' : 'concurrencies'} with ${failed ? `${failed} failed` : 'none failed'}`
 }
 
 // Undefined unless `drawer` names a drawn run whose file is in. The concurrency shown is Text's rule: the one asked for
@@ -64,12 +64,12 @@ export function poolDrawer(s: PoolingScenario, loaded: ReadonlyMap<string, Loade
   const at = conc === undefined ? -1 : concs.indexOf(conc)
   const point = points[at]
   const method = buildRunMethod(measured, here, { shape, batch: conc === undefined ? undefined : String(conc) })
-  const names = drawerRunNames(s.drawn, POOL_SEPARATOR)
+  const names = drawerRunNames(s.drawn)
   return {
     run,
     step: 'concurrency',
     title: names[s.drawn.indexOf(run)] as string,
-    lines: [poolHead(s).line, [run.kind, measuredText(run, POOL_SEPARATOR), ...(points.length ? [pointCount(points)] : [])].join(SEPARATOR[POOL_SEPARATOR])],
+    lines: [poolHead(s).line, [run.kind, measuredText(run), ...(points.length ? [pointCount(points)] : [])].join(ITEM_SEPARATOR)],
     batches: concs,
     batch: conc,
     note: asked.b !== undefined && !has && conc !== undefined ? `This run has no b${asked.b}; b${conc} is shown.` : undefined,

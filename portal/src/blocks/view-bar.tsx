@@ -1,6 +1,6 @@
 // The view bar (chart controls placement, option A; designer, 14 Dec): the controls of how a result is shown, as a row
 // on the result's own panel, above its title, so what is exported under it stays one block. Explorer's chart card
-// holds one (Y axis · metric, X axis, Y scale, Rack chart; then Server power, and Export at the end); RNGD vs GPU's and
+// holds one (Metric, X axis, Y scale, Rack chart; then Server power, and Export at the end); RNGD vs GPU's and
 // Releases' result panels take the same part for their view controls (Metric, Show, Sort by).
 //
 // Built on the kit's Toolbar pattern (dist/patterns/toolbar.tsx, @furiosa-ai/ui-kit 0.1.0), kept as it is:
@@ -147,7 +147,7 @@ export interface ViewBarSelectProps {
   children: ReactNode
   // Written on the trigger as `data-control`, for checks that read a control by its key; none by default.
   marker?: string
-  // Room for longer names: Explorer's metric list ("Output TPS · per 8-card server").
+  // Room for longer names: Explorer's metric list ("Output TPS per 8-card server").
   wide?: boolean
   // Nothing to choose: the trigger disabled, and `placeholder` shown where no option has the value.
   disabled?: boolean

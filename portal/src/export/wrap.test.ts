@@ -15,7 +15,7 @@ describe('wrapLines', () => {
   })
 
   it('a long line 2 breaks between words, each row as full as it can be, no row wider than the width', () => {
-    const line = 'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user'
+    const line = 'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user'
     const rows = wrapLines(line, 40, chars)
     expect(rows.join('')).toBe(line)
     for (const r of rows) expect(width(r)).toBeLessThanOrEqual(40)
@@ -32,33 +32,33 @@ describe('wrapLines', () => {
   it("never inside a run's name where a break elsewhere fits", () => {
     const parts = [
       { text: 'Runs: ' },
-      { text: 'RNGD ×4 · furiosa-llm 2026.4.0', whole: true },
+      { text: 'RNGD ×4, furiosa-llm 2026.4.0', whole: true },
       { text: ' vs ' },
-      { text: 'RTX PRO 6000 ×2 · vLLM 0.12.0', whole: true },
+      { text: 'RTX PRO 6000 ×2, vLLM 0.12.0', whole: true },
       { text: ' → 2.0× the tokens per second per kW' },
     ]
     const line = parts.map((p) => p.text).join('')
-    // At 30, plain words would put "RNGD ×4 · furiosa-llm" on the first row and break the name.
+    // At 30, plain words would put "RNGD ×4, furiosa-llm" on the first row and break the name.
     const plain = wrapLines(line, 30, chars)
-    expect(plain.some((r) => r.includes('RNGD ×4 · furiosa-llm 2026.4.0'))).toBe(false)
+    expect(plain.some((r) => r.includes('RNGD ×4, furiosa-llm 2026.4.0'))).toBe(false)
     const rows = wrapLines(parts, 30, chars)
     expect(rows.join('')).toBe(line)
-    expect(rows.some((r) => r.includes('RNGD ×4 · furiosa-llm 2026.4.0'))).toBe(true)
-    expect(rows.some((r) => r.includes('RTX PRO 6000 ×2 · vLLM 0.12.0'))).toBe(true)
+    expect(rows.some((r) => r.includes('RNGD ×4, furiosa-llm 2026.4.0'))).toBe(true)
+    expect(rows.some((r) => r.includes('RTX PRO 6000 ×2, vLLM 0.12.0'))).toBe(true)
     for (const r of rows) expect(width(r)).toBeLessThanOrEqual(30)
   })
 
   it('a name glued to the text around it moves with it: "(RNGD ×4)." stays one piece', () => {
-    const parts = [{ text: 'No multiple: (' }, { text: 'RNGD ×4 · 2026.4.0', whole: true }, { text: ') was not measured.' }]
+    const parts = [{ text: 'No multiple: (' }, { text: 'RNGD ×4, 2026.4.0', whole: true }, { text: ') was not measured.' }]
     const rows = wrapLines(parts, 24, chars)
-    expect(rows.join('')).toBe('No multiple: (RNGD ×4 · 2026.4.0) was not measured.')
-    expect(rows.some((r) => r.includes('(RNGD ×4 · 2026.4.0)'))).toBe(true)
+    expect(rows.join('')).toBe('No multiple: (RNGD ×4, 2026.4.0) was not measured.')
+    expect(rows.some((r) => r.includes('(RNGD ×4, 2026.4.0)'))).toBe(true)
   })
 
   it('a name wider than the width alone breaks inside, at its own spaces; a word wider than the width by characters', () => {
-    const parts = [{ text: 'a ' }, { text: 'RNGD ×4 · furiosa-llm 2026.4.0', whole: true }, { text: ' b' }]
+    const parts = [{ text: 'a ' }, { text: 'RNGD ×4, furiosa-llm 2026.4.0', whole: true }, { text: ' b' }]
     const rows = wrapLines(parts, 12, chars)
-    expect(rows.join('')).toBe('a RNGD ×4 · furiosa-llm 2026.4.0 b')
+    expect(rows.join('')).toBe('a RNGD ×4, furiosa-llm 2026.4.0 b')
     for (const r of rows) expect(width(r)).toBeLessThanOrEqual(12)
     const long = wrapLines('see max_soft_tokens=1120-and-more here', 10, chars)
     expect(long.join('')).toBe('see max_soft_tokens=1120-and-more here')

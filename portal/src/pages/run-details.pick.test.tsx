@@ -88,22 +88,22 @@ describe('Run details: picking a shape', () => {
     picks.last!('128/128')
     const html = draw()
     expect(selectedShape(html)).toBe('128/128')
-    expect(caption(html)).toBe('Full command of b64 · 128/128 — click a batch below to switch')
+    expect(caption(html)).toBe('Full command of b64 for 128/128. Click a batch below to switch.')
     expect(pickedRow(html)).toBe('64')
   })
 
   it('a shape without that batch: the first batch with a command is picked, and `b` stays as written (run.js:61)', () => {
     const { win, draw } = open(rerank, '&scen=256%2F0%2310&b=64')
-    expect(caption(draw())).toBe('Full command of b64 · 256/0#10 — click a batch below to switch')
+    expect(caption(draw())).toBe('Full command of b64 for 256/0#10. Click a batch below to switch.')
     picks.last!('4096/0#10')
     let html = draw()
     expect(settings(win)).toEqual({ id: rerank.id, scen: '4096/0#10', b: '64' })
-    expect(caption(html)).toBe('Full command of b1 · 4096/0#10 — click a batch below to switch')
+    expect(caption(html)).toBe('Full command of b1 for 4096/0#10. Click a batch below to switch.')
     expect(pickedRow(html)).toBe('1')
     // Back to the first shape: `b` was kept, so b64 is picked again, as on the old page.
     picks.last!('256/0#10')
     html = draw()
-    expect(caption(html)).toBe('Full command of b64 · 256/0#10 — click a batch below to switch')
+    expect(caption(html)).toBe('Full command of b64 for 256/0#10. Click a batch below to switch.')
   })
 
   it('a shape with no batches: no command, the old warning, and an empty table', () => {

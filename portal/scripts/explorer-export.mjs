@@ -66,6 +66,8 @@ const PICKS = 'model=s3-picks&scen=1024%2F1024'
 const P_RNGD = 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300'
 const P_H100 = 'H100-80GB-HBM3_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
 const P_RTX = 'RTX-PRO-6000_2_vllm_0.12.0--baseline--text--s3-picks--202611250300'
+/** One CSV row's cells: a cell with a comma in it (a run's name) is quoted, a quote inside it doubled. @param {string} line @returns {string[]} */
+const csvCells = (line) => [...line.matchAll(/(?<=^|,)(?:"((?:[^"]|"")*)"|([^,]*))(?=,|$)/g)].map((m) => (m[1] === undefined ? (m[2] ?? '') : m[1].replace(/""/g, '"')))
 const picks = (/** @type {string[]} */ ids) => `#explorer?${PICKS}&view=runs&on=${ids.map(encodeURIComponent).join('~')}&vs=${encodeURIComponent(P_RTX)}`
 const RELEASES = '#explorer?model=s3-releases&view=releases'
 const RACK = '#explorer?rackview=show'
@@ -85,13 +87,13 @@ const EXACT = [
 ]
 /** @type {{ name: string, hash: string, musts: string[], view?: string }[]} */
 const GATE = [
-  { name: '1-default', hash: '#explorer', musts: ['server power: RNGD 3 kW, RTX PRO 6000 6.5 kW'] },
-  { name: '2-best-per-side', hash: '#explorer?counts=best', musts: ['server power:'] },
-  { name: '3-across-releases-three', hash: '#explorer?view=releases', musts: ['server power:'], view: 'releases' },
-  { name: '4-pick-runs-four-reference', hash: `#explorer?${PICKS}&view=runs&on=${P4.map(encodeURIComponent).join('~')}&vs=${encodeURIComponent(P4[3] ?? '')}`, musts: ['server power:'] },
-  { name: '5-rack-chart', hash: '#explorer?rackview=show&rack=13', musts: ['rack power: 13 kW', 'server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', 'Users per rack at 20 tok/s per user', '13 kW rack'] },
-  { name: '6-custom-formula', hash: CUSTOM, musts: ['Tokens per dollar', 'y = out * a', 'a: RNGD ×4 2, RTX PRO 6000 ×2 1'] },
-  { name: '7-image-text', hash: '#explorer?task=image-text&model=s4-image', musts: ['512² image', 'image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276', 'Paler lines:', 'text only'] },
+  { name: '1-default', hash: '#explorer', musts: ['Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.'] },
+  { name: '2-best-per-side', hash: '#explorer?counts=best', musts: ['Server power:'] },
+  { name: '3-across-releases-three', hash: '#explorer?view=releases', musts: ['Server power:'], view: 'releases' },
+  { name: '4-pick-runs-four-reference', hash: `#explorer?${PICKS}&view=runs&on=${P4.map(encodeURIComponent).join('~')}&vs=${encodeURIComponent(P4[3] ?? '')}`, musts: ['Server power:'] },
+  { name: '5-rack-chart', hash: '#explorer?rackview=show&rack=13', musts: ['Rack power: 13 kW.', 'Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.', 'Users per rack at 20 tok/s per user', '13 kW rack'] },
+  { name: '6-custom-formula', hash: CUSTOM, musts: ['Tokens per dollar', 'Formula: y = out * a.', 'Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1.'] },
+  { name: '7-image-text', hash: '#explorer?task=image-text&model=s4-image', musts: ['768/1024 with a 512² image', 'Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276.', 'Paler lines:', 'text only'] },
   { name: '8-output-tps-per-8-card', hash: '#explorer?y=out&scale=8card', musts: ['per 8-card server', 'Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).'] },
 ]
 
@@ -312,8 +314,9 @@ await run(async () => {
       verdict('svg no var( and no currentColor anywhere in the file', paints.length === 0, { found: paints.length })
       // The exported block is the title, its lines, the curve and the rack chart: the bar above them stays out.
       const words = [...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, '')).join('\n')
-      const barWords = ['Chart controls', 'Y axis · metric', 'X axis', 'Y scale', 'Rack chart', 'Server power', 'More', 'Export']
-      const inFile = barWords.filter((w) => words.includes(w))
+      const barWords = ['Chart controls', 'Metric', 'X axis', 'Y scale', 'Rack chart', 'Server power', 'More', 'Export']
+      // Line 3 has a sentence "Server power: …" of its own; the bar's label stands without the colon.
+      const inFile = barWords.filter((w) => words.replaceAll('Server power: ', '').includes(w))
       verdict('svg the chart bar is not in the picture: none of its words in the file\'s text', words.length > 0 && inFile.length === 0, { inFile, words: words.split('\n').length })
       // Drawn alone in a blank page, for the builder to look at.
       const blank = await browser.newPage({ viewport: { width: 1000, height: 700 } })
@@ -395,7 +398,7 @@ await run(async () => {
           follows: !!document.querySelector('[data-resolved]') && JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').tableFollows,
         }
       })
-      const rows = viaItem.bytes.toString('utf8').replace(/^﻿/, '').split('\r\n').map((r) => r.split(','))
+      const rows = viaItem.bytes.toString('utf8').replace(/^﻿/, '').split('\r\n').map(csvCells)
       const head = rows.findIndex((r) => r[0] === 'Batch')
       const body = rows.slice(head + 1, head + 1 + table.rows.length)
       /** @type {unknown[]} */
@@ -434,16 +437,16 @@ await run(async () => {
     // screen's does not; lines 1 and 2 are the screen's. On a table metric that divides by none, no server power.
     const unquote = (/** @type {string} */ c) => (c.startsWith('"') ? c.slice(1, -1).replace(/""/g, '"') : c)
     for (const [hash, power] of /** @type {const} */ ([
-      ['#explorer?y=out&table=tps_kw&kw_rngd=4', 'server power: RNGD 4 kW, RTX PRO 6000 6.5 kW'],
-      ['#explorer?y=ttft50&table=tps_kw&kw_rtx=7', 'server power: RNGD 3 kW, RTX PRO 6000 7 kW'],
+      ['#explorer?y=out&table=tps_kw&kw_rngd=4', 'Server power: RNGD 4 kW, RTX PRO 6000 6.5 kW.'],
+      ['#explorer?y=ttft50&table=tps_kw&kw_rtx=7', 'Server power: RNGD 3 kW, RTX PRO 6000 7 kW.'],
       ['#explorer?y=out&table=tpw', undefined],
     ])) {
       const page = await open(hash)
       const seen = await screen(page)
       const file = (await viaMenu(page, 'Table as CSV')).bytes.toString('utf8').replace(/^\uFEFF/, '').split('\r\n').slice(0, 4).map(unquote)
-      const ok = seen.differs.length === 0 && file[0] === seen.lines[0] && file[1] === seen.lines[1] && !seen.lines[2].includes('server power') &&
-        (power === undefined ? file[2] === seen.lines[2] : file[2] === `${seen.lines[2]} · ${power}`)
-      verdict(`csvpower ${hash}: line 3 of the CSV ${power ? `ends "· ${power}", which the screen's line 3 does not say` : 'names no server power, as the screen'}; lines 1 and 2 are the screen's`, ok, { file: file.slice(0, 4), screen: seen.lines, differs: seen.differs })
+      const ok = seen.differs.length === 0 && file[0] === seen.lines[0] && file[1] === seen.lines[1] && !/server power/i.test(seen.lines[2]) &&
+        (power === undefined ? file[2] === seen.lines[2] : file[2] === `${seen.lines[2]} ${power}`)
+      verdict(`csvpower ${hash}: line 3 of the CSV ${power ? `ends "${power}", which the screen's line 3 does not say` : 'names no server power, as the screen'}; lines 1 and 2 are the screen's`, ok, { file: file.slice(0, 4), screen: seen.lines, differs: seen.differs })
       await close(page)
     }
   }
@@ -599,7 +602,7 @@ await run(async () => {
       const csv = (await catchFile(page, () => page.getByRole('button', { name: 'Export CSV' }).click())).bytes.toString('utf8')
       const r = await readSvg(svg)
       const head = csv.split('\r\n').find((l) => l.startsWith('Batch,')) ?? ''
-      verdict('loading Codex 14: once the third file is in, the picture draws three curves and line 2 names H100; the CSV has three run columns', r.curves.length === 3 && r.lines[1].includes('H100') && head.split(',').length === 4, { curves: r.curves.length, head })
+      verdict('loading Codex 14: once the third file is in, the picture draws three curves and line 2 names H100; the CSV has three run columns', r.curves.length === 3 && r.lines[1].includes('H100') && csvCells(head).length === 4, { curves: r.curves.length, head })
       await close(page)
     }
   }
@@ -856,8 +859,8 @@ await run(async () => {
       const key = (/** @type {any} */ d) => d.year * 10000 + MONTHS.indexOf(d.month) * 100 + d.day
       const sorted = [...days].sort((a, b) => key(a) - key(b))
       const named = g.view === 'releases' && new Set(days.map(key)).size > 2 ? [sorted[0], sorted.at(-1)] : days
-      for (const d of named) if (!new RegExp(`measured [^·]*\\b${d.day} ${d.month}`).test(words)) missing.push(`the day ${d.day} ${d.month}`)
-      if (!/data as of \d+ \w{3} \d{4}/.test(words)) missing.push('data as of')
+      for (const d of named) if (!new RegExp(`measured [^.]*\\b${d.day} ${d.month}`).test(words)) missing.push(`the day ${d.day} ${d.month}`)
+      if (!/Data as of \d+ \w{3} \d{4}\./.test(words)) missing.push('data as of')
       for (const w of g.musts) must(w, 'what the figures depend on')
       const lines = JSON.stringify(r.lines) === JSON.stringify(seen.lines) && seen.differs.length === 0
       const ps = pngSize(png.bytes), ss = svgSize(svg)

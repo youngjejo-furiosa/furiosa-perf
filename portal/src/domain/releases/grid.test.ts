@@ -29,6 +29,8 @@ function stepFrom(old: { value: string; text: string } | null, featured: boolean
 // many rows were ranked and shown, and "more". Each row's model, count, releases, values, bounds, texts, steps, Total,
 // the heads, the counts row and the rows measured once are held to the source data instead (source.test.ts, 21 Dec).
 // A list of what differs, and how many facts were compared.
+// The old button's words after the writing rule (separator.ts): "Show all 13, 3 more".
+const inComma = (text: string) => text.replace(' · ', ', ')
 function compareGrid(old: OldGrid, now: ReleaseGrid, featured: boolean): { counted: number; found: string[] } {
   const found: string[] = []
   let counted = 0
@@ -39,7 +41,7 @@ function compareGrid(old: OldGrid, now: ReleaseGrid, featured: boolean): { count
   same('order before Show', old.order.before, now.ranked.map((r) => r.key))
   same('order after Show', old.order.after, now.rows.map((r) => r.key))
   same('total and shown', [old.total, old.shown], [now.ranked.length, now.rows.length])
-  same('more (F17 under Featured)', stepFrom(old.more, featured, old.shown), now.more ? [now.more.value, now.more.text] : null)
+  same('more (F17 under Featured)', stepFrom(old.more && { ...old.more, text: inComma(old.more.text) }, featured, old.shown), now.more ? [now.more.value, now.more.text] : null)
   return { counted, found }
 }
 
@@ -192,7 +194,7 @@ function againstOld(old: OldReleases, grid: ReleaseGrid, except: Except = {}, fe
   }
   // The heads where the old page drew its table (not under an empty line, nor for a per-batch metric's tiles).
   if (!except.heads && old.html.includes('class="heat"')) same('heads', old.heads.map((h) => [h.text.replace(/ ▼$/, ''), h.sub]), grid.heads.map((h) => [h.short, [h.month, ...(h.added.length ? [h.added.join(' ')] : [])].join('  ')]))
-  if (!except.more) same('more (F17 under Featured)', featured ? (old.more && !old.shown?.length ? 'Show all models' : null) : old.more, grid.more?.text ?? null)
+  if (!except.more) same('more (F17 under Featured)', featured ? (old.more && !old.shown?.length ? 'Show all models' : null) : old.more && inComma(old.more), grid.more?.text ?? null)
   if (!except.empty) same('empty line', old.empty ?? old.status, grid.empty ?? null)
   return found
 }
@@ -310,11 +312,11 @@ describe('order and Show (releases.js:76-83)', () => {
     )
     const f = gridOn(many).grid
     expect(f.rows.map((r) => r.model)).toEqual(['m07', 'm03'])
-    // F17: no step under Featured (the old page offered "Show all 12 · 10 more").
+    // F17: no step under Featured (the old page offered "Show all 12, 10 more").
     expect(f.more).toBeUndefined()
     const ten = gridOn(many, { show: '10' }).grid
     expect(ten.rows).toHaveLength(10)
-    expect(ten.more).toEqual({ value: 'all', text: 'Show all 12 · 2 more' })
+    expect(ten.more).toEqual({ value: 'all', text: 'Show all 12, 2 more' })
     expect(gridOn(many, { show: '50' }).grid.rows).toHaveLength(12)
     expect(gridOn(many, { show: '50' }).grid.more).toBeUndefined()
   })
@@ -428,7 +430,7 @@ describe('the empty lines (D143)', () => {
     expect(one.grid.empty).toBe('No RNGD model was measured on two or more releases for this selection.')
     // D143, D149 (8): the old page said "No RNGD model…" here.
     const hidden = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }, { id: 'a2', model: 'a', ver: '2026.3.0', v: 100 }], { default: ['b'] }), {}, made(true), { empty: true })
-    // F17, Codex #14: the line keeps one button, "Show all models" (the old page's "Show all 1 · 1 more").
+    // F17, Codex #14: the line keeps one button, "Show all models" (the old page's "Show all 1, 1 more").
     expect([hidden.grid.empty, hidden.grid.rows, hidden.grid.more]).toEqual(['No featured model was measured on two or more releases for this selection.', [], { value: 'all', text: 'Show all models' }])
   })
 })
@@ -441,8 +443,8 @@ describe('D147\'s other made-up cases', () => {
   it('Top 50 of 55 rows, with "more"', () => {
     const many = siteOf(Array.from({ length: 55 }, (_, i) => two(`m${String(i).padStart(2, '0')}`, 100, 100 + i)).flat())
     const { grid } = gridOn(many, { show: '50' })
-    expect([grid.rows.length, grid.more]).toEqual([50, { value: 'all', text: 'Show all 55 · 5 more' }])
-    expect(gridOn(many, { show: '20' }).grid.more).toEqual({ value: '50', text: 'Show top 50 · 35 more' })
+    expect([grid.rows.length, grid.more]).toEqual([50, { value: 'all', text: 'Show all 55, 5 more' }])
+    expect(gridOn(many, { show: '20' }).grid.more).toEqual({ value: '50', text: 'Show top 50, 35 more' })
   })
   it('a featured list for the newest version alone; another version\'s list is not read', () => {
     const s = siteOf([...two('a', 100, 110), ...two('b', 100, 120), { id: 'b-3', model: 'b', ver: '2026.4.0', v: 130 }], { default: ['a'], '2026.4.0': ['b'], '2026.3.0': ['a'] })

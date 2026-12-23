@@ -32,7 +32,7 @@ describe('the controls, on every reference link, as the old page drew them (D87:
       expect(gpu?.options.map((x) => x.value)).toEqual(o.gpuOptions)
       expect(gpu?.options.map((x) => x.label)).toEqual(link.old.labels.gpu.map(rn))
       expect(gpu?.value).toBe(o.gpu ?? '')
-      expect(dev?.options.map((x) => x.label)).toEqual(link.old.labels.dev)
+      expect(dev?.options.map((x) => x.label)).toEqual(link.old.labels.dev.map(rn))
       // A value with no option (dev=best on Embedding and Rerank) shows the first option, as the old select did (D90).
       expect(dev?.value).toBe(o.devShown)
       expect(c.task.options.map((x) => x.value)).toEqual(o.tasks)
@@ -64,8 +64,8 @@ describe('labels (D87: the shared ones)', () => {
   it('names each control as Explorer does', () => {
     const c = summaryControls(resolve({ metric: 'tpkw' }), {})
     expect(c.compare.map((x) => x.label)).toEqual(['RNGD', 'Compare with', 'Devices'])
-    expect(c.shape.label).toBe('Shape · ISL / OSL')
-    expect(c.slo?.label).toBe('SLO · tok/s per user')
+    expect(c.shape.label).toBe('Shape (ISL / OSL)')
+    expect(c.slo?.label).toBe('SLO (tok/s per user)')
     expect(c.metric.label).toBe('Metric')
     expect(c.models?.label).toBe('Models')
     expect(c.models?.options.map((x) => x.label)).toEqual(['Featured', 'All'])
@@ -73,16 +73,16 @@ describe('labels (D87: the shared ones)', () => {
     expect(c.show.options.map((x) => x.label)).toEqual(['Top 10', 'Top 20', 'Top 50', 'All models'])
     // portal-orch's call for task 8: the fold's title is "Server power"; its closed line says kW on each figure.
     expect(c.power?.title).toBe('Server power')
-    expect(summaryControls(resolve({ metric: 'rack' }), {}).rack?.label).toBe('Rack power · kW')
+    expect(summaryControls(resolve({ metric: 'rack' }), {}).rack?.label).toBe('Rack power')
   })
-  it('a pooling shape is named by its request, as the old select did ("ISL · request")', () => {
-    expect(summaryControls(resolve({ task: 'embedding' }), {}).shape.label).toBe('Shape · ISL · request')
+  it('a pooling shape is named by its request, as the old select did ("ISL, texts per request")', () => {
+    expect(summaryControls(resolve({ task: 'embedding' }), {}).shape.label).toBe('Shape (ISL, texts per request)')
   })
   it('the GPU options say "newest per model" with the shared hardware name, and exact platforms by backend and version', () => {
     const gpu = summaryControls(resolve({}), {}).compare[1]
-    expect(gpu?.options[0]?.label).toMatch(/ · newest per model$/)
-    expect(gpu?.options.some((o) => o.label === 'RTX PRO 6000 · newest per model')).toBe(true)
-    expect(gpu?.options.some((o) => o.label === 'H100 80GB HBM3 · vLLM 0.12.0')).toBe(true)
+    expect(gpu?.options[0]?.label).toMatch(/, newest per model$/)
+    expect(gpu?.options.some((o) => o.label === 'RTX PRO 6000, newest per model')).toBe(true)
+    expect(gpu?.options.some((o) => o.label === 'H100 80GB HBM3, vLLM 0.12.0')).toBe(true)
   })
 })
 
@@ -228,19 +228,17 @@ describe('the ranked bars\' rows (D95; Codex #22): what is shown, and what a scr
     expect(rows.map((r) => r.model)).toEqual(ranking?.rows.map((r) => r.model))
     for (const [i, r] of rows.entries()) {
       const x = ranking?.rows[i]
-      // F28: drawn without the leading "·" each note's text starts with; rank.ts' texts stay word for word.
-      expect(r.notes).toEqual(x?.notes.map((n) => n.text.replace(/^· /, '')))
+      expect(r.notes).toEqual(x?.notes.map((n) => n.text))
       expect(r.multiple.shown).toBe(x?.multiple)
       expect(r.values.map((v) => v.shown)).toEqual([x?.values.rngd, x?.values.gpu])
       expect(r.bars).toEqual(x?.bars)
       expect(r.dimmed).toBe(x?.dimmed)
     }
   })
-  it('F28: no drawn note starts with "·"; rank.ts\' own texts keep it; a row can carry two notes', () => {
+  it('F28: no note starts with a "·"; a row can carry two notes', () => {
     const all = rows.flatMap((r) => r.notes)
     expect(all.length).toBeGreaterThan(0)
     expect(all.some((n) => /^\s*·/.test(n))).toBe(false)
-    expect(ranking?.rows.flatMap((r) => r.notes).every((n) => n.text.startsWith('· '))).toBe(true)
     expect(rows.find((r) => r.model === 'Llama-3.3-70B-Instruct')?.notes).toEqual(['vLLM 0.11.0', 'GPU ×8 not measured'])
   })
   it('the bound marks are said in words: "≥" at least, "≤" at most; a row with no multiple says so', () => {
@@ -314,11 +312,11 @@ describe('the per-batch body (D96; slice 5 task 8): the tiles, the picked model 
     expect(pickTiles(body!.tiles)).toEqual(
       body!.tiles.map((t) => {
         const r = rows.get(t.model)!
-        return { id: t.model, title: t.model, line: r.comparison, figure: r.ratio === null ? undefined : { shown: t.line.slice(r.comparison.length + 3), dimmed: r.dimmed }, pressed: t.pressed }
+        return { id: t.model, title: t.model, line: r.comparison, figure: r.ratio === null ? undefined : { shown: t.line.slice(r.comparison.length + 2), dimmed: r.dimmed }, pressed: t.pressed }
       }),
     )
     // The line and the figure joined again are the tile's old whole line (the facts blob's, and the parity reader's).
-    for (const t of pickTiles(body!.tiles)) expect(t.figure ? `${t.line} · ${t.figure.shown}` : t.line).toBe(body!.tiles.find((x) => x.model === t.id)?.line)
+    for (const t of pickTiles(body!.tiles)) expect(t.figure ? `${t.line}, ${t.figure.shown}` : t.line).toBe(body!.tiles.find((x) => x.model === t.id)?.line)
     expect(pickTiles(body!.tiles).every((t) => t.figure && !/^[≥≤]/.test(t.figure.shown))).toBe(true)
     // The id a tile reports is what pickPatch takes.
     for (const t of pickTiles(body!.tiles)) expect(pickPatch(body, t.id)).toEqual({ pick: t.title })
@@ -375,18 +373,18 @@ describe('the per-batch body (D96; slice 5 task 8): the tiles, the picked model 
 describe('the per-batch line (Codex #5, #6; portal-orch: desktop first): the batches and their multiples in a sentence, for when the chart does not show every label in full', () => {
   const g = (conc: number, label: string) => ({ conc, label, rngd: 1, gpu: 1, ratio: null, multiple: undefined })
   it('every batch drawn, as its label reads, in order', () => {
-    expect(batchLine([g(1, 'b1 · 2.47× faster'), g(4, 'b4'), g(64, 'b64 · 1.10× slower')])).toBe('Per batch: b1 · 2.47× faster; b4; b64 · 1.10× slower.')
-    expect(batchLine([g(1, 'b1 · 2.00×')])).toBe('Per batch: b1 · 2.00×.')
+    expect(batchLine([g(1, 'b1 (2.47× faster)'), g(4, 'b4'), g(64, 'b64 (1.10× slower)')])).toBe('Per batch: b1 (2.47× faster); b4; b64 (1.10× slower).')
+    expect(batchLine([g(1, 'b1 (2.00×)')])).toBe('Per batch: b1 (2.00×).')
     expect(batchLine([])).toBe('')
   })
   it('the labels are drawn in full when each band\'s lines, joined, are the labels in order', () => {
-    const labels = ['b1 · 2.00×', 'b128 · 2.47× faster']
+    const labels = ['b1 (2.00×)', 'b128 (2.47× faster)']
     // A label on two lines (wrapped at a space) is in full.
-    expect(labelsInFull([{ x: '10', text: 'b1 · 2.00×' }, { x: '90', text: 'b128 · 2.47×' }, { x: '90', text: 'faster' }], labels)).toBe(true)
+    expect(labelsInFull([{ x: '10', text: 'b1 (2.00×)' }, { x: '90', text: 'b128 (2.47×' }, { x: '90', text: 'faster)' }], labels)).toBe(true)
     // Cut short, thinned (every second label), or a chart of one batch showing the series' names: not in full.
-    expect(labelsInFull([{ x: '10', text: 'b1 · 2.00×' }, { x: '90', text: 'b128 · 2.47×' }, { x: '90', text: 'fas…' }], labels)).toBe(false)
-    expect(labelsInFull([{ x: '10', text: 'b1 · 2.00×' }], labels)).toBe(false)
-    expect(labelsInFull([{ x: '10', text: 'RNGD ×8 · furiosa-llm 2026.4.0' }, { x: '90', text: 'RTX PRO 6000 ×2 · vLLM 0.12.0' }], ['b1 · 2.00×'])).toBe(false)
+    expect(labelsInFull([{ x: '10', text: 'b1 (2.00×)' }, { x: '90', text: 'b128 (2.47×' }, { x: '90', text: 'fas…' }], labels)).toBe(false)
+    expect(labelsInFull([{ x: '10', text: 'b1 (2.00×)' }], labels)).toBe(false)
+    expect(labelsInFull([{ x: '10', text: 'RNGD ×8, furiosa-llm 2026.4.0' }, { x: '90', text: 'RTX PRO 6000 ×2, vLLM 0.12.0' }], ['b1 (2.00×)'])).toBe(false)
     expect(labelsInFull([], labels)).toBe(false)
     expect(labelsInFull([], [])).toBe(true)
   })

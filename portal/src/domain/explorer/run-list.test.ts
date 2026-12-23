@@ -80,7 +80,7 @@ describe('the list (D40): the old page’s runs, in its order (explorer.js:251-2
     expect(ids([rrun(RNGD4_OLDER), rrun(RNGD4)].sort(order))).toEqual([RNGD4, RNGD4_OLDER])
   })
   it('a run measured again keeps its place, just after its newer measurement: an exact link keeps its lead (slice 3 task 11, Codex #1)', () => {
-    // The layout run and the changed-option run tie (RNGD ×4 · 2026.4.0); the pool's run leads. Measure the layout run
+    // The layout run and the changed-option run tie (RNGD ×4, 2026.4.0); the pool's run leads. Measure the layout run
     // again: the pinned older measurement must still come before the changed-option run, or the same ticks would read
     // their multiple from another run.
     const ticks = on(RNGD4_LAYOUT, RNGD4_VARIANT, RTX2)
@@ -98,9 +98,9 @@ describe('the list (D40): the old page’s runs, in its order (explorer.js:251-2
   })
   it('each row is named within its hardware: count, layout, version, and the changed server option', () => {
     const rngd = pick({ ...PICKS, view: 'runs', newest: 'off', on: '' }).pick.groups[0]!
-    expect(rngd.runs.map((r) => r.label)).toEqual(['×2 · 2026.3.0', '×4 tp2-dp2 · 2026.4.0', '×4 · 2026.4.0', '×4 tp2-dp2 · 2026.4.0 · max-num-seqs=64'])
+    expect(rngd.runs.map((r) => r.label)).toEqual(['×2, 2026.3.0', '×4 tp2-dp2, 2026.4.0', '×4, 2026.4.0', '×4 tp2-dp2, 2026.4.0, max-num-seqs=64'])
     const gpu = pick({ ...PICKS, view: 'runs', on: '' }).pick.groups[3]!
-    expect(gpu.runs.map((r) => r.label)).toEqual(['×1 · 0.12.0', '×2 · 0.12.0'])
+    expect(gpu.runs.map((r) => r.label)).toEqual(['×1, 0.12.0', '×2, 0.12.0'])
   })
   it('variantShort shortens a changed option as the old list did (explorer.js:34)', () => {
     expect(variantShort('mm-processor-kwargs={"image": {"max_soft_tokens": 1024}}')).toBe('max_soft_tokens=1024')
@@ -114,28 +114,28 @@ describe('Newest only (D40, D34)', () => {
     const { pick: p } = pick({ ...gemma, on: '' })
     expect(p.newestOnly).toBe(true)
     const rngd = p.groups[0]!
-    expect(rngd.runs.map((r) => r.label)).toEqual(['×4 tp2-dp2 · 2026.4.0', '×4 · 2026.4.0', '×8 · 2026.4.0'])
+    expect(rngd.runs.map((r) => r.label)).toEqual(['×4 tp2-dp2, 2026.4.0', '×4, 2026.4.0', '×8, 2026.4.0'])
     expect([rngd.runs.length, rngd.total]).toEqual([3, 5])
-    expect(rngd.label).toBe('RNGD · 3 of 5 runs shown')
+    expect(rngd.label).toBe('RNGD, 3 of 5 runs shown')
     const h200 = p.groups.find((g) => g.hw === 'H200')!
-    expect(h200.runs.map((r) => r.label)).toEqual(['×1 · 0.12.0'])
-    expect(h200.label).toBe('H200 · 1 of 2 runs shown')
+    expect(h200.runs.map((r) => r.label)).toEqual(['×1, 0.12.0'])
+    expect(h200.label).toBe('H200, 1 of 2 runs shown')
     // A group that hides nothing says its count alone.
-    expect(p.groups.find((g) => g.hw === 'RTX-PRO-6000')!.label).toBe('RTX PRO 6000 · 2 runs')
+    expect(p.groups.find((g) => g.hw === 'RTX-PRO-6000')!.label).toBe('RTX PRO 6000, 2 runs')
   })
   it('a ticked older run is never hidden, and its group starts open', () => {
     const old = 'H200_1_vllm_0.11.0--baseline--text--gemma-4-31B-it-FP8-block--202610010300'
     const { pick: p } = pick({ ...gemma, on: old })
     const h200 = p.groups.find((g) => g.hw === 'H200')!
-    expect(h200.runs.map((r) => [r.label, r.ticked])).toEqual([['×1 · 0.12.0', false], ['×1 · 0.11.0', true]])
+    expect(h200.runs.map((r) => [r.label, r.ticked])).toEqual([['×1, 0.12.0', false], ['×1, 0.11.0', true]])
     expect(h200.openAtFirst).toBe(true)
-    expect(h200.label).toBe('H200 · 2 runs')
+    expect(h200.label).toBe('H200, 2 runs')
   })
   it('newest=off shows every version (the old list’s; an accepted difference while on)', () => {
     const { pick: p } = pick({ ...gemma, on: '', newest: 'off' })
     expect(p.newestOnly).toBe(false)
     expect(p.groups[0]!.runs.length).toBe(5)
-    expect(p.groups[0]!.label).toBe('RNGD · 5 runs')
+    expect(p.groups[0]!.label).toBe('RNGD, 5 runs')
   })
   it('newestPatch writes newest=off, or removes it; the state already shown writes nothing', () => {
     const { pick: p } = pick({ ...gemma, on: '' })
@@ -193,11 +193,11 @@ describe('what is ticked (D41, D43, D44)', () => {
     const older = rngd.find((r) => r.run.id === RNGD4_OLDER)!
     expect(older.olderMeasurement).toBe(true)
     expect(rngd.find((r) => r.run.id === RNGD4)!.olderMeasurement).toBe(false)
-    expect(older.label).toBe('×4 · 2026.4.0 · measured 10 Nov 2026')
-    expect(rngd.find((r) => r.run.id === RNGD4)!.label).toBe('×4 · 2026.4.0 · measured 24 Nov 2026')
+    expect(older.label).toBe('×4, 2026.4.0, measured 10 Nov 2026')
+    expect(rngd.find((r) => r.run.id === RNGD4)!.label).toBe('×4, 2026.4.0, measured 24 Nov 2026')
     // Ticked alone, it is still named with its date.
     const alone = of('only the older measurement').pick
-    expect(alone.groups[0]!.runs.find((r) => r.run.id === RNGD4_OLDER)!.label).toBe('×4 · 2026.4.0 · measured 10 Nov 2026')
+    expect(alone.groups[0]!.runs.find((r) => r.run.id === RNGD4_OLDER)!.label).toBe('×4, 2026.4.0, measured 10 Nov 2026')
     // Unticked, it leaves the list: the old list never had it.
     expect(listedIds(pick(on(RNGD4)).pick)).not.toContain(RNGD4_OLDER)
   })
@@ -475,24 +475,24 @@ describe('the words the list, the select and the warning use (task 7; D47, Codex
     const { pick: p } = pick({ ...on(RNGD4, RNGD4_OLDER, RNGD4_LAYOUT, RNGD4_VARIANT, H100, RTX2), newest: 'off' })
     const names = rowNames(p)
     expect([RNGD4, RNGD4_OLDER, RNGD4_LAYOUT, RNGD4_VARIANT, H100, RTX2].map((id) => names.get(id))).toEqual([
-      'RNGD ×4 · 2026.4.0 · measured 24 Nov 2026',
-      'RNGD ×4 · 2026.4.0 · measured 10 Nov 2026',
-      'RNGD ×4 tp2-dp2 · 2026.4.0',
-      'RNGD ×4 tp2-dp2 · 2026.4.0 · max-num-seqs=64',
-      'H100 80GB HBM3 ×1 · 0.12.0',
-      'RTX PRO 6000 ×2 · 0.12.0',
+      'RNGD ×4, 2026.4.0, measured 24 Nov 2026',
+      'RNGD ×4, 2026.4.0, measured 10 Nov 2026',
+      'RNGD ×4 tp2-dp2, 2026.4.0',
+      'RNGD ×4 tp2-dp2, 2026.4.0, max-num-seqs=64',
+      'H100 80GB HBM3 ×1, 0.12.0',
+      'RTX PRO 6000 ×2, 0.12.0',
     ])
   })
   it('the ticked runs as the select names them: told apart, the version always, as the chart’s lines', () => {
     const { pick: p } = pick(on(RNGD4, RNGD4_OLDER, RNGD4_LAYOUT, RNGD4_VARIANT, H100, RTX2))
     const names = tickedNames(p)
     expect([RNGD4, RNGD4_OLDER, RNGD4_LAYOUT, RNGD4_VARIANT, H100, RTX2].map((id) => names.get(id))).toEqual([
-      'RNGD ×4 · 2026.4.0 · measured 24 Nov 2026',
-      'RNGD ×4 · 2026.4.0 · measured 10 Nov 2026',
-      'RNGD ×4 tp2-dp2 · 2026.4.0',
-      'RNGD ×4 tp2-dp2 · 2026.4.0 · max-num-seqs=64',
-      'H100 80GB HBM3 ×1 · 0.12.0',
-      'RTX PRO 6000 ×2 · 0.12.0',
+      'RNGD ×4, 2026.4.0, measured 24 Nov 2026',
+      'RNGD ×4, 2026.4.0, measured 10 Nov 2026',
+      'RNGD ×4 tp2-dp2, 2026.4.0',
+      'RNGD ×4 tp2-dp2, 2026.4.0, max-num-seqs=64',
+      'H100 80GB HBM3 ×1, 0.12.0',
+      'RTX PRO 6000 ×2, 0.12.0',
     ])
     expect(new Set(names.values()).size).toBe(6)
   })
@@ -501,11 +501,11 @@ describe('the words the list, the select and the warning use (task 7; D47, Codex
       const { pick: p } = pick(settings)
       return referenceNote(p, tickedNames(p))
     }
-    expect(named(on(RNGD4, RTX2))).toEqual({ disabled: false, text: 'The multiple is read from RNGD ×4 · 2026.4.0.' })
-    expect(named({ ...on(RNGD4, H100, RTX2), vs: RTX2 })).toEqual({ disabled: false, text: 'The multiple is read from RNGD ×4 · 2026.4.0.' })
+    expect(named(on(RNGD4, RTX2))).toEqual({ disabled: false, text: 'The multiple is read from RNGD ×4, 2026.4.0.' })
+    expect(named({ ...on(RNGD4, H100, RTX2), vs: RTX2 })).toEqual({ disabled: false, text: 'The multiple is read from RNGD ×4, 2026.4.0.' })
     expect(named(on(H100, RTX2))).toEqual({ disabled: true, text: 'No RNGD run is ticked, so there is no multiple.' })
     expect(named(on())).toEqual({ disabled: true, text: 'No RNGD run is ticked, so there is no multiple.' })
-    expect(named(on(RNGD4))).toEqual({ disabled: true, text: 'Tick another run to read RNGD ×4 · 2026.4.0 against it.' })
+    expect(named(on(RNGD4))).toEqual({ disabled: true, text: 'Tick another run to read RNGD ×4, 2026.4.0 against it.' })
   })
   it('the warning: how many of the ticked runs are not drawn, and why each', () => {
     expect(goneTitle(3, 1)).toBe('1 of 3 ticked runs is not drawn')

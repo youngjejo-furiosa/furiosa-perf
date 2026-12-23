@@ -71,6 +71,8 @@ interface TextFieldProps {
   at: string
   // Writes the text (blur or Enter) when it differs from the address's.
   onCommit(text: string, at: string): void
+  // Written before the field, in its line: "y =".
+  before?: React.ReactNode
   // What the text currently typed would mean, shown as the reader types (the formula's validity line).
   children?(text: string): React.ReactNode
   // Whether the text currently typed is not valid: the field says so (aria-invalid; task 13, code review finding 10).
@@ -78,24 +80,34 @@ interface TextFieldProps {
   inputProps: React.ComponentProps<typeof Input> & { 'data-param'?: string }
 }
 
-function TextField({ value, at, onCommit, children, invalid, inputProps }: TextFieldProps) {
+function TextField({ value, at, onCommit, before, children, invalid, inputProps }: TextFieldProps) {
   const draft = useDraft(value, at)
   const commit = () => {
     const d = draft.take()
     if (d !== null && d.text !== value) onCommit(d.text, d.at)
   }
+  const input = (
+    <Input
+      {...inputProps}
+      {...(invalid?.(draft.text) ? { 'aria-invalid': true } : {})}
+      value={draft.text}
+      onChange={(e) => draft.edit(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !composing(e)) commit()
+      }}
+    />
+  )
   return (
     <>
-      <Input
-        {...inputProps}
-        {...(invalid?.(draft.text) ? { 'aria-invalid': true } : {})}
-        value={draft.text}
-        onChange={(e) => draft.edit(e.currentTarget.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !composing(e)) commit()
-        }}
-      />
+      {before === undefined ? (
+        input
+      ) : (
+        <div className="formula-panel-line">
+          {before}
+          {input}
+        </div>
+      )}
       {children?.(draft.text)}
     </>
   )
@@ -113,13 +125,18 @@ export function FormulaPanel({ custom, rows, at, onFormula, onParam }: FormulaPa
             <TextField value={custom.name} at={at} onCommit={(text, a) => onFormula('fname', text, a)} inputProps={{ id: `${id}-name` }} />
           </Field>
           <Field>
-            <FieldLabel htmlFor={`${id}-formula`}>Formula · y =</FieldLabel>
+            <FieldLabel htmlFor={`${id}-formula`}>Formula</FieldLabel>
             <TextField
               value={custom.formula}
               at={at}
               onCommit={(text, a) => onFormula('fy', text, a)}
+              before={
+                <span className="formula-panel-mono formula-panel-before" id={`${id}-y`}>
+                  y =
+                </span>
+              }
               invalid={(text) => !formulaValidity(text).valid}
-              inputProps={{ id: `${id}-formula`, className: 'formula-panel-mono', spellCheck: false, autoComplete: 'off', 'aria-describedby': validityId }}
+              inputProps={{ id: `${id}-formula`, className: 'formula-panel-mono', spellCheck: false, autoComplete: 'off', 'aria-describedby': `${id}-y ${validityId}` }}
             >
               {(text) => {
                 const v = formulaValidity(text)

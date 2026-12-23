@@ -53,7 +53,7 @@ export interface RankedRow extends RankedModel {
   values: { rngd: string; gpu: string }
   /** Bar lengths in % of the track, over the rows shown (D95). */
   bars: { rngd: number; gpu: number }
-  /** "RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0": the tile's line and the picked heading's. */
+  /** "RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0": the tile's line and the picked heading's. */
   comparison: string
   /** The tile's figure (F29): the multiple without its mark ("2.31×", "1.01× slower"); none where there is no multiple. */
   figure: string | undefined
@@ -98,8 +98,8 @@ export function valueText(x: { v: number | null; ge: boolean; n: number }): stri
 // for this model, then the RNGD count the GPU was not measured at under Same as RNGD.
 export function rowNotes(rngd: Side, gpu: Side, dev: Dev, gpuHw: string | undefined, gpuNewest: string | undefined): RowNote[] {
   const notes: RowNote[] = []
-  if (gpuHw !== undefined && gpu.run.ver !== gpuNewest) notes.push({ kind: 'older', text: `· ${backendLabel(gpu.run.backend)} ${gpu.run.ver}` })
-  if (gpu.n !== rngd.n && dev === 'match') notes.push({ kind: 'nearest', text: `· GPU ×${rngd.n} not measured` })
+  if (gpuHw !== undefined && gpu.run.ver !== gpuNewest) notes.push({ kind: 'older', text: `${backendLabel(gpu.run.backend)} ${gpu.run.ver}` })
+  if (gpu.n !== rngd.n && dev === 'match') notes.push({ kind: 'nearest', text: `GPU ×${rngd.n} not measured` })
   return notes
 }
 
@@ -107,9 +107,9 @@ export function rowNotes(rngd: Side, gpu: Side, dev: Dev, gpuHw: string | undefi
 // GPU lacks under Same as RNGD, and under "newest per model" the GPU's version.
 export function comparisonLine(rngd: Side, gpu: Side, dev: Dev, gpuHw: string | undefined): string {
   return (
-    `RNGD ×${rngd.n} · ${hardwareLabel(gpu.run.hw)} ×${gpu.n}` +
+    `RNGD ×${rngd.n} vs ${hardwareLabel(gpu.run.hw)} ×${gpu.n}` +
     (dev === 'match' && gpu.n !== rngd.n ? ` (×${rngd.n} not measured)` : '') +
-    (gpuHw !== undefined ? ` · ${backendLabel(gpu.run.backend)} ${gpu.run.ver}` : '')
+    (gpuHw !== undefined ? `, ${backendLabel(gpu.run.backend)} ${gpu.run.ver}` : '')
   )
 }
 
@@ -152,7 +152,7 @@ export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>)
       bars: barLengths(x.ratio, scale.gpuLen),
       comparison,
       figure,
-      tile: comparison + (figure === undefined ? '' : ` · ${figure}`),
+      tile: comparison + (figure === undefined ? '' : `, ${figure}`),
     }
   })
   return { ranked, rows, total: ranked.length, more: stepOf(rows.length, ranked.length, s.show), scale }

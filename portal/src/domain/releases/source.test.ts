@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Point, RunSummary } from '../../data/types'
 import type { RawSettings } from '../../settings/types'
-import { agree, bandOf, figure, GLYPH_OF, METRIC_WORDS, multipleWords, PER_BATCH_AXIS, POWER_METRICS, SAID_OF, shapeWords, SLO_METRICS } from '../source-oracle.testing'
+import { agree, bandOf, figure, GLYPH_OF, METRIC_WORDS, multipleWords, PER_BATCH_AXIS, POWER_METRICS, SAID_OF, shapeSaid, SLO_METRICS } from '../source-oracle.testing'
 import { arrowRows } from './arrows'
 import { releasePerBatch } from './batches'
 import { releaseGrid, type ReleaseGrid } from './grid'
@@ -247,7 +247,7 @@ describe('Releases against the source data: every reference address of both sets
       const body = releasePerBatch(c.s, c.grid, loaded)
       const words = releaseWords(c.s, c.grid, body)
       const one =
-        `${TASK_NAME[x.task]}, ${shapeWords(x.shape, x.task)} ISL/OSL. ${x.dev === 'all' ? 'Every RNGD device count.' : `RNGD ×${x.dev}.`}` +
+        `${TASK_NAME[x.task]}, ${shapeSaid(x.shape, x.task)}. ${x.dev === 'all' ? 'Every RNGD device count.' : `RNGD ×${x.dev}.`}` +
         (POWER_METRICS.has(x.metric) ? ` 8-card server power: RNGD ${x.kw} kW.` : '') +
         (SLO_METRICS.has(x.metric) ? ' ≥ = lower bound.' : '')
       const shown = c.grid.rows.length > 0
@@ -319,7 +319,7 @@ describe('Releases against the source data: every reference address of both sets
       const each = x.m.perBatch as (p: Point, run: RunSummary) => number | null
       for (const t of body?.tiles ?? []) {
         const row = x.rows.get(t.id) as Row
-        same(`${t.id}: title, line and figure`, [t.title, t.line, t.figure?.shown, t.figure?.dimmed], [row.model, `RNGD ×${row.n} · ${row.measured.map(x.name).join(', ')}`, multipleWords(row.total.k, x.m.higher), bandOf(row.total.k) === 'inside'])
+        same(`${t.id}: title, line and figure`, [t.title, t.line, t.figure?.shown, t.figure?.dimmed], [row.model, `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(x.name).join(', ')}`, multipleWords(row.total.k, x.m.higher), bandOf(row.total.k) === 'inside'])
         near(`${t.id}: Total`, t.total, row.total.k)
       }
       const pick = pickOf(c) as string
@@ -332,7 +332,7 @@ describe('Releases against the source data: every reference address of both sets
         return { run, points: x.points(run) }
       })
       same(`${row.key}: the series and their runs`, [b?.versions, b?.runs, b?.series.map((s) => [s.id, s.shortName, s.brand === true])], [versions, drawn.map((d) => d.run.id), versions.map((v, i) => [v, x.name(v), i === 0])])
-      same(`${row.key}: the heading`, [b?.heading.model, b?.heading.comparison], [row.model, `RNGD ×${row.n} · ${row.measured.map(x.name).join(', ')}`])
+      same(`${row.key}: the heading`, [b?.heading.model, b?.heading.comparison], [row.model, `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(x.name).join(', ')}`])
       same(`${row.key}: the axis titles`, [b?.valueTitle, b?.categoryTitle], [PER_BATCH_AXIS[x.metric], BATCH_AXIS])
       const concs = [...new Set(drawn.flatMap((d) => d.points.map((p) => Number(p.conc))))].sort((p, q) => p - q)
       const groups = concs
@@ -361,7 +361,7 @@ describe('Releases against the source data: every reference address of both sets
         else near(`${row.key} b${g.conc}: the newest over the oldest`, got?.ratio ?? undefined, ratio)
         const multiple = ratio === null ? undefined : multipleWords(ratio, x.m.higher)
         const texts = g.values.map((v) => (v === null ? null : figure(v)))
-        same(`${row.key} b${g.conc}: written`, [got?.texts, got?.multiple, got?.label], [texts, multiple, `b${g.conc}${multiple ? ` · ${multiple}` : ''}`])
+        same(`${row.key} b${g.conc}: written`, [got?.texts, got?.multiple, got?.label], [texts, multiple, `b${g.conc}${multiple ? ` (${multiple})` : ''}`])
         same(
           `${row.key} b${g.conc}: said`,
           got?.said,

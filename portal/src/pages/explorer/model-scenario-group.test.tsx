@@ -36,11 +36,11 @@ describe('ModelScenarioGroup', () => {
     const at = (s: string) => html.indexOf(s)
     expect(at('>Task<')).toBeGreaterThan(-1)
     expect(at('>Task<')).toBeLessThan(at('>Model<'))
-    expect(at('>Model<')).toBeLessThan(at('>Shape · ISL / OSL<'))
-    expect(at('>Shape · ISL / OSL<')).toBeLessThan(at('>SLO · tok/s per user<'))
+    expect(at('>Model<')).toBeLessThan(at('>Shape (ISL / OSL)<'))
+    expect(at('>Shape (ISL / OSL)<')).toBeLessThan(at('>SLO (tok/s per user)<'))
     // Shape and SLO share one two-column Grid, which starts after Model.
     expect(at('class="ui-grid"')).toBeGreaterThan(at('>Model<'))
-    expect(at('class="ui-grid"')).toBeLessThan(at('>Shape · ISL / OSL<'))
+    expect(at('class="ui-grid"')).toBeLessThan(at('>Shape (ISL / OSL)<'))
     expect(html.match(/class="ui-grid"/g)?.length).toBe(1)
   })
 
@@ -62,12 +62,12 @@ describe('ModelScenarioGroup', () => {
     expect(options).toEqual(scenario.models.map((m) => m.label))
   })
 
-  it('Shape: the shared ShapePicker named "Shape · ISL / OSL", the model’s shapes named by the old label helper (Codex 21)', () => {
+  it('Shape: the shared ShapePicker named "Shape (ISL / OSL)", the model’s shapes named by the old label helper (Codex 21)', () => {
     const html = draw({ model: 'explorer-short-shapes' })
     const scenario = resolveScenario(INDEX, FEATURED, readExplorer({ model: 'explorer-short-shapes' }))
     expect(scenario.shapes.length).toBeGreaterThan(1)
-    expect(labelled(html, 'Shape · ISL / OSL')).toBeTruthy()
-    expect(html).toMatch(/aria-label="Shape · ISL \/ OSL"/)
+    expect(labelled(html, 'Shape (ISL / OSL)')).toBeTruthy()
+    expect(html).toMatch(/aria-label="Shape \(ISL \/ OSL\)"/)
     const listed = [...html.matchAll(/role="option" aria-selected="(?:true|false)"[^>]*data-value="([^"]*)"[^>]*>([^<]*)</g)]
     expect(listed.map((m) => m[1])).toEqual(scenario.shapes)
     expect(listed.map((m) => m[2])).toEqual(scenario.shapes.map((s) => shapeLabel(s, 'text')))
@@ -76,7 +76,7 @@ describe('ModelScenarioGroup', () => {
   it('SLO: a number field, labelled, holding the SLO (20 by default, else the asked one)', () => {
     for (const [settings, shown] of [[{}, '20'], [{ slo: '35' }, '35']] as const) {
       const html = draw(settings)
-      const id = labelled(html, 'SLO · tok/s per user')
+      const id = labelled(html, 'SLO (tok/s per user)')
       expect(html).toMatch(new RegExp(`<input [^>]*id="${id}"[^>]*value="${shown}"|<input [^>]*value="${shown}"[^>]*id="${id}"`))
     }
   })
@@ -84,11 +84,11 @@ describe('ModelScenarioGroup', () => {
   // Slice 8 task 2 (D168; the designer, 22 Dec): an SLO not used by what the page draws is not drawn; one in use (Text
   // and Image + text) is. Rewritten from task 1's "marked data-unused in place".
   it('SLO not used (settingUse): not drawn, Shape alone in the row; used, drawn', () => {
-    for (const settings of [{}, { task: 'image-text' }] as Record<string, string>[]) expect(draw(settings), JSON.stringify(settings)).toContain('SLO · tok/s per user')
+    for (const settings of [{}, { task: 'image-text' }] as Record<string, string>[]) expect(draw(settings), JSON.stringify(settings)).toContain('SLO')
     const html = draw({ slo: '35' }, { slo: false })
-    expect(html).not.toContain('SLO · tok/s per user')
+    expect(html).not.toContain('SLO')
     expect(html).not.toContain('data-unused')
-    expect(html).toContain('Shape · ISL / OSL')
+    expect(html).toContain('Shape (ISL / OSL)')
   })
 })
 
@@ -115,8 +115,8 @@ describe('ModelScenarioGroup on Embedding and Rerank', () => {
     expect(at('>Model<')).toBeLessThan(at('>Request<'))
     expect(at('>Request<')).toBeLessThan(at('>Input length<'))
     expect(html).toMatch(/class="ui-grid model-scenario-pool-row"/)
-    expect(html).not.toContain('Shape · ISL / OSL')
-    expect(html).not.toContain('SLO · tok/s per user')
+    expect(html).not.toContain('Shape (ISL / OSL)')
+    expect(html).not.toContain('SLO')
     expect(html).toMatch(/data-control="batch"/)
     expect(html).toMatch(/data-control="len"/)
   })

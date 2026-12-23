@@ -210,7 +210,7 @@ export const REASONS = {
   lower: 'D100 (3), D96: "lower is better" moves from the chart\'s legend to the caption (Codex #21)',
   series: "D100 (3), D96: the chart's series are named with their platform and version, the chart's legend being the body's key",
   legend: 'D100 (3), (4), D96: the legend is the two series; the "× = A vs B" item goes and "lower is better" moves to the caption',
-  label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 · 2.30×")',
+  label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 (2.30×)")',
   step: 'F17 (feedback round 1 task 8; the designer, 15 Dec): no step button under Featured, since "Show all 32 · 27 more" led from the hand-picked list to another list; where Featured hides every ranked model, the line keeps one button, "Show all models", writing show=all (Codex #14). Under Top N the step is as before',
   method:
     '"How this is calculated" says how a per-batch metric is ranked: the old "Ranked at batch 1" was wrong, the ranking uses the geometric mean over the batches where both sides have a value above zero (wording of task 10, Codex code review 4; slice 5 task 5\'s open item; portal-orch, 14 Dec)',
@@ -226,9 +226,9 @@ export function correctedHow(how: string): string {
 }
 
 // The old hover hints (summary.js:123-124) said once in the method note, as words.ts writes them: the notes' texts
-// without their leading "· ", each in quotes, then the hint.
+// each in quotes, then the hint.
 export function hintSentence(texts: readonly string[], hint: string): string {
-  return `${texts.map((t) => `“${t.replace(/^· /, '')}”`).join(', ')} after a name: ${hint}.`
+  return `${texts.map((t) => `“${t}”`).join(', ')} after a name: ${hint}.`
 }
 // The method's sentences for the old rows' notes: one per hint, in the order the hints first appear on the rows shown,
 // the nearest-count note first.
@@ -237,15 +237,16 @@ function oldHintLines(rows: readonly RowFact[]): string[] {
   for (const r of rows) for (const n of r.notes) {
     if (!n.hint) continue
     const texts = byHint.get(n.hint) ?? []
-    if (!texts.includes(n.text)) texts.push(n.text)
+    const t = n.text.replace(/^· /, '')
+    if (!texts.includes(t)) texts.push(t)
     byHint.set(n.hint, texts)
   }
   const order = (h: string) => (/device count/.test(h) ? 0 : 1)
   return [...byHint].sort(([a], [b]) => order(a) - order(b)).map(([hint, texts]) => hintSentence(texts, hint))
 }
 
-// The series name D96 gives a run: "RNGD ×8 · furiosa-llm 2026.4.0", "RTX PRO 6000 ×2 · vLLM 0.12.0".
-export const seriesName = (run: Pick<RunSummary, 'hw' | 'n' | 'backend' | 'ver'>) => `${hardwareLabel(run.hw)} ×${run.n} · ${backendLabel(run.backend)} ${run.ver}`
+// The series name D96 gives a run: "RNGD ×8, furiosa-llm 2026.4.0", "RTX PRO 6000 ×2, vLLM 0.12.0".
+export const seriesName = (run: Pick<RunSummary, 'hw' | 'n' | 'backend' | 'ver'>) => `${hardwareLabel(run.hw)} ×${run.n}, ${backendLabel(run.backend)} ${run.ver}`
 
 // Two numbers alike: equal, or within 1e-9 relative (Chrome and Node differ in the last digit of geometric means, and
 // the sample keeps 12 significant digits).
@@ -295,14 +296,14 @@ export function compareRankFacts(
   fact('the models shown after Show', old.rows.map((r) => r.model), now.rows.map((r) => r.model))
   // F17: under Featured no step; "Show all models" where Featured hid every ranked model. The old step elsewhere.
   const featuredStep = old.show === 'featured' && old.more ? (old.rows.length === 0 ? { text: 'Show all models', value: 'all' } : null) : undefined
-  fact(STEP_FACT, old.more, now.more, featuredStep === undefined ? undefined : { to: featuredStep, reason: REASONS.step }, true)
+  fact(STEP_FACT, old.more && { ...old.more, text: rn(old.more.text) }, now.more, featuredStep === undefined ? undefined : { to: featuredStep, reason: REASONS.step }, true)
   fact('the bar scale over the rows shown: the largest multiple and the GPU bar (within 1e-9)', old.scale, now.scale)
 
   // Each row shown (summary.js:105-127), in order.
   for (const [i, o] of old.rows.entries()) {
     const n = now.rows[i]
     const at = `row ${i + 1} (${o.model})`
-    fact(`${at}: the notes after the name`, o.notes.map((x) => x.text), n?.notes.map((x) => x.text))
+    fact(`${at}: the notes after the name`, o.notes.map((x) => rn(x.text)), n?.notes.map((x) => x.text))
     fact(`${at}: both values with their "≥" and count`, o.values, n?.values, { to: o.values.map((v) => v.replace('  ×', ' ×')), reason: REASONS.space })
     fact(`${at}: the multiple with its mark`, o.multiple, n?.multiple, o.multiple === null ? { to: '—', reason: REASONS.dash } : undefined)
     fact(`${at}: the bound ("≥", "≤" or none; none on both sides' bounds, question 1)`, o.bound, n?.bound)
@@ -327,10 +328,10 @@ export function compareRankFacts(
     for (const g of o?.groups ?? []) {
       const ng = n?.groups.find((x) => x.conc === g.conc)
       fact(`b${g.conc}: both values and the multiple's ratio (within 1e-9; a gap is null)`, [g.rngd, g.gpu, g.ratio], ng && [ng.rngd, ng.gpu, ng.ratio])
-      fact(`b${g.conc}: the label and its multiple`, g.label, ng?.label, g.multiple === null ? undefined : { to: `${g.label} · ${g.multiple}`, reason: REASONS.label })
+      fact(`b${g.conc}: the label and its multiple`, g.label, ng?.label, g.multiple === null ? undefined : { to: `${g.label} (${g.multiple})`, reason: REASONS.label })
     }
     fact('the legend', o?.legend, n?.legend, { to: names, reason: REASONS.legend })
-    fact('the axis titles, in capitals', o?.axis, n?.axis)
+    fact('the axis titles, in capitals', o?.axis.map((t) => t && rn(t)), n?.axis)
     fact('"No measured batches."', o?.empty, n?.empty)
   }
   return done()

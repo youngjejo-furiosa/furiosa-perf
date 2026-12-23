@@ -49,7 +49,7 @@ describe('joinUnits: a number and its unit kept together on the screen (B2 task 
     expect(NARROW_NBSP).toBe('\u202F')
   })
   it('the plain space between a number and kW, W, s, ms, tok/s and TPS becomes a narrow no-break space', () => {
-    expect(joinUnits('H100 10.2 kW · rack 15 kW')).toBe(`H100 10.2${N}kW · rack 15${N}kW`)
+    expect(joinUnits('H100 10.2 kW, rack 15 kW')).toBe(`H100 10.2${N}kW, rack 15${N}kW`)
     expect(joinUnits('at 20 tok/s per user')).toBe(`at 20${N}tok/s per user`)
     expect(joinUnits('TTFT 1,234 ms, 2 s, 700 W')).toBe(`TTFT 1,234${N}ms, 2${N}s, 700${N}W`)
     expect(joinUnits('At 20 TPS per user; 3.1 TPS/kW; 0.004 TPS/W')).toBe(`At 20${N}TPS per user; 3.1${N}TPS/kW; 0.004${N}TPS/W`)
@@ -58,11 +58,11 @@ describe('joinUnits: a number and its unit kept together on the screen (B2 task 
     expect(joinUnits('6.5\u00A0kW and 3  kW')).toBe(`6.5${N}kW and 3${N}kW`)
   })
   it('leaves alone what is not a number and its unit', () => {
-    for (const t of ['RNGD ×4 · furiosa-llm 2026.4.0', '8 servers', '4 Workers', 'rack power', 'kW', 'ISL 1024 / OSL 1024', 'RNGD ×4 s3-picks', 'Rack power · kW', '15kW', 'b32 · 2 sec', '3 kWh'])
+    for (const t of ['RNGD ×4, furiosa-llm 2026.4.0', '8 servers', '4 Workers', 'rack power', 'kW', 'ISL 1024 / OSL 1024', 'RNGD ×4 s3-picks', 'Rack power', '15kW', 'b32, 2 sec', '3 kWh'])
       expect(joinUnits(t)).toBe(t)
   })
   it('is idempotent', () => {
-    const once = joinUnits('RNGD 3 kW · rack 15 kW')
+    const once = joinUnits('RNGD 3 kW, rack 15 kW')
     expect(joinUnits(once)).toBe(once)
   })
 })

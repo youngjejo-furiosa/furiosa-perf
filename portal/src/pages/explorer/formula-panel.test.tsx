@@ -29,7 +29,7 @@ describe('FormulaPanel', () => {
   it('the Name and Formula fields hold the address’s name and formula; the formula in the mono face, spell-check off', () => {
     const html = draw({ fname: 'Tokens per dollar', fy: 'out * a' })
     const name = inputById(html, labelFor(html, 'Name') ?? '-')
-    const formula = inputById(html, labelFor(html, 'Formula · y =') ?? '-')
+    const formula = inputById(html, labelFor(html, 'Formula') ?? '-')
     expect(attr(name, 'value')).toBe('Tokens per dollar')
     expect(attr(formula, 'value')).toBe('out * a')
     expect(attr(formula, 'class')).toContain('formula-panel-mono')
@@ -39,7 +39,7 @@ describe('FormulaPanel', () => {
   it('the defaults when the address has none: "Custom", "out / n * 8 / a"', () => {
     const html = draw({})
     expect(attr(inputById(html, labelFor(html, 'Name') ?? '-'), 'value')).toBe('Custom')
-    expect(attr(inputById(html, labelFor(html, 'Formula · y =') ?? '-'), 'value')).toBe('out / n * 8 / a')
+    expect(attr(inputById(html, labelFor(html, 'Formula') ?? '-'), 'value')).toBe('out / n * 8 / a')
   })
 
   it('the validity line describes the formula’s field (Codex 17): valid, or the old message', () => {
@@ -48,12 +48,21 @@ describe('FormulaPanel', () => {
       ['out / (n * 8', 'The formula is not valid: expected ) at the end', 'not-valid'],
     ] as const) {
       const html = draw({ fy })
-      const formula = inputById(html, labelFor(html, 'Formula · y =') ?? '-')
-      const described = attr(formula, 'aria-describedby') ?? '-'
+      const formula = inputById(html, labelFor(html, 'Formula') ?? '-')
+      const described = attr(formula, 'aria-describedby')?.split(' ').at(-1) ?? '-'
       const line = new RegExp(`<[a-z]+ [^>]*id="${described}"[^>]*>([^<]*)<`).exec(html)
       expect(line?.[1], fy).toBe(want)
       expect(line?.[0], fy).toContain(`data-formula-validity="${kind}"`)
     }
+  })
+
+  it('"y =" is written before the field and said with it, before the validity', () => {
+    const html = draw({ fy: 'out * a' })
+    const formula = inputById(html, labelFor(html, 'Formula') ?? '-')
+    const [y, validity] = (attr(formula, 'aria-describedby') ?? '').split(' ')
+    expect(new RegExp(`<span [^>]*id="${y}"[^>]*>([^<]*)</span>`).exec(html)?.[1]).toBe('y =')
+    expect(validity).toBeTruthy()
+    expect(html.indexOf(`id="${y}"`)).toBeLessThan(html.indexOf(formula as string))
   })
 
   // Task 13, the slice's code review (finding 10): the line is said as the reader types, valid or not, so one polite
@@ -62,8 +71,8 @@ describe('FormulaPanel', () => {
   it('the validity line sits in one live region in both states; the field is marked invalid only when it is', () => {
     for (const [fy, invalid] of [['out * a', false], ['out / (n * 8', true]] as const) {
       const html = draw({ fy })
-      const formula = inputById(html, labelFor(html, 'Formula · y =') ?? '-')
-      const described = attr(formula, 'aria-describedby') ?? '-'
+      const formula = inputById(html, labelFor(html, 'Formula') ?? '-')
+      const described = attr(formula, 'aria-describedby')?.split(' ').at(-1) ?? '-'
       expect(html, fy).toMatch(new RegExp(`<div role="status" class="formula-panel-validity"><[a-z]+ [^>]*id="${described}"`))
       expect(html.match(/role="status"/g)?.length, fy).toBe(1)
       // The kit's FieldError is an alert by default: inside the region it is not one.

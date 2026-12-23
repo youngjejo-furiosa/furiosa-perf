@@ -138,7 +138,7 @@ const GENERATION: readonly RunMetric[] = [
   },
   {
     id: 'users',
-    label: 'Users at SLO · per 8-card server',
+    label: 'Users per 8-card server at SLO',
     higher: true,
     uses: SLO_ONLY,
     value(points, run, ctx) {
@@ -174,11 +174,11 @@ const GENERATION: readonly RunMetric[] = [
   },
   {
     id: 'out',
-    label: 'Output TPS · per 8-card server',
+    label: 'Output TPS per 8-card server',
     higher: true,
     uses: NONE,
     value: (points, run) => at(peakPoint(points), (p) => finite((num(p.out) * 8) / run.n)),
-    perBatch: { label: 'Output TPS · per 8-card server', read: 'the peak', value: (p, run) => perServer(p.out, run) },
+    perBatch: { label: 'Output TPS per 8-card server', read: 'the peak', value: (p, run) => perServer(p.out, run) },
     words: () => ({ title: 'Output throughput per 8-card server', how: 'Output tokens/s × 8 ÷ devices measured.' }),
   },
   {

@@ -137,7 +137,7 @@ export function ReleasesView({
       <ModelsAndShow models={controls.models} show={controls.show} onChange={onSelect} />
     </ViewBar>
   )
-  // "Show all 13 · 8 more" while Top N hides ranked rows, or "Show all models" where Featured hides every one (F17): it
+  // "Show all 13, 8 more" while Top N hides ranked rows, or "Show all models" where Featured hides every one (F17): it
   // writes the next Show, replacing the address.
   const more = grid?.more && (
     <Button

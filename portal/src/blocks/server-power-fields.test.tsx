@@ -53,7 +53,7 @@ describe('ServerPowerFields (F11)', () => {
   it('its legend is "Server power", with no "· kW", since each figure says it; one line says which are placeholders, describing every field', () => {
     const html = renderToStaticMarkup(<ServerPowerFields figures={FIGURES} onChange={() => {}} />)
     expect(html).toMatch(/<legend [^>]*>Server power<\/legend>/)
-    expect(html).not.toContain('Server power · kW')
+    expect(html).not.toContain('Server power, kW')
     expect(html.match(/Per 8-card server\. H100 is a placeholder figure\./g)).toHaveLength(1)
     for (const x of rows(html)) expect(x.described).toContain('Per 8-card server. H100 is a placeholder figure.')
   })

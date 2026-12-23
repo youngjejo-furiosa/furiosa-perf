@@ -25,7 +25,7 @@ import {
   pointsOfShape,
   POWER_METRICS,
   serverKwOf,
-  shapeWords,
+  shapeSaid,
   SLO_METRICS,
   SOURCE_METRICS,
   type SourceMetric,
@@ -40,7 +40,6 @@ import { panelWords } from './words'
 // ---- the page's rules, each written once ---------------------------------------------------------------------------
 
 const TASK_NAME: Readonly<Record<string, string>> = { text: 'Text', 'image-text': 'Image + text', embedding: 'Embedding', rerank: 'Rerank' }
-const POOLING = new Set(['embedding', 'rerank'])
 // Each family's 8-card server, its address key and default in kW (common.js:122-128, 148); no default for others.
 const FAMILY = familyOf
 const FAMILY_SERVER_NAME: Readonly<Record<string, string>> = { rngd: 'RNGD', rtx: 'RTX PRO 6000', h100: 'H100', h200: 'H200' }
@@ -226,8 +225,8 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
         const rn = r.rngd.run.n
         const gn = r.gpu.run.n
         const lacks = dev === 'match' && gn !== rn
-        same(`${r.model}: the count note`, r.notes.filter((x) => x.kind === 'nearest').map((x) => x.text), lacks ? [`· GPU ×${rn} not measured`] : [])
-        same(`${r.model}: the counts in the comparison line`, r.comparison.split(' · ').slice(0, 2).join(' · '), `RNGD ×${rn} · ${hardwareName(r.gpu.run.hw)} ×${gn}${lacks ? ` (×${rn} not measured)` : ''}`)
+        same(`${r.model}: the count note`, r.notes.filter((x) => x.kind === 'nearest').map((x) => x.text), lacks ? [`GPU ×${rn} not measured`] : [])
+        same(`${r.model}: the counts in the comparison line`, r.comparison.split(', ')[0], `RNGD ×${rn} vs ${hardwareName(r.gpu.run.hw)} ×${gn}${lacks ? ` (×${rn} not measured)` : ''}`)
       }
       if (c.s.shape === undefined) return
       const caption = panelWords(c.s, c.ranking).caption
@@ -255,7 +254,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       const servers = POWER_METRICS.has(id) ? ` 8-card server power: RNGD ${c.serverKw('RNGD')} kW${gpuKw === undefined ? '' : `, ${gpuServer} ${gpuKw} kW`}.` : ''
       const dev = s.dev.applied
       const want =
-        `${TASK_NAME[s.task]}, ${shapeWords(s.shape, s.task)}${POOLING.has(s.task) ? '.' : ' ISL/OSL.'}${servers}${typeof dev === 'number' ? ` ×${dev} on both sides.` : DEVICES[dev]}` +
+        `${TASK_NAME[s.task]}, ${shapeSaid(s.shape, s.task)}.${servers}${typeof dev === 'number' ? ` ×${dev} on both sides.` : DEVICES[dev]}` +
         (SLO_METRICS.has(id) ? ' ≥ = lower bound.' : '') +
         (c.m.higher ? '' : ' Lower is better.')
       same('the caption', panelWords(s, c.ranking).caption, want)
@@ -309,9 +308,9 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
         near(`${row.model} b${g.conc}: the GPU`, got?.gpu, g.gpu)
         const ratio = g.rngd !== null && g.gpu !== null && g.rngd > 0 && g.gpu > 0 ? (c.m.higher ? g.rngd / g.gpu : g.gpu / g.rngd) : null
         near(`${row.model} b${g.conc}: the multiple`, got?.ratio, ratio)
-        same(`${row.model} b${g.conc}: the label`, got?.label, `b${g.conc}${ratio === null ? '' : ` · ${multipleWords(ratio, c.m.higher)}`}`)
+        same(`${row.model} b${g.conc}: the label`, got?.label, `b${g.conc}${ratio === null ? '' : ` (${multipleWords(ratio, c.m.higher)})`}`)
       }
-      const name = (run: RunSummary) => `${hardwareName(run.hw)} ×${run.n} · ${backendName(run.backend)} ${run.ver}`
+      const name = (run: RunSummary) => `${hardwareName(run.hw)} ×${run.n}, ${backendName(run.backend)} ${run.ver}`
       same(`${row.model}: the series`, b.series.map((x) => x.name), [name(row.rngd.run), name(row.gpu.run)])
       same(`${row.model}: the axis titles and the empty line`, [b.valueTitle, b.categoryTitle, b.empty], [PER_BATCH_AXIS[c.s.metric.id], 'Batch (concurrency)', groups.length ? undefined : 'No measured batches.'])
     })

@@ -55,7 +55,7 @@ const ROWS: RankedBarRow[] = [
   },
 ]
 const draw = () =>
-  renderToStaticMarkup(<RankedBars rows={ROWS} label="Throughput per kW" scrollLabel="Ranked models" keyLabels={['RNGD · furiosa-llm 2026.4.0', 'RTX PRO 6000 · newest version per model']} />)
+  renderToStaticMarkup(<RankedBars rows={ROWS} label="Throughput per kW" scrollLabel="Ranked models" keyLabels={['RNGD, furiosa-llm 2026.4.0', 'RTX PRO 6000, newest version per model']} />)
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const bodyRows = (html: string) => [...(/<tbody\b[\s\S]*<\/tbody>/.exec(html)?.[0] ?? '').matchAll(/<tr\b[\s\S]*?<\/tr>/g)].map((m) => m[0])
 // What is drawn for the eye: the markup with the screen-reader-only words left out.
@@ -72,7 +72,7 @@ describe('RankedBars', () => {
   })
   it('three column heads: Model, Multiple, and the two-colour key (RNGD, then the GPU)', () => {
     const heads = [...html.matchAll(/<th [^>]*scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1] ?? ''))
-    expect(heads).toEqual(['Model', 'Multiple', 'RNGD · furiosa-llm 2026.4.0 RTX PRO 6000 · newest version per model'])
+    expect(heads).toEqual(['Model', 'Multiple', 'RNGD, furiosa-llm 2026.4.0 RTX PRO 6000, newest version per model'])
     expect(html).toMatch(/<th [^>]*colSpan="2"[^>]*>|<th [^>]*colspan="2"[^>]*>/)
     // The swatches are colour alone: hidden from assistive technology.
     expect(html).toMatch(/<span [^>]*aria-hidden="true"[^>]*class="ranked-bars-swatch ranked-bars-swatch-rngd"|<span [^>]*class="ranked-bars-swatch ranked-bars-swatch-rngd"[^>]*aria-hidden="true"/)
@@ -83,7 +83,7 @@ describe('RankedBars', () => {
     expect(rows.map((r) => text(/<th [^>]*scope="row"[^>]*>([\s\S]*?)<\/th>/.exec(r)?.[1] ?? ''))).toEqual([
       'Llama-3.1-8B-Instruct',
       'Qwen3.6-27B-FP8 GPU ×4 not measured',
-      'Llama-3.3-70B-Instruct vLLM 0.11.0 · GPU ×8 not measured',
+      'Llama-3.3-70B-Instruct vLLM 0.11.0 , GPU ×8 not measured' /* the reader puts a space at each tag */,
       'gpt-oss-120b',
     ])
     expect(rows[1]).toMatch(/<span class="ranked-bars-note">GPU ×4 not measured<\/span>/)
@@ -154,7 +154,7 @@ describe('RankedBars', () => {
 })
 
 // F28 and F29 (feedback round 1 task 11c). The notes: no leading dot; one line of their own under the name, a wrapper
-// that holds the notes and the " · " between two (Codex #2: the name, read without the wrapper, stays clean). The
+// that holds the notes and the ", " between two (Codex #2: the name, read without the wrapper, stays clean). The
 // multiple: the shared row-figure class (16 px mono, regular), its colour rule unchanged.
 describe('RankedBars, the notes and the figure (F28, F29)', () => {
   const html = draw()
@@ -165,11 +165,11 @@ describe('RankedBars, the notes and the figure (F28, F29)', () => {
     // The name is everything before the wrapper, and holds no note and no dot.
     expect(heads.map((h) => text(h.replace(/<span class="ranked-bars-notes">[\s\S]*$/, '')))).toEqual(ROWS.map((r) => r.model))
   })
-  it('no drawn note starts with "·"; two notes keep " · " between them, inside the wrapper', () => {
+  it('no drawn note starts with "·"; two notes keep ", " between them, inside the wrapper', () => {
     const notes = heads.flatMap((h) => [...h.matchAll(/<span class="ranked-bars-note">([^<]*)<\/span>/g)].map((m) => m[1] ?? ''))
     expect(notes).toEqual(['GPU ×4 not measured', 'vLLM 0.11.0', 'GPU ×8 not measured'])
     expect(notes.some((n) => /^\s*·/.test(n))).toBe(false)
-    expect(wrapper(heads[2] ?? '')).toBe('<span class="ranked-bars-note">vLLM 0.11.0</span> · <span class="ranked-bars-note">GPU ×8 not measured</span>')
+    expect(wrapper(heads[2] ?? '')).toBe('<span class="ranked-bars-note">vLLM 0.11.0</span>, <span class="ranked-bars-note">GPU ×8 not measured</span>')
     expect(wrapper(heads[1] ?? '')).toBe('<span class="ranked-bars-note">GPU ×4 not measured</span>')
   })
   it('the stylesheet: the wrapper is a line of its own in the notes\' type (12 px mono, subtle); each note kept whole', async () => {

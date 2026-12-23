@@ -13,7 +13,7 @@
 //             runs… ticks a run (a history entry, Back undoes it); a selected batch writes `b`; the drawer opens from
 //             a Batches head on the image run (never a Text run), and Esc closes it
 //   option    the changed-option run (max_soft_tokens=1120) can be ticked in Pick runs…, and is named by its option in
-//             its row, its line, its text-only line and line 3 ("RNGD ×4 · max_soft_tokens=1120: 1120")
+//             its row, its line, its text-only line and line 3 ("RNGD ×4, max_soft_tokens=1120: 1120")
 //   cold      Codex 1, task 8's list: under Best per side, from cold, with every Text file held back: the page waits
 //             (the chart's placeholder, no line drawn without its paler line); once they are in, every winner with a
 //             Text run has its line. In the comparison and in Across releases
@@ -161,7 +161,7 @@ await run(async () => {
       const r = await read(page)
       const ok =
         r.length === before.length && r.q.task === 'image-text' && r.runs.length === 2 && JSON.stringify(r.lines.map((l) => l.of)) === JSON.stringify(r.runs) &&
-        r.lines.every((l) => l.points > 0) && r.paths === 4 && PALER.test(r.notes[0]?.text ?? '') && /image tokens per request: /.test(r.three) && r.differs.length === 0 &&
+        r.lines.every((l) => l.points > 0) && r.paths === 4 && PALER.test(r.notes[0]?.text ?? '') && /Image tokens per request: /.test(r.three) && r.differs.length === 0 &&
         JSON.stringify(r.heads) === JSON.stringify(r.runs) && !/is not rebuilt yet/.test(r.main)
       verdict('click: from a fresh #explorer one click on "Image + text" draws its default pair, each run with its text-only line, the line about them, the image tokens in line 3; no Back step',
         ok, { hash: r.hash, historyAdded: r.length - before.length, runs: r.runs, lines: r.lines, notes: r.notes, three: r.three, differs: r.differs })
@@ -279,7 +279,7 @@ await run(async () => {
       const r = await read(page)
       const line = r.lines.find((l) => l.of === BUDGET)
       verdict('option: the changed-option run is ticked in Pick runs… and named by its option: its row, its text-only line, line 3 with a colon before its figure',
-        /max_soft_tokens=1120/.test(rowName) && r.runs.includes(BUDGET) && /max_soft_tokens=1120 · text only 2048\/1024/.test(line?.name ?? '') && / · max_soft_tokens=1120: 1120(,| ·)/.test(r.three) && r.differs.length === 0,
+        /max_soft_tokens=1120/.test(rowName) && r.runs.includes(BUDGET) && /max_soft_tokens=1120, text only 2048\/1024/.test(line?.name ?? '') && /, max_soft_tokens=1120: 1120[;.]/.test(r.three) && r.differs.length === 0,
         { row: rowName, line: line?.name ?? null, three: r.three, differs: r.differs })
       await page.close()
     }

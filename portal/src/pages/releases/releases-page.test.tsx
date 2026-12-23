@@ -64,7 +64,7 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect(html).not.toContain('ui-separator')
   })
   it('the column holds what is compared: Devices; Task, Shape, the SLO; then server power with RNGD\'s field alone', () => {
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD'])
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'RNGD'])
   })
   it('the bar: Metric, Sort by and Models (no Show under Featured, F17), then the view switch "View" (Table, Arrows) at its end, Table pressed (D140)', () => {
     const b = bar(html)
@@ -208,7 +208,7 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
       expect(text(b), show).toContain(shown)
     }
     const { grid: g10 } = worked({ show: '10' })
-    expect(g10.more?.text).toMatch(/^Show all \d+ · \d+ more$/)
+    expect(g10.more?.text).toMatch(/^Show all \d+, \d+ more$/)
     expect(text(main(draw({ show: '10' })))).toContain(g10.more?.text)
   })
   it('the Featured line under the title while Models is Featured, counting rows (F18; Codex #16); none under Top N and All', () => {
@@ -242,7 +242,7 @@ describe('the bar follows the metric and the view (D140; plan review Codex #8)',
     // Featured is the default: Models, no Show (F17).
     expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Models'])
     expect(bar(html)).not.toContain('view-bar-end')
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL'])
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)'])
     expect(h2s(html).slice(0, 2)).toEqual(['RNGD', 'Scenario'])
     expect(h2s(html)).not.toContain('Server power')
     expect(main(html)).toMatch(/data-view="per-batch"/)
@@ -250,7 +250,7 @@ describe('the bar follows the metric and the view (D140; plan review Codex #8)',
   })
   it('Users per rack: SLO and Rack power, and Server power', () => {
     const html = draw({ metric: 'rack' })
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'Rack power · kW', 'RNGD'])
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'Rack power', 'RNGD'])
   })
 })
 
@@ -280,7 +280,7 @@ describe('the states (D145) and the empty lines (D143)', () => {
   })
   it('run files loading: the column, the panel with its bar, title, note and caption line one, and the kit\'s spinner; no result drawn', () => {
     const html = draw({}, LOADING)
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'RNGD'])
+    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'RNGD'])
     expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'Models', 'View'])
     // The Featured line's place is held, blank and hidden, until the count comes (F18).
     const held = /<[^>]*data-featured-line[^>]*>([\s\S]*?)<\//.exec(main(html))

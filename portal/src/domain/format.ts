@@ -29,6 +29,8 @@ export function paramText(value: unknown): string {
 // writes after a number: kW, W, s, ms, tok/s, and TPS with its per-kW and per-W forms. Only what the page draws is
 // joined; the basis lines' data, the exports and the copied text keep their plain spaces (L12: exports unchanged).
 export const NARROW_NBSP = '\u202F'
+// A plain space that a line never breaks at.
+export const NO_BREAK = '\u00A0'
 const UNIT_GAP = /(\d)[ \u00A0\u202F]+(kW|W|ms|s|tok\/s|TPS\/kW|TPS\/W|TPS)(?![\p{L}\p{N}])/gu
 
 export function joinUnits(text: string): string {

@@ -127,6 +127,8 @@ function MetricChips({ metric, scale, metrics, onMetric }: ChipsFor) {
   return (
     <ChipRow
       label="Metric"
+      // The chart's select over it is named "Metric" too: aloud, this one says whose metric it is.
+      spoken="Batches metric"
       options={chips.map((m) => ({ value: m.id, label: label(m) }))}
       value={pressed}
       onChange={(v) => {
@@ -323,7 +325,7 @@ interface BatchesTableProps {
 // The table (L15): as wide as its card, the Batch column narrow and on the title's edge (batches-panel.css). Its shape
 // never depends on the selection (F16): selecting a row only marks it.
 function BatchesTable({ model, runHref, onRunOpen, shown, pick }: BatchesTableProps): React.JSX.Element {
-  const name = `Batches · ${model.label}`
+  const name = `Batches for ${model.label}`
   return (
     // ui-kit-gap: a table's scroll box that brings a focused cell's link or button whole into view (kit ask K53).
     <Table size="sm" className="batches-table" aria-label={name} scrollLabel={name} onFocus={revealInBox}>
@@ -337,7 +339,7 @@ function BatchesTable({ model, runHref, onRunOpen, shown, pick }: BatchesTablePr
                 {/* Named with the line under it, so five "RNGD ×4" links are five names (Codex #5, slice 3 task 11). */}
                 <RunLink
                   href={runHref(c.runId)}
-                  aria-label={`${c.title} · ${c.sub}`}
+                  aria-label={`${c.title}, ${c.sub}`}
                   onClick={onRunOpen && ((e) => onRunOpen(c.runId, e))}
                 >
                   {c.title}

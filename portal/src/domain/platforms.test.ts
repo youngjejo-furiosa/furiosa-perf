@@ -62,10 +62,10 @@ describe('platforms: the lifted hardware helpers', () => {
   it('platformKey and platformLabel: hardware, backend and version; the label with the shared names (common.js:132-133, D87)', () => {
     const run = { hw: 'RTX-PRO-6000', backend: 'vllm', ver: '0.12.0' }
     expect(platformKey(run)).toBe('RTX-PRO-6000|vllm|0.12.0')
-    expect(platformLabel(platformKey(run))).toBe('RTX PRO 6000 · vLLM 0.12.0')
-    expect(platformLabel(platformKey({ hw: 'RNGD', backend: 'furiosa-llm', ver: '2026.4.0' }))).toBe('RNGD · furiosa-llm 2026.4.0')
-    expect(platformLabel('H100-80GB-HBM3|vllm|0.11.0')).toBe('H100 80GB HBM3 · vLLM 0.11.0')
-    expect(platformLabel('MI300X|sglang|0.5.1')).toBe('MI300X · sglang 0.5.1')
+    expect(platformLabel(platformKey(run))).toBe('RTX PRO 6000, vLLM 0.12.0')
+    expect(platformLabel(platformKey({ hw: 'RNGD', backend: 'furiosa-llm', ver: '2026.4.0' }))).toBe('RNGD, furiosa-llm 2026.4.0')
+    expect(platformLabel('H100-80GB-HBM3|vllm|0.11.0')).toBe('H100 80GB HBM3, vLLM 0.11.0')
+    expect(platformLabel('MI300X|sglang|0.5.1')).toBe('MI300X, sglang 0.5.1')
   })
 })
 

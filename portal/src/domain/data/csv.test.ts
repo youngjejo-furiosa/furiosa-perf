@@ -102,7 +102,7 @@ describe('D118\'s differences from the old files, one by one, against the old co
     }
   })
   it('text outside ASCII: the same bytes', async () => {
-    const { old, now } = await both('모델 · ä ×4 — 😀')
+    const { old, now } = await both('모델, ä ×4 — 😀')
     expect(bytes(now)).toEqual(bytes(old))
   })
   it('(1) a text cell with a guarded start gains an apostrophe; nothing else changes', async () => {

@@ -1,6 +1,6 @@
 // The model tiles (D96; slice 5 task 8; lifted for Releases, slice 6 D146): pick a tile to see its chart at every batch.
-// A kit Grid of columns at least 210 px wide holding one kit Item button per tile, its title, its line ("RNGD ×8 ·
-// RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0" on RNGD vs GPU) and, where it has one, its figure ("2.31×") as its
+// A kit Grid of columns at least 210 px wide holding one kit Item button per tile, its title, its line ("RNGD ×8 vs
+// RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0" on RNGD vs GPU) and, where it has one, its figure ("2.31×") as its
 // last line in the shared row figure, 16 px mono, in the rows' colour rule (F29). A tile is keyed, marked and reported by its
 // id, apart from its title: RNGD vs GPU's id is the model, Releases' a model and a count, so one model can have two
 // tiles. The picked tile is the Item's `selected`, which a button row says as aria-pressed (Codex #23). Each tile is a

@@ -6,7 +6,7 @@ import type { RunSummary, SiteIndex } from '../../data/types'
 import type { Patch, RawSettings } from '../../settings/types'
 import { readCustomY } from '../custom-y'
 import { family, famOrder } from '../platforms'
-import { SEPARATOR, type Separator } from '../separator'
+import { ITEM_SEPARATOR } from '../separator'
 import { powerFigures } from '../server-power'
 import { cmpVer, generationRuns, latestRuns, measurementKey } from '../versions'
 import { sideOf } from './compare'
@@ -15,7 +15,7 @@ import type { ExplorerAsked, ExplorerScenario } from './state'
 
 export { variantShort } from './series'
 
-// One row of the list: the run, its name within its hardware ("×4 tp2-dp2 · 2026.4.0 · max-num-seqs=64"), whether it
+// One row of the list: the run, its name within its hardware ("×4 tp2-dp2, 2026.4.0, max-num-seqs=64"), whether it
 // is ticked and is the reference, and whether it is a measurement the site has since made again (D43): such a run is
 // listed only while ticked, as the old list never had it.
 export interface ListedRun {
@@ -27,7 +27,7 @@ export interface ListedRun {
 }
 
 // One hardware's runs: `hw` as the data has it, `name` as the page writes it (D48), `label` the trigger's words
-// ("RNGD · 1 of 4 runs shown"), the rows "Newest only" leaves, how many the hardware has in all, and whether its
+// ("RNGD, 1 of 4 runs shown"), the rows "Newest only" leaves, how many the hardware has in all, and whether its
 // group starts open: RNGD and RTX PRO 6000, and any group that holds a ticked run (D40).
 export interface RunGroup {
   hw: string
@@ -98,7 +98,7 @@ const newestKey = (r: RunSummary) => [r.hw, r.n, r.layout, r.backend].join('|')
 // A row's name within its hardware group: the run's name with the version and any changed option always, and what
 // else it needs to be told apart from the group's other rows (D47; Codex 15), without the hardware the trigger names.
 // A measurement made again is always named with its day (D43).
-function rowLabels(rows: readonly { run: RunSummary; olderMeasurement: boolean }[], separator: Separator): string[] {
+function rowLabels(rows: readonly { run: RunSummary; olderMeasurement: boolean }[]): string[] {
   const parts = nameParts(
     rows.map((r) => r.run),
     ['version', 'variant'],
@@ -107,7 +107,7 @@ function rowLabels(rows: readonly { run: RunSummary; olderMeasurement: boolean }
     const p = new Set<NamePart>(parts[i])
     if (row.olderMeasurement) p.add('date')
     const prefix = `${hardwareLabel(row.run.hw)} `
-    const name = runName(row.run, p, 'run', separator)
+    const name = runName(row.run, p)
     return name.startsWith(prefix) ? name.slice(prefix.length) : name
   })
 }
@@ -119,7 +119,7 @@ const runsWord = (n: number) => `${n} ${n === 1 ? 'run' : 'runs'}`
 // each group of `listed`, its rows are the runs "Newest
 // only" leaves (D40: the newest version of each hardware, count, layout and backend, and any run ticked), named within
 // the group; `inBase` holds the runs the live list has, so any other is named with its day (D43). `referenceId`: the run
-// marked "reference", if any. `separator`: what the heads and the rows' names are written with (separator.ts).
+// marked "reference", if any.
 export function listedOf(sorted: readonly RunSummary[]): RunSummary[] {
   const hws = [...new Set(sorted.map((r) => r.hw))]
   return hws.flatMap((hw) => sorted.filter((r) => r.hw === hw))
@@ -130,7 +130,6 @@ export function listGroups(
   inBase: ReadonlySet<string>,
   newestOnly: boolean,
   referenceId?: string,
-  separator: Separator = 'dot',
 ): RunGroup[] {
   const hws = [...new Set(listed.map((r) => r.hw))]
   const newest = new Map<string, string>()
@@ -142,13 +141,13 @@ export function listGroups(
     const all = listed.filter((r) => r.hw === hw)
     const kept = all.filter((r) => !newestOnly || tickedIds.has(r.id) || cmpVer(r.ver, newest.get(newestKey(r)) as string) === 0)
     const rows = kept.map((run) => ({ run, olderMeasurement: !inBase.has(run.id) }))
-    const labels = rowLabels(rows, separator)
+    const labels = rowLabels(rows)
     const name = hardwareLabel(hw)
     const count = kept.length < all.length ? `${kept.length} of ${runsWord(all.length)} shown` : runsWord(all.length)
     return {
       hw,
       name,
-      label: `${name}${SEPARATOR[separator]}${count}`,
+      label: `${name}${ITEM_SEPARATOR}${count}`,
       runs: rows.map((row, i) => ({
         ...row,
         label: labels[i] as string,
@@ -308,7 +307,7 @@ export function exactLink(settings: RawSettings, s: ExplorerScenario, pick: RunP
 }
 
 // Each listed row's name, as a checkbox is named (task 7; D47, Codex 15): its group's hardware, then the row's own
-// words, "RNGD ×4 tp2-dp2 · 2026.4.0 · max-num-seqs=64". Rows are told apart within their group, and groups by their
+// words, "RNGD ×4 tp2-dp2, 2026.4.0, max-num-seqs=64". Rows are told apart within their group, and groups by their
 // hardware, so no two rows of the list share a name (but runs measured in the same minute: Codex 12).
 export function rowNames(pick: RunPick): ReadonlyMap<string, string> {
   return new Map(pick.groups.flatMap((g) => g.runs.map((r) => [r.run.id, `${g.name} ${r.label}`] as const)))

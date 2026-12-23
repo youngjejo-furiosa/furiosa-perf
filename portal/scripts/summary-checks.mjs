@@ -51,7 +51,7 @@
 //             16 px medium in the kit's sans (rows: the shared row-title class, 16/24; tiles: the kit Item's title at
 //             the md size, 16/22.4); a row's notes stay 12 px mono, regular; at 1440 no name is cut and the table
 //             doesn't scroll sideways. Names that wrap are listed, not failed. Task 11c (F28, F29): no note starts
-//             with "·", each row's notes on a line of their own under its name, whole, " · " between two; every
+//             with "·", each row's notes on a line of their own under its name, whole, ", " between two; every
 //             multiple on the rows and the tiles 16 px mono regular at 20.8 px, in the text colour from 1× and muted
 //             below; each tile's figure seen as its last line, inside every box that clips it; none without a multiple
 //   rows      kit 0.1.2 upgrade (K19): at 1440 and 375 every ranked row whose name is one line is 56 to 57 px (within
@@ -242,15 +242,15 @@ await run(async () => {
       const other = await tile.getAttribute('data-shown-row', { timeout: 5000 }).catch(() => null)
       await step('a tile', `pick=${other ?? '(no tile)'}`, () => tile.click({ timeout: 5000 }).catch(() => {}))
       await step('Metric', 'metric=rack', () => choose(page, 'Metric', 'Users per rack at SLO'))
-      await step('SLO', 'slo=15', () => type(page, 'SLO · tok/s per user', '15'))
-      await step('Rack power', 'rack=13.5', () => type(page, 'Rack power · kW', '13.5'))
+      await step('SLO', 'slo=15', () => type(page, 'SLO (tok/s per user)', '15'))
+      await step('Rack power', 'rack=13.5', () => type(page, 'Rack power', '13.5'))
       // Server power is always open (F11): its fields are typed into straight away.
       await step('server power, RNGD', 'kw_rngd=4', () => type(page, 'RNGD', '4'))
       await step('server power, RTX PRO 6000', 'kw_rtx=8', () => type(page, 'RTX PRO 6000', '8'))
-      await step('RNGD', 'rngd=RNGD|furiosa-llm|2026.3.0', () => choose(page, 'RNGD', 'RNGD · furiosa-llm 2026.3.0'))
-      await step('Compare with', 'gpu=hw:H100-80GB-HBM3', () => choose(page, 'Compare with', 'H100 80GB HBM3 · newest per model'))
+      await step('RNGD', 'rngd=RNGD|furiosa-llm|2026.3.0', () => choose(page, 'RNGD', 'RNGD, furiosa-llm 2026.3.0'))
+      await step('Compare with', 'gpu=hw:H100-80GB-HBM3', () => choose(page, 'Compare with', 'H100 80GB HBM3, newest per model'))
       await step('Devices', 'dev=4', () => choose(page, 'Devices', '×4 both sides'))
-      await step('Shape', 'scen=128/128', () => choose(page, 'Shape · ISL / OSL', '128/128'))
+      await step('Shape', 'scen=128/128', () => choose(page, 'Shape (ISL / OSL)', '128/128'))
       await step('Task', 'task=image-text', () => page.getByRole('radio', { name: 'Image + text', exact: true }).click())
       const end = await at(page)
       // Back: no control added a step, so one Back leaves the page for Explorer.
@@ -273,7 +273,7 @@ await run(async () => {
       // written; before the fix the typed address stayed and the step was dropped. The guard it must not break (a
       // figure typed, Back, then the field left is not written) is Explorer's `explorer-options` drafts check.
       const page = await open('#summary')
-      const field = page.getByRole('spinbutton', { name: 'SLO · tok/s per user', exact: true })
+      const field = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)', exact: true })
       const was = await field.inputValue()
       await field.click()
       await field.press('ControlOrMeta+A')
@@ -376,7 +376,7 @@ await run(async () => {
         const shown = await page.evaluate(() => {
           const column = document.querySelector('.side-page-column')
           const labels = [...(column?.querySelectorAll('label') ?? [])].filter((l) => !l.closest('[data-group="power"]')).map((l) => l.textContent)
-          return { slo: labels.includes('SLO · tok/s per user'), rack: labels.includes('Rack power · kW'), power: !!column?.querySelector('.control-groups-card[data-group="power"]') }
+          return { slo: labels.includes('SLO (tok/s per user)'), rack: labels.includes('Rack power'), power: !!column?.querySelector('.control-groups-card[data-group="power"]') }
         })
         const want = { slo: m.uses.slo, rack: m.uses.rack, power: m.uses.serverPower }
         seen.push({ task, metric: m.id, ...shown, ok: JSON.stringify(shown) === JSON.stringify(want) })
@@ -436,7 +436,7 @@ await run(async () => {
       await waitHash(page, 'task=text')
       await settle(page)
       const back = { hash: (await at(page)).hash, devices: await devices() }
-      const ok = onText === 'Best per side · TPS/kW' && /dev=best/.test(onEmbedding.hash) && onEmbedding.devices === 'Same as RNGD' && onEmbedding.applied === 'match' && /dev=best/.test(back.hash) && back.devices === 'Best per side · TPS/kW'
+      const ok = onText === 'Best per side' && /dev=best/.test(onEmbedding.hash) && onEmbedding.devices === 'Same as RNGD' && onEmbedding.applied === 'match' && /dev=best/.test(back.hash) && back.devices === 'Best per side'
       verdict('pooling Text → Embedding → Text with Best per side: dev=best stays in the address, Embedding shows "Same as RNGD"', ok, { onText, onEmbedding, back })
       await page.close()
     }
@@ -556,10 +556,10 @@ await run(async () => {
     if (parts.includes('keyboard')) {
       // F17: under Featured the bar's stops are Metric and the Models chips (one stop, the pressed chip) and no step
       // follows the note; under Top N, Models, Show, and the step after the note.
-      const head = ['combobox RNGD', 'combobox Compare with', 'combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user', 'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'combobox Metric']
+      const head = ['combobox RNGD', 'combobox Compare with', 'combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)', 'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'combobox Metric']
       for (const [hash, tail] of /** @type {[string, string[]][]} */ ([
         ['#summary', ['radio Featured', 'button How this is calculated']],
-        ['#summary?show=10', ['radio All', 'combobox Show', 'button How this is calculated', 'button Show top 20 · 22 more']],
+        ['#summary?show=10', ['radio All', 'combobox Show', 'button How this is calculated', 'button Show top 20, 22 more']],
       ])) {
       const page = await open(hash)
       // From the bar's current page tab, just before the column (feedback round 1: the title is now in the main area,
@@ -630,7 +630,7 @@ await run(async () => {
         // the region, which closes the note by design. The Esc case is read in a window 1,100 px tall.
         escHeight: 1100,
         scrollHash: '#summary?show=all',
-        field: 'SLO · tok/s per user',
+        field: 'SLO (tok/s per user)',
         lines: async (page) => (await blob(page)).words?.method ?? [],
         verdict,
         errors,
@@ -1088,7 +1088,7 @@ await run(async () => {
             const box = fig?.getBoundingClientRect()
             const seen = !!fig && !!box && box.width > 0 && box.height > 0 && fig.checkVisibility({ opacityProperty: true, visibilityProperty: true })
             const whole = tilesBlob[i]?.line ?? ''
-            const m = / · ([\d.]+×(?: faster| slower)?)$/.exec(whole)
+            const m = /, ([\d.]+×(?: faster| slower)?)$/.exec(whole)
             const content = fig?.parentElement
             return {
               model: tilesBlob[i]?.model ?? null,
@@ -1121,9 +1121,9 @@ await run(async () => {
             x.strayDot ||
             x.notes.some((/** @type {any} */ n) => /^\s*·/.test(n.text) || n.lines !== 1 || n.size !== '12px' || n.weight !== '400' || n.family !== mono) ||
             (x.notes.length > 0 && !(x.notesWrap?.below && x.notesWrap?.start)) ||
-            (x.notes.length > 1 && x.notesWrap?.text !== x.notes.map((/** @type {any} */ n) => n.text).join(' · ')),
+            (x.notes.length > 1 && x.notesWrap?.text !== x.notes.map((/** @type {any} */ n) => n.text).join(', ')),
         )
-        verdict(`names notes at ${w}: no note starts with "·" and no "·" is left by the name; each row's notes on a line of their own under its name, each whole, 12 px mono; two notes joined by " · " (F28)`, noted.length > 0 && noted.some((x) => x.notes.length > 1) && notesBad.length === 0, {
+        verdict(`names notes at ${w}: no note starts with "·" and no "·" is left by the name; each row's notes on a line of their own under its name, each whole, 12 px mono; two notes joined by a comma (F28)`, noted.length > 0 && noted.some((x) => x.notes.length > 1) && notesBad.length === 0, {
           rows: rowsSeen.length,
           noted: noted.length,
           two: noted.filter((x) => x.notes.length > 1).length,
@@ -1398,7 +1398,7 @@ await run(async () => {
         const d = await p.evaluate(drawnSummary)
         const g = d.blob.perBatch?.groups ?? []
         const shown = (d.perBatch?.labels ?? []).map((/** @type {any} */ x) => x.text)
-        const ok = g.length === 1 && /^b1 · .*×/.test(g[0].label) && JSON.stringify(shown) === JSON.stringify([g[0].label]) && d.perBatch?.line === null && (d.perBatch?.legend ?? []).length === 2 && (await p.evaluate(() => document.documentElement.scrollWidth)) <= w
+        const ok = g.length === 1 && /^b1 \(.*×/.test(g[0].label) && JSON.stringify(shown) === JSON.stringify([g[0].label]) && d.perBatch?.line === null && (d.perBatch?.legend ?? []).length === 2 && (await p.evaluate(() => document.documentElement.scrollWidth)) <= w
         verdict(`perbatch one batch at ${w} px: the chart names the batch and its multiple in full under its bars and both series in its legend, no per-batch line (kit 0.1.3)`, ok, { groups: g.map((/** @type {any} */ x) => x.label), line: d.perBatch?.line, labels: d.perBatch?.labels.map((x) => x.text), legend: d.perBatch?.legend })
         await p.close()
       }

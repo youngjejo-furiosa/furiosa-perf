@@ -5,6 +5,11 @@ import type { Point, RunSummary } from '../data/types'
 import { AXES, DEFAULT_SLO, type AxisId, type MetricContext, type MetricDef } from './metrics'
 import { num } from './numbers'
 
+// The SLO's unit, after every figure read at it. Its field names it in the label on every page, in brackets as Shape's:
+// after the field it does not fit Explorer's half-width one (25 px were left for the figure, and the row grew by 18).
+export const PER_USER = 'tok/s per user'
+export const SLO_LABEL = `SLO (${PER_USER})`
+
 // One plotted point: x and y as the chart takes them, and the batch (concurrency) it was measured at.
 export interface CurvePoint {
   x: number

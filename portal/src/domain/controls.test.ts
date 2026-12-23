@@ -15,7 +15,7 @@ describe('numberPatch', () => {
     expect(numberPatch('rack', null)).toEqual({ rack: null })
   })
   it('the key is the one given, whatever page asks', () => {
-    const c: NumberControl<'slo' | 'rack'> = { key: 'rack', label: 'Rack power · kW', value: 15 }
+    const c: NumberControl<'slo' | 'rack'> = { key: 'rack', label: 'Rack power', value: 15 }
     expect(numberPatch(c.key, 20)).toEqual({ rack: 20 })
   })
 })

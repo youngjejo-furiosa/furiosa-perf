@@ -296,12 +296,12 @@ await run(async () => {
       await step('the view switch, to Arrows', 'view=arrows', () => page.getByRole('radio', { name: 'Arrows', exact: true }).click())
       await step('the view switch, back to Table', 'view=table', () => page.getByRole('radio', { name: 'Table', exact: true }).click())
       await step('Metric', 'metric=rack', () => choose(page, 'Metric', 'Users per rack at SLO'))
-      await step('SLO', 'slo=15', () => type(page, 'SLO · tok/s per user', '15'))
-      await step('Rack power', 'rack=13.5', () => type(page, 'Rack power · kW', '13.5'))
+      await step('SLO', 'slo=15', () => type(page, 'SLO (tok/s per user)', '15'))
+      await step('Rack power', 'rack=13.5', () => type(page, 'Rack power', '13.5'))
       // Server power is always open (F11): its field is typed into straight away.
       await step('server power, RNGD', 'kw_rngd=4', () => type(page, 'RNGD', '4'))
       await step('Devices', 'dev=4', () => choose(page, 'Devices', 'RNGD ×4'))
-      await step('Shape', 'scen=128/128', () => choose(page, 'Shape · ISL / OSL', '128/128'))
+      await step('Shape', 'scen=128/128', () => choose(page, 'Shape (ISL / OSL)', '128/128'))
       await step('Task', 'task=image-text', () => page.getByRole('radio', { name: 'Image + text', exact: true }).click())
       const end = await at(page)
       await page.goBack()
@@ -417,7 +417,7 @@ await run(async () => {
         const shown = await page.evaluate(() => {
           const column = document.querySelector('.side-page-column')
           const labels = [...(column?.querySelectorAll('label') ?? [])].filter((l) => !l.closest('[data-group="power"]')).map((l) => l.textContent)
-          return { slo: labels.includes('SLO · tok/s per user'), rack: labels.includes('Rack power · kW'), power: !!column?.querySelector('.control-groups-card[data-group="power"]'), view: !!document.querySelector('[role="toolbar"] .view-bar-end [role="radiogroup"]') }
+          return { slo: labels.includes('SLO (tok/s per user)'), rack: labels.includes('Rack power'), power: !!column?.querySelector('.control-groups-card[data-group="power"]'), view: !!document.querySelector('[role="toolbar"] .view-bar-end [role="radiogroup"]') }
         })
         const want = { slo: m.uses.slo, rack: m.uses.rack, power: m.uses.serverPower, view: m.perBatch === undefined }
         seen.push({ task, metric: m.id, ...shown, ok: JSON.stringify(shown) === JSON.stringify(want) })
@@ -477,7 +477,7 @@ await run(async () => {
       /** @type {unknown[]} */
       const seen = []
       // Across pages: Explorer, the Releases tab, server power set, an edit left pending, Back, a click away; Forward.
-      for (const [field, typed, key] of [['SLO · tok/s per user', '25', 'slo'], ['RNGD', '7', 'kw_rngd']]) {
+      for (const [field, typed, key] of [['SLO (tok/s per user)', '25', 'slo'], ['RNGD', '7', 'kw_rngd']]) {
         for (const start of ['#explorer?model=x', '#explorer?kw_rngd=4&kw_h100=11']) {
           const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
           page.on('pageerror', (e) => errors.push(e.message))
@@ -512,7 +512,7 @@ await run(async () => {
       await page.evaluate(() => { location.hash = '#releases?sentinel=1&slo=30' })
       await page.waitForFunction(() => location.hash.includes('slo=30'))
       await settle(page)
-      await pending(page, 'SLO · tok/s per user', '25')
+      await pending(page, 'SLO (tok/s per user)', '25')
       await page.goBack()
       await page.waitForFunction(() => !location.hash.includes('slo=30'), null, { timeout: 5000 })
       await page.waitForTimeout(600)
@@ -524,7 +524,7 @@ await run(async () => {
       const fwd = await hashOf(page)
       seen.push({ case: 'in-page Back with an SLO pending', ok: back === '#releases?sentinel=1' && fwd === '#releases?sentinel=1&slo=30', back, fwd })
       await settle(page)
-      await pending(page, 'SLO · tok/s per user', '26')
+      await pending(page, 'SLO (tok/s per user)', '26')
       await page.keyboard.press('Enter')
       await page.waitForTimeout(600)
       const committed = await hashOf(page)
@@ -859,7 +859,7 @@ await run(async () => {
       const stops = all.filter((x) => !x.region)
       const more = (await blob(page)).more?.text
       const want = [
-        'combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user', 'spinbutton RNGD',
+        'combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)', 'spinbutton RNGD',
         'combobox Metric', 'combobox Sort by', ...tail.map((x) => (x === 'step' ? `button ${more}` : x)),
       ]
       const got = stops.slice(0, want.length)
@@ -903,8 +903,8 @@ await run(async () => {
         const more = b.more?.text
         const want =
           body === 'arrows'
-            ? ['combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user', 'spinbutton RNGD', 'combobox Metric', 'radio All', 'combobox Show', 'radio Arrows', 'button How this is calculated', `button ${more}`]
-            : ['combobox Devices', 'radio Text', 'combobox Shape · ISL / OSL', 'combobox Metric', 'combobox Sort by', 'radio All', 'combobox Show', 'button How this is calculated', ...(b.perBatch?.tiles ?? []).map((/** @type {any} */ t) => `tile ${t.id}`), 'chart', `button ${more}`]
+            ? ['combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)', 'spinbutton RNGD', 'combobox Metric', 'radio All', 'combobox Show', 'radio Arrows', 'button How this is calculated', `button ${more}`]
+            : ['combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'combobox Metric', 'combobox Sort by', 'radio All', 'combobox Show', 'button How this is calculated', ...(b.perBatch?.tiles ?? []).map((/** @type {any} */ t) => `tile ${t.id}`), 'chart', `button ${more}`]
         const got = stops.slice(0, want.length)
         verdict(
           `keyboard ${hash}: on the ${body === 'arrows' ? 'arrows' : 'per-batch body'}, Tab reaches the column's controls, then ${body === 'arrows' ? 'Metric, Models, Show, View (no Sort by: disabled), the note and the step' : 'Metric, Sort by, Models, Show, the note, each tile in order, the chart and the step'}, each with a ring (Releases task 10)`,
@@ -956,10 +956,10 @@ await run(async () => {
           await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
           await step('"more"', 'show=all', () => page.locator('.releases-more').click())
           await step('Metric', 'metric=rack', () => choose(page, 'Metric', 'Users per rack at SLO'))
-          await step('SLO', 'slo=15', () => type(page, 'SLO · tok/s per user', '15'))
+          await step('SLO', 'slo=15', () => type(page, 'SLO (tok/s per user)', '15'))
           await step('server power, RNGD', 'kw_rngd=4', () => type(page, 'RNGD', '4'))
           await step('Devices', 'dev=4', () => choose(page, 'Devices', 'RNGD ×4'))
-          await step('Shape', 'scen=128/128', () => choose(page, 'Shape · ISL / OSL', '128/128'))
+          await step('Shape', 'scen=128/128', () => choose(page, 'Shape (ISL / OSL)', '128/128'))
         } else {
           const tile = page.locator('[data-view] [role="group"][aria-label="Models"] [data-shown-row]').nth(1)
           const id = (await tile.getAttribute('data-shown-row')) ?? ''
@@ -968,9 +968,9 @@ await run(async () => {
           await step('Models: All', 'show=all', () => chip(page, 'All'))
           await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
           await step('"more"', 'show=all', () => page.locator('.releases-more').click())
-          await step('Metric', 'metric=out', () => choose(page, 'Metric', 'Output TPS · per 8-card server'))
+          await step('Metric', 'metric=out', () => choose(page, 'Metric', 'Output TPS per 8-card server'))
           await step('Devices', 'dev=4', () => choose(page, 'Devices', 'RNGD ×4'))
-          await step('Shape', 'scen=128/128', () => choose(page, 'Shape · ISL / OSL', '128/128'))
+          await step('Shape', 'scen=128/128', () => choose(page, 'Shape (ISL / OSL)', '128/128'))
         }
         await page.goBack()
         await page.waitForTimeout(800)
@@ -996,7 +996,7 @@ await run(async () => {
         hash: '#releases?show=10',
         // Under Top N: with its step the main area still scrolls at 1440×520 (under Featured it no longer does, F17).
         scrollHash: '#releases?show=10',
-        field: 'SLO · tok/s per user',
+        field: 'SLO (tok/s per user)',
         lines: async (page) => (await blob(page)).words?.method ?? [],
         verdict,
         errors,
@@ -1004,7 +1004,7 @@ await run(async () => {
       // Releases task 10 (plan §7): the same checks on the arrows and on a per-batch metric, each under its prefix (the
       // table's keep their names). The arrows under Top 10 keep the step after the note and the SLO field.
       for (const [prefix, hash, field, fieldRole] of /** @type {[string, string, string, 'radio' | undefined][]} */ ([
-        ['arrows', '#releases?show=10&view=arrows', 'SLO · tok/s per user', undefined],
+        ['arrows', '#releases?show=10&view=arrows', 'SLO (tok/s per user)', undefined],
         // A per-batch metric draws no number field (no SLO, no Server power): the Models chip under Top 10 instead.
         ['per-batch', '#releases?metric=tps&show=10', 'All', 'radio'],
       ])) {
@@ -2070,7 +2070,7 @@ await run(async () => {
         const oldest = series[series.length - 1]
         return old.groups.map((/** @type {any} */ g) => {
           const texts = [...g.texts].reverse()
-          const label = `b${g.conc}${g.multiple ? ` · ${g.multiple}` : ''}`
+          const label = `b${g.conc}${g.multiple ? ` (${g.multiple})` : ''}`
           return {
             label,
             said: `${label}: ${series.map((s, i) => `${s.version} ${texts[i] ?? 'no value'}`).join(', ')}.`,
@@ -2137,10 +2137,11 @@ await run(async () => {
         const page = await open(link.new)
         const d = await readBody(page)
         tilesSeen += d.tiles.length
-        // The tiles: id, title and order; line and figure joined by " · " the old line and the old Total; the old pick
+        // The tiles: id, title and order; its line the old one after the writing rule ("RNGD ×8, releases 4.0, 5.0b5"), its figure the old Total; the old pick
         // pressed and no other (a pick not among the tiles, or one Show hides, gives the first: the old page's).
-        const wantTiles = old.tiles.map((/** @type {any} */ x) => [x.key, x.model, `${x.line} · ${x.totalText}`, String(x.key === old.pick)])
-        const gotTiles = d.tiles.map((x) => [x.id, x.title, x.figure === null ? x.line : `${x.line} · ${x.figure}`, x.pressed])
+        const releasesIn = (/** @type {string} */ line) => line.replace(/ · (.*)$/, (_, v) => `, ${v.includes(', ') ? 'releases' : 'release'} ${v}`)
+        const wantTiles = old.tiles.map((/** @type {any} */ x) => [x.key, x.model, `${releasesIn(x.line)}, ${x.totalText}`, String(x.key === old.pick)])
+        const gotTiles = d.tiles.map((x) => [x.id, x.title, x.figure === null ? x.line : `${x.line}, ${x.figure}`, x.pressed])
         if (d.kind !== 'per-batch' || JSON.stringify(gotTiles) !== JSON.stringify(wantTiles)) tilesBad.push({ link: link.name, kind: d.kind, got: gotTiles.slice(0, 3), want: wantTiles.slice(0, 3) })
         // The caption's second line: the newest and the oldest release each batch compares, "Lower is better." for a
         // lower-is-better metric (the old legend says so).
@@ -2190,14 +2191,14 @@ await run(async () => {
         const readings = await readBatches(page)
         batchesRead += readings.length
         const okChart =
-          JSON.stringify(d.heading) === JSON.stringify([old.heading?.name, old.heading?.sub]) &&
+          JSON.stringify(d.heading) === JSON.stringify([old.heading?.name, releasesIn(old.heading?.sub ?? '')]) &&
           (legendDrawn ? JSON.stringify(d.legend) === JSON.stringify([...old.series].reverse().map((s) => s.version)) : d.legend.length === 0) &&
           JSON.stringify(readings.map((r) => r.said)) === JSON.stringify(want.map((/** @type {any} */ g) => g.said))
         if (!okChart) chartBad.push({ link: link.name, heading: d.heading, legend: d.legend, said: readings.map((r) => r.said).slice(0, 2), want: want.map((/** @type {any} */ g) => g.said).slice(0, 2), n: [readings.length, want.length] })
         await page.close()
       }
       verdict(
-        'perbatch the tiles are the old page\'s on every per-batch link: each tile\'s id, title and order; its line and figure joined by " · " are the old line followed by the old Total; the old pick pressed and no other (pick=nope and a pick Show hides give the first)',
+        'perbatch the tiles are the old page\'s on every per-batch link: each tile\'s id, title and order; its line is the old one after the writing rule ("RNGD ×8, releases 4.0, 5.0b5") and its figure the old Total; the old pick pressed and no other (pick=nope and a pick Show hides give the first)',
         pbLinks.length > 0 && tilesSeen > 0 && tilesBad.length === 0,
         { links: pbLinks.length, tiles: tilesSeen, bad: tilesBad.slice(0, 3) },
       )
@@ -2386,7 +2387,7 @@ await run(async () => {
             await settle(q)
             const h = await at(q)
             const comparison = ((await q.locator('[data-batch-bars] .batch-bars-comparison').textContent()) ?? '').trim()
-            picked.push({ n, pick: valueIn(h.hash, 'pick'), comparison, ok: valueIn(h.hash, 'pick') === `${TWO_COUNTS}|${n}` && comparison.startsWith(`RNGD ×${n} · `) })
+            picked.push({ n, pick: valueIn(h.hash, 'pick'), comparison, ok: valueIn(h.hash, 'pick') === `${TWO_COUNTS}|${n}` && comparison.startsWith(`RNGD ×${n}, `) })
           }
           await q.close()
           verdict(

@@ -92,10 +92,10 @@ describe('Run details against the source data: every sample run file at each sha
     expect(found).toEqual([])
   })
 
-  it('captions: "Full command of b<n> · <shape>" for the first batch with a command; none when no batch has one', () => {
+  it('captions: "Full command of b<n> for <shape>. Click a batch below to switch." for the first batch with a command; none when no batch has one', () => {
     const found = family((c, same) => {
       const first = c.points.find((p) => c.command(p))
-      same('the caption', pickedCaption(modelOf(c)), first ? `Full command of b${String(first.conc)} · ${c.shape} — click a batch below to switch` : null)
+      same('the caption', pickedCaption(modelOf(c)), first ? `Full command of b${String(first.conc)} for ${c.shape}. Click a batch below to switch.` : null)
     })
     expect(found).toEqual([])
   })
@@ -118,7 +118,7 @@ describe('Run details against the source data: every sample run file at each sha
       same(
         'the head line',
         runLine(r),
-        [`${headHardware(r.hw)} ×${r.n}${r.layout ? ` ${r.layout}` : ''}`, `${backendName(r.backend)} ${r.ver}`, r.kind, r.task, ...(r.variant ? [r.variant] : []), `measured ${(r.date ?? '').replace('T', ' ').slice(0, 16)} UTC`].join(' · '),
+        [`${headHardware(r.hw)} ×${r.n}${r.layout ? ` ${r.layout}` : ''}`, `${backendName(r.backend)} ${r.ver}`, r.kind, r.task, ...(r.variant ? [r.variant] : []), `measured ${(r.date ?? '').replace('T', ' ').slice(0, 16)} UTC`].join(', '),
       )
     })
     expect(found).toEqual([])

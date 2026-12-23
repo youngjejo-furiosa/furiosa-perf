@@ -24,7 +24,7 @@
 //   --base <url>      a site already served there, rather than .local/site-new on 5184 (the new site's fixed port)
 //   --delta <n>, --pixels <n>   another PNG tolerance (the default is the lib's PNG_TOLERANCE)
 //
-// Default <dir>: .local/parity/explorer-exports-emb2. Run `npm run build` and `npm run site` first.
+// Default <dir>: .local/parity/explorer-exports-layout2. Run `npm run build` and `npm run site` first.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -69,7 +69,7 @@ const CASES = [
   { name: '12-concurrency-vs', hash: '#explorer?x=conc' },
   { name: '13-concurrency-releases', hash: '#explorer?model=s3-releases&view=releases&x=conc' },
   { name: '14-concurrency-picks', hash: `#explorer?${PICKS}&on=${P3.map(enc).join('~')}&vs=${enc(P3[2] ?? '')}&x=conc` },
-  { name: '15-csv-names-server-power', hash: '#explorer?y=out&table=tps_kw&kw_rngd=4', csvPower: 'server power: RNGD 4 kW, RTX PRO 6000 6.5 kW' },
+  { name: '15-csv-names-server-power', hash: '#explorer?y=out&table=tps_kw&kw_rngd=4', csvPower: 'Server power: RNGD 4 kW, RTX PRO 6000 6.5 kW.' },
   { name: '16-kw-other', hash: `#explorer?model=s3-odd-hardware&scen=1024%2F1024&on=${ODD.map(enc).join('~')}&vs=${enc(ODD[1] ?? '')}&kw_other=4` },
   { name: '17-slo-76-number-no-arrow', hash: '#explorer?slo=76' },
   { name: '18-slo-81.4-number-no-arrow', hash: '#explorer?counts=hand&rn=8&gn=2&slo=81.4' },
@@ -223,10 +223,10 @@ await run(async () => {
       files.push({ kind: 'png', label: '@375', bytes: p.bytes, download: p.name })
     }
     // #13: where the CSV names a server power its picture does not, the baseline says so, so the two are never one.
-    const csvOwn = c.csvPower ? csvLines[0] === lines[0] && csvLines[1] === lines[1] && csvLines[2] === `${lines[2]} · ${c.csvPower}` : undefined
+    const csvOwn = c.csvPower ? csvLines[0] === lines[0] && csvLines[1] === lines[1] && csvLines[2] === `${lines[2]} ${c.csvPower}` : undefined
     if (c.csvPower && !csvOwn) {
       failed++
-      console.log(`FAIL  ${c.name}: the CSV's line 3 is not the picture's plus "· ${c.csvPower}": ${JSON.stringify({ csv: csvLines, svg: lines })}`)
+      console.log(`FAIL  ${c.name}: the CSV's line 3 is not the picture's plus "${c.csvPower}": ${JSON.stringify({ csv: csvLines, svg: lines })}`)
       failedAssertion(`${c.name}: the CSV's line 3`)
     }
     const entry = {

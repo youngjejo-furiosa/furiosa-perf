@@ -73,7 +73,7 @@ export const KIT_CLASSES = {
 /** @type {Record<string, string[]>} */
 export const KIT_SLOTS = {
   alert: ['scripts/explorer-parity.mjs', 'scripts/parity.mjs', 'scripts/releases-checks.mjs', 'scripts/releases-page.mjs'],
-  'bar-chart': ['scripts/explorer-image.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-s4-shots.mjs', 'scripts/kit-probes.mjs', 'scripts/summary-page.mjs'],
+  'bar-chart': ['scripts/browser-checks.mjs', 'scripts/explorer-image.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-s4-shots.mjs', 'scripts/kit-probes.mjs', 'scripts/summary-page.mjs'],
   card: ['scripts/browser-checks.mjs', 'scripts/data-checks.mjs', 'scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-drawer.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-views.mjs', 'scripts/harness.mjs', 'scripts/layout-probe.mjs', 'scripts/measure.mjs', 'scripts/parity.mjs', 'scripts/releases-checks.mjs', 'scripts/scroll-checks.mjs'],
   'card-content': ['scripts/explorer-batches.mjs', 'scripts/explorer-options.mjs', 'scripts/releases-checks.mjs', 'scripts/scroll-checks.mjs'],
   'card-description': ['scripts/explorer-batches.mjs', 'scripts/parity.mjs'],

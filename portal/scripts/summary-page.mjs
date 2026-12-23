@@ -67,7 +67,7 @@ export const NEW_READY = () => {
 export async function readSummaryNew(page, base, hash, featured = null) {
   await openSummary(page, base, hash, featured, NEW_READY)
   // Slice 7 task 5: the per-batch chart can be read before it has settled, its category labels then wrapped otherwise
-  // ("b1 · 1.02×" over "faster" against "b1 · 1.02× faster"; 2 to 4 reads in 40 of #summary?metric=ttft&show=all after
+  // ("b1 (1.02×" over "faster)" against "b1 (1.02× faster)"; 2 to 4 reads in 40 of #summary?metric=ttft&show=all after
   // tpot, with or without the Data page in the build). The page is read once two reads 150 ms apart agree (at most 2 s).
   // A page whose reads never agree fails here rather than being read at whichever moment the loop ran out (slice 7 task
   // 9, Codex code review #9).
@@ -229,7 +229,7 @@ export function drawnSummary() {
           const head = row.querySelector('th[scope="row"]')
           const notes = [...(head?.querySelectorAll('.ranked-bars-note') ?? [])]
           const name = head ? /** @type {Element} */ (head.cloneNode(true)) : null
-          // The name without its notes: from feedback round 1 task 11c (F28) the notes and the " · " between two sit in
+          // The name without its notes: from feedback round 1 task 11c (F28) the notes and the comma between two sit in
           // one wrapper, taken out whole, so no separator is left in the name (Codex #2 on the addendum).
           name?.querySelectorAll('.ranked-bars-notes, .ranked-bars-note').forEach((x) => x.remove())
           const mult = row.querySelector('.ranked-bars-multiple')
@@ -257,7 +257,7 @@ export function drawnSummary() {
       ? {
           group: group?.getAttribute('aria-label') ?? null,
           // Each tile's line as the old page wrote it: from feedback round 1 task 11c (F29) the multiple is the tile's
-          // last line (.model-tiles-figure), joined to the line again with " · ". The figure is read only as seen: its
+          // last line (.model-tiles-figure), joined to the line again with a comma. The figure is read only as seen: its
           // box drawn and its text as rendered (innerText), so a figure hidden or not drawn reads as none and the line
           // differs from the old page's (Codex #10 on the addendum).
           tiles: [...(group?.querySelectorAll('[data-shown-row]') ?? [])].map((b) => {
@@ -267,7 +267,7 @@ export function drawnSummary() {
             const seen = fig && box && box.width > 0 && box.height > 0 && fig.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? fig.innerText.replace(/ /g, ' ').replace(/\s+/g, ' ').trim() : ''
             return {
               model: t(b.querySelector('[data-slot="item-title"]')),
-              line: seen ? `${line} · ${seen}` : line,
+              line: seen ? `${line}, ${seen}` : line,
               pressed: b.getAttribute('aria-pressed'),
               button: b.tagName === 'BUTTON',
             }

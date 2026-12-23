@@ -3,8 +3,7 @@
 // (series.ts: D39's two shades for each hardware, all lines solid). Pure: pooling-chart.tsx only hands these to the kit.
 import type { ParetoChartSeries } from '@furiosa-ai/ui-kit/components'
 import type { LoadedRun, RunSummary } from '../../data/types'
-import { distinctNames, lineNames, nameList, seriesIdentities, swatchColor, type SeriesIdentity } from '../explorer/series'
-import { POOL_SEPARATOR } from '../separator'
+import { distinctNames, lineNames, nameList, seriesIdentities, subject, swatchColor, type SeriesIdentity } from '../explorer/series'
 import { failReason, pointsOf, type PoolMetric } from './points'
 import { poolPoint } from './kit-stand-ins'
 import { placesOf, poolMix, sendingOf, undrawnRuns, type PoolMix, type Sending } from './mix'
@@ -33,8 +32,8 @@ export function poolIdentities(s: Pick<PoolingScenario, 'drawn'>): ReadonlyMap<s
 // throughput, where the chart would mix runs sent at a set rate with runs sent without one, the kind drawn alone (mix.ts).
 export function poolLines(s: PoolingScenario, loaded: Loaded, metric: PoolMetric = s.metric): PoolLine[] {
   const identities = poolIdentities(s)
-  const names = lineNames(s.drawn, 'run', POOL_SEPARATOR)
-  const short = distinctNames(s.drawn, [], POOL_SEPARATOR)
+  const names = lineNames(s.drawn)
+  const short = distinctNames(s.drawn)
   const mix = metric.higher ? poolMix(s, loaded) : undefined
   return s.drawn.flatMap((run, i) => {
     const file = loaded.get(run.id)
@@ -110,7 +109,7 @@ function emptyText(s: PoolingScenario, lines: readonly PoolLine[], loaded: Loade
   const n = measured.length
   if (n === runs.length) return `Every run failed at this input length${why}`
   if (n > 2) return `Only ${n} of the ${runs.length} ticked runs were measured ${there}, and all ${n} failed${why}`
-  const names = nameList(measured.map((r) => r.name))
+  const names = subject(measured.map((r) => r.name))
   return n === 2 ? `Only ${names} were measured ${there}, and both failed${why}` : `Only ${names} was measured ${there}, and it failed${why}`
 }
 
@@ -123,9 +122,9 @@ export function overlapNote(lines: readonly PoolLine[]): string | undefined {
     const key = JSON.stringify(l.points)
     same.set(key, [...(same.get(key) ?? []), l.shortName])
   }
-  const [first, ...rest] = [...same.values()].filter((g) => g.length > 1).map((g) => nameList(g))
+  const [first, ...rest] = [...same.values()].filter((g) => g.length > 1)
   if (first === undefined) return undefined
-  return `${first} have the same values here, so their lines overlap.${rest.map((g) => ` So do ${g}.`).join('')}`
+  return `${subject(first)} have the same values here, so their lines overlap.${rest.map((g) => ` So do ${nameList(g)}.`).join('')}`
 }
 
 // The longest overlap sentence any metric of the task brings at any request and input length the drawn runs have: its room

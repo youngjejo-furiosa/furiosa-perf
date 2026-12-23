@@ -109,17 +109,17 @@ describe('buildBatches: names that tell columns apart (D47, Codex 15)', () => {
   it('two versions of one hardware, count and layout: both columns named with their version; the sentences use it', () => {
     const shown = [as(r, { id: 'a', ver: '2026.4.0' }), as(r, { id: 'b', ver: '2026.3.0' }), as(g, {})]
     const b = buildBatches(shown, metric('tps_kw'), true, 20, ctxOf(l))
-    expect(b.columns.map((c) => c.name)).toEqual(['RNGD ×4 · 2026.4.0', 'RNGD ×4 · 2026.3.0', 'RTX PRO 6000 ×2'])
+    expect(b.columns.map((c) => c.name)).toEqual(['RNGD ×4, 2026.4.0', 'RNGD ×4, 2026.3.0', 'RTX PRO 6000 ×2'])
     expect(batchesSloText(b)).toBe(
-      'SLO 20 tok/s per user: RNGD ×4 · 2026.4.0 between b128 and b256 · RNGD ×4 · 2026.3.0 between b128 and b256 · RTX PRO 6000 ×2 between b64 and b128',
+      'SLO 20 tok/s per user: RNGD ×4, 2026.4.0, between b128 and b256; RNGD ×4, 2026.3.0, between b128 and b256; RTX PRO 6000 ×2 between b64 and b128',
     )
   })
   it('two measurements of one run: the measured day, in the name and under the head', () => {
     const shown = [as(r, { id: 'new', date: NOV24 }), as(r, { id: 'old', date: NOV10 })]
     const b = buildBatches(shown, metric('tps_kw'), true, 20, ctxOf(l))
     expect(b.columns.map((c) => [c.title, c.sub, c.name])).toEqual([
-      ['RNGD ×4', 'furiosa-llm 2026.4.0 · measured 24 Nov 2026', 'RNGD ×4 · measured 24 Nov 2026'],
-      ['RNGD ×4', 'furiosa-llm 2026.4.0 · measured 10 Nov 2026', 'RNGD ×4 · measured 10 Nov 2026'],
+      ['RNGD ×4', 'furiosa-llm 2026.4.0, measured 24 Nov 2026', 'RNGD ×4, measured 24 Nov 2026'],
+      ['RNGD ×4', 'furiosa-llm 2026.4.0, measured 10 Nov 2026', 'RNGD ×4, measured 10 Nov 2026'],
     ])
   })
   it('a plain and a changed-option run: the option, under the head as the old head wrote it (explorer.js:409-410)', () => {
@@ -127,7 +127,7 @@ describe('buildBatches: names that tell columns apart (D47, Codex 15)', () => {
     const b = buildBatches(shown, metric('tps_kw'), true, 20, ctxOf(l))
     expect(b.columns.map((c) => [c.sub, c.name])).toEqual([
       ['furiosa-llm 2026.4.0', 'RNGD ×4'],
-      ['furiosa-llm 2026.4.0 · max-num-seqs=64', 'RNGD ×4 · max-num-seqs=64'],
+      ['furiosa-llm 2026.4.0, max-num-seqs=64', 'RNGD ×4, max-num-seqs=64'],
     ])
   })
   it('the failure line names the run by its column’s name', () => {
@@ -135,13 +135,13 @@ describe('buildBatches: names that tell columns apart (D47, Codex 15)', () => {
     const [fr, fg] = f.shown as [string, string]
     const twin = (id: string, o: Partial<RunSummary>) => ({ run: { ...run(id), ...o }, points: points(id, f.shape) })
     const b = buildBatches([twin(fr, {}), twin(fg, { id: 'x', ver: '0.12.0' }), twin(fg, { id: 'y', ver: '0.11.0' })], metric('tps_kw'), true, 20, ctxOf(f))
-    expect(batchesFailureText(b)).toMatch(/^RTX PRO 6000 ×4 · 0\.12\.0 failed at b64: .*\. RTX PRO 6000 ×4 · 0\.11\.0 failed at b64: /)
+    expect(batchesFailureText(b)).toMatch(/^RTX PRO 6000 ×4, 0\.12\.0, failed at b64: .*\. RTX PRO 6000 ×4, 0\.11\.0, failed at b64: /)
   })
   it('"copy all metrics" heads each column with its full name: version and backend always, then what tells it apart', () => {
     const shown = [as(r, { id: 'new', date: NOV24 }), as(r, { id: 'old', date: NOV10 })]
     const basis = { lines: [[], [], []] } as unknown as Parameters<typeof copyRowText>[0]
     const head = copyRowText(basis, shown, 32, ctxOf(l)).split('\n')[3]
-    expect(head?.split('\t')).toEqual(['Metric at b32', 'RNGD ×4 · furiosa-llm 2026.4.0 · measured 24 Nov 2026', 'RNGD ×4 · furiosa-llm 2026.4.0 · measured 10 Nov 2026'])
+    expect(head?.split('\t')).toEqual(['Metric at b32', 'RNGD ×4, furiosa-llm 2026.4.0, measured 24 Nov 2026', 'RNGD ×4, furiosa-llm 2026.4.0, measured 10 Nov 2026'])
   })
 })
 
@@ -191,7 +191,7 @@ describe('buildBatches: the SLO mark (decision 5; Codex 7)', () => {
       expect(Object.keys(m).sort()).toEqual(['place', 'runId'])
       expect(m.place.state).toBe('between')
     }
-    expect(batchesSloText(b)).toBe('SLO 20 tok/s per user: RNGD ×4 between b128 and b256 · RTX PRO 6000 ×2 between b64 and b128')
+    expect(batchesSloText(b)).toBe('SLO 20 tok/s per user: RNGD ×4 between b128 and b256; RTX PRO 6000 ×2 between b64 and b128')
   })
 
   it('x order differs from batch order (Gemma RNGD ×8 at 81.4): the line names b4 and b8, the x-order pair', () => {
@@ -202,7 +202,7 @@ describe('buildBatches: the SLO mark (decision 5; Codex 7)', () => {
     // read between b4 and b8, its neighbours in x order, and that is the pair the line names (Codex 7).
     expect(rngd).toEqual({ runId: l.shown[0], place: { state: 'between', lower: 4, upper: 8 } })
     expect(rtx).toEqual({ runId: l.shown[1], place: { state: 'between', lower: 1, upper: 2 } })
-    expect(batchesSloText(b)).toBe('SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8 · RTX PRO 6000 ×2 between b1 and b2')
+    expect(batchesSloText(b)).toBe('SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8; RTX PRO 6000 ×2 between b1 and b2')
   })
 
   it('exactly at the SLO: the line names that batch alone; one batch only is not read (Codex 6, 7)', () => {
@@ -212,21 +212,21 @@ describe('buildBatches: the SLO mark (decision 5; Codex 7)', () => {
     expect(rngd?.place).toMatchObject({ state: 'between', exact: 8 })
     // RTX's one OK batch sits exactly at 20; valueAt reads nothing on a curve of one point.
     expect(rtx).toEqual({ runId: l.shown[1], place: { state: 'none' } })
-    expect(batchesSloText(b)).toBe('SLO 20 tok/s per user: RNGD ×4 at b8 · RTX PRO 6000 ×2 has one batch only')
+    expect(batchesSloText(b)).toBe('SLO 20 tok/s per user: RNGD ×4 at b8; RTX PRO 6000 ×2 has one batch only')
   })
 
   it('an SLO every batch meets, and one no batch meets: said in words', () => {
     const above = model(link('SLO below every'), metric('tps_kw'), 1)
-    expect(batchesSloText(above)).toBe('SLO 1 tok/s per user: RNGD ×4 above it at every batch · RTX PRO 6000 ×2 above it at every batch')
+    expect(batchesSloText(above)).toBe('SLO 1 tok/s per user: RNGD ×4 above it at every batch; RTX PRO 6000 ×2 above it at every batch')
     const below = model(link('SLO above every'), metric('tps_kw'), 500)
-    expect(batchesSloText(below)).toBe('SLO 500 tok/s per user: RNGD ×4 below it at every batch · RTX PRO 6000 ×2 below it at every batch')
+    expect(batchesSloText(below)).toBe('SLO 500 tok/s per user: RNGD ×4 below it at every batch; RTX PRO 6000 ×2 below it at every batch')
   })
 
   it('a run with no value for the table’s metric: the line says so', () => {
     const l = link('Output TPS / W with no power column')
     const b = model(l, metric('tpw'))
     expect(b.marks[0]).toEqual({ runId: l.shown[0], place: { state: 'none' } })
-    expect(batchesSloText(b)).toMatch(/^SLO 20 tok\/s per user: RNGD ×4 has no value · RTX PRO 6000 ×2 between b\d+ and b\d+$/)
+    expect(batchesSloText(b)).toMatch(/^SLO 20 tok\/s per user: RNGD ×4 has no value; RTX PRO 6000 ×2 between b\d+ and b\d+$/)
   })
 
   it('the places follow the batches, not the chart’s X: the same on Concurrency', () => {
@@ -238,7 +238,7 @@ describe('buildBatches: the SLO mark (decision 5; Codex 7)', () => {
 // Slice 4, task 2 (D56): per 8-card server, Batches reads and names every total scaled, whichever the table shows.
 describe('Batches per 8-card server (D56; explorer.js:5-7)', () => {
   const scaled = link('Output TPS per 8-card server')
-  it('Power scaled while Y is Output TPS: every cell is the old page’s, named " · per 8-card server"', () => {
+  it('Power scaled while Y is Output TPS: every cell is the old page’s, named " per 8-card server"', () => {
     expect(scaled.settings).toMatchObject({ y: 'out', scale: '8card' })
     const b = model(scaled, metric('power'))
     const old = scaled.batches.power!
@@ -252,7 +252,7 @@ describe('Batches per 8-card server (D56; explorer.js:5-7)', () => {
       }
     })
     expect(n).toBeGreaterThan(10)
-    expect(b.label).toBe('Power · per 8-card server')
+    expect(b.label).toBe('Power per 8-card server')
     // As measured on the pair without scale: the plain name, and RNGD ×4's figures half the scaled ones.
     const measured = model(link('Output TPS as measured, counts differ'), metric('power'))
     expect(measured.label).toBe('Power')
@@ -264,20 +264,20 @@ describe('Batches per 8-card server (D56; explorer.js:5-7)', () => {
     const ctx = ctxOf(scaled)
     const labels = METRICS_BUILT.map((m) => buildBatches(shownOf(scaled), m, true, 20, ctx).label)
     const c = batchesChips(metric('out'), ctx)
-    expect([...c.chips, ...c.more].map(c.label)).toEqual(['TPS per kW', 'Output TPS · per 8-card server', 'TTFT p50', 'TPOT p50', 'Power · per 8-card server', 'Output TPS / W', 'Total TPS · per 8-card server', 'TTFT p99', 'TPOT p99'])
+    expect([...c.chips, ...c.more].map(c.label)).toEqual(['TPS per kW', 'Output TPS per 8-card server', 'TTFT p50', 'TPOT p50', 'Power per 8-card server', 'Output TPS / W', 'Total TPS per 8-card server', 'TTFT p99', 'TPOT p99'])
     expect(batchesChips(metric('out')).label(metric('out'))).toBe('Output TPS')
-    expect(labels).toEqual(['TPS per kW', 'Output TPS / W', 'Output TPS · per 8-card server', 'Total TPS · per 8-card server', 'TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99', 'Power · per 8-card server'])
+    expect(labels).toEqual(['TPS per kW', 'Output TPS / W', 'Output TPS per 8-card server', 'Total TPS per 8-card server', 'TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99', 'Power per 8-card server'])
   })
   it('"copy all metrics": the totals named and valued per 8-card server', () => {
     const ctx = ctxOf(scaled)
     expect(['out', 'total', 'power', 'tpot50'].map((id) => copyName(metric(id), ctx))).toEqual([
-      'Output TPS · per 8-card server', 'Total TPS · per 8-card server', 'Power (W) · per 8-card server', 'TPOT p50 (ms)',
+      'Output TPS per 8-card server', 'Total TPS per 8-card server', 'Power per 8-card server (W)', 'TPOT p50 (ms)',
     ])
     expect(copyName(metric('power'))).toBe('Power (W)')
     const [r, g] = scaled.shown as [string, string]
     const basis = buildBasis({ model: scaled.model, task: 'text', shape: scaled.shape, y: metric('out'), slo: 20, runs: [run(r), run(g)], compare: { view: 'vs', absent: [], multiple: undefined }, generated: '', ctx })
     const rows = copyRowText(basis, shownOf(scaled), 32, ctx).split('\n').map((line) => line.split('\t'))
-    const power = rows.find((x) => x[0] === 'Power (W) · per 8-card server')
+    const power = rows.find((x) => x[0] === 'Power per 8-card server (W)')
     const b = model(scaled, metric('power'))
     expect(power?.slice(1)).toEqual([r, g].map((id) => { const c = cell(b, id, 32); return c?.kind === 'value' ? String(c.value) : '' }))
   })
@@ -320,7 +320,7 @@ describe('copyRowText: every metric of one batch, tab-separated, with its basis 
   it('the three basis lines, a header row, then one row per built metric with its raw values', () => {
     const rows = table(copyRowText(basis, shown, 32, ctx))
     expect(rows.slice(0, 3).map((x) => x.join('\t'))).toEqual(basisText(basis))
-    expect(rows[3]).toEqual(['Metric at b32', 'RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'])
+    expect(rows[3]).toEqual(['Metric at b32', 'RNGD ×4, furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2, vLLM 0.12.0'])
     expect(rows.slice(4).map((x) => x[0])).toEqual([
       'TPS per kW', 'Output TPS / W', 'Output TPS', 'Total TPS', 'TTFT p50 (s)', 'TTFT p99 (s)', 'TPOT p50 (ms)', 'TPOT p99 (ms)', 'Power (W)',
     ])

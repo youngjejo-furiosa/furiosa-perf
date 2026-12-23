@@ -273,7 +273,7 @@ export const METRIC_WORDS: Readonly<Record<string, (slo: number, rackKw: number)
 export const PER_BATCH_AXIS: Readonly<Record<string, string>> = {
   tps: 'Output TPS',
   total: 'Total TPS (input + output)',
-  out: 'Output TPS · per 8-card server',
+  out: 'Output TPS per 8-card server',
   tpw: 'Output TPS / W',
   tpu: 'TPS / User',
   tpot: 'TPOT p50 (ms)',
@@ -287,18 +287,24 @@ export const PER_BATCH_AXIS: Readonly<Record<string, string>> = {
 export const SLO_METRICS: ReadonlySet<string> = new Set(['tpkw', 'rack', 'users'])
 export const POWER_METRICS: ReadonlySet<string> = new Set(['tpkw', 'rack'])
 
-/** A shape in words: "1024/1024", "768/1024 · 512² image", "ISL 512 · 16 texts / request", "ISL 256 · 10 documents / query". */
+/** A shape in words: "1024/1024", "768/1024 with a 512² image", "ISL 512, 16 texts / request", "ISL 256, 10 documents / query". */
 export function shapeWords(shape: string, task: string): string {
   const [pair = '', per] = shape.split('#')
   const [sizes = '', image] = pair.split('@')
   if (Number(per)) {
     const isl = sizes.split('/')[0]
     const k = Number(per)
-    return `ISL ${isl} · ${task === 'rerank' ? `${k} documents / query` : k === 1 ? '1 text / request' : `${k} texts / request`}`
+    return `ISL ${isl}, ${task === 'rerank' ? `${k} documents / query` : k === 1 ? '1 text / request' : `${k} texts / request`}`
   }
   if (!image) return sizes
   const [w, h] = image.split('x')
-  return `${sizes} · ${w === h ? `${w}²` : `${w}×${h}`} image`
+  return `${sizes} with a ${w === h ? `${w}²` : `${w}×${h}`} image`
+}
+
+/** A shape in a sentence: "1024/1024 ISL/OSL", "768/1024 ISL/OSL with a 512² image"; Embedding and Rerank's words say ISL. */
+export function shapeSaid(shape: string, task: string): string {
+  const words = shapeWords(shape, task)
+  return words.startsWith('ISL ') ? words : words.replace(/^(\S+)/, '$1 ISL/OSL')
 }
 
 /** A hardware's name (D87): RNGD, RTX PRO 6000, else as the data has it with spaces for dashes. A backend's: vLLM. */

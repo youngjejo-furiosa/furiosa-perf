@@ -36,7 +36,7 @@
 //               the resolved facts, the fields); then Back undoes the five steps one at a time, in reverse order
 //   explorer-one-multiple  on every address of tests/links/explorer.txt, the arrow's number and the header's multiple
 //               are the same text wherever both show (and on SLO changes made from the field)
-//   explorer-keyboard-main  from the chart bar's first control, Tab reaches the bar's controls (Y axis · metric, X
+//   explorer-keyboard-main  from the chart bar's first control, Tab reaches the bar's controls (Metric, X
 //               axis, Y scale, Rack chart, "More") and its Export menu's button (chart controls placement, option A,
 //               14 Dec), the method note's trigger (feedback round 1 task 6), the caption's run links, the Batches
 //               bar (its pressed chip, "More", then "Export CSV" at its end: B2 task 8), the column heads' run links
@@ -44,6 +44,9 @@
 //               and picks from the keyboard
 //   homes  (Releases task 7, step A) every hidden text is a 1 × 1 px box, absolute and clipped, and every flush first
 //               column has no start padding and starts on its panel title's left edge, on seven pages
+//   no-dots     (layout plan task 2) no "·" in any text seen or read aloud, on the six pages' states and in Embedding and
+//               Rerank: each page as it opens, then with each of its lists, its server power fields and its method note
+//               open, and with the pointer on its chart; the drawer, the formula panel and the rack chart among them
 //   explorer-narrow  at 375 px, eight Explorer states (a row selected on four; Pick runs… with its list and a stale
 //               ID's warning) are no wider than the window
 //   The checks of tasks 5 to 9, each its own script run against this site (--base), so `npm run checks` holds them all:
@@ -176,7 +179,7 @@ import { dirname, join } from 'node:path'
 import { CHECK_SCRIPTS, LANES, ON_SIX, OWN, scriptArgs } from './checks-list.mjs'
 import { linkLines } from './explorer-old.mjs'
 import { compareVerdicts, diagnosticLine, isMachineLine, lanesProblems, repeatedVerdicts, verdictIdLine, verdictList } from './gate-lib.mjs'
-import { checksSummary, launch, noteConditions, openPower, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
+import { checksSummary, dotsInPage, launch, noteConditions, openPower, PORTAL, readBasis, run, serve, SITE_NEW, tallyLines, unitGaps } from './harness.mjs'
 import { PORTS } from './ports.mjs'
 import { SETS, sentinelHolds, setOfIndex } from './site-sets.mjs'
 import { runOut } from './run-out.mjs'
@@ -752,12 +755,12 @@ await run(async () => {
       await step('Task: Image + text', false, () => page.getByRole('radio', { name: 'Image + text', exact: true }).click())
       await step('Task: Text', false, () => page.getByRole('radio', { name: 'Text', exact: true }).click())
       await step('SLO 25', false, async () => {
-        const slo = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+        const slo = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)' })
         await slo.fill('25')
         await slo.press('Enter')
       })
       await step('Y: Output TPS', false, async () => {
-        const y = page.getByRole('combobox', { name: 'Y axis · metric' })
+        const y = page.getByRole('combobox', { name: 'Metric' })
         // A click that scrolls the column would close the list the kit opens: scrolled into view first.
         await y.scrollIntoViewIfNeeded()
         await y.click()
@@ -765,7 +768,7 @@ await run(async () => {
       })
       await step('X: Concurrency', false, () => page.getByRole('radiogroup', { name: 'X axis' }).getByRole('radio', { name: 'Concurrency', exact: true }).click())
       // TPS per kW for the table, so server power is still a setting in use with Y as Output TPS.
-      await step('Batches metric: TPS per kW', false, () => page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TPS per kW', exact: true }).click())
+      await step('Batches metric: TPS per kW', false, () => page.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { name: 'TPS per kW', exact: true }).click())
       await step('server power RNGD 4', false, async () => {
         await openPower(page)
         const field = page.getByRole('spinbutton', { name: 'RNGD', exact: true })
@@ -773,7 +776,7 @@ await run(async () => {
         await field.press('Enter')
       })
       await step('Shape: 2048/128', true, async () => {
-        const shape = page.getByRole('combobox', { name: 'Shape · ISL / OSL' })
+        const shape = page.getByRole('combobox', { name: 'Shape (ISL / OSL)' })
         await shape.scrollIntoViewIfNeeded()
         await shape.click()
         await page.getByRole('option', { name: '2048/128', exact: true }).click()
@@ -785,7 +788,7 @@ await run(async () => {
         await input.fill('explorer-same')
         await page.getByRole('option', { name: 'explorer-same-count', exact: true }).click()
       })
-      await step('shortcut: Best per side', true, () => page.getByRole('radio', { name: 'Best per side · TPS/kW', exact: true }).click())
+      await step('shortcut: Best per side', true, () => page.getByRole('radio', { name: 'Best count by TPS per kW', exact: true }).click())
       await step('count: RTX PRO 6000 ×2', true, () => page.getByRole('radiogroup', { name: 'RTX PRO 6000', exact: true }).getByRole('radio', { name: '×2', exact: true }).click())
       await step('view: Across releases', true, () => page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Across releases', exact: true }).click())
       const end = await holds(page)
@@ -847,7 +850,7 @@ await run(async () => {
     await page.goto(base + '#explorer')
     await page.waitForSelector('[data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
     for (const slo of ['30', '45.5', '60', '76']) {
-      const field = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+      const field = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)' })
       await field.fill(slo)
       await field.press('Enter')
       await page.waitForFunction((v) => location.hash.includes(`slo=${v}`), slo)
@@ -867,9 +870,9 @@ await run(async () => {
       // What Tab must reach, in document order, from the chart bar's first control (chart controls placement, option
       // A, 14 Dec: the bar sits above the chart's title, Export at its end).
       // The metric chips are one tab stop: the pressed chip; so is each chip row of the bar.
-      const chip = await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).evaluate((e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`)
+      const chip = await page.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { checked: true }).evaluate((e) => `${e.tagName.toLowerCase()} "${(e.textContent ?? '').trim()}"`)
       // The pressed chip is the table's metric, and can be used (Codex #21: never a disabled current choice).
-      const chipUsable = await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).evaluate((e) => !e.hasAttribute('disabled') && e.getAttribute('aria-disabled') !== 'true')
+      const chipUsable = await page.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { checked: true }).evaluate((e) => !e.hasAttribute('disabled') && e.getAttribute('aria-disabled') !== 'true')
       const want = await page.evaluate((pressed) => {
         // A switch (the rack chart, F27) by its label, its accessible name (Codex #7); anything else by its words.
         const name = (/** @type {Element} */ e) =>
@@ -890,7 +893,7 @@ await run(async () => {
         const rows = [...document.querySelectorAll('table.batches-table tbody th button')].map(name)
         return [...bar, ...head, ...batchesBar, ...cols, ...rows]
       }, chip)
-      await page.getByRole('combobox', { name: 'Y axis · metric' }).focus()
+      await page.getByRole('combobox', { name: 'Metric' }).focus()
       await page.keyboard.press('Shift+Tab')
       /** @type {{ name: string, ring: boolean }[]} */
       const reached = []
@@ -1060,7 +1063,7 @@ await run(async () => {
               }
               return r
             }
-            const items = line.split(' · ')
+            const items = line.split(', ')
             /** @type {string[]} */
             const broken = []
             let from = 0
@@ -1069,7 +1072,7 @@ await run(async () => {
                 const tops = new Set([...rangeOf(from, from + item.length).getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)))
                 if (tops.size !== 1) broken.push(item)
               }
-              from += item.length + 3
+              from += item.length + 2
             })
             return { width: w, hash: h, line, items, broken }
           }, { w: width, h: hash }),
@@ -1168,6 +1171,84 @@ await run(async () => {
       seen.length === links.length && seen.every((x) => x.enough && x.badFlush.length === 0),
       seen.map((x) => ({ name: x.name, flush: x.flush, enough: x.enough, bad: x.badFlush })),
     )
+  }
+
+  if (wanted('no-dots')) {
+    // Each state, and what must be drawn before it is read. A formula's name is the reader's own words, so none holds one.
+    const CHART = '[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg'
+    const POOL = '[data-pool-chart="ready"]'
+    const PICKS = '#explorer?model=s3-picks&view=runs&newest=off&on=RNGD_2_furiosa-llm_2026.3.0--baseline--text--s3-picks--202609150300~RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300~RNGD_4-tp2-dp2_furiosa-llm_2026.4.0--baseline--text--s3-picks--max-num-seqs-64--202611240300~H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300&vs=H200_1_vllm_0.12.0--baseline--text--s3-picks--202611250300'
+    /** @type {[string, string, string][]} */
+    const states = [
+      ['Explorer', '#explorer', CHART],
+      ['Explorer, per 8-card server', '#explorer?y=out&scale=8card&table=total', CHART],
+      ['Explorer, power per 8-card server', '#explorer?y=power&scale=8card', CHART],
+      ['Explorer, users at the SLO', '#explorer?y=tpw&table=ttft99', CHART],
+      ['Explorer, the rack chart', '#explorer?rackview=show', CHART],
+      ['Explorer, a formula', '#explorer?y=custom&fy=out+*+a&p.a.RNGD.4=1&p.a.RTX-PRO-6000.2=2', CHART],
+      ['Explorer, concurrency', '#explorer?x=conc&y=out', CHART],
+      ['Explorer, same count', '#explorer?model=explorer-same-count', CHART],
+      ['Explorer, best counts', '#explorer?model=explorer-best-layout&counts=best', CHART],
+      ['Explorer, no multiple', '#explorer?slo=500', CHART],
+      ['Explorer, Across releases', '#explorer?model=s3-releases&view=releases', CHART],
+      ['Explorer, Pick runs…', PICKS, CHART],
+      ['Explorer, Image + text', '#explorer?task=image-text', CHART],
+      ['Explorer, Embedding', '#explorer?task=embedding', POOL],
+      ['Explorer, Embedding Across releases', '#explorer?task=embedding&view=releases', POOL],
+      ['Explorer, Embedding Pick runs…', '#explorer?task=embedding&view=runs', '[data-pool-chart]'],
+      ['Explorer, Rerank', '#explorer?task=rerank', POOL],
+      ['the run drawer', '#explorer?model=s3-commands&drawer=RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-commands--202611240300&b=8', 'dialog.run-drawer[open][data-drawer]'],
+      ['RNGD vs GPU', '#summary?show=all', '[data-summary] tbody th'],
+      ['RNGD vs GPU, best per side', '#summary?dev=best&metric=tpu&show=all', '[data-summary]'],
+      ['RNGD vs GPU, one model picked', '#summary?metric=tpw&show=all&pick=s5-no-pairs', '[data-summary]'],
+      ['RNGD vs GPU, Embedding', '#summary?task=embedding&metric=e2el', '[data-summary]'],
+      ['RNGD vs GPU, Rerank', '#summary?task=rerank', '[data-summary]'],
+      ['Releases, the table', '#releases?show=all', '[data-releases-result="table"] tbody th'],
+      ['Releases, the arrows', '#releases?view=arrows&show=all', '[role="toolbar"] button[disabled]'],
+      ['Releases, users at the SLO', '#releases?metric=users&show=all', 'main [role="toolbar"]'],
+      ['Data, by run', '#data?by=run', '[data-data-runs] tbody th'],
+      ['Data', '#data', 'main h2'],
+      ['Run details', runLink(TEXT, '&scen=1024%2F1024&b=1'), '.command-block-text'],
+      ['Run details, Embedding', runLink(OTHER), '.command-block-text'],
+      ['Run details, Image + text', runLink('RNGD_4_furiosa-llm_2026.4.0--baseline--image-text--gemma-4-31B-it-FP8-block--mm-processor-kwargs-image-max_soft_tokens-560---202611030300', '&scen=768%2F1024%40512x512'), '.command-block-text'],
+      ['Variants', '#variants', 'main'],
+    ]
+    /** @type {Record<string, string[]>} */
+    const found = {}
+    let opened = 0
+    for (const [name, hash, ready] of states) {
+      const page = await fresh()
+      await page.goto(base + hash)
+      await page.waitForSelector(ready, { state: 'attached', timeout: 20000 })
+      await page.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 20000 })
+      await page.waitForTimeout(250)
+      /** @type {Set<string>} */
+      const dots = new Set()
+      const read = async () => {
+        await page.waitForTimeout(200)
+        for (const d of await page.evaluate(dotsInPage)) dots.add(d)
+      }
+      await read()
+      // The pointer on each chart: its read-out.
+      for (const chart of await page.locator('main [data-slot="pareto-chart"] svg, main [data-slot="bar-chart"] svg').all()) {
+        await chart.hover({ timeout: 3000 }).catch(() => {})
+        await read()
+      }
+      // Each list, the server power fields, the method note and the Export menu, one at a time. A drawer covers the page.
+      if (name !== 'the run drawer') {
+        for (const opener of await page.locator('main :is([role="combobox"], [data-control="power"], [data-method-note], [aria-haspopup="menu"], button[aria-describedby]):not([disabled]):visible').all()) {
+          await opener.scrollIntoViewIfNeeded()
+          await opener.click({ timeout: 3000 })
+          opened++
+          await read()
+          await page.keyboard.press('Escape')
+          await page.waitForTimeout(150)
+        }
+      }
+      if (dots.size) found[name] = [...dots]
+      await page.context().close()
+    }
+    verdict('no-dots no "·" in any text, spoken name, tooltip or field on the six pages, Embedding and Rerank among them, as each opens, under the pointer and with each of its lists, menus and notes open', Object.keys(found).length === 0 && opened >= 60, Object.keys(found).length ? Object.fromEntries(Object.entries(found).map(([k, v]) => [k, { dots: v.length, first: v.slice(0, 4) }])) : { states: states.length, opened })
   }
 
   if (wanted('explorer-narrow')) {

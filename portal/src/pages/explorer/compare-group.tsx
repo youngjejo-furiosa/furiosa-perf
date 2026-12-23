@@ -56,7 +56,7 @@ function chooseOnArrow(view: ViewId, onView: (view: ViewId) => void) {
 
 const SHORTCUT_CHIPS = [
   { value: 'same', label: 'Same count' },
-  { value: 'best', label: 'Best per side · TPS/kW' },
+  { value: 'best', label: 'Best count by TPS per kW' },
 ]
 
 export interface CompareGroupProps {

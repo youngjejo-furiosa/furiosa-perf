@@ -27,6 +27,11 @@
 .runs-nowrap {
   white-space: nowrap;
 }
+/* A run's two links, told apart by the room between them. */
+.runs-links {
+  display: inline-flex;
+  gap: var(--ui-space-4);
+}
 
 /* ui-kit-gap: a sortable table head (kit ask K66; feedback round 1 task 11, F22). The kit's TableHead has no sort control,
  * so each sortable head holds a plain button that takes the head's own type (the kit's mono capitals, its subtle grey)

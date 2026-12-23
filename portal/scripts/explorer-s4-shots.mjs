@@ -91,7 +91,7 @@ await run(async () => {
   // The options are on the chart bar: "unfolding" opens its metric list, where the totals per 8-card server are (layout
   // plan, task 1).
   const openFold = async (/** @type {Page} */ page) => {
-    const t = page.getByRole('toolbar', { name: 'Chart controls' }).getByRole('combobox', { name: 'Y axis · metric' })
+    const t = page.getByRole('toolbar', { name: 'Chart controls' }).getByRole('combobox', { name: 'Metric' })
     await t.scrollIntoViewIfNeeded()
     if ((await t.getAttribute('aria-expanded')) !== 'true') await t.click()
     await page.waitForTimeout(500)

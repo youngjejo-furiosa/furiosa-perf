@@ -23,6 +23,8 @@ export interface SelectControl<K extends string = string> {
 export interface NumberControl<K extends string = string> {
   key: K
   label: string
+  // Written after the field, and said as its description: "kW".
+  unit?: string
   value: number
 }
 

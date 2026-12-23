@@ -216,7 +216,7 @@ describe('Explorer against the source data: every reference link', () => {
         const all = c.pts(run)
         const failed = all.filter((p) => !p.ok).length
         const lines = buildRunDrawer(run, LOADED(run.id), c.shape, undefined, c.ctx).lines
-        same(`${run.id}: the drawer's count`, lines[1].split(' · ').pop(), `${all.length} ${all.length === 1 ? 'batch' : 'batches'}, ${failed ? `${failed} failed` : 'none failed'}`)
+        same(`${run.id}: the drawer's count`, lines[1].split(', ').pop(), `${all.length} ${all.length === 1 ? 'batch' : 'batches'} with ${failed || 'none'} failed`)
       }
     })
     expect(found).toEqual([])
@@ -229,7 +229,7 @@ describe('Explorer against the source data: every reference link', () => {
       same('the column titles', b.columns.map((x) => x.title), b.columns.map((x) => name(c.shown.find((r) => r.id === x.runId) as RunSummary)))
       for (const run of c.shown) {
         const d = buildRunDrawer(run, LOADED(run.id), c.shape, undefined, c.ctx)
-        same(`${run.id}: the drawer's title`, d.title.split(' · ').slice(0, 2).join(' · '), `${name(run)} · ${backendName(run.backend)} ${run.ver}`)
+        same(`${run.id}: the drawer's title`, d.title.split(', ').slice(0, 2).join(', '), `${name(run)}, ${backendName(run.backend)} ${run.ver}`)
       }
     })
     expect(found).toEqual([])
@@ -240,16 +240,17 @@ describe('Explorer against the source data: every reference link', () => {
       const b = buildBatches(shownOf(c), findMetric(c.y) as MetricDef, true, c.slo, c.ctx)
       const words = b.columns.map((col) => {
         const run = c.shown.find((r) => r.id === col.runId) as RunSummary
+        const who = col.name.includes(',') ? `${col.name},` : col.name
         const { line, a, b: z } = pairAt(c.pts(run), yOf(c, c.y, run), c.slo)
         if (a && z) {
           const exact = a.x === c.slo ? a.conc : z.x === c.slo ? z.conc : undefined
-          return exact !== undefined ? `${col.name} at b${exact}` : `${col.name} between b${Math.min(a.conc, z.conc)} and b${Math.max(a.conc, z.conc)}`
+          return exact !== undefined ? `${who} at b${exact}` : `${who} between b${Math.min(a.conc, z.conc)} and b${Math.max(a.conc, z.conc)}`
         }
-        if (line.length && line.every((q) => q.x > c.slo)) return `${col.name} above it at every batch`
-        if (line.length && line.every((q) => q.x < c.slo)) return `${col.name} below it at every batch`
-        return line.length === 1 ? `${col.name} has one batch only` : `${col.name} has no value`
+        if (line.length && line.every((q) => q.x > c.slo)) return `${who} above it at every batch`
+        if (line.length && line.every((q) => q.x < c.slo)) return `${who} below it at every batch`
+        return line.length === 1 ? `${who} has one batch only` : `${who} has no value`
       })
-      same('the SLO line', batchesSloText(b), `SLO ${c.slo} tok/s per user: ${words.join(' · ')}`)
+      same('the SLO line', batchesSloText(b), `SLO ${c.slo} tok/s per user: ${words.join('; ')}`)
     })
     expect(found).toEqual([])
   })

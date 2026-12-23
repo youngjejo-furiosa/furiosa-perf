@@ -184,7 +184,7 @@ await run(async () => {
         // Order: the chart's input and Batches' heads, each on its own.
         if (JSON.stringify(series.map((s) => s.run)) !== JSON.stringify(want)) say(`chart input ${JSON.stringify(series.map((s) => s.run))}, want ${JSON.stringify(want)}`)
         if (JSON.stringify(now.heads.map((h) => h.run)) !== JSON.stringify(want)) say(`Batches heads ${JSON.stringify(now.heads.map((h) => h.run))}, want ${JSON.stringify(want)}`)
-        if (!now.heads.every((h, i) => h.text.split(/[\s·]+/).includes(versions[i] ?? '\u0000'))) say(`Batches heads' versions ${JSON.stringify(now.heads.map((h) => h.text))}, want ${JSON.stringify(versions)}`)
+        if (!now.heads.every((h, i) => h.text.split(/[\s,]+/).includes(versions[i] ?? '\u0000'))) say(`Batches heads' versions ${JSON.stringify(now.heads.map((h) => h.text))}, want ${JSON.stringify(versions)}`)
         if (!series.every((s) => s.brand)) say('a line that is not RNGD')
         // The visible names: each release's version, once.
         if (JSON.stringify([...now.names].sort()) !== JSON.stringify([...versions].sort())) say(`visible names ${JSON.stringify(now.names)}, want ${JSON.stringify(versions)}`)
@@ -280,7 +280,7 @@ await run(async () => {
       const cases = [
         ['#explorer?model=s3-releases&view=releases', 'RNGD ×4 across 5 furiosa-llm releases, 2026.2.0 to 2026.4.0 → 1.01× from 2026.3.0, 1.28× since 2026.2.0, in tokens per second per kW at 20 tok/s per user'],
         ['#explorer?model=s3-releases-two&view=releases', 'RNGD ×4 across 2 furiosa-llm releases, 2026.3.0 and 2026.4.0 → 1.07× from 2026.3.0, in tokens per second per kW at 20 tok/s per user'],
-        ['#explorer?model=s3-releases&view=releases&counts=hand&rn=8', 'RNGD ×8 · furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.'],
+        ['#explorer?model=s3-releases&view=releases&counts=hand&rn=8', 'RNGD ×8, furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.'],
         ['#explorer?model=s3-releases-layout&view=releases', 'RNGD ×4 across 3 furiosa-llm releases, 2026.2.0 (tp2-dp2) to 2026.4.0 → 1.38× since 2026.2.0 (tp2-dp2), in tokens per second per kW at 20 tok/s per user. No change from 2026.3.0: it was not measured at 20 tok/s per user.'],
         ['#explorer?model=s3-releases-one-point&view=releases', 'RNGD ×4 across 2 furiosa-llm releases, 2026.3.0 and 2026.4.0. No change figure: 2026.4.0 was not measured at 20 tok/s per user.'],
       ]
@@ -312,7 +312,7 @@ await run(async () => {
       await rel.page.close()
       const lines = now.facts?.series.map((/** @type {{ run: string }} */ s) => s.run) ?? []
       verdict('best: under Best per side the newest release draws the run that won, a layout run, as "vs RTX PRO 6000" draws it',
-        pair[0] === PICKS_WINNER && lines[0] === PICKS_WINNER && now.heads[0]?.run === PICKS_WINNER && now.two.startsWith('RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0'),
+        pair[0] === PICKS_WINNER && lines[0] === PICKS_WINNER && now.heads[0]?.run === PICKS_WINNER && now.two.startsWith('RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0'),
         { vs: pair[0], releases: lines, two: now.two })
     }
 
@@ -468,11 +468,11 @@ await run(async () => {
       await page.waitForTimeout(300)
       const folded = await listOf(page)
       // A click on the row's words ticks its checkbox: one entry.
-      await page.locator(`.run-list [data-run="${h100}"] label`).getByText('×1 · 0.12.0', { exact: true }).click()
+      await page.locator(`.run-list [data-run="${h100}"] label`).getByText('×1, 0.12.0', { exact: true }).click()
       await settled(page, 3)
       const ticked = await listOf(page)
       // And again, on the words: unticked, one more entry.
-      await page.locator(`.run-list [data-run="${h100}"] label`).getByText('×1 · 0.12.0', { exact: true }).click()
+      await page.locator(`.run-list [data-run="${h100}"] label`).getByText('×1, 0.12.0', { exact: true }).click()
       await settled(page, 2)
       const unticked = await listOf(page)
       // "Newest only" off: replaces; the view stays.
@@ -818,7 +818,7 @@ await run(async () => {
           const el = /** @type {HTMLElement} */ (document.activeElement)
           const inList = !!el.closest('.run-list')
           const run = /** @type {HTMLElement | null} */ (el.closest('[data-run]'))?.dataset.run
-          const what = !inList ? 'out' : el.matches('[role="switch"]') ? 'switch' : el.matches('[data-slot="collapsible-trigger"]') ? `fold ${el.textContent?.split(' ·')[0]}` : el.matches('input[type="checkbox"]') ? `box ${run}` : el.matches('[data-slot="select-trigger"]') ? 'select' : el.matches('button') ? `button ${el.textContent}` : el.tagName
+          const what = !inList ? 'out' : el.matches('[role="switch"]') ? 'switch' : el.matches('[data-slot="collapsible-trigger"]') ? `fold ${el.textContent?.split(',')[0]}` : el.matches('input[type="checkbox"]') ? `box ${run}` : el.matches('[data-slot="select-trigger"]') ? 'select' : el.matches('button') ? `button ${el.textContent}` : el.tagName
           return { what, ring: getComputedStyle(el).boxShadow !== 'none' }
         })
         reached.push(at)
@@ -829,7 +829,7 @@ await run(async () => {
         const out = ['switch']
         for (const g of list.querySelectorAll('.run-list-group')) {
           const t = /** @type {HTMLElement} */ (g.querySelector('[data-slot="collapsible-trigger"]'))
-          out.push(`fold ${t.textContent?.split(' ·')[0]}`)
+          out.push(`fold ${t.textContent?.split(',')[0]}`)
           if (t.getAttribute('aria-expanded') === 'true') for (const row of g.querySelectorAll('[data-run]')) out.push(`box ${/** @type {HTMLElement} */ (row).dataset.run}`)
         }
         return [...out, 'select', 'button Copy link to these exact runs', 'out']
@@ -874,7 +874,7 @@ await run(async () => {
         const el = /** @type {HTMLElement} */ (document.activeElement)
         return {
           rowGone: !document.querySelector(`.run-list [data-run="${id}"]`),
-          at: el === document.body ? 'body' : el.matches('[data-slot="collapsible-trigger"]') ? `fold ${el.textContent?.split(' ·')[0]}` : `${el.tagName.toLowerCase()} ${el.textContent?.slice(0, 30)}`,
+          at: el === document.body ? 'body' : el.matches('[data-slot="collapsible-trigger"]') ? `fold ${el.textContent?.split(',')[0]}` : `${el.tagName.toLowerCase()} ${el.textContent?.slice(0, 30)}`,
           ring: el !== document.body && el.matches(':focus-visible') && getComputedStyle(el).boxShadow !== 'none',
         }
       }, older)

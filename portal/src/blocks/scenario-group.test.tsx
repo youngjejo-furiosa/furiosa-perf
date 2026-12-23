@@ -33,15 +33,15 @@ type Num = 'cap' | 'rack'
 const CONTROLS: ScenarioControls<Shape, Num> = {
   shape: {
     key: 'shape',
-    label: 'Shape · ISL / OSL',
+    label: 'Shape (ISL / OSL)',
     value: '1024/1024',
     options: [
       { value: '128/128', label: '128/128' },
       { value: '1024/1024', label: '1024/1024' },
     ],
   },
-  slo: { key: 'cap', label: 'SLO · tok/s per user', value: 20 },
-  rack: { key: 'rack', label: 'Rack power · kW', value: 15 },
+  slo: { key: 'cap', label: 'SLO (tok/s per user)', value: 20 },
+  rack: { key: 'rack', label: 'Rack power', unit: 'kW', value: 15 },
 }
 const labels = (h: string) => [...h.matchAll(/<label [^>]*>([^<]*)<\/label>/g)].map((m) => m[1])
 const draw = (controls: ScenarioControls<Shape, Num>, on: { select?: (k: string, v: string) => void; number?: (k: Num, v: number | null, at?: string) => void } = {}, at?: string) =>
@@ -50,13 +50,20 @@ const draw = (controls: ScenarioControls<Shape, Num>, on: { select?: (k: string,
 describe('ScenarioGroup', () => {
   it('Task chips, Shape, then SLO and Rack power, each under its label', () => {
     const h = draw(CONTROLS)
-    expect(labels(h)).toEqual(['Task', 'Shape · ISL / OSL', 'SLO · tok/s per user', 'Rack power · kW'])
+    expect(labels(h)).toEqual(['Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'Rack power'])
     expect(h).toContain('>Text<')
     expect(h).toContain('>Image + text<')
   })
+  it('a unit is written after its field and describes it; a field with none has neither', () => {
+    const h = draw(CONTROLS)
+    const inputs = [...h.matchAll(/<input [^>]*>/g)].map((m) => /aria-describedby="([^"]*)"/.exec(m[0])?.[1]).filter((_, i, all) => i >= all.length - 2)
+    expect(inputs[0]).toBeUndefined()
+    expect(inputs[1]).toBeTruthy()
+    expect(new RegExp(`<span [^>]*id="${inputs[1]}"[^>]*>([^<]*)</span>`).exec(h)?.[1]).toBe('kW')
+  })
   it('SLO and Rack power come and go with the controls given', () => {
-    expect(labels(draw({ ...CONTROLS, slo: undefined, rack: undefined }))).toEqual(['Task', 'Shape · ISL / OSL'])
-    expect(labels(draw({ ...CONTROLS, rack: undefined }))).toEqual(['Task', 'Shape · ISL / OSL', 'SLO · tok/s per user'])
+    expect(labels(draw({ ...CONTROLS, slo: undefined, rack: undefined }))).toEqual(['Task', 'Shape (ISL / OSL)'])
+    expect(labels(draw({ ...CONTROLS, rack: undefined }))).toEqual(['Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)'])
   })
   it('the shape reports with its control\'s key, whatever the page calls it', () => {
     const select = vi.fn()

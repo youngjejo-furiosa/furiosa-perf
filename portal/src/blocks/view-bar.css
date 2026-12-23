@@ -12,7 +12,7 @@
 .view-bar-select {
   inline-size: calc(var(--ui-space-48) + var(--ui-space-4));
 }
-/* Explorer's metric list: wide enough for "Output TPS · per 8-card server", one width whatever it shows. */
+/* Explorer's metric list: wide enough for "Output TPS per 8-card server", one width whatever it shows. */
 .view-bar-select-wide {
   inline-size: 16rem;
 }

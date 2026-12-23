@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decodeRunFile } from './point'
-import { detailsKey, parseShape, pointsAt, shapeLabel } from './shapes'
+import { detailsKey, parseShape, pointsAt, shapeLabel, shapePhrase } from './shapes'
 import type { RunFile } from './types'
 import rerank from './samples/run-rerank.sample.json'
 import text from './samples/run-text.sample.json'
@@ -19,14 +19,14 @@ describe('parseShape (common.js:54-57)', () => {
 describe('shapeLabel (common.js:59-64)', () => {
   it('labels generation shapes, with the image size as the preset names it', () => {
     expect(shapeLabel('1024/1024', 'text')).toBe('1024/1024')
-    expect(shapeLabel('768/1024@512x512', 'image-text')).toBe('768/1024 · 512² image')
-    expect(shapeLabel('768/1024@640x480', 'image-text')).toBe('768/1024 · 640×480 image')
-    expect(shapeLabel('768/1024@large', 'image-text')).toBe('768/1024 · large image')
+    expect(shapeLabel('768/1024@512x512', 'image-text')).toBe('768/1024 with a 512² image')
+    expect(shapeLabel('768/1024@640x480', 'image-text')).toBe('768/1024 with a 640×480 image')
+    expect(shapeLabel('768/1024@large', 'image-text')).toBe('768/1024 with a large image')
   })
   it('labels pooling shapes by what a request carries', () => {
-    expect(shapeLabel('512/0#1', 'embedding')).toBe('ISL 512 · 1 text / request')
-    expect(shapeLabel('512/0#16', 'embedding')).toBe('ISL 512 · 16 texts / request')
-    expect(shapeLabel('256/0#10', 'rerank')).toBe('ISL 256 · 10 documents / query')
+    expect(shapeLabel('512/0#1', 'embedding')).toBe('ISL 512, 1 text / request')
+    expect(shapeLabel('512/0#16', 'embedding')).toBe('ISL 512, 16 texts / request')
+    expect(shapeLabel('256/0#10', 'rerank')).toBe('ISL 256, 10 documents / query')
   })
 })
 
@@ -64,5 +64,13 @@ describe('detailsKey (site.py _point_key, run.js:46)', () => {
     expect(detailsKey('1024/1024', 16)).toBe('1024/1024/16')
     expect(detailsKey('768/1024@512x512', 4)).toBe('768/1024@512x512/4')
     expect(detailsKey('512/0#10', 1)).toBe('512/0#10/1')
+  })
+})
+
+describe('shapePhrase: the shape in a sentence, which has no label to say what the numbers are', () => {
+  it('ISL/OSL after the lengths, then the image; Embedding and Rerank say ISL already', () => {
+    expect(shapePhrase('1024/1024', 'text')).toBe('1024/1024 ISL/OSL')
+    expect(shapePhrase('768/1024@512x512', 'image-text')).toBe('768/1024 ISL/OSL with a 512² image')
+    expect(shapePhrase('512/0#16', 'embedding')).toBe('ISL 512, 16 texts / request')
   })
 })

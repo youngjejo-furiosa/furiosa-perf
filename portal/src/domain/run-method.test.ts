@@ -10,29 +10,29 @@ const byId = (part: string) => runs.find((r) => r.id.includes(part))!
 describe('runLine (run.js:84-85)', () => {
   it('a plain run', () => {
     expect(runLine(byId('H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8'))).toBe(
-      'NVIDIA H100 80GB HBM3 ×2 · vLLM 0.11.0 · baseline · text · measured 2026-10-01 03:00 UTC',
+      'NVIDIA H100 80GB HBM3 ×2, vLLM 0.11.0, baseline, text, measured 2026-10-01 03:00 UTC',
     )
   })
   it('a run with a layout: after the device count', () => {
     expect(runLine(byId('tp2-dp2'))).toBe(
-      'FURIOSA RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 · baseline · text · measured 2026-11-03 03:00 UTC',
+      'FURIOSA RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0, baseline, text, measured 2026-11-03 03:00 UTC',
     )
   })
   it('a run with a variant: after the task, as written', () => {
     expect(runLine(byId('max_soft_tokens-560'))).toBe(
-      'FURIOSA RNGD ×4 · furiosa-llm 2026.4.0 · baseline · image-text · mm-processor-kwargs={"image": {"max_soft_tokens": 560}} · measured 2026-11-03 03:00 UTC',
+      'FURIOSA RNGD ×4, furiosa-llm 2026.4.0, baseline, image-text, mm-processor-kwargs={"image": {"max_soft_tokens": 560}}, measured 2026-11-03 03:00 UTC',
     )
   })
   it('the hand-made AIPerf run', () => {
     expect(runLine(byId('aiperf-real-columns'))).toBe(
-      'FURIOSA RNGD ×4 · furiosa-llm 2026.4.0 · scenario · chat · measured 2026-11-24 03:00 UTC',
+      'FURIOSA RNGD ×4, furiosa-llm 2026.4.0, scenario, chat, measured 2026-11-24 03:00 UTC',
     )
   })
   it('a run from before the results tree', () => {
-    expect(runLine(byId('legacy'))).toBe('FURIOSA RNGD ×4 · furiosa-llm 2026.3.0 · baseline · text · measured 2026-07-08 04:53 UTC')
+    expect(runLine(byId('legacy'))).toBe('FURIOSA RNGD ×4, furiosa-llm 2026.3.0, baseline, text, measured 2026-07-08 04:53 UTC')
   })
   it('a run with no date leaves the time out and keeps both spaces', () => {
-    expect(runLine({ ...byId('legacy'), date: null })).toBe('FURIOSA RNGD ×4 · furiosa-llm 2026.3.0 · baseline · text · measured  UTC')
+    expect(runLine({ ...byId('legacy'), date: null })).toBe('FURIOSA RNGD ×4, furiosa-llm 2026.3.0, baseline, text, measured  UTC')
   })
 })
 
@@ -95,9 +95,9 @@ describe('shapeChoices: shapes as a reader picks them (run.js:70), for any list 
     ])
   })
   it('names the image, the texts per request and the documents per query', () => {
-    expect(shapeChoices(['768/1024@512x512'], 'image-text')[0]).toEqual({ key: '768/1024@512x512', label: '768/1024 · 512² image', kind: 'ISL / OSL' })
-    expect(shapeChoices(['128/0#16'], 'embedding')[0]).toEqual({ key: '128/0#16', label: 'ISL 128 · 16 texts / request', kind: 'ISL · request' })
-    expect(shapeChoices(['256/0#50'], 'rerank')[0]?.label).toBe('ISL 256 · 50 documents / query')
+    expect(shapeChoices(['768/1024@512x512'], 'image-text')[0]).toEqual({ key: '768/1024@512x512', label: '768/1024 with a 512² image', kind: 'ISL / OSL' })
+    expect(shapeChoices(['128/0#16'], 'embedding')[0]).toEqual({ key: '128/0#16', label: 'ISL 128, 16 texts / request', kind: 'ISL, texts per request' })
+    expect(shapeChoices(['256/0#50'], 'rerank')[0]?.label).toBe('ISL 256, 50 documents / query')
   })
   it('nothing for no shapes', () => {
     expect(shapeChoices([], 'text')).toEqual([])

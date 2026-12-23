@@ -5,6 +5,7 @@ import { parseShape } from '../../data/shapes'
 import { csvText, SHEET_CSV } from '../../export/csv'
 import { basisText, type Basis } from './basis'
 import { batchesFailureText, batchesSloText, copyName, type BatchesModel } from './batches'
+import { ITEM_SEPARATOR } from '../separator'
 import type { RackModel } from './rack'
 import type { ExplorerScenario } from './state'
 
@@ -38,14 +39,14 @@ export function csvName(s: Named): string {
 // ("Batch", then each run's full name, in the table's order); one row per batch, the batch a plain number, each value
 // unrounded, "failed" for a failed batch, empty where a run has no such batch or no value; then, after an empty row, the
 // lines under the table: where the SLO falls, and the failed batches' reasons. UTF-8 with a byte-order mark, so a
-// spreadsheet reads "×" and "·"; rows end in CRLF: the shared writer's sheet form (export/csv.ts), whose cell rule is
+// spreadsheet reads "×"; rows end in CRLF: the shared writer's sheet form (export/csv.ts), whose cell rule is
 // RFC 4180 with the formula guard.
 export function batchesCsv(basis: Basis, batches: BatchesModel): string {
   const rows: (string | number)[][] = [
     ...basisText(basis).map((l) => [l]),
     [`Batches: ${copyName(batches.metric, { scale: batches.scale })}`],
     [''],
-    ['Batch', ...batches.columns.map((c) => (c.sub ? `${c.title} · ${c.sub}` : c.title))],
+    ['Batch', ...batches.columns.map((c) => (c.sub ? `${c.title}${ITEM_SEPARATOR}${c.sub}` : c.title))],
     ...batches.rows.map((r) => [
       r.conc,
       ...r.cells.map((c) => (c.kind === 'failed' ? 'failed' : c.kind === 'value' && c.value !== null ? c.value : '')),

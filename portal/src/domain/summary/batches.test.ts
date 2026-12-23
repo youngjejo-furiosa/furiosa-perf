@@ -33,11 +33,11 @@ describe('the tiles and the picked model (summary.js:109, common.js:453)', () =>
     const x = body(site, { metric: 'tps', show: 'all' })
     // F29: each tile also carries its comparison and its figure (the multiple without its mark) apart, and the row's
     // dimmed flag, from its ratio (Codex #1), for the drawing; the whole line stays as the old page wrote it.
-    const c = 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0'
+    const c = 'RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0'
     expect(x.tiles.items).toEqual([
-      { model: 'a', line: `${c} · 3.00×`, comparison: c, figure: '3.00×', dimmed: false },
-      { model: 'b', line: `${c} · 2.50×`, comparison: c, figure: '2.50×', dimmed: false },
-      { model: 'c', line: `${c} · 2.00×`, comparison: c, figure: '2.00×', dimmed: false },
+      { model: 'a', line: `${c}, 3.00×`, comparison: c, figure: '3.00×', dimmed: false },
+      { model: 'b', line: `${c}, 2.50×`, comparison: c, figure: '2.50×', dimmed: false },
+      { model: 'c', line: `${c}, 2.00×`, comparison: c, figure: '2.00×', dimmed: false },
     ])
     expect(x.tiles.pick).toBe('a')
   })
@@ -49,7 +49,7 @@ describe('the tiles and the picked model (summary.js:109, common.js:453)', () =>
     }
     const x = body(none, { metric: 'tpot', show: 'all' })
     expect(x.row?.ratio).toBeNull()
-    const c = 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0'
+    const c = 'RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0'
     expect(x.tiles.items).toEqual([{ model: 'z', line: c, comparison: c, figure: undefined, dimmed: false }])
   })
   it('`pick` chooses among the tiles shown; one Show hides gives the first', () => {
@@ -58,7 +58,7 @@ describe('the tiles and the picked model (summary.js:109, common.js:453)', () =>
     expect(body(site, { metric: 'tps', show: 'all', pick: 'nope' }).tiles.pick).toBe('a')
   })
   it('the picked heading: the model and its whole comparison line (Codex #21)', () => {
-    expect(body(site, { metric: 'tps', show: 'all', pick: 'b' }).bars?.heading).toEqual({ model: 'b', comparison: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0' })
+    expect(body(site, { metric: 'tps', show: 'all', pick: 'b' }).bars?.heading).toEqual({ model: 'b', comparison: 'RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0' })
   })
 })
 
@@ -72,10 +72,10 @@ describe('the per-batch groups (common.js:336-368)', () => {
       { metric: 'tps' },
     ).bars
     expect(x?.groups).toEqual([
-      { conc: 1, label: 'b1 · 2.00×', rngd: 200, gpu: 100, ratio: 2, multiple: '2.00×' },
+      { conc: 1, label: 'b1 (2.00×)', rngd: 200, gpu: 100, ratio: 2, multiple: '2.00×' },
       { conc: 4, label: 'b4', rngd: null, gpu: 300, ratio: null, multiple: undefined },
       // The chart reads b8's first record (100), the ranking its last (800): the old page's two readings (Codex #4).
-      { conc: 8, label: 'b8 · 1.00×', rngd: 100, gpu: 100, ratio: 1, multiple: '1.00×' },
+      { conc: 8, label: 'b8 (1.00×)', rngd: 100, gpu: 100, ratio: 1, multiple: '1.00×' },
       { conc: 16, label: 'b16', rngd: 900, gpu: null, ratio: null, multiple: undefined },
     ])
   })
@@ -88,8 +88,8 @@ describe('the per-batch groups (common.js:336-368)', () => {
       { metric: 'tps' },
     ).bars
     expect(x?.groups.map((g) => [g.label, g.rngd, g.gpu])).toEqual([
-      ['b1 · 2.00×', 200, 100],
-      ['b4 · 2.00×', 400, 200],
+      ['b1 (2.00×)', 200, 100],
+      ['b4 (2.00×)', 400, 200],
     ])
   })
   it('where lower is better the multiple is the GPU\'s over RNGD\'s, written "faster" or "slower" (question 10)', () => {
@@ -97,7 +97,7 @@ describe('the per-batch groups (common.js:336-368)', () => {
       pair([{ conc: 1, out: 100, tpot: 10 }, { conc: 2, out: 100, tpot: 40 }, { conc: 4, out: 100, tpot: 20.04 }], [{ conc: 1, out: 100, tpot: 25 }, { conc: 2, out: 100, tpot: 20 }, { conc: 4, out: 100, tpot: 20 }]),
       { metric: 'tpot' },
     ).bars
-    expect(x?.groups.map((g) => g.label)).toEqual(['b1 · 2.50× faster', 'b2 · 2.00× slower', 'b4 · 1.00×'])
+    expect(x?.groups.map((g) => g.label)).toEqual(['b1 (2.50× faster)', 'b2 (2.00× slower)', 'b4 (1.00×)'])
   })
   it('a reading of zero draws a bar of zero and has no multiple (an output of zero is a failed point, read as a gap)', () => {
     const x = body(pair([{ conc: 1, out: 100, tpot: 10 }, { conc: 2, out: 100, tpot: 0 }, { conc: 4, out: 0, tpot: 5 }], [{ conc: 1, out: 100, tpot: 20 }, { conc: 2, out: 100, tpot: 20 }, { conc: 4, out: 100, tpot: 20 }]), { metric: 'tpot' }).bars
@@ -109,8 +109,8 @@ describe('the per-batch groups (common.js:336-368)', () => {
   it('the series: RNGD as the brand, the GPU second, each named with its count, platform and version (D96)', () => {
     const x = body(pair([{ conc: 1, out: 200 }], [{ conc: 1, out: 100 }], 8, 2), { metric: 'tps' }).bars
     expect(x?.series).toEqual([
-      { id: 'rngd', name: 'RNGD ×8 · furiosa-llm 2026.4.0', brand: true, points: [['b1 · 2.00×', 200]] },
-      { id: 'gpu', name: 'RTX PRO 6000 ×2 · vLLM 0.12.0', points: [['b1 · 2.00×', 100]] },
+      { id: 'rngd', name: 'RNGD ×8, furiosa-llm 2026.4.0', brand: true, points: [['b1 (2.00×)', 200]] },
+      { id: 'gpu', name: 'RTX PRO 6000 ×2, vLLM 0.12.0', points: [['b1 (2.00×)', 100]] },
     ])
     expect([x?.valueTitle, x?.categoryTitle]).toEqual(['Output TPS', 'Batch (concurrency)'])
     // The two runs drawn, for the blob (D105; slice 5 task 8).

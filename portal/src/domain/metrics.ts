@@ -211,20 +211,21 @@ export function scaleOf(y: string, asked: string | undefined): Scale {
   return findMetric(y)?.dependsOn.deviceCount && asked === '8card' ? '8card' : 'measured'
 }
 
-// What a metric is called where the page names it (D56; slice 4, task 2): a total read per 8-card server gains
-// " · per 8-card server", as the old labels did (explorer.js:7). Every surface names a metric through these: the
+// What a metric is called where the page names it (D56; slice 4, task 2): a total read per 8-card server
+// gains " per 8-card server", before its unit where it writes one: "Power per 8-card server (W)" (explorer.js:7).
+// Every surface names a metric through these: the
 // chart's Y axis title and read-out, the Batches chips and head, "copy all metrics", the drawer's numbers and the basis
 // lines. Only the scale is read, so a part with no server power at hand can name a metric too.
 export type NameContext = Pick<MetricContext, 'scale'>
-const PER_SERVER = ' · per 8-card server'
+const perServer = (name: string) => name.replace(/( \([^()]*\))?$/, (unit) => ` per 8-card server${unit}`)
 const isScaled = (m: MetricDef, ctx: NameContext) => ctx.scale === '8card' && m.dependsOn.deviceCount
 
 export function metricLabel(m: MetricDef, ctx: NameContext): string {
-  return isScaled(m, ctx) ? m.label + PER_SERVER : m.label
+  return isScaled(m, ctx) ? perServer(m.label) : m.label
 }
 
 export function metricAxisTitle(m: MetricDef, ctx: NameContext): string {
-  return isScaled(m, ctx) ? m.axisTitle + PER_SERVER : m.axisTitle
+  return isScaled(m, ctx) ? perServer(m.axisTitle) : m.axisTitle
 }
 
 // The multiple's phrase (D56, D64): undefined for a metric with no multiple.

@@ -101,7 +101,7 @@ export function powerCard(families: readonly PowerFamily[], settings: RawSetting
   if (!families.length) return undefined
   const figures = powerFigures(settings).server
   return {
-    // portal-orch's call for slice 5 task 8: no "· kW" in the title; each figure says kW.
+    // portal-orch's call for slice 5 task 8: no unit in the title; each figure says kW.
     title: 'Server power',
     fields: families.map((f): PowerField => {
       const fig = figures.find((x) => x.family === f)

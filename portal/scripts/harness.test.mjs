@@ -14,12 +14,12 @@ const R = (/** @type {string} */ runId, /** @type {string} */ text) => /** @type
 const M = (/** @type {string} */ text, /** @type {number} */ value) => /** @type {BasisPart} */ ({ kind: 'multiple', text, value })
 
 const PAIR = blob(
-  [T('gemma · Text · 1024/1024')],
-  [R('RNGD_4', 'RNGD ×4 · furiosa-llm 2026.4.0'), T(' vs '), R('RTX_2', 'RTX PRO 6000 ×2 · vLLM 0.12.0'), T(' → '), M('2.0×', 2.04), T(' the tokens per second per kW at 20 tok/s per user')],
-  [T('Measured 24 Nov 2026 · data as of 1 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')],
+  [T('gemma, Text, 1024/1024')],
+  [R('RNGD_4', 'RNGD ×4, furiosa-llm 2026.4.0'), T(' vs '), R('RTX_2', 'RTX PRO 6000 ×2, vLLM 0.12.0'), T(' → '), M('2.0×', 2.04), T(' the tokens per second per kW at 20 tok/s per user')],
+  [T('Measured 24 Nov 2026. Data as of 1 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')],
 )
 const RELEASES = blob(
-  [T('gemma · Text · 1024/1024')],
+  [T('gemma, Text, 1024/1024')],
   [T('RNGD ×4 across 3 furiosa-llm releases, '), R('r1', '2026.2.0'), T(' to '), R('r3', '2026.4.0'), T(' → '), M('1.01×', 1.0089), T(' from '), R('r2', '2026.3.0'), T(', '), M('1.28×', 1.28), T(' since '), R('r1', '2026.2.0')],
   [T('Measured 3 Nov to 24 Nov 2026')],
 )
@@ -27,10 +27,10 @@ const RELEASES = blob(
 describe('basisOf: the blob read as the head drew it', () => {
   it('the three lines joined, line 2’s figures in order, the first as the multiple, and line 2’s runs', () => {
     expect(basisOf(PAIR)).toEqual({
-      lines: ['gemma · Text · 1024/1024', 'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user', 'Measured 24 Nov 2026 · data as of 1 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW'],
+      lines: ['gemma, Text, 1024/1024', 'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user', 'Measured 24 Nov 2026. Data as of 1 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW'],
       figures: ['2.0×'],
       multiple: '2.0×',
-      runs: [{ runId: 'RNGD_4', text: 'RNGD ×4 · furiosa-llm 2026.4.0' }, { runId: 'RTX_2', text: 'RTX PRO 6000 ×2 · vLLM 0.12.0' }],
+      runs: [{ runId: 'RNGD_4', text: 'RNGD ×4, furiosa-llm 2026.4.0' }, { runId: 'RTX_2', text: 'RTX PRO 6000 ×2, vLLM 0.12.0' }],
       parts: JSON.parse(PAIR),
     })
   })
@@ -65,7 +65,7 @@ describe('basisOf: the blob read as the head drew it', () => {
 describe('captionWords: the caption’s first line as the check works it out from line 2', () => {
   const two = (/** @type {string} */ raw) => /** @type {any[]} */ (JSON.parse(raw))[1]
   it('the chart shows the number: the figure and its words go; the runs and the sentences after stay', () => {
-    expect(captionWords(two(PAIR), true, 'vs')).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(captionWords(two(PAIR), true, 'vs')).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0')
     const scaled = [R('a', 'A'), T(' vs '), R('b', 'B'), T(' → '), M('0.9×', 0.9), T(' the output tokens per second per 8-card server at 20 tok/s per user'), T('. Output TPS, Total TPS and Power are scaled.')]
     expect(captionWords(scaled, true, 'vs')).toBe('A vs B. Output TPS, Total TPS and Power are scaled.')
   })
@@ -82,10 +82,10 @@ describe('captionWords: the caption’s first line as the check works it out fro
 })
 
 describe('lineOneOf and kitCase: line 1 and the title as the check works them out', () => {
-  it('model · task · shape from the address the page resolved, the image as the Shape control names it', () => {
-    expect(lineOneOf({ model: 'gemma', task: 'text', shape: '1024/1024' })).toBe('gemma · Text · 1024/1024')
-    expect(lineOneOf({ model: 's4-image', task: 'image-text', shape: '768/1024@512x512' })).toBe('s4-image · Image + text · 768/1024 · 512² image')
-    expect(lineOneOf({ model: 'm', task: 'image-text', shape: '768/1024@1024x768' })).toBe('m · Image + text · 768/1024 · 1024×768 image')
+  it('model, task, shape from the address the page resolved, the image as the Shape control names it', () => {
+    expect(lineOneOf({ model: 'gemma', task: 'text', shape: '1024/1024' })).toBe('gemma, Text, 1024/1024')
+    expect(lineOneOf({ model: 's4-image', task: 'image-text', shape: '768/1024@512x512' })).toBe('s4-image, Image + text, 768/1024 with a 512² image')
+    expect(lineOneOf({ model: 'm', task: 'image-text', shape: '768/1024@1024x768' })).toBe('m, Image + text, 768/1024 with a 1024×768 image')
     expect(lineOneOf({ model: undefined, task: 'text', shape: undefined })).toBe('Text')
   })
   it('the axis title as the kit writes it: upper case but for kW, with the log scale’s words', () => {
@@ -142,7 +142,7 @@ describe('basisDiffers: what the head and the caption draw that is not the blob�
     expect(basisDiffers(basisOf(PAIR), { ...d, hidden: ['caption figure 1', 'caption run link 2'] })).toEqual(['not seen on the page: caption figure 1, caption run link 2'])
   })
   it('"The multiple on the chart compares" where the chart shows no number', () => {
-    const many = blob([T('m · Text · 1024/1024')], [R('a', 'A'), T(', '), R('b', 'B'), T(', '), R('c', 'C'), T('. A against C → '), M('1.7×', 1.7), T(' the tokens per second per kW at 20 tok/s per user.')], [T('d')])
+    const many = blob([T('m, Text, 1024/1024')], [R('a', 'A'), T(', '), R('b', 'B'), T(', '), R('c', 'C'), T('. A against C → '), M('1.7×', 1.7), T(' the tokens per second per kW at 20 tok/s per user.')], [T('d')])
     const d = drawnOf(many, { numbers: [], view: 'runs' })
     expect(basisDiffers(basisOf(many), d).filter((x) => !x.startsWith('line 1, as'))).toEqual([])
     const wrong = { ...d, lines: [d.lines[0], 'A, B, C. The multiple on the chart compares A with C.', d.lines[2]], figures: [] }
@@ -158,16 +158,19 @@ describe('basisDiffers: what the head and the caption draw that is not the blob�
     const d = drawnOf(PAIR)
     expect(basisDiffers(basisOf(PAIR), { ...d, headText: `${d.headText}RNGD ×4 vs RTX PRO 6000 ×2` })[0]).toMatch(/^the head holds more than the title, line 1 and the method note: /)
     expect(basisDiffers(basisOf(PAIR), { ...d, headLinks: 1 })).toEqual(['the head has 1 links and 0 figures'])
-    expect(basisDiffers(basisOf(PAIR), { ...d, title: 'gemma · Text · 1024/1024', headText: `gemma · Text · 1024/1024${d.lines[0]}` })[0]).toMatch(/^title: /)
+    expect(basisDiffers(basisOf(PAIR), { ...d, title: 'gemma, Text, 1024/1024', headText: `gemma, Text, 1024/1024${d.lines[0]}` })[0]).toMatch(/^title: /)
     expect(basisDiffers(basisOf(PAIR), { ...d, yLog: true })[0]).toMatch(/^title: /)
     expect(basisDiffers(basisOf(PAIR), { ...d, yLog: true, yAxisTitle: 'TOKENS PER SECOND (TPS) PER kW, LOG SCALE' })).toEqual([])
     // Per 8-card server: the title must say so, and only then.
     expect(basisDiffers(basisOf(PAIR), { ...d, resolved: { ...d.resolved, scale: '8card' } })[0]).toMatch(/^title: .*per 8-card server/)
+    const power = { ...d, title: 'Power per 8-card server (W)', yAxisTitle: 'POWER PER 8-CARD SERVER (W)', headText: `Power per 8-card server (W)${d.lines[0]}` }
+    expect(basisDiffers(basisOf(PAIR), { ...power, resolved: { ...d.resolved, scale: '8card' } })).toEqual([])
+    expect(basisDiffers(basisOf(PAIR), power)[0]).toMatch(/^title: .*no per 8-card server/)
   })
   it('line 1 as worked out from the address: a head that shows the previous scenario goes red', () => {
     const d = drawnOf(PAIR)
     expect(basisDiffers(basisOf(PAIR), { ...d, resolved: { ...d.resolved, shape: '2048/128' } })).toEqual([
-      'line 1, as worked out from the address: "gemma · Text · 2048/128", the blob\'s "gemma · Text · 1024/1024"',
+      'line 1, as worked out from the address: "gemma, Text, 2048/128", the blob\'s "gemma, Text, 1024/1024"',
     ])
   })
   // B2 task 6: the page joins each number and its unit with U+202F; the blob (what every export repeats) keeps a plain
@@ -245,23 +248,23 @@ describe('checksSummary: the last lines of `npm run checks`', () => {
 describe('unitGaps: a number and its unit not joined by U+202F, and a U+202F anywhere else', () => {
   const N = '\u202F'
   it('a plain or wide no-break space before kW, W, s, ms, tok/s or TPS is a gap, with the words around it', () => {
-    expect(unitGaps('H100 10.2 kW · rack 15\u00A0kW')).toEqual([
+    expect(unitGaps('H100 10.2 kW, rack 15\u00A0kW')).toEqual([
       { what: 'plain space', seen: '10.2 kW' },
       { what: 'wide no-break space', seen: '15\u00A0kW' },
     ])
-    expect(unitGaps('at 20 tok/s · 3 ms · 2 s · 700 W · 20 TPS per user · 1.6 TPS/kW').map((g) => g.seen)).toEqual(['20 tok/s', '3 ms', '2 s', '700 W', '20 TPS', '1.6 TPS/kW'])
+    expect(unitGaps('at 20 tok/s, 3 ms, 2 s, 700 W, 20 TPS per user, 1.6 TPS/kW').map((g) => g.seen)).toEqual(['20 tok/s', '3 ms', '2 s', '700 W', '20 TPS', '1.6 TPS/kW'])
   })
   it('a line break is no gap: in rendered text (innerText) it ends a block, it is never a wrapped line', () => {
     expect(unitGaps('b128\nTPS / kW')).toEqual([])
   })
   it('joined, or written straight after the number, is no gap', () => {
-    expect(unitGaps(`RNGD 3${N}kW · rack 15${N}kW · 20${N}tok/s per user · _15kW`)).toEqual([])
+    expect(unitGaps(`RNGD 3${N}kW, rack 15${N}kW, 20${N}tok/s per user, _15kW`)).toEqual([])
   })
   it('words that only look like a unit are no gap', () => {
-    expect(unitGaps('8 servers · 4 Workers · RNGD ×4 s3-picks · 3 kWh · Rack power · kW')).toEqual([])
+    expect(unitGaps('8 servers, 4 Workers, RNGD ×4 s3-picks, 3 kWh, Rack power')).toEqual([])
   })
   it('a narrow no-break space that joins no number to a unit is reported', () => {
-    expect(unitGaps(`RNGD${N}×4 · 3${N}kW`)).toEqual([{ what: 'narrow no-break space not before a unit', seen: `RNGD${N}×4` }])
+    expect(unitGaps(`RNGD${N}×4, 3${N}kW`)).toEqual([{ what: 'narrow no-break space not before a unit', seen: `RNGD${N}×4,` }])
   })
 })
 

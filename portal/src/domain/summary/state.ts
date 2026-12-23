@@ -171,7 +171,7 @@ export function resolveSummary(index: SiteIndex, featured: Featured, asked: Summ
   const applied: Dev = counts.includes(asNumber) ? asNumber : asked.dev === 'best' && !pooling ? 'best' : 'match'
   const devChoices: SummaryChoice[] = [
     { value: 'match', label: 'Same as RNGD' },
-    ...(pooling ? [] : [{ value: 'best', label: 'Best per side · TPS/kW' }]),
+    ...(pooling ? [] : [{ value: 'best', label: 'Best per side' }]),
     ...counts.map((n) => ({ value: String(n), label: `×${n} both sides` })),
   ]
 
@@ -212,7 +212,7 @@ export function resolveSummary(index: SiteIndex, featured: Featured, asked: Summ
     shape,
     rngdChoices: rngdKeys.map((k) => ({ value: k, label: platformLabel(k) })),
     rngd,
-    gpuChoices: gpuValues.map((k) => ({ value: k, label: k.startsWith('hw:') ? `${hardwareLabel(k.slice(3))} · newest per model` : platformLabel(k) })),
+    gpuChoices: gpuValues.map((k) => ({ value: k, label: k.startsWith('hw:') ? `${hardwareLabel(k.slice(3))}, newest per model` : platformLabel(k) })),
     gpu,
     gpuHw,
     gpuHardware,

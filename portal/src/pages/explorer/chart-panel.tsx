@@ -1,6 +1,6 @@
 // Explorer's curve (plan task 7): the kit's ParetoChart, one line per run, names on the lines, batches written where
 // they fit (decision of 10 Dec), the SLO guide with its arrow and the portal's multiple (D22). Layout B2 (L10, L11): its
-// head is the Y metric, as the chart's axis names it, over basis line 1 (model · task · shape); under the chart, after
+// head is the Y metric, as the chart's axis names it, over basis line 1 (the model, task and shape); under the chart, after
 // the notes, a quiet caption: what was compared, then line 3, the run names as links that open the run drawer
 // (runHref, onRunOpen; slice 3 task 9). The caption writes the multiple only where the chart shows no number (basis.ts).
 // Every number here comes from domain/: the lines and the caption from basis.ts, the series and callout from
@@ -10,11 +10,12 @@
 import { ParetoChart, type ParetoChartLabels, type ParetoChartSetting } from '@furiosa-ai/ui-kit/components'
 import { RunLink } from '../../blocks/run-link'
 import { useMemo, type ReactNode, type RefObject } from 'react'
-import { basisText, type Basis, type BasisPart } from '../../domain/explorer/basis'
-import { chartFacts, toParetoSeries, viewCallout, type ChangeFacts, type ExplorerSeries } from '../../domain/explorer/series'
+import { type Basis, type BasisPart, type ShownLine } from '../../domain/explorer/basis'
+import { chartFacts, chartSaid, figureOnChart, toParetoSeries, viewCallout, type ChangeFacts, type ExplorerSeries } from '../../domain/explorer/series'
 import { formatNumber, joinUnits } from '../../domain/format'
 import { AXES, metricAxisTitle, metricLabel, type AxisId, type MetricDef, type Scale } from '../../domain/metrics'
 import type { RackModel } from '../../domain/explorer/rack'
+import { ITEM_SEPARATOR } from '../../domain/separator'
 import type { ViewId, YScale } from '../../domain/explorer/state'
 import type { Multiple } from '../../domain/slo'
 import { MethodNote, Panel, PanelCaption } from '../../shell'
@@ -95,15 +96,16 @@ function labelsOf(x: AxisId, y: MetricDef, scale: Scale, empty: string): ParetoC
 // A line's parts as the reader sees them: a run's name as a RunLink (B2 L14), the multiple in its colour (option 4: by the
 // figure as written, so "1.0×" never reads as below 1×; a release change is written at two decimals, so "0.97×" reads
 // as a fall), the rest as text, each number and its unit joined (B2 task 6; the blob keeps the plain spaces).
-// Line 1 under the title (L10), "model · task · shape": it breaks only between its items, so "512² image" or
+// Line 1 under the title (L10), "model, task, shape": it breaks only between its items, so "with a 512² image" or
 // "Image + text" never splits at 375 px (B2 task 7's finding). Each item after the model is kept whole; the model's
-// name, the one item of free length, may still break. The words are line 1's, unchanged.
-function wholeItems(line: string): ReactNode[] {
-  const [model = '', ...rest] = line.split(' · ')
+// name, the one item of free length, may still break. The items come from basis.ts
+// (ShownLine), since one can hold a comma of its own; the words are line 1's, unchanged.
+function wholeItems({ items }: ShownLine): ReactNode[] {
+  const [model = '', ...rest] = items
   return [
     model,
     ...rest.flatMap((item, i) => [
-      ' · ',
+      ITEM_SEPARATOR,
       <span key={i} className="chart-panel-whole">
         {item}
       </span>,
@@ -147,9 +149,14 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
     [y, scale, yScale],
   )
   const labels = useMemo(() => labelsOf(x, y, scale, empty), [x, y, scale, empty])
+  const said = useMemo(
+    () => chartSaid(series, told, { x: AXES[x].axisTitle, y: metricAxisTitle(y, { scale }), slo, yScale, onChart: figureOnChart(told, slo, { series, yScale }) }),
+    [series, told, x, y, scale, slo, yScale],
+  )
   // The kit's curve, as given: drawn in the panel and, while a picture is made, off the screen (D73).
   const curve = (
     <ParetoChart
+      aria-label={loading ? undefined : said}
       series={given}
       x={xAxis}
       y={yAxis}
@@ -164,7 +171,6 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
       loading={loading}
     />
   )
-  const [one] = basisText(basis)
   // The caption's two lines, each drawn when it has words: what was compared, and line 3 (L11).
   const caption = (
     [
@@ -187,7 +193,7 @@ export function ChartPanel({ basis, runHref, onRunOpen, series, shown, x, y, sca
       bar={bar}
       raised
       busy={loading}
-      description={one === '' ? undefined : <span data-basis="1">{wholeItems(one)}</span>}
+      description={basis.shown.items.length === 0 ? undefined : <span data-basis="1">{wholeItems(basis.shown)}</span>}
       // "How this is calculated" under line 1 (feedback round 1 task 6, F14): the old page's folded description, one
       // sentence a line, each number joined to its unit. Not in any export.
       note={

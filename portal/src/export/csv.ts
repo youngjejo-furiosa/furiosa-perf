@@ -5,7 +5,7 @@
 export type CsvValue = string | number | boolean | null | undefined | readonly string[]
 
 export interface CsvForm {
-  // A byte-order mark first, so a spreadsheet reads "×" and "·" as UTF-8.
+  // A byte-order mark first, so a spreadsheet reads "×" as UTF-8.
   readonly bom: boolean
   // What ends every row, the last one included.
   readonly eol: '\n' | '\r\n'

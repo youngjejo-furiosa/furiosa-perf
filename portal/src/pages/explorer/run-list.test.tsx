@@ -115,10 +115,10 @@ describe('RunList (D40)', () => {
     expect(html.indexOf('Runs for this model and shape')).toBeLessThan(html.indexOf('Newest only'))
     expect(html.indexOf('Newest only')).toBeLessThan(html.indexOf('data-slot="collapsible-trigger"'))
     expect(triggers(html)).toEqual([
-      { open: true, text: 'RNGD · 4 runs' },
-      { open: false, text: 'H100 80GB HBM3 · 1 run' },
-      { open: false, text: 'H200 · 1 run' },
-      { open: true, text: 'RTX PRO 6000 · 2 runs' },
+      { open: true, text: 'RNGD, 4 runs' },
+      { open: false, text: 'H100 80GB HBM3, 1 run' },
+      { open: false, text: 'H200, 1 run' },
+      { open: true, text: 'RTX PRO 6000, 2 runs' },
     ])
   })
   it('the list is one stack at the column\'s 24 px (L9): its fields, the hardware folds\' box and the copy button', () => {
@@ -191,7 +191,7 @@ describe('RunList (D40)', () => {
     expect(p.referenceChoices.map((r) => r.id)).toEqual([RNGD4, H100, RTX2])
     expect(new Set(kit.items.map((i) => i.textValue)).size).toBe(kit.items.length)
     expect(html).toMatch(/<label [^>]*for="[^"]+"[^>]*>Reference run<\/label>/)
-    expect(unescape(html)).toContain('The multiple is read from RNGD ×2 · 2026.3.0.')
+    expect(unescape(html)).toContain('The multiple is read from RNGD ×2, 2026.3.0.')
   })
   it('with no RNGD run ticked the select is disabled and says why', () => {
     const html = draw(pickOf(on(H100, RTX2)))

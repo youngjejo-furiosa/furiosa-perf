@@ -91,31 +91,31 @@ describe('buildRack: the bars (D58)', () => {
     const late = buildRack(shown, [drawn[2], drawn[0]].filter((d) => d !== undefined), l.slo, l.rackKw, ctxOf())
     expect(late.bars.map((b) => b.run.id)).toEqual([drawn[0]?.run.id, drawn[2]?.run.id])
   })
-  it('each bar is named by its line, then its servers and users per server, "≥" before a bound', () => {
+  it('each bar is named by its line, then its servers and users per server in brackets, kept on one line, "≥" before a bound', () => {
     expect(rackOf(rackLink('a "≥" bar')).bars.map((b) => [b.name, b.label])).toEqual([
-      ['RNGD ×4 · 2026.4.0', 'RNGD ×4 · 2026.4.0 · 5 servers × ≥ 128 users'],
-      ['RTX PRO 6000 ×2 · 0.12.0', 'RTX PRO 6000 ×2 · 0.12.0 · 2 servers × 0 users'],
+      ['RNGD ×4, 2026.4.0', 'RNGD ×4, 2026.4.0 (5\u00A0servers\u00A0×\u00A0≥\u00A0128\u00A0users)'],
+      ['RTX PRO 6000 ×2, 0.12.0', 'RTX PRO 6000 ×2, 0.12.0 (2\u00A0servers\u00A0×\u00A00\u00A0users)'],
     ])
     expect(rackOf(rackLink('the default pair')).bars.map((b) => b.label)).toEqual([
-      'RNGD ×4 · 2026.4.0 · 5 servers × 435 users',
-      'RTX PRO 6000 ×2 · 0.12.0 · 2 servers × 467 users',
+      'RNGD ×4, 2026.4.0 (5\u00A0servers\u00A0×\u00A0435\u00A0users)',
+      'RTX PRO 6000 ×2, 0.12.0 (2\u00A0servers\u00A0×\u00A0467\u00A0users)',
     ])
     // One server; no server at all.
     expect(rackOf(rackLink('one measured batch')).bars.find((b) => b.run.hw.startsWith('H100'))?.label).toBe(
-      'H100 80GB HBM3 ×1 · 0.12.0 · 1 server × ≥ 128 users',
+      'H100 80GB HBM3 ×1, 0.12.0 (1\u00A0server\u00A0×\u00A0≥\u00A0128\u00A0users)',
     )
     expect(rackOf(rackLink('rack=0.3')).bars.map((b) => b.label)).toEqual([
-      'RNGD ×4 · 2026.4.0 · 3 servers × 435 users',
-      'RTX PRO 6000 ×2 · 0.12.0 · 0 servers × 467 users',
+      'RNGD ×4, 2026.4.0 (3\u00A0servers\u00A0×\u00A0435\u00A0users)',
+      'RTX PRO 6000 ×2, 0.12.0 (0\u00A0servers\u00A0×\u00A0467\u00A0users)',
     ])
   })
   it('five releases of one hardware are told apart by their versions, as their lines are', () => {
     expect(rackOf(rackLink('every release ticked'), { view: 'releases', against: null }).bars.map((b) => b.name)).toEqual([
-      'RNGD ×4 · 2026.4.0',
-      'RNGD ×4 · 2026.3.0',
-      'RNGD ×4 · 2026.3.0b3',
-      'RNGD ×4 · 2026.3.0b1',
-      'RNGD ×4 · 2026.2.0',
+      'RNGD ×4, 2026.4.0',
+      'RNGD ×4, 2026.3.0',
+      'RNGD ×4, 2026.3.0b3',
+      'RNGD ×4, 2026.3.0b1',
+      'RNGD ×4, 2026.2.0',
     ])
   })
 })
@@ -242,7 +242,7 @@ describe('buildRack: the words (the plan’s proposed wording, task 4)', () => {
     const a = fake('RNGD', 4, '2026.4.0')
     const b = fake('RNGD', 4, '2026.3.0')
     const rack = buildRack(shownOf([a, b], 'runs', a, b), [{ run: a, points: CROSS }, { run: b, points: BOUND }], 20, 15, ctxOf())
-    expect(rack.lines[1]).toBe('RNGD ×4 · 2026.4.0 holds at most 0.50× the users of RNGD ×4 · 2026.3.0: RNGD ×4 · 2026.3.0 still met the SLO at the largest batch it completed.')
+    expect(rack.lines[1]).toBe('RNGD ×4, 2026.4.0, holds at most 0.50× the users of RNGD ×4, 2026.3.0: RNGD ×4, 2026.3.0, still met the SLO at the largest batch it completed.')
   })
   it('nothing to draw: the sentence in place of the bars', () => {
     const r = fake('MI300X', 1, '0.12.0')
@@ -289,8 +289,8 @@ describe('toBarSeries: what the kit’s BarChart takes (D60; K13, K2)', () => {
     const bars = toBarSeries(rack)
     expect(bars.hideValues).toBe(true)
     expect(bars.series.map((s) => s.name)).toEqual([
-      'RNGD ×4 · 2026.4.0 · 5 servers × ≥ 16 users = ≥ 80',
-      'RTX PRO 6000 ×2 · 0.12.0 · 2 servers × 40 users = 80',
+      'RNGD ×4, 2026.4.0 (5\u00A0servers\u00A0×\u00A0≥\u00A016\u00A0users) = ≥ 80',
+      'RTX PRO 6000 ×2, 0.12.0 (2\u00A0servers\u00A0×\u00A040\u00A0users) = 80',
     ])
     expect(bars.formatValue(80)).toBe('80')
   })

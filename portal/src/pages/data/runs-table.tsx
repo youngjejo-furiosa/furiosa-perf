@@ -110,13 +110,14 @@ export function RunsTable({ rows, runHref, sort, onSort = NOTHING }: RunsTablePr
                 <TableCell className="runs-muted">{r.flags}</TableCell>
                 <TableCell>{r.variant}</TableCell>
                 <TableCell className="runs-nowrap">
-                  <RunLink href={runHref(r.id)} aria-label={runLinkName(DATA_WORDS.links.details, r.id)}>
-                    {DATA_WORDS.links.details}
-                  </RunLink>
-                  {' · '}
-                  <RunLink href={r.json} download aria-label={runLinkName(DATA_WORDS.links.json, r.id)}>
-                    {DATA_WORDS.links.json}
-                  </RunLink>
+                  <span className="runs-links">
+                    <RunLink href={runHref(r.id)} aria-label={runLinkName(DATA_WORDS.links.details, r.id)}>
+                      {DATA_WORDS.links.details}
+                    </RunLink>{' '}
+                    <RunLink href={r.json} download aria-label={runLinkName(DATA_WORDS.links.json, r.id)}>
+                      {DATA_WORDS.links.json}
+                    </RunLink>
+                  </span>
                 </TableCell>
               </TableRow>
             ))

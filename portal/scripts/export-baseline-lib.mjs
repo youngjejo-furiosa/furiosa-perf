@@ -22,8 +22,11 @@ import { inflateSync } from 'node:zlib'
 // Embedding and Rerank (19-22) and changes none of the 59 before them; and again at the Embedding sample's correction
 // (explorer-exports-emb1), which adds the 3 files of Embedding's Total TPS (23) and changes the 7 files of cases 19 and
 // 22, whose Total TPS the sample had wrong; and again when Embedding opened on E2EL p50 at one text a request
-// (explorer-exports-emb2), whose only change is those same 7 files, now of that metric and named by it.
-export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-emb2')
+// (explorer-exports-emb2), whose only change is those same 7 files, now of that metric and named by it; and again when
+// the "·" between facts went (layout plan task 2; explorer-exports-layout2), which changes words alone in the 59 files
+// of Text and Image + text (the text lines, the CSV heads, the names) and none of Embedding's and Rerank's 16. In cases 06
+// and 15 the shorter names now fit beside their lines, so the kit writes them there and draws no legend.
+export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-layout2')
 
 // ---- the plan (tooling task 2; the Codex review of tooling task 1b, #12) -------------------------------------------
 // The count of files a full comparison reaches, and their names, written by hand in tests/exports-plan.txt, apart from

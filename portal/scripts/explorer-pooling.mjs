@@ -24,7 +24,7 @@
 //             switch, Reference run
 //   ticks     an old `on` naming no run of the model gives the defaults; `view=runs&on=` gives "No run ticked."
 //   embed     #embed opens Embedding with the Explorer tab marked; Run details marks none
-//   back      "← Explorer" on Run details, followed: Explorer shows the request and the input length the page did, in both
+//   back      "← model in Explorer" on Run details, followed: Explorer shows the request and the input length the page did, in both
 //             selects and the head; a Text run's link still names its shape
 //   selects   no select cuts its words at 1440 or 1280, on either task: every option's words fit its trigger
 //   boxes     at 1440 x 900 and 1280 x 720, the boxes of Task, Model, the scenario row, the Compare card's top and the
@@ -102,7 +102,7 @@
 //   node scripts/explorer-pooling.mjs [--base <url>] [--set six] [--only arrive,history] [--shots dir]
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { download, explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
+import { dotsInPage, download, explorerApp, fullShot, launch, printVerdict, run } from './harness.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
@@ -157,22 +157,10 @@ await run(async () => {
   let read = 0
   let limits = 0
   const readState = async (/** @type {Page} */ page) => {
+    const dots = await page.evaluate(dotsInPage)
     const seen = await page.evaluate(() => {
-      /** @type {string[]} */
-      const dots = []
-      const say = (/** @type {string} */ where, /** @type {string | null | undefined} */ words) => {
-        if (words?.includes('·')) dots.push(`${where}: ${words.trim().slice(0, 120)}`)
-      }
-      say('the page title', document.title)
-      for (const e of document.body.querySelectorAll('*')) {
-        if (e.matches('script, style')) continue
-        for (const n of e.childNodes) if (n.nodeType === 3) say(`${e.tagName.toLowerCase()} text`, n.textContent)
-        for (const a of e.attributes) if (/^(aria-(?!labelledby|describedby|controls|owns)|title$|alt$|placeholder$|value$|label$)/.test(a.name)) say(`${e.tagName.toLowerCase()} ${a.name}`, a.value)
-        if (e instanceof HTMLInputElement) say('input value', e.value)
-        for (const part of ['::before', '::after']) say(`${e.tagName.toLowerCase()} ${part}`, getComputedStyle(e, part).content)
-      }
       const words = document.querySelector('[data-pool-chart] .limit-line[data-placed] .limit-line-words[data-shown]')
-      if (!words) return { dots, limit: null }
+      if (!words) return { limit: null }
       const b = words.getBoundingClientRect()
       const near = (/** @type {{ left: number, right: number, top: number, bottom: number }} */ o, by = 0) => o.left < b.right + by && o.right > b.left - by && o.top < b.bottom + by && o.bottom > b.top - by
       const chart = /** @type {Element} */ (document.querySelector('[data-pool-chart] [data-slot="pareto-chart"]'))
@@ -189,11 +177,11 @@ await run(async () => {
           }
         }
       }
-      return { dots, limit: { on } }
+      return { limit: { on } }
     })
     const where = `${await page.evaluate(() => `${decodeURIComponent(location.hash).slice(0, 110)} at ${innerWidth}`)}`
     read++
-    if (seen.dots.length) dotted.set(where, [...new Set(seen.dots)])
+    if (dots.length) dotted.set(where, dots)
     if (seen.limit) limits++
     if (seen.limit?.on.length) crowded.set(where, seen.limit.on)
   }
@@ -370,7 +358,7 @@ await run(async () => {
       const qe = query((await at(page)).hash)
       await page.getByRole('radio', { name: 'Text', exact: true }).click()
       await settle(page, true)
-      const slo = await page.getByRole('spinbutton', { name: 'SLO · tok/s per user' }).inputValue()
+      const slo = await page.getByRole('spinbutton', { name: 'SLO (tok/s per user)' }).inputValue()
       const qt = query((await at(page)).hash)
       verdict('keep x, slo and the power keys are never written on Embedding, and Text shows its SLO again on return',
         qe.slo === '35' && qe.x === 'conc' && qe.kw_rngd === '4' && slo === '35' && qt.slo === '35' && qt.x === 'conc', { onEmbedding: qe, slo, onText: qt })
@@ -390,7 +378,7 @@ await run(async () => {
             switches: [...document.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label') ?? document.querySelector(`label[for="${s.id}"]`)?.textContent ?? ''),
           }
         })
-        const gone = ['SLO · tok/s per user', 'X axis', 'Y scale', 'Rack chart', 'View', 'Reference run', 'Server power', 'Rack power', 'Power and cost']
+        const gone = ['SLO (tok/s per user)', 'X axis', 'Y scale', 'Rack chart', 'View', 'Reference run', 'Server power', 'Rack power', 'Power and cost']
         const found = gone.filter((g) => seen.labels.includes(g))
         verdict(`absent ${task}: SLO, Server power, the X chips, Y scale, Rack chart, the view switch and Reference run are not in the page`,
           !found.length && !seen.power && !seen.switches.includes('Rack chart'), { found, power: seen.power, switches: seen.switches })
@@ -450,7 +438,7 @@ await run(async () => {
         const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
         watch(page, `#run ${model} ${shape}`)
         await page.goto(app.base + `#run?id=${encodeURIComponent(run?.id ?? 'none')}&scen=${encodeURIComponent(shape)}`)
-        const link = page.locator('main a', { hasText: '← Explorer' })
+        const link = page.locator('main a', { hasText: ' in Explorer' })
         await link.waitFor({ timeout: 15000 })
         await link.click()
         await page.waitForFunction(() => location.hash.startsWith('#explorer?'))
@@ -470,13 +458,13 @@ await run(async () => {
         saw[`${model} ${shape}`] = good ? 'as said' : seen
         await page.close()
       }
-      verdict('back "← Explorer" on Run details opens Explorer on the request and the input length Run details shows, in both selects and the head', ok, saw)
+      verdict('back "← model in Explorer" on Run details opens Explorer on the request and the input length Run details shows, in both selects and the head', ok, saw)
       if (set === 'main') {
         const text = index.runs.find((r) => r.task === 'text' && r.kind === 'baseline' && r.shapes.includes('2048/128'))
         const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
         watch(page, '#run on Text')
         await page.goto(app.base + `#run?id=${encodeURIComponent(text?.id ?? 'none')}&scen=2048%2F128`)
-        const link = page.locator('main a', { hasText: '← Explorer' })
+        const link = page.locator('main a', { hasText: ' in Explorer' })
         await link.waitFor({ timeout: 15000 })
         const asked = query((await link.getAttribute('href')) ?? '')
         verdict('back on a Text run the link names its model, task and shape, and nothing else', JSON.stringify(asked) === JSON.stringify({ model: text?.model, task: 'text', scen: '2048/128' }), asked)
@@ -993,12 +981,12 @@ await run(async () => {
           const throughput = ['etps', 'erps'].includes(String(metric))
           // The tile's figure and each batch, one by one: a multiple where both were sent alike, always, and nowhere else.
           const want = wanted(String(scen), String(metric))
-          const batches = [...s.label.matchAll(/(?:^|\. )b(\d+)( · [^:]*)?: /g)].map((m) => ({ conc: Number(m[1]), text: m[2] ?? '' }))
+          const batches = [...s.label.matchAll(/(?:^|\. )b(\d+)( \([^:]*\))?: /g)].map((m) => ({ conc: Number(m[1]), text: m[2] ?? '' }))
           const counted = want.flatMap((x) => (x.k === null ? [] : [x.k]))
           const mean = counted.length ? Math.exp(counted.reduce((a, k) => a + Math.log(k), 0) / counted.length) : null
           // Where RNGD is alone, its own batches; else every batch either measured.
           const own = new Set(oracle.poolCurveOf(pair[0].file, { len: Number(String(scen).split('/')[0]), batch: Number(String(scen).split('#')[1]), y: 'tok' }).map((/** @type {[number, number]} */ p) => p[0]))
-          const batchWant = want.filter((x) => !(mixed && throughput) || own.has(x.conc)).map((x) => `b${x.conc}${x.k === null ? '' : ` · ${written(x.k, throughput)}`}`)
+          const batchWant = want.filter((x) => !(mixed && throughput) || own.has(x.conc)).map((x) => `b${x.conc}${x.k === null ? '' : ` (${written(x.k, throughput)})`}`)
           const batchGot = batches.map((b) => `b${b.conc}${b.text}`)
           const wrong = [
             ...(batchGot.join('; ') === batchWant.join('; ') ? [] : [`batches ${batchGot.join('; ')}, wanted ${batchWant.join('; ')}`]),

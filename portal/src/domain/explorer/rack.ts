@@ -3,12 +3,13 @@
 // kit's BarChart takes. Pure: the rack column (task 5) only hands these to the kit.
 import type { BarChartSeries } from '@furiosa-ai/ui-kit/components'
 import type { Point, RunSummary } from '../../data/types'
-import { formatNumber } from '../format'
+import { formatNumber, NO_BREAK } from '../format'
 import type { MetricContext } from '../metrics'
 import { family } from '../platforms'
 import { usersPerRack } from '../rack'
-import { PER_USER, rackNote } from './basis'
-import { distinctNames, lineNames, seriesIdentities } from './series'
+import { PER_USER } from '../slo'
+import { rackNote } from './basis'
+import { closed, distinctNames, lineNames, seriesIdentities } from './series'
 import type { ShownRuns } from './shown'
 
 // The bar's fill (D60; Codex 10, portal-orch's call): the brand bar is the run whose line is in full red, the newest
@@ -24,9 +25,9 @@ const OTHER_RNGD_SLOT = 5
 
 export interface RackBar {
   run: RunSummary
-  // The run's line name: "RNGD ×4 · 2026.4.0".
+  // The run's line name: "RNGD ×4, 2026.4.0".
   name: string
-  // The bar's name, which also holds what the kit has no other place for (K13): "RNGD ×4 · 2026.4.0 · 5 servers × ≥ 143
+  // The bar's name, which also holds what the kit has no other place for (K13): "RNGD ×4, 2026.4.0, 5 servers × ≥ 143
   // users".
   label: string
   // Users per rack, unrounded; whether a lower bound; whole servers; users per server, unrounded; the server power, kW.
@@ -100,12 +101,12 @@ function multipleLine(m: RackMultiple, lead: string, against: string, slo: numbe
   if (m.state === 'both-bounds') return `No multiple: both runs ${LARGEST} they completed.`
   if (m.state === 'none') {
     if (m.reason === 'no-pair') return undefined
-    return m.who === 'both' ? `No multiple: neither run holds a user at ${slo} ${PER_USER}.` : `No multiple: ${against} holds no user at ${slo} ${PER_USER}.`
+    return m.who === 'both' ? `No multiple: neither run holds a user at ${slo} ${PER_USER}.` : `No multiple: ${closed(against)} holds no user at ${slo} ${PER_USER}.`
   }
   const figure = rackMultipleText(m.value)
-  if (m.bound === 'at-least') return `${lead} holds at least ${figure} the users of ${against}: ${lead} ${LARGEST} it completed.`
-  if (m.bound === 'at-most') return `${lead} holds at most ${figure} the users of ${against}: ${against} ${LARGEST} it completed.`
-  return `${lead} holds ${figure} the users of ${against}.`
+  if (m.bound === 'at-least') return `${closed(lead)} holds at least ${figure} the users of ${against}: ${closed(lead)} ${LARGEST} it completed.`
+  if (m.bound === 'at-most') return `${closed(lead)} holds at most ${figure} the users of ${against}: ${closed(against)} ${LARGEST} it completed.`
+  return `${closed(lead)} holds ${figure} the users of ${against}.`
 }
 
 // The rack chart for the runs drawn. `shown` gives the chart order and the header's two runs; `drawn` the runs whose
@@ -127,7 +128,7 @@ export function buildRack(
     if (!r) return []
     const name = names[i] as string
     const figures = { users: r.v, ge: r.ge, servers: r.servers, perServer: r.perServer, kw: r.kw }
-    return [{ run, name, label: `${name} · ${serversText(figures)}`, ...figures, identity: identities[i] as BarIdentity }]
+    return [{ run, name, label: `${name} (${serversText(figures).replaceAll(' ', NO_BREAK)})`, ...figures, identity: identities[i] as BarIdentity }]
   })
   const barOf = (r: RunSummary | undefined) => (r ? bars.find((b) => b.run.id === r.id) : undefined)
   const multiple = multipleOf(barOf(shown.lead), barOf(shown.against))

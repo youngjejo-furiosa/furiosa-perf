@@ -104,9 +104,9 @@ describe('made-up indexes against the old page', () => {
     ])
     // Shared names (D87).
     expect(x.gpuChoices.map((o) => o.label).slice(0, 5)).toEqual([
-      'H100 80GB HBM3 · newest per model', 'H200 · newest per model', 'RTX PRO 6000 · newest per model', 'MI300X · newest per model', 'H100 80GB HBM3 · vLLM 0.12.0',
+      'H100 80GB HBM3, newest per model', 'H200, newest per model', 'RTX PRO 6000, newest per model', 'MI300X, newest per model', 'H100 80GB HBM3, vLLM 0.12.0',
     ])
-    expect(x.rngdChoices.map((o) => o.label)).toEqual(['RNGD · furiosa-llm 2026.4.0', 'RNGD · furiosa-llm 2026.3.0', 'RNGD · furiosa-llm 2026.3.0b1'])
+    expect(x.rngdChoices.map((o) => o.label)).toEqual(['RNGD, furiosa-llm 2026.4.0', 'RNGD, furiosa-llm 2026.3.0', 'RNGD, furiosa-llm 2026.3.0b1'])
   })
 })
 
@@ -146,7 +146,7 @@ describe('Devices (D90)', () => {
     const x = resolve(s)
     expect(x.counts).toEqual([1, 2, 4, 8])
     expect(x.devChoices).toEqual([
-      { value: 'match', label: 'Same as RNGD' }, { value: 'best', label: 'Best per side · TPS/kW' },
+      { value: 'match', label: 'Same as RNGD' }, { value: 'best', label: 'Best per side' },
       { value: '1', label: '×1 both sides' }, { value: '2', label: '×2 both sides' }, { value: '4', label: '×4 both sides' }, { value: '8', label: '×8 both sides' },
     ])
     expect(x.devChoices.map((o) => o.value)).toEqual((await oldOn(s, {})).selects.dev?.options)

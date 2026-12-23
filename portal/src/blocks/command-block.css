@@ -1,6 +1,6 @@
 /* The command block (blocks/command-block.tsx), laid out by a kit Stack. No rule aims at a kit class. */
 
-/* The muted line at the left of the head row, e.g. "Full command of b16 · 1024/1024 — …". */
+/* The muted line at the left of the head row, e.g. "Full command of b16 for 1024/1024. …". */
 .command-block-caption {
   font: var(--ui-text-body-sm);
   color: var(--ui-color-foreground-muted);

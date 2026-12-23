@@ -56,7 +56,7 @@ describe('RunMethod: Benchmark', () => {
     expect(html).toMatch(/role="option" aria-selected="true"[^>]*data-value="1024\/1024"/)
     expect(html).toContain('aria-label="Client command"')
     expect(html).toContain(
-      '<span class="command-block-caption">Full command of b16 · 1024/1024 — click a batch below to switch</span>',
+      '<span class="command-block-caption">Full command of b16 for 1024/1024. Click a batch below to switch.</span>',
     )
     expect(html).toContain('--max-concurrency 16 \\\n    --num-prompts 64 \\\n    --save-result</pre>')
   })
@@ -226,7 +226,7 @@ describe('RunMethod surface="drawer": Benchmark, the batch shown (Codex 7)', () 
     const { l, run, loaded } = dl('RNGD run at b32')
     const html = drawDrawer(run, loaded, l.scen, '32')
     expect(blocks(html)['Client command']?.replace(/ \\\n {4}/g, ' ')).toBe(l.exact?.command)
-    expect(html).toContain('<span class="command-block-caption">Full command of b32 · 1024/1024</span>')
+    expect(html).toContain('<span class="command-block-caption">Full command of b32 for 1024/1024</span>')
   })
 
   it('b64 with numbers and no command: "No command was recorded for b64.", no command block, slice 1’s count note; the page shows b1’s', () => {

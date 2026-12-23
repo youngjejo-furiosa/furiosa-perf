@@ -9,7 +9,7 @@ import { readPooling, resolvePooling } from '../../domain/pooling/state'
 import { ChartBar } from './chart-bar'
 
 // The chart bar (chart controls placement, option A; designer, 14 Dec): on the chart card, above its title, the
-// kit's Toolbar pattern in two rows (layout plan, task 1): "Y axis · metric" (the kit's Select with groups, "Cost (TCO)
+// kit's Toolbar pattern in two rows (layout plan, task 1): "Metric" (the kit's Select with groups, "Cost (TCO)
 // or custom…" last), "X axis", "Y scale" and "Rack chart"; then Server power, where the page uses it, with the page's
 // actions (Export) at the end. A choice is made by calling what the kit's control was given.
 
@@ -58,21 +58,21 @@ const along = (h: string) =>
   h.split(/(?=<div [^>]*data-direction="row")/).slice(1).map((row) => [...row.matchAll(/<label [^>]*>([^<]+)<\/label>|<span>(EXPORT|POWER)<\/span>/g)].map((m) => m[1] ?? m[2]))
 
 describe('ChartBar', () => {
-  it('one toolbar, "Chart controls", in two rows: Y axis · metric, X axis, Y scale, Rack chart; then Server power, with the actions at the end', () => {
+  it('one toolbar, "Chart controls", in two rows: Metric, X axis, Y scale, Rack chart; then Server power, with the actions at the end', () => {
     const h = draw({ y: 'out' }, {}, <span>POWER</span>)
     expect(h).toMatch(/^<div [^>]*aria-label="Chart controls"[^>]*role="toolbar"|^<div [^>]*role="toolbar"[^>]*aria-label="Chart controls"/)
-    expect(along(h)).toEqual([['Y axis · metric', 'X axis', 'Y scale', 'Rack chart'], ['POWER', 'EXPORT']])
+    expect(along(h)).toEqual([['Metric', 'X axis', 'Y scale', 'Rack chart'], ['POWER', 'EXPORT']])
   })
   it('with no Server power to draw the second row stays, holding the actions alone; the first is the same', () => {
-    for (const y of ['tps_kw', 'out', 'ttft50', 'custom']) expect(along(draw({ y })), y).toEqual([['Y axis · metric', 'X axis', 'Y scale', 'Rack chart'], ['EXPORT']])
+    for (const y of ['tps_kw', 'out', 'ttft50', 'custom']) expect(along(draw({ y })), y).toEqual([['Metric', 'X axis', 'Y scale', 'Rack chart'], ['EXPORT']])
   })
   it('no "More" and no menu: Scale is entries of the metric list', () => {
     for (const y of ['out', 'tps_kw']) expect(draw({ y, scale: '8card' })).not.toMatch(/dropdown-menu|>More<|>Scale<|As measured/)
   })
 
-  it('Y axis · metric: a labelled Select showing the metric drawn', () => {
+  it('Metric: a labelled Select showing the metric drawn', () => {
     const h = draw({ y: 'ttft99' })
-    const id = labelFor(h, 'Y axis · metric')
+    const id = labelFor(h, 'Metric')
     expect(id).toBeTruthy()
     expect(h).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?TTFT p99`))
   })
@@ -85,21 +85,21 @@ describe('ChartBar', () => {
     )
     expect(parts).toEqual([
       '# Efficiency', 'TPS per kW', 'Output TPS / W',
-      '# Throughput', 'Output TPS', 'Output TPS · per 8-card server', 'Total TPS', 'Total TPS · per 8-card server',
+      '# Throughput', 'Output TPS', 'Output TPS per 8-card server', 'Total TPS', 'Total TPS per 8-card server',
       '# Latency', 'TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99',
-      '# Power', 'Power', 'Power · per 8-card server',
+      '# Power', 'Power', 'Power per 8-card server',
       '—', 'Cost (TCO) or custom…',
     ])
-    expect(h).toMatch(/role="listbox"[^>]*aria-label="Y axis · metric"|aria-label="Y axis · metric"[^>]*role="listbox"/)
+    expect(h).toMatch(/role="listbox"[^>]*aria-label="Metric"|aria-label="Metric"[^>]*role="listbox"/)
   })
   it('a total scaled per 8-card server: the trigger and the list show that entry chosen', () => {
     const h = draw({ y: 'out', scale: '8card' })
-    expect([...h.matchAll(/role="option"[^>]*aria-selected="true"[^>]*>(?:<[^>]+>)*([^<]+)</g)].map((m) => m[1])).toEqual(['Output TPS · per 8-card server'])
+    expect([...h.matchAll(/role="option"[^>]*aria-selected="true"[^>]*>(?:<[^>]+>)*([^<]+)</g)].map((m) => m[1])).toEqual(['Output TPS per 8-card server'])
   })
 
   it('while Y is custom the trigger shows the entry chosen', () => {
     const h = draw({ y: 'custom', fname: 'Tokens per dollar' })
-    const id = labelFor(h, 'Y axis · metric')
+    const id = labelFor(h, 'Metric')
     expect(h).toMatch(new RegExp(`<button [^>]*id="${id}"[^>]*>.*?Cost \\(TCO\\) or custom…`))
   })
 

@@ -1,8 +1,8 @@
 // The Data page's download tiles (slice 7 task 7; D115, D120), since feedback round 1 task 10 the body of the Platform
 // or the Model tab of "Download by" (F20; DownloadPanel), where they were a raised panel each, "Download by platform"
 // and "Download by model". The old panel's line first, word for word; then a kit Grid of columns at least 210 px wide,
-// named by the old panel's title, holding one kit Item button (outline) per tile: its name and its line ("81 runs ·
-// 999 points · CSV"), marked with its raw key. A click asks the page to build and save the tile's file. With no tile,
+// named by the old panel's title, holding one kit Item button (outline) per tile: its name and its line ("81 runs,
+// 999 points"), marked with its raw key. A click asks the page to build and save the tile's file. With no tile,
 // the line for no rows in place of the grid, as the Run tab says it under the table's head.
 //
 // `bar` is the tab's own row of controls, above the line: its "Sort by" (round 1 task 11, TileSortBar). The tiles come

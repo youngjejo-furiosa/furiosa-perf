@@ -145,7 +145,7 @@ export function SummaryView({
       <ModelsAndShow models={controls.models} show={controls.show} onChange={onSelect} />
     </ViewBar>
   )
-  // "Show top 20 · 14 more" while Top N hides ranked models, or "Show all models" where Featured hides every one (F17):
+  // "Show top 20, 14 more" while Top N hides ranked models, or "Show all models" where Featured hides every one (F17):
   // it writes the next Show (D94), replacing the address.
   const more = ranking?.more && (
     <Button

@@ -418,8 +418,10 @@ async function main() {
             notes: document.querySelectorAll('[data-method-note]').length,
           }
         })
-        const [model = '', , ...shape] = (basis.lines[0] ?? '').split(' · ')
-        if (note.notes !== 1 || !Array.isArray(note.facts) || JSON.stringify(note.lines) !== JSON.stringify(note.facts) || note.lines[0] !== `${model}, ${shape.join(' · ')} ISL/OSL.`)
+        const [model = '', , ...rest] = (basis.lines[0] ?? '').split(', ')
+        // In a sentence the lengths say what they are: "768/1024 ISL/OSL with a 512² image".
+        const shape = rest.join(', ').replace(/^\d\S*/, '$& ISL/OSL')
+        if (note.notes !== 1 || !Array.isArray(note.facts) || JSON.stringify(note.lines) !== JSON.stringify(note.facts) || note.lines[0] !== `${model}, ${shape}.`)
           say(`the method note: ${JSON.stringify(note)}`)
         else notes++
         // Each caption link opens this very address with the drawer on its run, every key kept (Codex #9).
@@ -456,7 +458,7 @@ async function main() {
         shortHash: '#explorer?rackview=show&y=out&scale=8card',
         // The stop after the panel is the chart, which owns Esc while its read-out shows (below): one Tab further.
         tabsOnward: 1,
-        field: 'SLO · tok/s per user',
+        field: 'SLO (tok/s per user)',
         lines: async (p) => JSON.parse((await p.getAttribute('[data-facts]', 'data-method-facts')) ?? '[]'),
         verdict,
         errors,

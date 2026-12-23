@@ -7,8 +7,8 @@ import { ModelTiles } from './model-tiles'
 
 // RNGD vs GPU passes the model as both the tile's id and its title (slice 6 D146).
 const TILES = [
-  { id: 'a', title: 'a', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0 · 3.00×', pressed: false },
-  { id: 'b', title: 'b', line: 'RNGD ×8 · RTX PRO 6000 ×2 · vLLM 0.12.0 · 2.47× faster', pressed: true },
+  { id: 'a', title: 'a', line: 'RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0, 3.00×', pressed: false },
+  { id: 'b', title: 'b', line: 'RNGD ×8 vs RTX PRO 6000 ×2, vLLM 0.12.0, 2.47× faster', pressed: true },
 ]
 const html = renderToStaticMarkup(<ModelTiles tiles={TILES} label="Models" onPick={() => {}} />)
 const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)]
@@ -54,8 +54,8 @@ describe('ModelTiles, the name size (F19)', () => {
 // model and a count (`model|n`), so one model can have two tiles. This fixture's ids differ from its titles.
 describe('ModelTiles, picked by id', () => {
   const PICKS = [
-    { id: 'qwen|4', title: 'qwen', line: 'RNGD ×4 · 2026.4.0, 2026.5.0b0 · 1.10×', pressed: false },
-    { id: 'qwen|8', title: 'qwen', line: 'RNGD ×8 · 2026.4.0, 2026.5.0b0 · 1.20×', pressed: true },
+    { id: 'qwen|4', title: 'qwen', line: 'RNGD ×4, 2026.4.0, 2026.5.0b0, 1.10×', pressed: false },
+    { id: 'qwen|8', title: 'qwen', line: 'RNGD ×8, 2026.4.0, 2026.5.0b0, 1.20×', pressed: true },
   ]
   const picked: string[] = []
   const el = ModelTiles({ tiles: PICKS, label: 'Models', onPick: (id) => picked.push(id) })
@@ -86,9 +86,9 @@ describe('ModelTiles, picked by id', () => {
 // muted below. A tile with no figure (Releases until its task 9, Codex #9; a model with no multiple) draws none.
 describe('ModelTiles, the figure (F29)', () => {
   const FIG = [
-    { id: 'a', title: 'a', line: 'RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0', figure: { shown: '2.47× faster', dimmed: false }, pressed: false },
-    { id: 'b', title: 'b', line: 'RNGD ×8 · RTX PRO 6000 ×8 · vLLM 0.12.0', figure: { shown: '1.01× slower', dimmed: true }, pressed: true },
-    { id: 'c', title: 'c', line: 'RNGD ×4 · 2026.4.0, 2026.5.0b0 · 1.10×', pressed: false },
+    { id: 'a', title: 'a', line: 'RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0', figure: { shown: '2.47× faster', dimmed: false }, pressed: false },
+    { id: 'b', title: 'b', line: 'RNGD ×8 vs RTX PRO 6000 ×8, vLLM 0.12.0', figure: { shown: '1.01× slower', dimmed: true }, pressed: true },
+    { id: 'c', title: 'c', line: 'RNGD ×4, 2026.4.0, 2026.5.0b0, 1.10×', pressed: false },
   ]
   const out = renderToStaticMarkup(<ModelTiles tiles={FIG} label="Models" onPick={() => {}} />)
   const tiles = [...out.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => m[2] ?? '')

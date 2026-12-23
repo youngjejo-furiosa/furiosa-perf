@@ -4,7 +4,7 @@ import type { BarChartSeries } from '@furiosa-ai/ui-kit/components'
 
 export interface BatchChartGroup {
   conc: number
-  /** "b64 · 2.30×": the batch, and its multiple where there is one (question 10 of slice 5, until K13). */
+  /** "b64 (2.30×)": the batch, and its multiple where there is one (question 10 of slice 5, until K13). */
   label: string
 }
 
@@ -43,4 +43,19 @@ export function labelsInFull(drawn: readonly { x: string; text: string }[], labe
   }
   const joined = bands.map((b) => b.join(' '))
   return joined.length === labels.length && joined.every((t, i) => t === labels[i])
+}
+
+// What the chart says aloud, where the kit would run names together: it joins each series' name and value with a comma,
+// and a name can hold commas ("RNGD ×4, furiosa-llm 2026.4.0"). Then every name is parted from its value by ":" and from
+// the next by ";": "b64 (2.30×): RNGD ×4, furiosa-llm 2026.4.0: 500; RTX PRO 6000 ×2, vLLM 0.12.0: 217." Undefined where
+// no name holds one (Releases' versions): the kit's own words.
+export function batchesSaid(bars: Pick<BatchChartInput, 'series' | 'valueTitle' | 'categoryTitle'>, format: (v: number) => string): { chart: string; reading(category: string, rows: readonly { name: string; value: string | null }[]): string } | undefined {
+  if (!bars.series.some((s) => s.name.includes(','))) return undefined
+  const reading = (category: string, rows: readonly { name: string; value: string | null }[]) => `${category}: ${rows.map((r) => `${r.name}: ${r.value ?? 'no value'}`).join('; ')}.`
+  const categories = [...new Set(bars.series.flatMap((s) => s.points.map((p) => String(p[0]))))]
+  const valueOf = (s: BarChartSeries, c: string) => {
+    const v = s.points.find((p) => String(p[0]) === c)?.[1]
+    return { name: s.name, value: typeof v === 'number' ? format(v) : null }
+  }
+  return { chart: [`${bars.valueTitle} by ${bars.categoryTitle}.`, ...categories.map((c) => reading(c, bars.series.map((s) => valueOf(s, c))))].join(' '), reading }
 }

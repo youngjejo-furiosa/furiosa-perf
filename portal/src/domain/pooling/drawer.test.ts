@@ -61,7 +61,7 @@ describe('poolDrawer: which run and point it shows (D161)', () => {
     const d = open(file([{ conc: 1, rps: 1 }, { conc: 8, rps: 7.5 }, { conc: 8, rps: 5 }], sentAt({ 8: 8 })), { b: '8' })
     expect(d?.batches).toEqual([1, 8])
     expect(rows(d)).toContain('RPS: 7.50 of 8 sent')
-    expect(d?.lines[1]).toContain('2 concurrencies, none failed')
+    expect(d?.lines[1]).toContain('2 concurrencies with none failed')
   })
   it('a run with nothing at the length: no point, no command of another length, and a link to the run alone', () => {
     const other = file([{ conc: 1, isl: 8192 }], { commands: { '8192/0#1/1': cmd(1) }, server_command: 'vllm serve emb' })
@@ -97,7 +97,7 @@ describe('poolDrawer: a point’s figures (D161)', () => {
   it('a failed point: its reason, no figures, and in words what it still says of the load and the cut', () => {
     const d = open(file([{ conc: 32, ok: false, why: 'out of memory', rps: 10, text: 256 }], sentAt({ 32: 32 })))
     expect(d?.numbers).toEqual({ conc: 32, failed: { reason: 'out of memory' }, rows: [], notes: ['The server answered 10 of the 32 requests sent each second.', 'The server cut each text to 256 tokens.'] })
-    expect(d?.lines[1]).toContain('1 concurrency, 1 failed')
+    expect(d?.lines[1]).toContain('1 concurrency with 1 failed')
     expect(open(file([{ conc: 32, ok: false, rps: 10 }], sentAt({ 32: 'inf' })))?.numbers?.notes).toEqual([])
     expect(open(file([{ conc: 1, ok: false }]))?.numbers).toEqual({ conc: 1, failed: { reason: undefined }, rows: [], notes: [] })
   })
@@ -107,7 +107,7 @@ describe('poolDrawer: its words, its command and its link', () => {
   const d = open(file([{ conc: 1 }, { conc: 2 }], { commands: { '512/0#1/2': cmd(2) } }), { b: '2' }, 'embedding', { file: file([{ conc: 1 }]) })
   it('named as its link is, the chart’s own line, then the run’s kind, date and points; commas between', () => {
     expect(d?.title).toBe('RNGD ×4, furiosa-llm 2026.5.0')
-    expect(d?.lines).toEqual(['emb, Embedding, ISL 512, 1 text / request', 'baseline, measured 3 Nov 2026 03:00 UTC, 2 concurrencies, none failed'])
+    expect(d?.lines).toEqual(['emb, Embedding, ISL 512, 1 text / request', 'baseline, measured 3 Nov 2026 03:00 UTC, 2 concurrencies with none failed'])
     expect(d?.step).toBe('concurrency')
   })
   it('the point’s own command, never another’s; Run details on the run, length, request and concurrency shown', () => {

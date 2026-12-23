@@ -6,14 +6,15 @@ import { Field, FieldLabel, Grid } from '@furiosa-ai/ui-kit/components'
 import { useId } from 'react'
 import { ControlSelect } from '../../blocks/control-select'
 import { ModelCombobox } from '../../blocks/model-combobox'
+import { NumberWithUnit } from '../../blocks/number-with-unit'
 import { EVERY_DIGIT } from '../../blocks/server-power-fields'
 import { ShapePicker } from '../../blocks/shape-picker'
 import { TaskChips } from '../../blocks/task-chips'
-import { TypedNumberField } from '../../blocks/typed-number-field'
 import type { SettingUse } from '../../domain/explorer/setting-use'
 import type { ExplorerScenario } from '../../domain/explorer/state'
-import { shapeChoices } from '../../domain/run-method'
+import { shapeChoices, shapeControlLabel } from '../../domain/run-method'
 import type { TaskId } from '../../domain/scenario'
+import { SLO_LABEL } from '../../domain/slo'
 import type { SelectControl } from '../../domain/controls'
 import './model-scenario-group.css'
 
@@ -65,20 +66,17 @@ export function ModelScenarioGroup({ scenario: s, pool, use, onTask, onModel, on
           </>
         ) : (
           <ShapePicker
-            label="Shape · ISL / OSL"
+            label={shapeControlLabel(s.task ?? '')}
             shapes={shapeChoices(s.shapes, s.task ?? '')}
             value={s.shape}
             onChange={onShape}
           />
         )}
         {use.slo && (
-          <Field>
-            <FieldLabel htmlFor={`${id}-slo`}>SLO · tok/s per user</FieldLabel>
-            {/* No clamp to 1: as on the old page (explorer.js:260), a typed figure above zero is kept, and 0 or below
-                is passed on so the page drops the key and the default shows. The kit's min would clamp it. Every digit is
-                shown, as the old input showed the value in use (common.js:284-285). */}
-            <TypedNumberField id={`${id}-slo`} min={0} step={1} formatOptions={EVERY_DIGIT} value={s.slo} at={at} onValueChange={onSlo} />
-          </Field>
+          // No clamp to 1: as on the old page (explorer.js:260), a typed figure above zero is kept, and 0 or below is
+          // passed on so the page drops the key and the default shows. The kit's min would clamp it. Every digit is
+          // shown, as the old input showed the value in use (common.js:284-285).
+          <NumberWithUnit label={SLO_LABEL} min={0} step={1} formatOptions={EVERY_DIGIT} value={s.slo} at={at} onValueChange={onSlo} />
         )}
       </Grid>
     </>

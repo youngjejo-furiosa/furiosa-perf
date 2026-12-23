@@ -19,6 +19,15 @@
     grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr);
   }
 }
+.formula-panel-line {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.formula-panel-before {
+  flex: none;
+  color: var(--ui-color-foreground-muted);
+}
 .formula-panel-mono {
   font-family: var(--ui-font-mono);
 }

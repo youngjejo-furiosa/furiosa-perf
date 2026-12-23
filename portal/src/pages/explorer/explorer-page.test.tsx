@@ -127,7 +127,7 @@ describe('ExplorerView', () => {
       const titles = [...column.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, ''))
       expect(titles).toEqual(['Model and scenario', 'Compare'])
       expect(GROUPS.map((g) => g.title)).toEqual(titles)
-      for (const label of ['>Task<', '>Model<', '>Shape · ISL / OSL<', '>SLO · tok/s per user<']) expect(column).toContain(label)
+      for (const label of ['>Task<', '>Model<', '>Shape (ISL / OSL)<', '>SLO (tok/s per user)<']) expect(column).toContain(label)
     }
   })
 
@@ -135,11 +135,11 @@ describe('ExplorerView', () => {
     const html = draw(scenario({ rackview: 'show' }), NO_RUNS, { rackview: 'show' })
     const column = html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     for (const label of ['vs RTX PRO 6000', 'Across releases', 'Pick runs…', '>Device counts<', '>RNGD<', '>RTX PRO 6000<']) expect(column, label).toContain(label)
-    for (const label of ['>Y axis · metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', '>Export<', 'Power and cost', 'Server power', 'Rack power', '>H100<'])
+    for (const label of ['>Metric<', '>X axis<', '>Y scale<', '>Rack chart<', 'Chart options', '>Scale<', 'Text-only run', '>Export<', 'Power and cost', 'Server power', 'Rack power', '>H100<'])
       expect(column, label).not.toContain(label)
   })
 
-  it('the chart bar: first in the chart card, in its own box above its title, no rule under it; Y axis · metric, X axis, Y scale, Rack chart, then Server power (where it is used) and Export at the end (B2 L10; layout plan, task 1)', () => {
+  it('the chart bar: first in the chart card, in its own box above its title, no rule under it; Metric, X axis, Y scale, Rack chart, then Server power (where it is used) and Export at the end (B2 L10; layout plan, task 1)', () => {
     for (const [y, second] of [['tps_kw', ['Server power', 'Export']], ['out', ['Export']]] as const) {
       const html = draw(scenario({ y }), NO_RUNS, { y })
       const main = html.slice(html.indexOf('side-page-main'))
@@ -161,7 +161,7 @@ describe('ExplorerView', () => {
       // The closed popover's own fields are not on the bar.
       const face = bar.replace(/<div [^>]*data-slot="popover-content"[\s\S]*?(?=<div class="view-bar-end")/, '')
       const along = [...face.matchAll(/<label [^>]*>([^<]+)<\/label>|data-slot="dropdown-menu-trigger"[^>]*>([^<]+)<|<span class="power-control-label">([^<]+)</g)].map((m) => m[1] ?? m[2] ?? m[3])
-      expect(along, y).toEqual(['Y axis · metric', 'X axis', 'Y scale', 'Rack chart', ...second])
+      expect(along, y).toEqual(['Metric', 'X axis', 'Y scale', 'Rack chart', ...second])
       // Export is no longer at the right of the title's head.
       expect(card).not.toContain('card-action')
     }
@@ -231,7 +231,7 @@ describe('ExplorerView', () => {
     const main = draw(scenario({})).split('side-page-main')[1] ?? ''
     const titles = [...main.matchAll(/<h2 [^>]*>([^<]+)<\/h2>/g)].map((m) => m[1])
     expect(titles).toEqual(['Tokens per second (TPS) per kW', 'Batches'])
-    expect(drawn(main, '1')).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
+    expect(drawn(main, '1')).toBe('gemma-4-31B-it-FP8-block, Text, 1024/1024')
   })
 
   it('offers the tasks with runs as one row of chips, the shown one pressed, beside the not-rebuilt line', () => {
@@ -271,7 +271,7 @@ describe('ExplorerView', () => {
       expect(column).toMatch(/data-control="batch"/)
       expect(column).toMatch(/data-control="len"/)
       expect(column).toContain('Runs for this model and shape')
-      for (const gone of ['SLO · tok/s per user', 'Shape · ISL / OSL', 'vs RTX PRO 6000', 'Reference run', 'data-group="power"', 'Power and cost', 'Server power', 'Rack power']) expect(column).not.toContain(gone)
+      for (const gone of ['SLO', 'Shape (ISL / OSL)', 'vs RTX PRO 6000', 'Reference run', 'data-group="power"', 'Power and cost', 'Server power', 'Rack power']) expect(column).not.toContain(gone)
       for (const gone of ['>X axis<', '>Y scale<', '>Rack chart<']) expect(html).not.toContain(gone)
       const p = pooledOf({ task })
       expect(resolved(html)).toMatchObject({ task, drawn: ids(p.drawn), toLoad: p.toLoad, view: 'runs' })
@@ -493,19 +493,19 @@ describe('the chart of the pair (plan task 7)', () => {
     const html = renderToStaticMarkup(
       <ExplorerView state={s} runs={LOADED} {...extras(s)} generated={INDEX.generated} runHref={(id, shape) => `#run?id=${id}&scen=${shape}`} {...NOOP} />,
     )
-    expect(line(html, 2)).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user')
-    expect(line(html, 3)).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
+    expect(line(html, 2)).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user')
+    expect(line(html, 3)).toBe('Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')
     expect(hrefs(html)).toEqual([`#run?id=${pair.rngd!.id}&scen=1024/1024`, `#run?id=${pair.rtx!.id}&scen=1024/1024`])
     // On the screen (B2 L10, L11): the head is the Y metric over line 1; the caption gives the runs, the chart the 2.0×.
     expect(/<h2\b[^>]*>([^<]*)<\/h2>/.exec(html.slice(html.indexOf('side-page-main')))?.[1]).toBe('Tokens per second (TPS) per kW')
-    expect(drawn(html, '1')).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
-    expect(drawn(html, 'compared')).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(drawn(html, '1')).toBe('gemma-4-31B-it-FP8-block, Text, 1024/1024')
+    expect(drawn(html, 'compared')).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0')
     expect(drawn(html, '3')).toBe(line(html, 3))
   })
   it('a model with no RTX PRO 6000 run says so; Best per side names no missing side while it waits for its files', () => {
     const none = scenario({ model: 'no-client-command' })
     const html = renderToStaticMarkup(<ExplorerView state={none} runs={LOADED} {...extras(none, { model: 'no-client-command' })} generated={INDEX.generated} {...NOOP} />)
-    expect(line(html, 2)).toBe('RNGD ×4 · furiosa-llm 2026.4.0. No RTX PRO 6000 run for this model and shape.')
+    expect(line(html, 2)).toBe('RNGD ×4, furiosa-llm 2026.4.0. No RTX PRO 6000 run for this model and shape.')
     const settings = { model: 'explorer-best-layout', counts: 'best' }
     const best = scenario(settings)
     const waiting = renderToStaticMarkup(<ExplorerView state={best} runs={NO_RUNS} {...extras(best, settings)} {...NOOP} />)
@@ -515,7 +515,7 @@ describe('the chart of the pair (plan task 7)', () => {
     const scored = compareOf(INDEX, (best as { value: ExplorerScenario }).value, readExplorer(settings), LOADED.state === 'ready' ? LOADED.value : undefined, CTX)
     const done = renderToStaticMarkup(<ExplorerView state={best} runs={LOADED} {...extras(best, settings, scored)} {...NOOP} />)
     expect(line(done, 2)).toBe(
-      'RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×1 · vLLM 0.12.0 → 2.4× the tokens per second per kW at 20 tok/s per user',
+      'RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×1, vLLM 0.12.0 → 2.4× the tokens per second per kW at 20 tok/s per user',
     )
   })
   it('line 2’s multiple is the arrow’s, on the page (Codex 23); the caption leaves it to the chart, and keeps it on Concurrency (B2 L11)', () => {
@@ -577,8 +577,8 @@ describe('Batches of the pair (plan task 9)', () => {
       `#run?id=${pair.rngd!.id}&scen=1024/1024`,
       `#run?id=${pair.rtx!.id}&scen=1024/1024`,
     ])
-    expect(html).toMatch(/<table [^>]*aria-label="Batches · TPOT p99"/)
-    expect(html).toMatch(/data-batches-slo[^>]*>.*SLO 20\u202Ftok\/s per user: RNGD ×4 between b\d+ and b\d+ · RTX PRO 6000 ×2 between b\d+ and b\d+</)
+    expect(html).toMatch(/<table [^>]*aria-label="Batches for TPOT p99"/)
+    expect(html).toMatch(/data-batches-slo[^>]*>.*SLO 20\u202Ftok\/s per user: RNGD ×4 between b\d+ and b\d+; RTX PRO 6000 ×2 between b\d+ and b\d+</)
   })
   it('no table while the run files arrive', () => {
     expect(batches(draw(scenario({}), { state: 'loading' }))).not.toContain('<table')
@@ -618,7 +618,7 @@ describe('Batches of the pair (plan task 9)', () => {
   })
   it('the table follows Y while no metric is picked, and stays on a picked one when Y changes (D26)', () => {
     const table = (settings: Record<string, string>) =>
-      /<table [^>]*aria-label="Batches · ([^"]+)"/.exec(batches(renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={LOADED} {...extras(scenario(settings), settings)} {...NOOP} />)))?.[1]
+      /<table [^>]*aria-label="Batches for ([^"]+)"/.exec(batches(renderToStaticMarkup(<ExplorerView state={scenario(settings)} runs={LOADED} {...extras(scenario(settings), settings)} {...NOOP} />)))?.[1]
     expect(table({})).toBe('TPS per kW')
     expect(table({ y: 'out' })).toBe('Output TPS')
     expect(table({ y: 'out', table: 'tpot99' })).toBe('TPOT p99')
@@ -634,7 +634,7 @@ describe('Batches of the pair (plan task 9)', () => {
     expect(/<tr[^>]*data-batch="32"[^>]*>/.exec(html)?.[0]).toMatch(/aria-selected="true"/)
     expect(copyButton(full)).toBeDefined()
     expect(copyButton(full)).not.toMatch(/\sdisabled=""/)
-    expect(batchesCopy(s, 32)).toMatch(/^gemma-4-31B-it-FP8-block · Text · 1024\/1024\n.*\n.*\nMetric at b32\tRNGD ×4 · furiosa-llm 2026.4.0\tRTX PRO 6000 ×2 · vLLM 0.12.0\nTPS per kW\t/)
+    expect(batchesCopy(s, 32)).toMatch(/^gemma-4-31B-it-FP8-block, Text, 1024\/1024\n.*\n.*\nMetric at b32\tRNGD ×4, furiosa-llm 2026.4.0\tRTX PRO 6000 ×2, vLLM 0.12.0\nTPS per kW\t/)
   })
   it('a selected batch the table lacks selects nothing (b=512 on the default pair)', () => {
     const s = scenario({ b: '512' })
@@ -660,7 +660,7 @@ describe('Batches of the pair (plan task 9)', () => {
     const column = (html: string) => html.slice(html.indexOf('side-page-column'), html.indexOf('side-page-main'))
     const line = (html: string, n: number) =>
       basisLine(html, n)
-    const want = /^RNGD ×8 \(×16 not measured\) · furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×2 · vLLM 0\.12\.0/
+    const want = /^RNGD ×8 \(×16 not measured\), furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×2, vLLM 0\.12\.0/
     // Before the rewrite: the address still asks for ×16.
     const before = renderToStaticMarkup(<ExplorerView state={scenario(asked)} runs={LOADED} {...extras(scenario(asked), asked)} {...NOOP} />)
     expect(line(before, 2)).toMatch(want)
@@ -711,21 +711,21 @@ describe('per 8-card server on the page (D56)', () => {
     expect(resolved(html)).toMatchObject({ y: 'out', scale: '8card', options: { yscale: 'linear', scale: '8card', rackview: 'hide', overlay: 'total' } })
     expect([...html.matchAll(/class="ui-pareto-chart-multiplier"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['0.9×'])
     expect(basisLine(html, 2)).toBe(
-      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 0.9× the output tokens per second per 8-card server at 20 tok/s per user. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).',
+      'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 0.9× the output tokens per second per 8-card server at 20 tok/s per user. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).',
     )
     // On the screen: the title says per 8-card server; the caption keeps the scaling sentence, the chart the 0.9×.
-    expect(/<h2\b[^>]*>([^<]*)<\/h2>/.exec(html.slice(html.indexOf('side-page-main')))?.[1]).toBe('Output TPS · per 8-card server')
-    expect(drawn(html, 'compared')).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).')
+    expect(/<h2\b[^>]*>([^<]*)<\/h2>/.exec(html.slice(html.indexOf('side-page-main')))?.[1]).toBe('Output TPS per 8-card server')
+    expect(drawn(html, 'compared')).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0. Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).')
     // The Y axis title, as the kit writes it (upper case).
-    expect(html).toContain('OUTPUT TPS · PER 8-CARD SERVER')
+    expect(html).toContain('OUTPUT TPS PER 8-CARD SERVER')
   })
   it('Batches on Power while Y is Output TPS per 8-card server: named and valued per 8-card server', () => {
     const html = page({ y: 'out', scale: '8card', table: 'power' })
     const measured = page({ y: 'out', table: 'power' })
-    expect(html).toMatch(/<table [^>]*aria-label="Batches · Power · per 8-card server"/)
-    expect(measured).toMatch(/<table [^>]*aria-label="Batches · Power"/)
+    expect(html).toMatch(/<table [^>]*aria-label="Batches for Power per 8-card server"/)
+    expect(measured).toMatch(/<table [^>]*aria-label="Batches for Power"/)
     // The chip names the scaled total too.
-    expect(html).toMatch(/role="radio"[^>]*>Power · per 8-card server</)
+    expect(html).toMatch(/role="radio"[^>]*>Power per 8-card server</)
     const cells = (h: string) => [...h.slice(h.indexOf('<table')).matchAll(/<td\b[^>]*batches-num[^>]*>(.*?)<\/td>/g)].map((m) => text(m[1] ?? ''))
     expect(cells(html)).not.toEqual(cells(measured))
     expect(cells(html).length).toBe(cells(measured).length)
@@ -734,9 +734,9 @@ describe('per 8-card server on the page (D56)', () => {
   it('scale=8card with Y as TPS per kW: nothing is scaled; the asked scale is kept in the blob (Codex 7)', () => {
     const html = page({ scale: '8card', table: 'power' })
     expect(resolved(html)).toMatchObject({ y: 'tps_kw', scale: 'measured', options: { scale: '8card' } })
-    expect(html).toMatch(/<table [^>]*aria-label="Batches · Power"/)
+    expect(html).toMatch(/<table [^>]*aria-label="Batches for Power"/)
     // Nowhere but in the metric list's own entries.
-    const list = /<div [^>]*role="listbox"[^>]*aria-label="Y axis · metric"[\s\S]*?(?=>X axis<)|<div [^>]*aria-label="Y axis · metric"[^>]*role="listbox"[\s\S]*?(?=>X axis<)/.exec(html)?.[0] ?? ''
+    const list = /<div [^>]*role="listbox"[^>]*aria-label="Metric"[\s\S]*?(?=>X axis<)|<div [^>]*aria-label="Metric"[^>]*role="listbox"[\s\S]*?(?=>X axis<)/.exec(html)?.[0] ?? ''
     expect(list).toContain('per 8-card server')
     expect(text(html.replace(list, ''))).not.toContain('per 8-card server')
   })
@@ -911,18 +911,18 @@ describe('the rack chart on the page (D59, D70)', () => {
   it('off: no rack column, and line 3 has no rack power', () => {
     const html = page({})
     expect(rackBlob(html)).toBeNull()
-    expect(line3(html)).not.toMatch(/rack power/)
+    expect(line3(html)).not.toMatch(/rack power/i)
   })
   it('on: the rack column beside the curve, its bars at the rack power the address gives, line 3 naming it', () => {
     const on = page({ rackview: 'show' })
     const b = rackBlob(on)
     expect(b).toMatchObject({ slo: 20, rackKw: 15 })
     expect(b.bars.length).toBeGreaterThan(0)
-    expect(line3(on)).toMatch(/ · rack power: 15 kW$/)
+    expect(line3(on)).toMatch(/\. Rack power: 15 kW\.$/)
     const at20 = rackBlob(page({ rackview: 'show', rack: '20' }))
     expect(at20.rackKw).toBe(20)
     expect(at20.bars.map((x: { servers: number }) => x.servers)).not.toEqual(b.bars.map((x: { servers: number }) => x.servers))
-    expect(line3(page({ rackview: 'show', rack: '20' }))).toMatch(/ · rack power: 20 kW$/)
+    expect(line3(page({ rackview: 'show', rack: '20' }))).toMatch(/\. Rack power: 20 kW\.$/)
     // Another SLO: the bars are read there.
     expect(rackBlob(page({ rackview: 'show', slo: '30' })).slo).toBe(30)
   })
@@ -974,13 +974,13 @@ describe('Custom Y on the page (slice 4 task 7; D63-D65)', () => {
   it('the axis title and line 3 say what Y is: its name, the formula and its parameters (D64, D70)', () => {
     const settings = { y: 'custom', fname: 'Tokens per dollar', fy: 'out * a', 'p.a.RNGD.4': '2', 'p.a.RTX-PRO-6000.2': '1' }
     const html = draw(scenario(settings), LOADED, settings)
-    expect(html).toMatch(/data-basis="3"[^>]*>[^<]*y = out \* a · a: RNGD ×4 2, RTX PRO 6000 ×2 1/)
+    expect(html).toMatch(/data-basis="3"[^>]*>[^<]*Formula: y = out \* a\. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1\./)
     expect(html).toContain('on “Tokens per dollar”')
   })
   it('the Batches "More" menu offers the custom metric by its name while Y is custom (Codex 6)', () => {
     const settings = { y: 'custom', table: 'custom', fname: 'Cost per token', fy: 'a / out', 'p.a.RNGD.4': '30', 'p.a.RTX-PRO-6000.2': '65' }
     const html = draw(scenario(settings), LOADED, settings)
-    expect(html).toMatch(/aria-label="Batches · Cost per token"/)
+    expect(html).toMatch(/aria-label="Batches for Cost per token"/)
     // The "More" menu's button names the metric picked from it (batches-panel MetricChips).
     expect(/<button [^>]*class="[^"]*batches-more[^"]*"[^>]*>(.*?)<\/button>/.exec(html)?.[1]?.replace(/<[^>]+>/g, '')).toBe('Cost per token')
   })
@@ -1115,7 +1115,7 @@ describe('Across releases on the page (slice 3, task 5)', () => {
     expect([f.callout, f.hideRatio, f.multiple]).toEqual([{ at: 20 }, true, null])
     expect([count(html, 'ui-pareto-chart-guide'), count(html, 'ui-pareto-chart-arrow'), count(html, 'ui-pareto-chart-multiplier')]).toEqual([1, 0, 0])
     expect(note(html)).toBe(
-      '2026.3.0, 2026.3.0b3, 2026.3.0b1 and 2026.2.0 are drawn in the same colour; the chart has two shades for each hardware. The read-out and Batches name each.',
+      '2026.3.0, 2026.3.0b3, 2026.3.0b1 and 2026.2.0 are drawn in the same colour. The chart has two shades for each hardware. The read-out and Batches name each.',
     )
   })
   it('two releases: one figure, one colour each, so no colour line', () => {
@@ -1126,8 +1126,8 @@ describe('Across releases on the page (slice 3, task 5)', () => {
   })
   it('one release: said once, in line 2; the guide; no colour line', () => {
     const { html } = view(at('the count row picks ×8'))
-    expect(line(html, 2)).toBe('RNGD ×8 · furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.')
-    expect(line(html, 3)).toBe('Run measured 24 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW')
+    expect(line(html, 2)).toBe('RNGD ×8, furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.')
+    expect(line(html, 3)).toBe('Run measured 24 Nov 2026. Data as of 13 Dec 2026. Server power: RNGD 3 kW.')
     expect(factsOf(html).changes).toEqual({ fromPrevious: null, sinceFirst: null })
     expect(count(html, 'ui-pareto-chart-guide')).toBe(1)
     expect(note(html)).toBeUndefined()
@@ -1303,7 +1303,7 @@ describe('Pick runs… on the page (slice 3, task 7)', () => {
     expect(variant).toBeDefined()
     const f = factsOf(html)
     expect(f.series.find((x: { run: string }) => x.run === variant.id).name).toContain('max-num-seqs=64')
-    expect(line(html, 2)).toContain('RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 · max-num-seqs=64')
+    expect(line(html, 2)).toContain('RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0, max-num-seqs=64')
     const head = new RegExp(`<th\\b[^>]*data-run="${variant.id}"[^>]*>(.*?)</th>`).exec(html)?.[1] ?? ''
     expect(unescape(head.replace(/<[^>]+>/g, ' '))).toContain('max-num-seqs=64')
   })
@@ -1646,7 +1646,7 @@ describe('Image + text on the page (task 9)', () => {
 
   it('line 3 names each run\'s image tokens, and the blob holds them', () => {
     const { html, l } = imageView("s4-image's default")
-    expect(line3(html)).toMatch(/ · image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276 · /)
+    expect(line3(html)).toMatch(/\. Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276\. /)
     expect(blob(html).imageTokens).toEqual(Object.fromEntries(l.imageTokens.filter((t) => t.value !== null && l.shown.includes(t.run)).map((t) => [t.run, t.value])))
   })
 
@@ -1655,7 +1655,7 @@ describe('Image + text on the page (task 9)', () => {
     const heads = [...html.slice(html.indexOf('>Batches</h2>')).matchAll(/<th\b[^>]*data-run="([^"]+)"/g)].map((m) => m[1])
     expect(heads).toEqual(l.shown)
     const copied = shownCopyText(s, loads.shown, loads.compare, imageLoaded(), I_INDEX.generated, ctx)(32).split('\n')
-    expect(copied[2]).toMatch(/image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
+    expect(copied[2]).toMatch(/Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
     expect(copied.join('\n')).not.toMatch(/text only/)
   })
 })
@@ -1692,7 +1692,7 @@ describe('a number and its unit are joined on the page (B2 task 6)', () => {
     expect(gaps(html)).toEqual([])
     expect(shown(html)).toContain('Users per rack at 20\u202Ftok/s per user')
     expect(shown(html)).toContain('20\u202FkW rack, filled with whole 8-card servers')
-    expect(shown(html)).toContain('rack power: 20\u202FkW')
+    expect(shown(html)).toContain('Rack power: 20\u202FkW')
   })
   it('Server power on the bar, and Output TPS on X as Concurrency', () => {
     for (const settings of [{ kw_rngd: '4' }, { x: 'conc', y: 'out' }] as Record<string, string>[]) {
@@ -1734,7 +1734,7 @@ describe('run links (B2 task 6)', () => {
   it('a Batches head keeps its name with the line under it (Codex #5, slice 3 task 11)', () => {
     const heads = html.slice(html.indexOf('>Batches</h2>'))
     const labels = [...heads.matchAll(/<a\b[^>]*aria-label="([^"]+)"/g)].map((m) => m[1])
-    expect(labels).toEqual(['RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'])
+    expect(labels).toEqual(['RNGD ×4, furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2, vLLM 0.12.0'])
   })
   it('no link on the page uses the inline variant', () => {
     expect(html).not.toContain('data-variant="inline"')

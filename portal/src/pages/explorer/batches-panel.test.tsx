@@ -104,7 +104,7 @@ describe('BatchesPanel', () => {
       const label = /aria-label="([^"]*)"/.exec(m[1] as string)?.[1]
       return unescape(label ?? (m[2] as string))
     })
-    expect(names).toEqual(model.columns.map((c) => `${c.title} · ${c.sub}`))
+    expect(names).toEqual(model.columns.map((c) => `${c.title}, ${c.sub}`))
     expect(new Set(names).size).toBe(5)
     names.forEach((n, i) => expect(n.startsWith(model.columns[i]!.title)).toBe(true))
   })
@@ -128,7 +128,7 @@ describe('BatchesPanel', () => {
       // Drawn with each number and its unit joined (B2 task 6).
       expect(plain(/<p[^>]*data-batches-slo[^>]*>(.*?)<\/p>/.exec(html)?.[1] ?? '')).toBe(joinUnits(batchesSloText(model)))
     }
-    expect(batchesSloText(draw(link('SLO 81.4')).model)).toBe('SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8 · RTX PRO 6000 ×2 between b1 and b2')
+    expect(batchesSloText(draw(link('SLO 81.4')).model)).toBe('SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8; RTX PRO 6000 ×2 between b1 and b2')
   })
 
   it('no failure line when nothing failed', () => {
@@ -144,7 +144,7 @@ describe('BatchesPanel', () => {
 
   it('the table is named for its metric, and so is the box it scrolls in', () => {
     const { html } = draw(link('the default pair'))
-    expect(html).toMatch(/<table [^>]*aria-label="Batches · TPS per kW"/)
+    expect(html).toMatch(/<table [^>]*aria-label="Batches for TPS per kW"/)
   })
 })
 

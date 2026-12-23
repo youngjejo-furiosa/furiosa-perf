@@ -8,9 +8,10 @@
 import { batchLine } from '../batch-chart'
 import type { NumberControl, SelectControl as SharedSelectControl } from '../controls'
 import { formatNumber } from '../format'
-import { shapeChoices } from '../run-method'
+import { shapeChoices, shapeControlLabel } from '../run-method'
 import { featuredLine, listChoices, listOf, rowChoices, showChoices } from '../show'
 import { taskName } from '../scenario'
+import { SLO_LABEL } from '../slo'
 import { powerCard, type PowerCard } from '../server-power'
 import type { PickTile } from '../tiles'
 import type { Patch, RawSettings } from '../../settings/types'
@@ -45,7 +46,6 @@ export interface SummaryControls {
 
 export function summaryControls(s: SummaryScenario, settings: RawSettings): SummaryControls {
   const task = s.task ?? ''
-  const pooling = s.task === 'embedding' || s.task === 'rerank'
   return {
     compare: [
       { key: 'rngd', label: 'RNGD', value: s.rngd ?? '', options: s.rngdChoices },
@@ -56,12 +56,12 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
     // The shared shape picker's label, with the old select's kind of shape (summary.js:45, shapeSelect).
     shape: {
       key: 'scen',
-      label: `Shape · ${pooling ? 'ISL · request' : 'ISL / OSL'}`,
+      label: shapeControlLabel(task),
       value: s.shape ?? '',
       options: shapeChoices(s.shapes, task).map((c) => ({ value: c.key, label: c.label })),
     },
-    slo: s.metric.uses.slo ? { key: 'slo', label: 'SLO · tok/s per user', value: s.slo } : undefined,
-    rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power · kW', value: s.rackKw } : undefined,
+    slo: s.metric.uses.slo ? { key: 'slo', label: SLO_LABEL, value: s.slo } : undefined,
+    rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power', unit: 'kW', value: s.rackKw } : undefined,
     // The families in use as the scenario resolved them (state.ts): none, one or two (Codex #16 on the slice 6 plan).
     power: powerCard(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
@@ -109,8 +109,7 @@ function valueSaid(name: string, x: { n: number; v: number | null; ge: boolean }
 export function rankedBarRows(rows: readonly RankedRow[], gpuName: string): RankedBarRow[] {
   return rows.map((r) => ({
     model: r.model,
-    // F28: drawn without the leading "·" each note's text starts with (rank.ts keeps it, word for word).
-    notes: r.notes.map((n) => n.text.replace(/^· /, '')),
+    notes: r.notes.map((n) => n.text),
     multiple: {
       shown: r.multiple,
       said: r.ratio === null ? 'no multiple' : r.multiple.replace(/^[≥≤]/, (m) => MARK_SAID[m] ?? m),

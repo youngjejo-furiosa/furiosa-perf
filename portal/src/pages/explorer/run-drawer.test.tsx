@@ -89,7 +89,7 @@ describe('RunDrawer: the sheet (D45)', () => {
     const html = draw({ model: d })
     const dialog = /<dialog\b[^>]*>/.exec(html)?.[0] ?? ''
     const title = /<h2\b[^>]*class="ui-dialog-title"[^>]*>([\s\S]*?)<\/h2>/.exec(html)
-    expect(text(title?.[1] ?? '').trim()).toBe('RNGD ×4 · furiosa-llm 2026.4.0')
+    expect(text(title?.[1] ?? '').trim()).toBe('RNGD ×4, furiosa-llm 2026.4.0')
     expect(text(/<p\b[^>]*class="ui-dialog-description[^"]*"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? '').trim()).toBe(`${d.lines[0]} ${d.lines[1]}`)
     // The kit wires the ids once mounted; the parts are its own.
     expect(dialog).toContain('data-slot="sheet-content"')
@@ -116,7 +116,7 @@ describe('RunDrawer: the switcher (D46 item 2; Q9)', () => {
     const html = draw({ model: model(rngd, 32) })
     expect(html).toContain('>Run</label>')
     const items = [...html.matchAll(/<div\b[^>]*role="option"[^>]*>([\s\S]*?)<\/div>/g)]
-    expect(items.map((m) => text(m[1] ?? '').trim())).toEqual(['RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'])
+    expect(items.map((m) => text(m[1] ?? '').trim())).toEqual(['RNGD ×4, furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2, vLLM 0.12.0'])
     for (const [i, m] of items.entries()) {
       const swatch = /style="background-color:([^"]*)"/.exec(m[0])?.[1]
       expect(swatch).toBe(swatchColor(RUNS[i]!.identity!))
@@ -205,7 +205,7 @@ describe('RunDrawer: the stepper and the numbers (D46 item 3; Q8)', () => {
 describe('RunDrawer: the method and the link (D46 items 4 and 5)', () => {
   it('the Run method part, drawer surface, at the batch shown: its own command, or that none was recorded', () => {
     const html = draw({ model: model(rngd, 32) })
-    expect(text(html)).toMatch(/Server .* Benchmark .* Full command of b32 · 1024\/1024/)
+    expect(text(html)).toMatch(/Server .* Benchmark .* Full command of b32 for 1024\/1024/)
     expect(html).toContain('--max-concurrency 32')
     const none = draw({ model: model(commands, 64) })
     expect(text(none)).toContain('No command was recorded for b64.')

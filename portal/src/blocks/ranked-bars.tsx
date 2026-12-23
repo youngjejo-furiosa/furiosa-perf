@@ -1,7 +1,7 @@
 // RNGD vs GPU's ranked bars (D95; designer, 10 Dec: option A, the roomier rows, the multiple dimmed below 1×; slice 5
 // task 7): a kit Table at its default size, one row per model, best multiple first.
 //   - Model: the row's header (scope="row"), in the shared row title, 16 px medium (F19), its notes on a line of their
-//     own under it in the subtle colour (D97; F28: no leading dot, " · " between two).
+//     own under it in the subtle colour (D97; F28: no leading dot, ", " between two).
 //   - Multiple: two decimals with its bound's mark, in the shared row figure, 16 px mono (F29), in the text colour from
 //     1×, muted below (no red); a dash where there is none (D100 (9)).
 //   - The bars: two per row, RNGD's over the GPU's, the lengths given (the old scale over the rows shown, rank.ts). They
@@ -57,8 +57,8 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
           <TableRow key={r.model}>
             {/* tabIndex -1 and data-shown-row: the page sends focus here when a last "more" step shows this row first. */}
             {/* row-title: the model name is the row's main information, 16 px medium (F19); its notes keep their own type. */}
-            {/* F28: the notes on a line of their own under the name, no leading dot; between two, " · ", inside the
-                wrapper, so the name read without the wrapper holds no dot (Codex #2). The space keeps the name and the
+            {/* F28: the notes on a line of their own under the name, with a comma between two, inside the
+                wrapper (Codex #2). The space keeps the name and the
                 first note apart for a screen reader. */}
             <TableHead className="table-flush row-title" scope="row" tabIndex={-1} data-shown-row={r.model}>
               {r.model}
@@ -68,7 +68,7 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
                   <span className="ranked-bars-notes">
                     {r.notes.map((n, i) => (
                       <Fragment key={i}>
-                        {i > 0 && ' · '}
+                        {i > 0 && ', '}
                         <span className="ranked-bars-note">{n}</span>
                       </Fragment>
                     ))}

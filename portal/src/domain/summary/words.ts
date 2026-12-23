@@ -1,7 +1,7 @@
 // RNGD vs GPU's panel words (slice 5, plan task 5; D96 to D98, D101): the title, the caption, the lines of "How this is
 // calculated", the two-colour key and the empty lines, the old texts word for word (summary.js:130-144,
 // common.js:419-438) with the shared hardware names (D87) and the listed changes (D100 (3), (7), (8)). Pure.
-import { shapeLabel } from '../../data/shapes'
+import { shapePhrase } from '../../data/shapes'
 import { family, hardwareLabel, platformLabel } from '../platforms'
 import { TASKS } from '../scenario'
 import { FAMILY_NAME, type PowerFamily } from '../server-power'
@@ -54,7 +54,7 @@ function devices(s: SummaryScenario): string {
 function hintLines(rows: readonly RankedRow[]): string[] {
   return (['nearest', 'older'] as const).flatMap((kind) => {
     const texts = [...new Set(rows.flatMap((r) => r.notes.filter((n) => n.kind === kind).map((n) => n.text)))]
-    return texts.length ? [`${texts.map((t) => `“${t.replace(/^· /, '')}”`).join(', ')} after a name: ${HINTS[kind]}.`] : []
+    return texts.length ? [`${texts.map((t) => `“${t}”`).join(', ')} after a name: ${HINTS[kind]}.`] : []
   })
 }
 
@@ -65,7 +65,7 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
   const pooling = s.task === 'embedding' || s.task === 'rerank'
   const taskLabel = TASKS.find((t) => t.id === s.task)?.label ?? ''
   const captionAt = (shape: string, higher: boolean) =>
-    `${taskLabel}, ${shapeLabel(shape, s.task ?? '')}${pooling ? '.' : ' ISL/OSL.'}${servers(s)}${devices(s)}` +
+    `${taskLabel}, ${shapePhrase(shape, s.task ?? '')}.${servers(s)}${devices(s)}` +
     (m.uses.slo ? ' ≥ = lower bound.' : '') +
     // D96: "lower is better" in the caption, where the old page had it in the per-batch chart's legend (Codex #21).
     (higher ? '' : ' Lower is better.')
@@ -87,7 +87,7 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
   const bound = m.uses.slo ? ` ≥: still at or above ${s.slo} tok/s per user at the largest batch measured.` : ''
   // The notes are drawn on the ranked bars only; a tile says the same in its line.
   const hints = ranking && !m.perBatch ? hintLines(ranking.rows) : []
-  const gpu = s.gpu === undefined ? '—' : s.gpuHw !== undefined ? `${hardwareLabel(s.gpuHw)} · newest version per model` : platformLabel(s.gpu)
+  const gpu = s.gpu === undefined ? '—' : s.gpuHw !== undefined ? `${hardwareLabel(s.gpuHw)}, newest version per model` : platformLabel(s.gpu)
   return {
     title,
     caption,

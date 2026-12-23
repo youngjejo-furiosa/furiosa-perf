@@ -1,13 +1,12 @@
 // The words of Embedding and Rerank's column and chart head (slice 8, D153, D158). Lengths are whole numbers, "8192"
-// (the designer, 22 Dec; the old view wrote "8K"); a request in the old words (shapes.ts requestWords). Every new
-// string keeps the "·" rule (reports/separator-audit.md): a comma between facts about one thing.
+// (the designer, 22 Dec; the old view wrote "8K"); a request in the old words (shapes.ts requestWords). The
+// writing rule (separator.ts): a comma between facts about one thing.
 import type { LoadedRun } from '../../data/types'
 import { requestWords } from '../../data/shapes'
 import { AXES } from '../metrics'
 import { dayList, measuredDay } from '../explorer/basis'
 import { colourNote, nameList, nameParts, runName } from '../explorer/series'
 import { taskName } from '../scenario'
-import { POOL_SEPARATOR } from '../separator'
 import { overlapNote, overlapRoom, poolLines, type PoolChart, type PoolLine } from './chart'
 import { FAILED_LEFT_OFF } from './kit-stand-ins'
 import type { PoolMetricId } from './points'
@@ -19,7 +18,7 @@ export function lengthWords(len: number): string {
   return String(len)
 }
 // The Input length select's option: "8192", with no unit, as Text's Shape writes "1024 / 1024": so the select is narrow
-// enough to sit beside Request with neither cutting its words, and its label stays on one line ("Input length · tokens"
+// enough to sit beside Request with neither cutting its words, and its label stays on one line ("Input length, tokens"
 // wrapped in the 6rem column and moved everything under it; measured, reports/slice-8-task-2.md).
 export const lengthOption = (len: number): string => lengthWords(len)
 export const LENGTH_LABEL = 'Input length'
@@ -83,7 +82,7 @@ export function poolMethod(s: PoolingScenario, rates: PoolRates): string[] {
 // the caption's names, and the grid's Run select's.
 export function poolRunNames(s: Pick<PoolingScenario, 'drawn'>): string[] {
   const parts = nameParts(s.drawn, ['version', 'backend'])
-  return s.drawn.map((r, i) => runName(r, parts[i] as (typeof parts)[number], 'run', POOL_SEPARATOR))
+  return s.drawn.map((r, i) => runName(r, parts[i] as (typeof parts)[number]))
 }
 
 // The caption under the chart (D158): the runs drawn, each a part of its own (task 5 makes them links); that failed
@@ -122,8 +121,8 @@ export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], load
     sentRoom: mixRoom(s, loaded),
     sentRoomHere: mixRoom(s, loaded, true),
     dates: poolDates(s.drawn.map((r, i) => ({ date: r.date, name: names[i] as string })), generated),
-    colour: colourNote(lines, 'no-batches', POOL_SEPARATOR),
-    colourRoom: leaves && every ? colourNote(poolLines(s, loaded, every), 'no-batches', POOL_SEPARATOR) : undefined,
+    colour: colourNote(lines, 'no-batches'),
+    colourRoom: leaves && every ? colourNote(poolLines(s, loaded, every), 'no-batches') : undefined,
     overlap: overlapNote(lines),
     room: overlapRoom(s, loaded),
     roomHere: overlapRoom(s, loaded, true),

@@ -59,7 +59,7 @@ describe('the title and caption (summary.js:131-138)', () => {
     const rr = site([model('m', 'RNGD', 2, at), model('m', 'RTX-PRO-6000', 2, at)])
     const w = words(rr, { task: 'rerank' })
     expect(w.title).toBe('Documents scored per second')
-    expect(w.caption).toBe(`Rerank, ISL 512 · 10 documents / query.${MATCH}`)
+    expect(w.caption).toBe(`Rerank, ISL 512, 10 documents / query.${MATCH}`)
   })
 })
 
@@ -103,8 +103,8 @@ describe('"How this is calculated" (summary.js:135-137; D97, D100 (7))', () => {
 
 describe('the key and the empty lines (summary.js:53, :141-144)', () => {
   it('RNGD\'s platform, then the GPU: "newest version per model" or the exact platform', () => {
-    expect(words(RTX).key).toEqual(['RNGD · furiosa-llm 2026.4.0', 'RTX PRO 6000 · newest version per model'])
-    expect(words(RTX, { gpu: 'RTX-PRO-6000|vllm|0.12.0' }).key).toEqual(['RNGD · furiosa-llm 2026.4.0', 'RTX PRO 6000 · vLLM 0.12.0'])
+    expect(words(RTX).key).toEqual(['RNGD, furiosa-llm 2026.4.0', 'RTX PRO 6000, newest version per model'])
+    expect(words(RTX, { gpu: 'RTX-PRO-6000|vllm|0.12.0' }).key).toEqual(['RNGD, furiosa-llm 2026.4.0', 'RTX PRO 6000, vLLM 0.12.0'])
   })
   it('a ranked page has none; nothing ranked: "No RNGD points for this task and ISL/OSL."', () => {
     expect(words(RTX).empty).toBeUndefined()

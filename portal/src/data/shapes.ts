@@ -29,11 +29,19 @@ export function requestWords(task: string, batch: number): string {
   return task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
 }
 
-// '768/1024 · 512² image', 'ISL 512 · 16 texts / request', 'ISL 256 · 10 documents / query' (common.js:60-64).
+// '768/1024 with a 512² image', 'ISL 512, 16 texts / request', 'ISL 256, 10 documents / query' (common.js:60-64).
 export function shapeLabel(key: string, task: string): string {
   const x = parseShape(key)
-  if (x.batch) return `ISL ${x.isl} · ${requestWords(task, x.batch)}`
-  return `${x.isl}/${x.osl}` + (x.img ? ` · ${imageLabel(x.img)} image` : '')
+  if (x.batch) return `ISL ${x.isl}, ${requestWords(task, x.batch)}`
+  return `${x.isl}/${x.osl}${withImage(x.img)}`
+}
+const withImage = (img: string) => (img ? ` with a ${imageLabel(img)} image` : '')
+
+// The shape in a sentence, which has no label to say what the numbers are: '1024/1024 ISL/OSL', '768/1024 ISL/OSL with a
+// 512² image'. Embedding and Rerank's says ISL itself.
+export function shapePhrase(key: string, task: string): string {
+  const x = parseShape(key)
+  return x.batch ? shapeLabel(key, task) : `${x.isl}/${x.osl} ISL/OSL${withImage(x.img)}`
 }
 
 // The points of one shape, sorted by concurrency (common.js:67-70).

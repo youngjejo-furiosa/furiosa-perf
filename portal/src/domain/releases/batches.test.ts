@@ -66,8 +66,8 @@ describe('the tiles (D142)', () => {
     const seen = new Set<string>()
     for (const t of tiles) {
       const row = grid.rows.find((r) => r.key === t.id)
-      // "RNGD ×8 · 2.0, 3.0, 4.0": the count and the releases, no Total.
-      expect(t.line).toBe(`RNGD ×${row?.n} · ${row?.measured.map((v) => grid.heads.find((h) => h.version === v)?.short).join(', ')}`)
+      // "RNGD ×8, releases 2.0, 3.0, 4.0": the count and the releases, no Total.
+      expect(t.line).toBe(`RNGD ×${row?.n}, ${row?.measured.length === 1 ? 'release' : 'releases'} ${row?.measured.map((v) => grid.heads.find((h) => h.version === v)?.short).join(', ')}`)
       expect(t.figure).toEqual({ shown: row?.total.text, dimmed: row?.total.change === 'inside' })
       expect(t.figure?.shown).not.toMatch(/[▲▼]/)
       seen.add(row?.total.change as string)
@@ -85,7 +85,7 @@ describe('the tiles (D142)', () => {
     const loaded = new Map<string, LoadedRun>(s.toLoad.map((id) => [id, decodeRunFile(files[id as keyof typeof files])]))
     const grid = releaseGrid(s, loaded)
     const tiles = releasePerBatch(s, grid, loaded)?.tiles ?? []
-    expect(tiles.map((t) => [t.id, t.line])).toEqual([['y|4', 'RNGD ×4 · 2026.4.0, 2027.1.0']])
+    expect(tiles.map((t) => [t.id, t.line])).toEqual([['y|4', 'RNGD ×4, releases 2026.4.0, 2027.1.0']])
     expect(tiles[0]?.figure?.shown).toBe(grid.rows[0]?.total.text)
   })
   it('a pick not among the tiles shown gives the first; no tiles, no pick', () => {
@@ -100,7 +100,7 @@ describe('the tiles (D142)', () => {
     const newest = row?.cells.get(row.total.last)?.step
     expect(newest?.text).not.toBe(row?.total.text)
     const tile = body?.tiles.find((t) => t.id === 's6-six|8')
-    expect([tile?.line, tile?.figure?.shown]).toEqual(['RNGD ×8 · 4.0, 5.0b0, 5.0b1, 5.0b3, 5.0b4, 5.0b5', row?.total.text])
+    expect([tile?.line, tile?.figure?.shown]).toEqual(['RNGD ×8, releases 4.0, 5.0b0, 5.0b1, 5.0b3, 5.0b4, 5.0b5', row?.total.text])
   })
 })
 
@@ -116,8 +116,8 @@ describe('the chart (D142; Codex #10, #11)', () => {
   })
   it('one batch (Codex #11): the batch and its multiple are in the per-batch line, and each release is named in full on its series', () => {
     const { body } = bodyOf(byName('six: tps, one batch'))
-    expect(body?.bars.groups.map((g) => g.label)).toEqual(['b1 · 1.05×'])
-    expect(batchLine(body?.bars.groups ?? [])).toBe('Per batch: b1 · 1.05×.')
+    expect(body?.bars.groups.map((g) => g.label)).toEqual(['b1 (1.05×)'])
+    expect(batchLine(body?.bars.groups ?? [])).toBe('Per batch: b1 (1.05×).')
     expect(body?.bars.series.map((x) => x.name)).toEqual(['2026.5.0b5', '2026.5.0b4'])
   })
   it('every batch as text (Codex #10): each release\'s value, then the multiple, for a narrow chart that drops its readings', () => {

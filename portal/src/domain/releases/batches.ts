@@ -20,9 +20,9 @@ export interface ReleaseTile extends PickTile {
 
 const nameOf = (heads: readonly ReleaseHead[]) => (v: string) => heads.find((h) => h.version === v)?.short ?? v
 
-// The line under a tile's model and the picked heading's: "RNGD ×4 · 2.0, 3.0, 4.0" (releases.js:124), the releases
+// The line under a tile's model and the picked heading's: "RNGD ×4, releases 2.0, 3.0, 4.0" (releases.js:124), the releases
 // named as the heads name them.
-const releasesLine = (row: ReleaseRow, heads: readonly ReleaseHead[]) => `RNGD ×${row.n} · ${row.measured.map(nameOf(heads)).join(', ')}`
+const releasesLine = (row: ReleaseRow, heads: readonly ReleaseHead[]) => `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(nameOf(heads)).join(', ')}`
 
 // A tile per row shown, in the rows' order: its line the count and the releases, and its figure Total as the old
 // multText writes it (D142, D149 (9); Releases task 9, F29), drawn in the shared row figure with no glyph, muted inside
@@ -97,7 +97,7 @@ export function releaseBatches(s: ReleasesScenario, row: ReleaseRow, loaded: Rea
       const each = texts.map((t, i) => `${name(versions[i] as string)} ${t ?? 'no value'}`).join(', ')
       return {
         conc: g.conc,
-        label: `b${g.conc}${multiple ? ` · ${multiple}` : ''}`,
+        label: `b${g.conc}${multiple ? ` (${multiple})` : ''}`,
         values: g.values,
         texts,
         ratio,

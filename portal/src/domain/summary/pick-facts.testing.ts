@@ -131,11 +131,19 @@ export function newPickFacts(index: SiteIndex, featured: Featured, settings: Raw
 }
 
 // D87, D100 (1): the old page wrote hardware as the data spells it ("RTX-PRO-6000"); the new one by the shared names.
-// An old label is compared after the same renaming, each hardware of the index replaced by its shared name.
+// An old label is compared after the same renaming, each hardware of the index replaced by its shared name, and after the
+// writing rule's (separator.ts; the samples keep the old page's words): a comma for each "·", "vs" between the two
+// sides, nothing before a note, "per" read on, and an image after the lengths.
 export function renamedOld(label: string, hardware: readonly string[]): string {
   let out = label
   for (const hw of [...hardware].sort((a, b) => b.length - a.length)) out = out.split(hw).join(hardwareLabel(hw))
   return out
+    .replace(/^· /, '')
+    .replace(/^(RNGD ×\d+) · (?=.* ×\d)/, '$1 vs ')
+    .replace('Best per side · TPS/kW', 'Best per side')
+    .replace(/ · (\S+) image ISL\/OSL/, ' ISL/OSL with a $1 image')
+    .replace(/ · (?=per 8-card server)/i, ' ')
+    .replace(/ · /g, ', ')
 }
 
 // Two numbers alike: equal, or within 1e-9 relative (Chrome and Node differ in the last digit of some results, task 3).

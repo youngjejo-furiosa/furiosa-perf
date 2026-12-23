@@ -116,13 +116,14 @@ function readCsv(text: string): string[][] {
 }
 
 const fakeBasis = (lines: [string, string, string]): Basis => ({
+  shown: { items: lines[0].split(', ') },
   lines: [[{ kind: 'text', text: lines[0] }], [{ kind: 'text', text: lines[1] }], [{ kind: 'text', text: lines[2] }]],
   // The screen's caption (B2 task 7): no file reads it.
   caption: [[{ kind: 'text', text: 'not in any file' }], [{ kind: 'text', text: 'not in any file' }]],
   // The method note (feedback round 1 task 6, F14): on the screen only, so in no file either.
   method: ['not in any file'],
 })
-const BASIS = fakeBasis(['m · Text · 1024/1024', 'RNGD ×4 vs RTX PRO 6000 ×2', 'Runs measured 3 Nov 2026'])
+const BASIS = fakeBasis(['m, Text, 1024/1024', 'RNGD ×4 vs RTX PRO 6000 ×2', 'Runs measured 3 Nov 2026'])
 
 // A run file's own rows, as the old viewer wrote them (site.py), with no portal code between: the oracle for the CSV's
 // numbers (Codex 13).
@@ -153,7 +154,7 @@ describe('batchesCsv (D74; Codex 13): the Batches table as shown', () => {
     expect(text.slice(1).split('\r\n').every((l) => !l.includes('\n'))).toBe(true)
     const rows = readCsv(text)
     expect(rows.slice(0, 5)).toEqual([[...basisText(BASIS)].slice(0, 1), [basisText(BASIS)[1]], [basisText(BASIS)[2]], ['Batches: TPS per kW'], ['']])
-    expect(rows[5]).toEqual(['Batch', 'RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0'])
+    expect(rows[5]).toEqual(['Batch', 'RNGD ×4, furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2, vLLM 0.12.0'])
     const batches = rows.slice(6, 6 + model.rows.length)
     expect(batches.map((r) => r[0])).toEqual(model.rows.map((r) => String(r.conc)))
     // Plain numbers, never "b32".
@@ -212,8 +213,8 @@ describe('batchesCsv (D74; Codex 13): the Batches table as shown', () => {
     const model = buildBatches(shownPoints(shown, R_LOADED, s.shape as string), s.tableMetric, true, s.slo, ctxOf())
     const head = readCsv(batchesCsv(BASIS, model))[5] as string[]
     expect(head.length).toBe(6)
-    expect(head.slice(1)).toEqual(model.columns.map((c) => `${c.title} · ${c.sub}`))
-    expect(head.slice(1).every((h) => /^RNGD ×4 · furiosa-llm \d{4}\.\d\.\d/.test(h))).toBe(true)
+    expect(head.slice(1)).toEqual(model.columns.map((c) => `${c.title}, ${c.sub}`))
+    expect(head.slice(1).every((h) => /^RNGD ×4, furiosa-llm \d{4}\.\d\.\d/.test(h))).toBe(true)
     expect(new Set(head.slice(1)).size).toBe(5)
   })
 
@@ -276,13 +277,13 @@ describe('batchesCsv (D74; Codex 13): the Batches table as shown', () => {
   it('a name holding a comma and a quote is quoted, the quote doubled, and read back as it was', () => {
     const [a, b] = pairDrawn() as [Drawn, Drawn]
     const odd = { ...b, run: { ...b.run, ver: '0.12.0,"rc"' } }
-    const basis = fakeBasis(['m,"x" · Text · 1024/1024', 'a', 'b'])
+    const basis = fakeBasis(['m,"x", Text, 1024/1024', 'a', 'b'])
     const text = batchesCsv(basis, tableOf([a, odd], metric('tps_kw')))
-    expect(text).toContain('"m,""x"" · Text · 1024/1024"')
-    expect(text).toContain('"RTX PRO 6000 ×2 · vLLM 0.12.0,""rc"""')
+    expect(text).toContain('"m,""x"", Text, 1024/1024"')
+    expect(text).toContain('"RTX PRO 6000 ×2, vLLM 0.12.0,""rc"""')
     const rows = readCsv(text)
-    expect(rows[0]).toEqual(['m,"x" · Text · 1024/1024'])
-    expect(rows[5]?.[2]).toBe('RTX PRO 6000 ×2 · vLLM 0.12.0,"rc"')
+    expect(rows[0]).toEqual(['m,"x", Text, 1024/1024'])
+    expect(rows[5]?.[2]).toBe('RTX PRO 6000 ×2, vLLM 0.12.0,"rc"')
   })
 
   it('a text cell a spreadsheet would read as a formula starts with an apostrophe; a negative number stays a number', () => {
@@ -301,7 +302,7 @@ describe('batchesCsv (D74; Codex 13): the Batches table as shown', () => {
     expect(readCsv(batchesCsv(BASIS, tableOf(drawn, metric('ttft50'))))[3]).toEqual([`Batches: ${copyName(metric('ttft50'))}`])
     expect(readCsv(batchesCsv(BASIS, tableOf(drawn, metric('power'))))[3]).toEqual(['Batches: Power (W)'])
     const scaled = tableOf(drawn, metric('out'), { serverPower: serverPower({}), scale: '8card' })
-    expect(readCsv(batchesCsv(BASIS, scaled))[3]).toEqual(['Batches: Output TPS · per 8-card server'])
+    expect(readCsv(batchesCsv(BASIS, scaled))[3]).toEqual(['Batches: Output TPS per 8-card server'])
   })
 })
 
@@ -422,7 +423,7 @@ describe('pictureText (D70, D72)', () => {
       expect(parts.map((p) => p.text).join('')).toBe(t.lines[i])
       parts.forEach((p, k) => expect(p.whole).toBe(basis.lines[i]?.[k]?.kind !== 'text'))
     })
-    expect(t.parts[1].filter((p) => p.whole).map((p) => p.text)).toEqual(['RNGD ×4 · furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 · vLLM 0.12.0', '2.0×'])
+    expect(t.parts[1].filter((p) => p.whole).map((p) => p.text)).toEqual(['RNGD ×4, furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2, vLLM 0.12.0', '2.0×'])
     expect(t.rack).toBeUndefined()
   })
 
@@ -518,8 +519,8 @@ function gate(f: Forwarded): void {
   const sorted = [...days].sort((a, b) => key(a) - key(b))
   const named = c.view === 'releases' && new Set(days.map(key)).size > 2 ? [sorted[0], sorted.at(-1)] : days
   expect(named.length, f.name).toBeGreaterThan(0)
-  for (const d of named) if (d) expect(all, f.name).toMatch(new RegExp(`measured [^·]*\\b${d.day} ${d.month}`))
-  expect(all, f.name).toMatch(/data as of \d+ \w{3} \d{4}/)
+  for (const d of named) if (d) expect(all, f.name).toMatch(new RegExp(`measured [^.]*\\b${d.day} ${d.month}`))
+  expect(all, f.name).toMatch(/Data as of \d+ \w{3} \d{4}\./)
   for (const w of f.musts ?? []) expect(all, f.name).toContain(w)
 }
 
@@ -532,7 +533,7 @@ describe("the slice's gate on the file: what was compared, on which release and 
   }
 
   it('1. the fresh default: the pair, the multiple, the server power', () => {
-    gate({ name: 'default', input: pairInput(), musts: ['server power: RNGD 3 kW, RTX PRO 6000 6.5 kW'] })
+    gate({ name: 'default', input: pairInput(), musts: ['Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW'] })
   })
 
   it('2. Best per side: the runs it picked, named in full', () => {
@@ -579,7 +580,7 @@ describe("the slice's gate on the file: what was compared, on which release and 
       name: 'rack',
       input: { model: runs[0]?.model, task: 'text', shape: l.shape, y, slo: l.slo, runs, compare: { view: 'vs', multiple, absent: [] }, generated: INDEX.generated, ctx, rack: { rackKw: l.rackKw } },
       rack,
-      musts: ['rack power: 13 kW', 'server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', rack.heading, ...rack.lines, rack.note],
+      musts: ['Rack power: 13 kW.', 'Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', rack.heading, ...rack.lines, rack.note],
     })
   })
 
@@ -597,7 +598,7 @@ describe("the slice's gate on the file: what was compared, on which release and 
       name: 'kw_other',
       input: { model: mi.model, task: 'text', shape: l.shape, y: metric('tps_kw'), slo: l.slo, runs, compare: { view: 'runs', lead: shown.lead, against: shown.against, multiple }, generated: INDEX.generated, ctx, rack: { rackKw: l.rackKw } },
       rack,
-      musts: [`${hardwareLabel('MI300X')} 4 kW`, `rack power: ${l.rackKw} kW`],
+      musts: [`${hardwareLabel('MI300X')} 4 kW`, `Rack power: ${l.rackKw} kW.`],
     })
   })
 
@@ -615,7 +616,7 @@ describe("the slice's gate on the file: what was compared, on which release and 
     gate({
       name: 'custom',
       input: { model: runs[0]?.model, task: 'text', shape: l.shape, y, slo: 20, runs, compare: { view: 'vs', multiple, absent: [] }, generated: INDEX.generated, ctx, custom: { custom, rows } },
-      musts: [`y = ${custom.formula}`, `a: ${params.join(', ')}`, custom.name],
+      musts: [`Formula: y = ${custom.formula}.`, `Parameter a: ${params.join(', ')}`, custom.name],
     })
   })
 
@@ -636,7 +637,7 @@ describe("the slice's gate on the file: what was compared, on which release and 
       name: 'image',
       input: { model: l.model, task: 'image-text', shape: l.shape, y: s.y, slo: s.slo, runs, compare: { view: 'vs', multiple, absent: [] }, generated: I_INDEX.generated, ctx, imageTokens: tokens },
       notes: [note, colourNote(series)],
-      musts: ['512² image', 'image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276', note as string],
+      musts: ['768/1024 with a 512² image', 'Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276', note as string],
     })
   })
 

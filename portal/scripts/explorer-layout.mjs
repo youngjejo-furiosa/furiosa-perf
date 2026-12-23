@@ -11,7 +11,7 @@
 //             document does not scroll (the app layout, feedback round 1 F1-F2; was: the column sticks)
 //   scrolls   in a short window the column scrolls by itself, inside the window, and its region is then a named tab stop
 //   keyboard  Tab reaches every control of the column, in order, each with a visible ring, then the chart bar's
-//             (chart controls placement, option A, 14 Dec: Y axis · metric, X axis, Y scale, Rack chart, Server power, Export; layout plan, task 1);
+//             (chart controls placement, option A, 14 Dec: Metric, X axis, Y scale, Rack chart, Server power, Export; layout plan, task 1);
 //             the Task chips move with the arrows and Space picks; the model list is used with typing, the arrows and
 //             Enter; Compare's view switch is one stop, and all four arrows choose the view they move to, wrapping,
 //             each a history entry, Tab then leaving it (B2 task 5; Codex #2)
@@ -214,7 +214,7 @@ await run(async () => {
       const s0 = await resolved(page)
       const otherShape = s0.shapes.find((/** @type {string} */ s) => s !== s0.shape)
       const beforeShape = await at(page)
-      await page.getByRole('combobox', { name: 'Shape · ISL / OSL' }).click()
+      await page.getByRole('combobox', { name: 'Shape (ISL / OSL)' }).click()
       await page.getByRole('option', { name: otherShape, exact: true }).click()
       await page.waitForFunction((s) => location.hash.includes(`scen=${encodeURIComponent(s)}`), otherShape)
       await page.waitForTimeout(200)
@@ -229,13 +229,13 @@ await run(async () => {
 
       // SLO: replaces; survives a reload; an emptied field goes back to 20.
       const beforeSlo = await at(page)
-      const slo = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+      const slo = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)' })
       await slo.fill('35')
       await slo.press('Enter')
       await page.waitForFunction(() => location.hash.includes('slo=35'))
       const sloAt = await at(page)
       const sloReloaded = (await reload(page)).slo
-      const sloField = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+      const sloField = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)' })
       const shownSlo = await sloField.inputValue()
       await sloField.fill('')
       await sloField.press('Enter')
@@ -367,13 +367,13 @@ await run(async () => {
       const inColumn = stops.filter((s) => s.inColumn)
       // Model and scenario and Compare are plain titles (no fold control, so no stop of their own). Since 14 Dec the
       // Chart group's controls are on the chart bar, the next stops after the column.
-      const want = ['radio Text', 'combobox Model', 'combobox Shape · ISL / OSL', 'spinbutton SLO · tok/s per user',
+      const want = ['radio Text', 'combobox Model', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)',
         'radio vs RTX PRO 6000', 'radio Same count', 'radio ×4', 'radio ×2']
       const is = (/** @type {string} */ what, /** @type {string} */ w) => what === w
       const reached = want.every((w) => inColumn.some((s) => is(s.what, w)))
       const order = want.map((w) => inColumn.findIndex((s) => is(s.what, w)))
       const titleStops = inColumn.filter((s) => /^button (Model and scenario|Compare|Chart)$/.test(s.what))
-      const chartStops = inColumn.filter((s) => /Y axis|X axis|TPS \/ User|Chart options|Y scale|Rack chart|^radio (On|Off)$|^switch |^button Server power|^button Export|^spinbutton (RNGD|RTX PRO 6000|H100|H200|Rack power)$/.test(s.what))
+      const chartStops = inColumn.filter((s) => /^combobox Metric|X axis|TPS \/ User|Chart options|Y scale|Rack chart|^radio (On|Off)$|^switch |^button Server power|^button Export|^spinbutton (RNGD|RTX PRO 6000|H100|H200|Rack power)$/.test(s.what))
       // The column ends with Compare's second count row.
       const lastIsCount = inColumn.at(-1)?.what === 'radio ×2'
       // The view switch is one stop, its chosen row (L8): Tab enters it once and leaves it.
@@ -383,10 +383,10 @@ await run(async () => {
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
       // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words; the rack chart's
       // switch is named by its label, F27, Codex #7; Server power by its words and the figures in use).
-      const barWant = ['combobox Y axis · metric', 'radio TPS / User', 'radio Linear', 'switch Rack chart', 'button Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', 'button Export']
+      const barWant = ['combobox Metric', 'radio TPS / User', 'radio Linear', 'switch Rack chart', 'button Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', 'button Export']
       const outside = stops.filter((s) => !s.inColumn && !s.region)
       const mainStop = stops.filter((s) => !s.inColumn && s.region)
-      verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Y axis · metric, X axis, Y scale, Rack chart, Server power, Export, in order, each with a visible ring',
+      verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Metric, X axis, Y scale, Rack chart, Server power, Export, in order, each with a visible ring',
         outside.map((s) => s.what.replace(/\u202F/g, ' ')).join(' | ') === barWant.join(' | ') && outside.every((s) => s.ring) && mainStop.every((s) => s.ring),
         [...mainStop, ...outside].map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
 
@@ -1138,7 +1138,7 @@ await run(async () => {
       const start = await at(page)
       const fresh = await pressedCounts(page)
       await shot(page, 'shortcut-same-1440-2x', '.side-page-column')
-      await page.getByRole('radio', { name: 'Best per side · TPS/kW', exact: true }).click()
+      await page.getByRole('radio', { name: 'Best count by TPS per kW', exact: true }).click()
       await waitHash(page, 'counts=best')
       // Best per side picks once every candidate's file is loaded.
       await page.waitForFunction(() => [...document.querySelectorAll('.compare-group-settings [data-slot="toggle-group"]')].slice(1).every((g) => g.querySelector('[aria-checked="true"]')), null, { timeout: 5000 })
@@ -1147,7 +1147,7 @@ await run(async () => {
       const want = expectedAt(bestAt.hash).model
       await shot(page, 'shortcut-best-1440-2x', '.side-page-column')
       verdict('Best per side sets both count rows to resolveCompare’s counts, with a history entry',
-        best.shortcut === 'Best per side · TPS/kW' && best.rngd === `×${want.rngd?.n}` && best.rtx === `×${want.rtx?.n}` && bestAt.length === start.length + 1,
+        best.shortcut === 'Best count by TPS per kW' && best.rngd === `×${want.rngd?.n}` && best.rtx === `×${want.rtx?.n}` && bestAt.length === start.length + 1,
         { fresh, best, want: [want.rngd?.n, want.rtx?.n], historyAdded: bestAt.length - start.length })
       await page.getByRole('radio', { name: 'Same count', exact: true }).click()
       await waitHash(page, 'counts=same')
@@ -1208,7 +1208,7 @@ await run(async () => {
         await page.waitForFunction((m) => location.hash.includes(`model=${m}`), id, { timeout: 5000 }).catch(() => {})
         await page.waitForTimeout(500)
       }
-      const shapeOf = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Shape · ISL / OSL' }).locator('[data-slot="select-value"]').textContent()
+      const shapeOf = (/** @type {Page} */ page) => page.getByRole('combobox', { name: 'Shape (ISL / OSL)' }).locator('[data-slot="select-value"]').textContent()
       const NEXT = 'Qwen3.6-27B-FP8'
       // Without the pick, the next model draws its own shape: that is what the pick must stop.
       const plain = await open('#explorer?model=explorer-short-shapes')
@@ -1218,7 +1218,7 @@ await run(async () => {
       await plain.close()
       const page = await open('#explorer?model=explorer-short-shapes')
       const start = await at(page)
-      await page.getByRole('combobox', { name: 'Shape · ISL / OSL' }).click()
+      await page.getByRole('combobox', { name: 'Shape (ISL / OSL)' }).click()
       await page.getByRole('option', { selected: true }).click()
       await page.waitForTimeout(300)
       const picked = await at(page)
@@ -1363,7 +1363,7 @@ await run(async () => {
       const fine = await open('#explorer?slo=20.12345&kw_rngd=3.12345&kw_rtx=0.0001', 1440, 1800)
       await openPower(fine)
       const shown = {
-        slo: await fine.getByRole('spinbutton', { name: 'SLO · tok/s per user' }).inputValue(),
+        slo: await fine.getByRole('spinbutton', { name: 'SLO (tok/s per user)' }).inputValue(),
         rngd: await fine.getByRole('spinbutton', { name: 'RNGD', exact: true }).inputValue(),
         rtx: await fine.getByRole('spinbutton', { name: 'RTX PRO 6000', exact: true }).inputValue(),
       }
@@ -1455,7 +1455,7 @@ await run(async () => {
       const copied = await page.evaluate(() => window.__handed.at(-1) ?? '')
       await shot(page, 'swap-rn16-1440')
       // The next change by the reader drops the note.
-      const slo = page.getByRole('spinbutton', { name: 'SLO · tok/s per user' })
+      const slo = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)' })
       await slo.fill('25')
       await slo.press('Enter')
       await page.waitForFunction(() => /slo=25/.test(location.hash))
@@ -1473,9 +1473,9 @@ await run(async () => {
       const once = (/** @type {string} */ t, /** @type {RegExp} */ re) => (t.match(re) ?? []).length
       verdict('a hand-picked count the model lacks: the nearest is drawn, the address rewritten to it with no Back step; the note in line 2, the column and the copy, until the next change; none on reload',
         /rn=8/.test(swapped.hash) && /gn=2/.test(swapped.hash) && swapped.length === start.length + 1 &&
-          swapped.two.startsWith('RNGD ×8 (×16 not measured) · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0') &&
+          swapped.two.startsWith('RNGD ×8 (×16 not measured), furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0') &&
           swapped.column.includes('No run at ×16; ×8 is shown') && once(swapped.two, /not measured\)/g) === 1 &&
-          copied.split('\n')[1]?.startsWith('RNGD ×8 (×16 not measured) · furiosa-llm 2026.4.0') === true &&
+          copied.split('\n')[1]?.startsWith('RNGD ×8 (×16 not measured), furiosa-llm 2026.4.0') === true &&
           !changed.two.includes('not measured)') && !changed.column.includes('×16') &&
           back1.hash === '#explorer' &&
           !reloaded.two.includes('not measured)') && !reloaded.column.includes('×16') &&
@@ -1490,7 +1490,7 @@ await run(async () => {
       await shot(page, 'swap-both-1440')
       verdict('both sides swapped: both rewritten and both said',
         /rn=8/.test(both.hash) && /gn=2/.test(both.hash) &&
-          both.two.startsWith('RNGD ×8 (×16 not measured) · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 (×4 not measured) · vLLM 0.12.0') && both.differs.length === 0,
+          both.two.startsWith('RNGD ×8 (×16 not measured), furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 (×4 not measured), vLLM 0.12.0') && both.differs.length === 0,
         { hash: both.hash, two: both.two, differs: both.differs })
 
       // Back to the previous model brings back that entry's own counts: gemma ×8 vs ×1, then a model lacking ×8.
@@ -1510,7 +1510,7 @@ await run(async () => {
       const drawn = await resolved(page)
       verdict('a model change that swaps rewrites only its own entry; Back returns to the previous model with its own counts',
         /model=explorer-older-count/.test(other.hash) && /rn=4/.test(other.hash) && other.length === first.length + 1 && other.two.includes('(×8 not measured)') &&
-          returned.hash === first.hash && returned.two.startsWith('RNGD ×8 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×1') && drawn.model === G &&
+          returned.hash === first.hash && returned.two.startsWith('RNGD ×8, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×1') && drawn.model === G &&
           [other, returned].every((v) => v.differs.length === 0),
         { differs: [other, returned].flatMap((v) => v.differs), first: first.hash, other: { hash: other.hash, added: other.length - first.length, two: other.two }, returned: { hash: returned.hash, two: returned.two } })
       await context.close()
@@ -1535,7 +1535,7 @@ await run(async () => {
       await page.waitForTimeout(300)
       const written = (await at(page)).hash
       verdict('Best per side under Across releases keeps the RNGD count; a count picked there writes both counts',
-        onVs.join('|') === 'Best per side · TPS/kW|×4|×1' && onReleases.join('|') === '×4' && /counts=hand/.test(written) && /rn=8/.test(written) && /gn=1/.test(written),
+        onVs.join('|') === 'Best count by TPS per kW|×4|×1' && onReleases.join('|') === '×4' && /counts=hand/.test(written) && /rn=8/.test(written) && /gn=1/.test(written),
         { onVs, onReleases, written })
       await page.close()
     } catch (e) {
@@ -1573,7 +1573,7 @@ await run(async () => {
           expectRows.push(r)
           if (r === 'shortcut') {
             const sc = want.model.shortcut
-            expectShown.push({ label: 'Device counts', note: undefined, chips: [{ text: 'Same count', pressed: sc === 'same', disabled: false }, { text: 'Best per side · TPS/kW', pressed: sc === 'best', disabled: false }] })
+            expectShown.push({ label: 'Device counts', note: undefined, chips: [{ text: 'Same count', pressed: sc === 'same', disabled: false }, { text: 'Best count by TPS per kW', pressed: sc === 'best', disabled: false }] })
           } else expectShown.push(rowOf(want.model.rows[r === 'rngd' ? 0 : 1]))
         }
         // Embedding and Rerank (slice 8 task 2, D154): Compare holds their run list, with no view switch and no rows.
@@ -1601,10 +1601,10 @@ await run(async () => {
       await sharp.close()
       // The Y axis list open: its group headings, the rule and "Cost (TCO) or custom…" (choosable from slice 4 task 7).
       const list = await open('#explorer', 1440, 1400)
-      await list.getByRole('combobox', { name: 'Y axis · metric' }).click()
+      await list.getByRole('combobox', { name: 'Metric' }).click()
       await list.waitForTimeout(400)
       await shot(list, 'y-list-open-1440')
-      await list.getByRole('listbox', { name: 'Y axis · metric' }).evaluate((el) => {
+      await list.getByRole('listbox', { name: 'Metric' }).evaluate((el) => {
         for (let e = /** @type {Element | null} */ (el); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1) { e.scrollTop = e.scrollHeight; break }
       })
       await list.waitForTimeout(200)

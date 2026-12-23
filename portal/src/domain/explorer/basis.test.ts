@@ -55,9 +55,9 @@ const text = (b: Basis) => basisText(b)
 const PAIR = link('the default pair')
 
 describe('buildBasis: line 1, what is shown', () => {
-  it('model · task · shape, the shape as the Shape control names it', () => {
-    expect(text(buildBasis(inputOf(PAIR)))[0]).toBe('gemma-4-31B-it-FP8-block · Text · 1024/1024')
-    expect(text(buildBasis(inputOf(link('another shape asked'))))[0]).toBe('gemma-4-31B-it-FP8-block · Text · 2048/128')
+  it('model, task, shape, the shape as the Shape control names it', () => {
+    expect(text(buildBasis(inputOf(PAIR)))[0]).toBe('gemma-4-31B-it-FP8-block, Text, 1024/1024')
+    expect(text(buildBasis(inputOf(link('another shape asked'))))[0]).toBe('gemma-4-31B-it-FP8-block, Text, 2048/128')
   })
 })
 
@@ -66,19 +66,19 @@ describe('buildBasis: line 2, the comparison', () => {
     const b = buildBasis(inputOf(PAIR))
     expect(PAIR.multipleText).toBe('2.0×')
     expect(text(b)[1]).toBe(
-      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user',
+      'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user',
     )
   })
   it('a swapped count is said with the run: "RNGD ×8 (×16 not measured)"; both sides when both were swapped (13 Dec)', () => {
     const [r, g] = PAIR.shown as [string, string]
     const one = buildBasis(inputOf(PAIR, { asked: { [r]: 8 } }))
-    expect(text(one)[1]).toMatch(/^RNGD ×4 \(×8 not measured\) · furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×2 · vLLM 0\.12\.0 → 2\.0×/)
+    expect(text(one)[1]).toMatch(/^RNGD ×4 \(×8 not measured\), furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×2, vLLM 0\.12\.0 → 2\.0×/)
     const two = buildBasis(inputOf(PAIR, { asked: { [r]: 8, [g]: 4 } }))
-    expect(text(two)[1]).toMatch(/^RNGD ×4 \(×8 not measured\) · furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×2 \(×4 not measured\) · vLLM 0\.12\.0 → /)
+    expect(text(two)[1]).toMatch(/^RNGD ×4 \(×8 not measured\), furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×2 \(×4 not measured\), vLLM 0\.12\.0 → /)
     // The run's link part carries it, so the copied text has it too.
     expect(two.lines[1].filter((p) => p.kind === 'run').map((p) => p.text)).toEqual([
-      'RNGD ×4 (×8 not measured) · furiosa-llm 2026.4.0',
-      'RTX PRO 6000 ×2 (×4 not measured) · vLLM 0.12.0',
+      'RNGD ×4 (×8 not measured), furiosa-llm 2026.4.0',
+      'RTX PRO 6000 ×2 (×4 not measured), vLLM 0.12.0',
     ])
     // Nothing asked: no note.
     expect(text(buildBasis(inputOf(PAIR, { asked: {} })))[1]).not.toContain('not measured)')
@@ -86,8 +86,8 @@ describe('buildBasis: line 2, the comparison', () => {
   it('the run names are parts of their own, with the run id, so the screen can link them', () => {
     const parts = buildBasis(inputOf(PAIR)).lines[1]
     expect(parts.filter((p) => p.kind === 'run')).toEqual([
-      { kind: 'run', runId: PAIR.shown[0], text: 'RNGD ×4 · furiosa-llm 2026.4.0' },
-      { kind: 'run', runId: PAIR.shown[1], text: 'RTX PRO 6000 ×2 · vLLM 0.12.0' },
+      { kind: 'run', runId: PAIR.shown[0], text: 'RNGD ×4, furiosa-llm 2026.4.0' },
+      { kind: 'run', runId: PAIR.shown[1], text: 'RTX PRO 6000 ×2, vLLM 0.12.0' },
     ])
   })
   it('the multiple is one part, its unrounded value kept, written to one decimal (decision 2)', () => {
@@ -124,7 +124,7 @@ describe('buildBasis: line 2, the comparison', () => {
     const l = link('RNGD has a batch exactly at the SLO')
     expect(l.notMeasured).toMatch(/: RTX-PRO-6000 ×2 .* was not measured at 20 TPS per user\.$/)
     expect(text(buildBasis(inputOf(l)))[1]).toBe(
-      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0. No multiple: RTX PRO 6000 ×2 was not measured at 20 tok/s per user.',
+      'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0. No multiple: RTX PRO 6000 ×2 was not measured at 20 tok/s per user.',
     )
   })
   it('not measured: RNGD named when RNGD has no value, and when neither has (Codex 6)', () => {
@@ -136,19 +136,19 @@ describe('buildBasis: line 2, the comparison', () => {
   })
   it('the other run’s value not above zero: no figure and no sentence, as the old page (explorer.js:400)', () => {
     const line = text(buildBasis(inputOf(PAIR, { multiple: { state: 'none' } })))[1]
-    expect(line).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(line).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0')
   })
   it('while the run files load: the runs, no multiple yet', () => {
-    expect(text(buildBasis(inputOf(PAIR, { multiple: undefined })))[1]).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(text(buildBasis(inputOf(PAIR, { multiple: undefined })))[1]).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0')
   })
   it('counts differ on a metric shown as measured (Output TPS, Total TPS, Power): said once, in words', () => {
     const out = link('Output TPS as measured, counts differ')
     expect(text(buildBasis(inputOf(out)))[1]).toBe(
-      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 1.8× the output tokens per second at 20 tok/s per user. Device counts differ; Output TPS is as measured, not scaled to one count.',
+      'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 1.8× the output tokens per second at 20 tok/s per user. Device counts differ; Output TPS is as measured, not scaled to one count.',
     )
     for (const [y, label] of [['total', 'Total TPS'], ['power', 'Power']] as const) {
       expect(text(buildBasis(inputOf(PAIR, { y: metric(y), multiple: multipleOf(PAIR, metric(y)) })))[1], y).toBe(
-        `RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0. Device counts differ; ${label} is as measured, not scaled to one count.`,
+        `RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0. Device counts differ; ${label} is as measured, not scaled to one count.`,
       )
     }
   })
@@ -159,7 +159,7 @@ describe('buildBasis: line 2, the comparison', () => {
     const scaled = link('Output TPS per 8-card server')
     expect([measured.multipleText, scaled.multipleText]).toEqual(['1.8×', '0.9×'])
     expect(text(buildBasis(inputOf(scaled)))[1]).toBe(
-      `RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 0.9× the output tokens per second per 8-card server at 20 tok/s per user. ${SCALED}`,
+      `RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 0.9× the output tokens per second per 8-card server at 20 tok/s per user. ${SCALED}`,
     )
     const m = multipleOf(scaled)
     expect(m.state === 'value' && Math.abs(m.value - (scaled.multiple as number))).toBeLessThan(1e-12)
@@ -168,7 +168,7 @@ describe('buildBasis: line 2, the comparison', () => {
     const scaled = link('Output TPS per 8-card server')
     for (const y of ['total', 'power']) {
       const line = text(buildBasis(inputOf(scaled, { y: metric(y), multiple: multipleOf(scaled, metric(y)) })))[1]
-      expect(line, y).toBe(`RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0. ${SCALED}`)
+      expect(line, y).toBe(`RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0. ${SCALED}`)
     }
   })
   it('per 8-card server at equal counts: said all the same (D56)', () => {
@@ -181,7 +181,7 @@ describe('buildBasis: line 2, the comparison', () => {
   it('scale=8card with Y as TPS per kW is not applied: no scaling sentence, the plain phrase', () => {
     const pair = { ...PAIR, settings: { ...PAIR.settings, scale: '8card' } }
     const line = text(buildBasis(inputOf(pair)))[1]
-    expect(line).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user')
+    expect(line).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user')
   })
   it('no counts note where the counts are the same, or the metric is not a total', () => {
     const same = link('same count ×4 vs ×4')
@@ -192,13 +192,13 @@ describe('buildBasis: line 2, the comparison', () => {
   it('no RTX PRO 6000 run for this model and shape', () => {
     const l = link('a model with no RTX PRO 6000 run')
     expect(text(buildBasis(inputOf(l, { absent: ['RTX PRO 6000'] })))[1]).toBe(
-      'RNGD ×4 · furiosa-llm 2026.4.0. No RTX PRO 6000 run for this model and shape.',
+      'RNGD ×4, furiosa-llm 2026.4.0. No RTX PRO 6000 run for this model and shape.',
     )
   })
   it('no RNGD run, and no run at all', () => {
     const rtx = run(PAIR.shown[1] as string)
     expect(text(buildBasis(inputOf(PAIR, { runs: [rtx], absent: ['RNGD'], multiple: undefined })))[1]).toBe(
-      'RTX PRO 6000 ×2 · vLLM 0.12.0. No RNGD run for this model and shape.',
+      'RTX PRO 6000 ×2, vLLM 0.12.0. No RNGD run for this model and shape.',
     )
     expect(text(buildBasis(inputOf(PAIR, { runs: [], absent: ['RNGD', 'RTX PRO 6000'], multiple: undefined })))[1]).toBe(
       'No RNGD or RTX PRO 6000 run for this model and shape.',
@@ -206,19 +206,19 @@ describe('buildBasis: line 2, the comparison', () => {
   })
   it('a winning layout run is named with its layout (answer 6)', () => {
     const l = link('Best per side scores layout runs too')
-    expect(text(buildBasis(inputOf(l)))[1]).toMatch(/^RNGD ×4 tp2-dp2 · furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×1 · vLLM 0\.12\.0 → 2\.4× /)
+    expect(text(buildBasis(inputOf(l)))[1]).toMatch(/^RNGD ×4 tp2-dp2, furiosa-llm 2026\.4\.0 vs RTX PRO 6000 ×1, vLLM 0\.12\.0 → 2\.4× /)
   })
   it('an RTX 4090 run is named as written, never RTX PRO 6000 (D48)', () => {
     const r4090 = fake('RTX-4090', 1, '0.11.0')
     expect(text(buildBasis(inputOf(PAIR, { runs: [run(PAIR.shown[0] as string), r4090], multiple: undefined })))[1]).toBe(
-      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX 4090 ×1 · vLLM 0.11.0',
+      'RNGD ×4, furiosa-llm 2026.4.0 vs RTX 4090 ×1, vLLM 0.11.0',
     )
   })
   it('the run not measured is named so another drawn run cannot be mistaken for it (D47)', () => {
     const a = fake('RNGD', 4, '2026.4.0')
     const b = fake('RNGD', 4, '2026.3.0')
     expect(text(buildBasis(inputOf(PAIR, { runs: [a, b], multiple: { state: 'not-measured', side: 'other' } })))[1]).toMatch(
-      /\. No multiple: RNGD ×4 · 2026\.3\.0 was not measured at 20 tok\/s per user\.$/,
+      /\. No multiple: RNGD ×4, 2026\.3\.0, was not measured at 20 tok\/s per user\.$/,
     )
   })
   it('an SLO that is not a whole number is written as given', () => {
@@ -229,7 +229,7 @@ describe('buildBasis: line 2, the comparison', () => {
 describe('buildBasis: line 3, dates and server power', () => {
   it('the runs’ measured dates and the data’s date, in UTC; server power where the metric divides by it', () => {
     expect(text(buildBasis(inputOf(PAIR)))[2]).toBe(
-      'Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW',
+      'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.',
     )
   })
   it('the dates are the index’s, in run order', () => {
@@ -240,49 +240,48 @@ describe('buildBasis: line 3, dates and server power', () => {
   it('both power figures follow a kw_ change', () => {
     const l = link('server power changed for both sides')
     expect(l.settings).toMatchObject({ kw_rngd: '4', kw_rtx: '7' })
-    expect(text(buildBasis(inputOf(l)))[2]).toMatch(/ · server power: RNGD 4 kW, RTX PRO 6000 7 kW$/)
-    expect(text(buildBasis(inputOf(PAIR, { ctx: ctxOf({ kw_rngd: '2.5' }) })))[2]).toMatch(/server power: RNGD 2\.5 kW, RTX PRO 6000 6\.5 kW$/)
+    expect(text(buildBasis(inputOf(l)))[2]).toMatch(/\. Server power: RNGD 4 kW, RTX PRO 6000 7 kW\.$/)
+    expect(text(buildBasis(inputOf(PAIR, { ctx: ctxOf({ kw_rngd: '2.5' }) })))[2]).toMatch(/Server power: RNGD 2\.5 kW, RTX PRO 6000 6\.5 kW\.$/)
   })
   it('no server power for a metric that does not divide by it', () => {
     for (const y of ['tpw', 'out', 'total', 'ttft50', 'tpot50', 'power']) {
-      expect(text(buildBasis(inputOf(PAIR, { y: metric(y), multiple: undefined })))[2], y).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026')
+      expect(text(buildBasis(inputOf(PAIR, { y: metric(y), multiple: undefined })))[2], y).toBe('Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026.')
     }
   })
   it('one run; both on one day; across a year', () => {
     const r = run(PAIR.shown[0] as string)
     const same = { ...run(PAIR.shown[1] as string), date: '2026-11-03T22:10:00+00:00' }
     const lastYear = { ...r, date: '2025-12-30T03:00:00+00:00' }
-    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split(' · ')[0]
+    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split('. ')[0]
     expect(line([r])).toBe('Run measured 3 Nov 2026')
     expect(line([r, same])).toBe('Runs measured 3 Nov 2026')
     expect(line([lastYear, r])).toBe('Runs measured 30 Dec 2025 and 3 Nov 2026')
   })
   it('a run with no date: the dated one, then which run has none', () => {
     const [r, g] = PAIR.shown.map(run) as [RunSummary, RunSummary]
-    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split(' · ')[0]
-    expect(line([r, { ...g, date: null }])).toBe('Run measured 3 Nov 2026; no date recorded for RTX PRO 6000 ×2')
-    expect(line([{ ...r, date: '' }, g])).toBe('Run measured 10 Nov 2026; no date recorded for RNGD ×4')
-    expect(line([{ ...r, date: null }, { ...g, date: 'not a date' }])).toBe('No date recorded for RNGD ×4 or RTX PRO 6000 ×2')
-    expect(line([{ ...r, date: null }])).toBe('No date recorded for RNGD ×4')
+    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split(' Data as of')[0]
+    expect(line([r, { ...g, date: null }])).toBe('Run measured 3 Nov 2026. No date recorded for RTX PRO 6000 ×2.')
+    expect(line([{ ...r, date: '' }, g])).toBe('Run measured 10 Nov 2026. No date recorded for RNGD ×4.')
+    expect(line([{ ...r, date: null }, { ...g, date: 'not a date' }])).toBe('No date recorded for RNGD ×4 or RTX PRO 6000 ×2.')
+    expect(line([{ ...r, date: null }])).toBe('No date recorded for RNGD ×4.')
   })
   it('server power keeps its family names: an RTX 4090 run divides by RTX PRO 6000’s figure, named so once (D48)', () => {
     const r4090 = fake('RTX-4090', 1, '0.11.0')
     const pro = fake('RTX-PRO-6000', 2, '0.12.0')
-    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split(' · ').at(-1)
-    expect(line([run(PAIR.shown[0] as string), r4090])).toBe('server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
-    expect(line([run(PAIR.shown[0] as string), r4090, pro])).toBe('server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
+    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split('2026. ').at(-1)
+    expect(line([run(PAIR.shown[0] as string), r4090])).toBe('Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')
+    expect(line([run(PAIR.shown[0] as string), r4090, pro])).toBe('Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')
     // A hardware with no family figure has no server power to name.
-    expect(line([run(PAIR.shown[0] as string), fake('MI300X', 1, '0.12.0')])).toBe('server power: RNGD 3 kW')
+    expect(line([run(PAIR.shown[0] as string), fake('MI300X', 1, '0.12.0')])).toBe('Server power: RNGD 3 kW.')
   })
   it('runs with no date that would read alike are told apart (D47, Codex 15)', () => {
     const a = fake('RNGD', 4, '2026.4.0', { date: null })
     const b = fake('RNGD', 4, '2026.3.0', { date: null })
-    // The names hold " · " themselves: read up to "data as of".
-    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split(' · data as of')[0]
-    expect(line([a, b])).toBe('No date recorded for RNGD ×4 · 2026.4.0 or RNGD ×4 · 2026.3.0')
+    const line = (runs: RunSummary[]) => text(buildBasis(inputOf(PAIR, { runs, multiple: undefined })))[2].split(' Data as of')[0]
+    expect(line([a, b])).toBe('No date recorded for RNGD ×4, 2026.4.0 or RNGD ×4, 2026.3.0.')
   })
   it('no “data as of” when the index has no readable stamp', () => {
-    expect(text(buildBasis(inputOf(PAIR, { generated: '' })))[2]).toBe('Runs measured 3 Nov and 10 Nov 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
+    expect(text(buildBasis(inputOf(PAIR, { generated: '' })))[2]).toBe('Runs measured 3 Nov and 10 Nov 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')
   })
 })
 
@@ -291,54 +290,54 @@ describe('buildBasis: line 3 with the rack chart on (D70; Codex 16)', () => {
   const three = (o: Over) => text(buildBasis(inputOf(PAIR, { multiple: undefined, ...o })))[2]
   it('the server power the rack figure divides by, even when the metric does not, then the rack power', () => {
     expect(three({ y: metric('out'), rack })).toBe(
-      'Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW · rack power: 15 kW',
+      'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW. Rack power: 15 kW.',
     )
-    expect(three({ y: metric('ttft50'), rack })).toMatch(/ · server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW · rack power: 15 kW$/)
+    expect(three({ y: metric('ttft50'), rack })).toMatch(/\. Server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW. Rack power: 15 kW\.$/)
   })
   it('on TPS per kW the server power is said once', () => {
-    expect(three({ rack })).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW · rack power: 15 kW')
+    expect(three({ rack })).toBe('Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW. Rack power: 15 kW.')
   })
   it('the rack power and the server power as the address gives them, numbers as JavaScript writes them', () => {
-    expect(three({ rack: { rackKw: 0.3 }, ctx: ctxOf({ kw_rngd: '0.1' }) })).toMatch(/ · server power: RNGD 0\.1 kW, RTX PRO 6000 6\.5 kW · rack power: 0\.3 kW$/)
+    expect(three({ rack: { rackKw: 0.3 }, ctx: ctxOf({ kw_rngd: '0.1' }) })).toMatch(/\. Server power: RNGD 0\.1 kW, RTX PRO 6000 6\.5 kW. Rack power: 0\.3 kW\.$/)
   })
   it('a hardware of no known family with kw_other: its power named by its own name, as its bar uses it (Codex 16)', () => {
     const runs = [run(PAIR.shown[0] as string), fake('MI300X', 1, '0.12.0')]
-    expect(three({ runs, rack, ctx: ctxOf({ kw_other: '4' }) })).toMatch(/ · server power: RNGD 3 kW, MI300X 4 kW · rack power: 15 kW$/)
+    expect(three({ runs, rack, ctx: ctxOf({ kw_other: '4' }) })).toMatch(/\. Server power: RNGD 3 kW, MI300X 4 kW. Rack power: 15 kW\.$/)
     // With no kw_other it has no power and no bar: nothing to name.
-    expect(three({ runs, rack })).toMatch(/ · server power: RNGD 3 kW · rack power: 15 kW$/)
+    expect(three({ runs, rack })).toMatch(/\. Server power: RNGD 3 kW. Rack power: 15 kW\.$/)
     // Two hardware of no family share kw_other, each named.
-    expect(three({ runs: [...runs, fake('Gaudi3', 8, '1.0')], rack, ctx: ctxOf({ kw_other: '4' }) })).toMatch(/server power: RNGD 3 kW, MI300X 4 kW, Gaudi3 4 kW · rack power/)
+    expect(three({ runs: [...runs, fake('Gaudi3', 8, '1.0')], rack, ctx: ctxOf({ kw_other: '4' }) })).toMatch(/Server power: RNGD 3 kW, MI300X 4 kW, Gaudi3 4 kW\. Rack power/)
   })
   it('with the rack chart off, no rack power, and server power only where the metric divides by it', () => {
-    expect(three({ y: metric('out') })).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026')
-    expect(three({})).toMatch(/ · server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW$/)
+    expect(three({ y: metric('out') })).toBe('Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026.')
+    expect(three({})).toMatch(/\. Server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW\.$/)
   })
   it('a kw_other power is named on TPS per kW with the rack chart off too (slice 4 task 5, portal-orch: a listed difference from the old caption)', () => {
     const runs = [run(PAIR.shown[0] as string), fake('MI300X', 1, '0.12.0')]
-    expect(three({ runs, ctx: ctxOf({ kw_other: '4' }) })).toMatch(/ · server power: RNGD 3 kW, MI300X 4 kW$/)
+    expect(three({ runs, ctx: ctxOf({ kw_other: '4' }) })).toMatch(/\. Server power: RNGD 3 kW, MI300X 4 kW\.$/)
     // Not on a metric that does not divide by it, with the rack chart off.
-    expect(three({ runs, y: metric('out'), ctx: ctxOf({ kw_other: '4' }) })).not.toMatch(/server power/)
+    expect(three({ runs, y: metric('out'), ctx: ctxOf({ kw_other: '4' }) })).not.toMatch(/server power/i)
   })
 })
 
 describe('buildBasis: line 3 of a file that carries the Batches table (the CSV; portal-orch, 14 Dec)', () => {
   const three = (o: Over) => text(buildBasis(inputOf(PAIR, { multiple: undefined, ...o })))[2]
   it('names the server power the table’s metric divides by, even when Y does not', () => {
-    expect(three({ y: metric('out'), table: metric('tps_kw') })).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
-    expect(three({ y: metric('ttft50'), table: metric('tps_kw'), ctx: ctxOf({ kw_rngd: '4', kw_rtx: '7' }) })).toMatch(/ · server power: RNGD 4 kW, RTX PRO 6000 7 kW$/)
+    expect(three({ y: metric('out'), table: metric('tps_kw') })).toBe('Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')
+    expect(three({ y: metric('ttft50'), table: metric('tps_kw'), ctx: ctxOf({ kw_rngd: '4', kw_rtx: '7' }) })).toMatch(/\. Server power: RNGD 4 kW, RTX PRO 6000 7 kW\.$/)
   })
   it('no server power for a table metric that does not divide by it (Output TPS / W reads the measured power)', () => {
-    for (const id of ['out', 'tpw', 'power', 'ttft50']) expect(three({ y: metric('out'), table: metric(id) }), id).not.toMatch(/server power/)
+    for (const id of ['out', 'tpw', 'power', 'ttft50']) expect(three({ y: metric('out'), table: metric(id) }), id).not.toMatch(/server power/i)
   })
   it('said once when Y divides by it too, or the rack chart reads it', () => {
-    expect(three({ table: metric('tps_kw') }).match(/server power/g)).toHaveLength(1)
-    expect(three({ y: metric('out'), table: metric('tps_kw'), rack: { rackKw: 15 } })).toMatch(/ · server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW · rack power: 15 kW$/)
+    expect(three({ table: metric('tps_kw') }).match(/server power/gi)).toHaveLength(1)
+    expect(three({ y: metric('out'), table: metric('tps_kw'), rack: { rackKw: 15 } })).toMatch(/\. Server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW. Rack power: 15 kW\.$/)
   })
   it('lines 1 and 2 are the screen’s', () => {
     const screen = text(buildBasis(inputOf(PAIR, { y: metric('out') })))
     const file = text(buildBasis(inputOf(PAIR, { y: metric('out'), table: metric('tps_kw') })))
     expect(file.slice(0, 2)).toEqual(screen.slice(0, 2))
-    expect(screen[2]).not.toMatch(/server power/)
+    expect(screen[2]).not.toMatch(/server power/i)
   })
 })
 
@@ -349,43 +348,43 @@ describe('buildBasis: a custom Y (D64, D70; slice 4 task 6)', () => {
   const rows = parameterRows(PAIR.shown.map(run), custom)
   const lines = (o: Over) => text(buildBasis(inputOf(PAIR, { y, multiple: multipleOf(PAIR, y), ...o })))
   it('line 2: the multiple on the metric by its name, in quotes', () => {
-    expect(lines({})[1]).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 3.6× on “Tokens per dollar” at 20 tok/s per user')
+    expect(lines({})[1]).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 3.6× on “Tokens per dollar” at 20 tok/s per user')
   })
   it('line 3: the formula, then each parameter with every row’s value, numbers as the address holds them', () => {
     expect(lines({ custom: { custom, rows } })[2]).toBe(
-      'Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · y = out * a · a: RNGD ×4 2, RTX PRO 6000 ×2 1',
+      'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Formula: y = out * a. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1.',
     )
     const def = readCustomY({ 'p.a.RNGD.4': '3', 'p.a.RTX-PRO-6000.2': '6.5' })
     expect(lines({ y: customMetric(def), custom: { custom: def, rows: parameterRows(PAIR.shown.map(run), def) } })[2]).toMatch(
-      / · y = out \/ n \* 8 \/ a · a: RNGD ×4 3, RTX PRO 6000 ×2 6\.5$/,
+      /\. Formula: y = out \/ n \* 8 \/ a\. Parameter a: RNGD ×4 3, RTX PRO 6000 ×2 6\.5\.$/,
     )
   })
   it('an empty parameter says so; scientific notation is kept as written; two parameters each have their part', () => {
     const c = readCustomY({ fy: 'out * a / b', 'p.a.RNGD.4': '1e-3', 'p.b.RTX-PRO-6000.2': '1e3' })
     expect(lines({ y: customMetric(c), custom: { custom: c, rows: parameterRows(PAIR.shown.map(run), c) } })[2]).toMatch(
-      / · y = out \* a \/ b · a: RNGD ×4 1e-3, RTX PRO 6000 ×2 empty · b: RNGD ×4 empty, RTX PRO 6000 ×2 1e3$/,
+      /\. Formula: y = out \* a \/ b\. Parameter a: RNGD ×4 1e-3, RTX PRO 6000 ×2 empty\. Parameter b: RNGD ×4 empty, RTX PRO 6000 ×2 1e3\.$/,
     )
   })
   it('a formula with no parameter: the formula alone; a broken one: the formula and the old message', () => {
     const none = readCustomY({ fy: 'out * 2' })
-    expect(lines({ y: customMetric(none), custom: { custom: none, rows: [] } })[2]).toMatch(/ · y = out \* 2$/)
+    expect(lines({ y: customMetric(none), custom: { custom: none, rows: [] } })[2]).toMatch(/\. Formula: y = out \* 2\.$/)
     const broken = readCustomY({ fy: 'out / (n * 8' })
-    expect(lines({ y: customMetric(broken), custom: { custom: broken, rows: [] } })[2]).toMatch(/ · y = out \/ \(n \* 8 · not valid: expected \) at the end$/)
+    expect(lines({ y: customMetric(broken), custom: { custom: broken, rows: [] } })[2]).toMatch(/\. Formula: y = out \/ \(n \* 8\. Not valid: expected \) at the end\.$/)
   })
   it('the formula comes before the server power and the rack power', () => {
     expect(lines({ custom: { custom, rows }, rack: { rackKw: 15 } })[2]).toMatch(
-      / · y = out \* a · a: RNGD ×4 2, RTX PRO 6000 ×2 1 · server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW · rack power: 15 kW$/,
+      /\. Formula: y = out \* a\. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1\. Server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW. Rack power: 15 kW\.$/,
     )
   })
   it('the custom metric divides by no server power: none named with the rack chart off', () => {
-    expect(lines({ custom: { custom, rows } })[2]).not.toContain('server power')
+    expect(lines({ custom: { custom, rows } })[2]).not.toMatch(/server power/i)
   })
   // Task 13's polish (task 7's note): a run with no value on a custom Y was measured; line 2 says why it has none.
   it('line 2, a parameter empty for a run: the reason, not "was not measured"', () => {
     const c = readCustomY({ fy: 'out * a', 'p.a.RNGD.4': '2' })
     const cy = customMetric(c)
     const two = lines({ y: cy, multiple: multipleOf(PAIR, cy), custom: { custom: c, rows: parameterRows(PAIR.shown.map(run), c) } })[1]
-    expect(two).toBe('RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0. No multiple: RTX PRO 6000 ×2 has no value for parameter a.')
+    expect(two).toBe('RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0. No multiple: RTX PRO 6000 ×2 has no value for parameter a.')
     const both = readCustomY({ fy: 'out * a / b', 'p.a.RNGD.4': '2' })
     const by = customMetric(both)
     expect(lines({ y: by, multiple: multipleOf(PAIR, by), custom: { custom: both, rows: parameterRows(PAIR.shown.map(run), both) } })[1]).toMatch(
@@ -396,7 +395,7 @@ describe('buildBasis: a custom Y (D64, D70; slice 4 task 6)', () => {
     const broken = readCustomY({ fy: 'out / (n * 8' })
     const by = customMetric(broken)
     expect(lines({ y: by, multiple: multipleOf(PAIR, by), custom: { custom: broken, rows: [] } })[1]).toBe(
-      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0. No multiple: the formula is not valid.',
+      'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0. No multiple: the formula is not valid.',
     )
   })
   it('a run that has its parameters and is not at the SLO is still "not measured"', () => {
@@ -468,7 +467,7 @@ describe('buildBasis: Across releases (D37, questions 2 and 4)', () => {
     expect(two).toBe(
       'RNGD ×4 across 5 furiosa-llm releases, 2026.2.0 to 2026.4.0 → 1.01× from 2026.3.0, 1.28× since 2026.2.0, in tokens per second per kW at 20 tok/s per user',
     )
-    expect(three).toBe('Runs measured 14 Jul to 24 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW')
+    expect(three).toBe('Runs measured 14 Jul to 24 Nov 2026. Data as of 13 Dec 2026. Server power: RNGD 3 kW.')
   })
   it('a custom Y: the figures are "in" the metric by its name (D64)', () => {
     const y = customMetric(readCustomY({ fname: 'Tokens per dollar' }))
@@ -509,7 +508,7 @@ describe('buildBasis: Across releases (D37, questions 2 and 4)', () => {
     expect(two).toBe(
       'RNGD ×4 across 3 furiosa-llm releases, 2026.2.0 to 2026.4.0 → 1.29× from 2026.3.0, 1.88× since 2026.2.0, in tokens per second per kW at 20 tok/s per user',
     )
-    expect(three).toBe('Runs measured 10 Aug to 3 Nov 2026 · data as of 13 Dec 2026 · no ×4 run of this model on 2026.3.0b3 and 2026.3.0b1 · server power: RNGD 3 kW')
+    expect(three).toBe('Runs measured 10 Aug to 3 Nov 2026. Data as of 13 Dec 2026. No ×4 run of this model on 2026.3.0b3 and 2026.3.0b1. Server power: RNGD 3 kW.')
   })
   it('two releases: one figure, the two versions with "and", the two days', () => {
     const l = releasesLink('two releases, both measured')
@@ -517,26 +516,26 @@ describe('buildBasis: Across releases (D37, questions 2 and 4)', () => {
     expect(oldFigure(l, 0, 1)).toBe(l.releases!.texts.steps[1])
     expect(two).toBe('RNGD ×4 across 2 furiosa-llm releases, 2026.3.0 and 2026.4.0 → 1.07× from 2026.3.0, in tokens per second per kW at 20 tok/s per user')
     expect(three).toBe(
-      'Runs measured 15 Sep and 24 Nov 2026 · data as of 13 Dec 2026 · no ×4 run of this model on 2026.3.0b3, 2026.3.0b1 and 2026.2.0 · server power: RNGD 3 kW',
+      'Runs measured 15 Sep and 24 Nov 2026. Data as of 13 Dec 2026. No ×4 run of this model on 2026.3.0b3, 2026.3.0b1 and 2026.2.0. Server power: RNGD 3 kW.',
     )
   })
   it('one release: said once, in line 2 ("the only release"); line 3 names no release with none (portal-orch, 13 Dec)', () => {
     for (const part of ['the count row picks ×8', 'Best per side picks ×8']) {
       const [, two, three] = lines(at(part))
-      expect(two, part).toBe('RNGD ×8 · furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.')
-      expect(three, part).toBe('Run measured 24 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW')
+      expect(two, part).toBe('RNGD ×8, furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.')
+      expect(three, part).toBe('Run measured 24 Nov 2026. Data as of 13 Dec 2026. Server power: RNGD 3 kW.')
     }
     // Whatever the releases with none: line 2 already says there is no other.
-    expect(lines(at('the count row picks ×8'), { missing: ['2026.5.0b0'] })[2]).toBe('Run measured 24 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW')
+    expect(lines(at('the count row picks ×8'), { missing: ['2026.5.0b0'] })[2]).toBe('Run measured 24 Nov 2026. Data as of 13 Dec 2026. Server power: RNGD 3 kW.')
     const b = buildBasis(releasesInput(at('the count row picks ×8')))
     expect(b.lines[1].filter((p) => p.kind === 'run').map((p) => (p.kind === 'run' ? p.runId : ''))).toEqual(releasesLink('the count row picks ×8').expected.runs)
   })
   it('more than three releases with none: three named, then "and N earlier releases" (question 4)', () => {
     const two = at('two releases, both measured')
     const missing = ['2026.5.0b0', '2026.3.0b3', '2026.3.0b1', '2026.2.0', '2026.1.0']
-    expect(lines(two, { missing })[2]).toContain('no ×4 run of this model on 2026.5.0b0, 2026.3.0b3, 2026.3.0b1 and 2 earlier releases')
-    expect(lines(two, { missing: missing.slice(0, 4) })[2]).toContain('no ×4 run of this model on 2026.5.0b0, 2026.3.0b3, 2026.3.0b1 and 1 earlier release')
-    expect(lines(two, { missing: ['2026.5.0b0'] })[2]).toContain(' · no ×4 run of this model on 2026.5.0b0 · ')
+    expect(lines(two, { missing })[2]).toContain('No ×4 run of this model on 2026.5.0b0, 2026.3.0b3, 2026.3.0b1 and 2 earlier releases')
+    expect(lines(two, { missing: missing.slice(0, 4) })[2]).toContain('No ×4 run of this model on 2026.5.0b0, 2026.3.0b3, 2026.3.0b1 and 1 earlier release')
+    expect(lines(two, { missing: ['2026.5.0b0'] })[2]).toContain('. No ×4 run of this model on 2026.5.0b0. ')
   })
   it('the previous release not measured: since the first keeps its figure, and the previous is named; a layout run is named with its layout', () => {
     const l = releasesLink('only a layout run')
@@ -545,7 +544,7 @@ describe('buildBasis: Across releases (D37, questions 2 and 4)', () => {
     expect(two).toBe(
       'RNGD ×4 across 3 furiosa-llm releases, 2026.2.0 (tp2-dp2) to 2026.4.0 → 1.38× since 2026.2.0 (tp2-dp2), in tokens per second per kW at 20 tok/s per user. No change from 2026.3.0: it was not measured at 20 tok/s per user.',
     )
-    expect(three).toBe('Runs measured 14 Jul to 24 Nov 2026 · data as of 13 Dec 2026 · no ×4 run of this model on 2026.3.0b3 and 2026.3.0b1 · server power: RNGD 3 kW')
+    expect(three).toBe('Runs measured 14 Jul to 24 Nov 2026. Data as of 13 Dec 2026. No ×4 run of this model on 2026.3.0b3 and 2026.3.0b1. Server power: RNGD 3 kW.')
   })
   it('the newest not measured: no change figure, and the newest is named', () => {
     expect(lines(at('one OK batch'))[1]).toBe(
@@ -555,7 +554,7 @@ describe('buildBasis: Across releases (D37, questions 2 and 4)', () => {
   it('a metric with no multiple (TTFT p50): the releases, no figure, no sentence, no server power', () => {
     const [, two, three] = lines(at('TTFT p50'))
     expect(two).toBe('RNGD ×4 across 5 furiosa-llm releases, 2026.2.0 to 2026.4.0')
-    expect(three).toBe('Runs measured 14 Jul to 24 Nov 2026 · data as of 13 Dec 2026')
+    expect(three).toBe('Runs measured 14 Jul to 24 Nov 2026. Data as of 13 Dec 2026.')
   })
   it('Output TPS: its own figures and phrase', () => {
     const l = releasesLink('Output TPS')
@@ -575,9 +574,9 @@ describe('buildBasis: Across releases (D37, questions 2 and 4)', () => {
   it('no RNGD run: said once; nothing named', () => {
     const input = releasesInput(at('five releases'), { count: undefined, changes: undefined, missing: [], absent: ['RNGD'] })
     const [one, two, three] = text(buildBasis({ ...input, runs: [] }))
-    expect(one).toBe('s3-releases · Text · 1024/1024')
+    expect(one).toBe('s3-releases, Text, 1024/1024')
     expect(two).toBe('No RNGD run for this model and shape.')
-    expect(three).toBe('data as of 13 Dec 2026')
+    expect(three).toBe('Data as of 13 Dec 2026.')
   })
   it('per 8-card server (D56): the release figures in the scaled phrase, then the scaling sentence; one release too', () => {
     const scaledInput = (settings: Record<string, string>) => {
@@ -620,9 +619,9 @@ describe('buildBasis: Pick runs… (D42, the plan’s wording for task 6)', () =
     return text(buildBasis({ model: s.model, task: s.task, shape: s.shape, y: s.y, slo: s.slo, runs: shown.runs, compare, generated: R_INDEX.generated, ctx }))
   }
   const of = (name: string, extra: Record<string, string> = {}) => ({ ...settingsOf(picksLink(name).new), ...extra })
-  const RNGD = 'RNGD ×4 · furiosa-llm 2026.4.0'
-  const RTX = 'RTX PRO 6000 ×2 · vLLM 0.12.0'
-  const H100 = 'H100 80GB HBM3 ×1 · vLLM 0.12.0'
+  const RNGD = 'RNGD ×4, furiosa-llm 2026.4.0'
+  const RTX = 'RTX PRO 6000 ×2, vLLM 0.12.0'
+  const H100 = 'H100 80GB HBM3 ×1, vLLM 0.12.0'
   const PHRASE = 'the tokens per second per kW at 20 tok/s per user'
 
   it('per 8-card server (D56): the scaled phrase and the scaling sentence, in place of "Device counts differ"', () => {
@@ -641,23 +640,23 @@ describe('buildBasis: Pick runs… (D42, the plan’s wording for task 6)', () =
     const l = picksLink('six runs across four hardware')
     expect(runsBasis(settingsOf(l.new))[1]).toBe(
       // In the old list's order: the layout run's ID sorts first in the pool.
-      'RNGD ×2 · furiosa-llm 2026.3.0, RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0, RNGD ×4 · furiosa-llm 2026.4.0, ' +
-        `${H100}, H200 ×1 · vLLM 0.12.0, ${RTX}. RNGD ×2 against H200 ×1 → ${l.multipleText} ${PHRASE}.`,
+      'RNGD ×2, furiosa-llm 2026.3.0; RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0; RNGD ×4, furiosa-llm 2026.4.0; ' +
+        `${H100}; H200 ×1, vLLM 0.12.0; ${RTX}. RNGD ×2 against H200 ×1 → ${l.multipleText} ${PHRASE}.`,
     )
   })
   it('a reference that is not the first rival is named, with its own figure (Codex 14)', () => {
     const l = picksLink('three hardware; vs is the second GPU')
-    expect(runsBasis(settingsOf(l.new))[1]).toBe(`${RNGD}, ${H100}, ${RTX}. RNGD ×4 against RTX PRO 6000 ×2 → ${l.multipleText} ${PHRASE}.`)
+    expect(runsBasis(settingsOf(l.new))[1]).toBe(`${RNGD}; ${H100}; ${RTX}. RNGD ×4 against RTX PRO 6000 ×2 → ${l.multipleText} ${PHRASE}.`)
     const first = picksLink('the same three, vs the first GPU')
-    expect(runsBasis(settingsOf(first.new))[1]).toBe(`${RNGD}, ${H100}, ${RTX}. RNGD ×4 against H100 80GB HBM3 ×1 → ${first.multipleText} ${PHRASE}.`)
+    expect(runsBasis(settingsOf(first.new))[1]).toBe(`${RNGD}; ${H100}; ${RTX}. RNGD ×4 against H100 80GB HBM3 ×1 → ${first.multipleText} ${PHRASE}.`)
   })
   it('another RNGD run as the reference (D42)', () => {
     const line = runsBasis(of('vs names an RNGD run'))[1]
-    expect(line).toMatch(/^RNGD ×2 · furiosa-llm 2026\.3\.0, RNGD ×4 · furiosa-llm 2026\.4\.0, RTX PRO 6000 ×2 · vLLM 0\.12\.0\. RNGD ×2 against RNGD ×4 → \d+\.\d× the tokens per second per kW at 20 tok\/s per user\.$/)
+    expect(line).toMatch(/^RNGD ×2, furiosa-llm 2026\.3\.0; RNGD ×4, furiosa-llm 2026\.4\.0; RTX PRO 6000 ×2, vLLM 0\.12\.0\. RNGD ×2 against RNGD ×4 → \d+\.\d× the tokens per second per kW at 20 tok\/s per user\.$/)
   })
   it('no reference: the runs alone (question 6); two runs, none the reference: a list, not "vs"', () => {
-    expect(runsBasis(of('ticks with no vs'))[1]).toBe(`${RNGD}, ${H100}, ${RTX}`)
-    expect(runsBasis(of('two ticks with vs', { vs: '' }))[1]).toBe(`${RNGD}, ${RTX}`)
+    expect(runsBasis(of('ticks with no vs'))[1]).toBe(`${RNGD}; ${H100}; ${RTX}`)
+    expect(runsBasis(of('two ticks with vs', { vs: '' }))[1]).toBe(`${RNGD}; ${RTX}`)
     const one = { model: 's3-picks', view: 'runs', on: 'RNGD_4_furiosa-llm_2026.4.0--baseline--text--s3-picks--202611240300' }
     expect(runsBasis(one)[1]).toBe(RNGD)
   })
@@ -665,22 +664,22 @@ describe('buildBasis: Pick runs… (D42, the plan’s wording for task 6)', () =
     expect(runsBasis({ model: 's3-picks', view: 'runs', on: '' })[1]).toBe('No run ticked.')
   })
   it('the files on their way: the runs, and no figure yet', () => {
-    expect(runsBasis(of('six runs across four hardware'), false)[1]).toMatch(/RTX PRO 6000 ×2 · vLLM 0\.12\.0$/)
+    expect(runsBasis(of('six runs across four hardware'), false)[1]).toMatch(/RTX PRO 6000 ×2, vLLM 0\.12\.0$/)
     expect(runsBasis(of('two ticks with vs'), false)[1]).toBe(`${RNGD} vs ${RTX}`)
   })
   it('not measured at the SLO: said, the lead named first', () => {
     expect(runsBasis(of('two ticks with vs', { slo: '50' }))[1]).toBe(`${RNGD} vs ${RTX}. No multiple: RNGD ×4 was not measured at 50 tok/s per user.`)
-    expect(runsBasis(of('six runs across four hardware', { slo: '50' }))[1]).toMatch(/, RTX PRO 6000 ×2 · vLLM 0\.12\.0\. No multiple: RNGD ×2 was not measured at 50 tok\/s per user\.$/)
+    expect(runsBasis(of('six runs across four hardware', { slo: '50' }))[1]).toMatch(/; RTX PRO 6000 ×2, vLLM 0\.12\.0\. No multiple: RNGD ×2 was not measured at 50 tok\/s per user\.$/)
   })
   it('two measurements of one run are told apart by their day, in the list and in the sentence (D47, Codex 15)', () => {
     const l = picksLink('the same measurement twice')
     expect(runsBasis(settingsOf(l.new))[1]).toBe(
-      `${RNGD} · measured 24 Nov 2026, ${RNGD} · measured 10 Nov 2026, ${RTX}. RNGD ×4 · measured 24 Nov 2026 against RTX PRO 6000 ×2 → ${l.multipleText} ${PHRASE}.`,
+      `${RNGD}, measured 24 Nov 2026; ${RNGD}, measured 10 Nov 2026; ${RTX}. RNGD ×4, measured 24 Nov 2026, against RTX PRO 6000 ×2 → ${l.multipleText} ${PHRASE}.`,
     )
   })
   it('line 3 names no release with no run, and lists the days in run order', () => {
     const line = runsBasis(of('six runs across four hardware'))[2]
-    expect(line).toMatch(/^Runs measured 15 Sep, 24 Nov and 25 Nov 2026 · data as of 13 Dec 2026 · server power: /)
+    expect(line).toMatch(/^Runs measured 15 Sep, 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Server power: /)
     expect(line).not.toMatch(/ run of this model on /)
   })
 })
@@ -709,26 +708,26 @@ describe('line 3 on Image + text: the image tokens per request (D67)', () => {
 
   it('each run drawn with its figure, named as the line names runs, after "data as of" and before the server power', () => {
     expect(imageLines("s4-image's default")[2]).toBe(
-      'Runs measured 24 Nov and 25 Nov 2026 · data as of 13 Dec 2026 · image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW',
+      'Runs measured 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.',
     )
-    expect(imageLines('the larger image (1024²)')[2]).toMatch(/ · image tokens per request: RNGD ×4 1000, RTX PRO 6000 ×4 1101 · /)
+    expect(imageLines('the larger image (1024²)')[2]).toMatch(/\. Image tokens per request: RNGD ×4 1000, RTX PRO 6000 ×4 1101\. /)
   })
 
-  it('two runs of one server told apart by their changed option (Codex 2); a name carrying an option has a colon before its figure (portal-orch, task 9)', () => {
+  it('two runs of one server told apart by their changed option (Codex 2); where a name carries one, a colon stands before each figure and ";" between two runs', () => {
     expect(imageLines("gemma's plain run and its max_soft_tokens=560 run")[2]).toMatch(
-      / · image tokens per request: RNGD ×4 280, RNGD ×4 · max_soft_tokens=560: 560, RTX PRO 6000 ×1 280 · /,
+      /\. Image tokens per request: RNGD ×4: 280; RNGD ×4, max_soft_tokens=560: 560; RTX PRO 6000 ×1: 280\. /,
     )
     expect(imageLines('the changed image-token budget (max_soft_tokens=1120) ticked with its plain run: one Text run, two shapes (Codex 2)')[2]).toMatch(
-      / · image tokens per request: RNGD ×4 280, RNGD ×4 · max_soft_tokens=1120: 1120, RTX PRO 6000 ×4 276 · /,
+      /\. Image tokens per request: RNGD ×4: 280; RNGD ×4, max_soft_tokens=1120: 1120; RTX PRO 6000 ×4: 276\. /,
     )
-    // A name with no option keeps "name figure".
+    // Where no name carries one: "name figure", commas between.
     expect(imageLines("s4-image's default")[2]).not.toMatch(/: \d/)
   })
 
   it('a run with no prompt-token counter is not named; with no figure at all, no part', () => {
-    expect(imageLines('H100 ×1 recorded no prompt-token counter')[2]).toMatch(/ · image tokens per request: RNGD ×4 280 · server power/)
-    expect(imageLines('H100 ×1 recorded no prompt-token counter', { imageTokens: new Map() })[2]).not.toMatch(/image tokens/)
-    expect(imageLines("s4-image's default", { imageTokens: undefined })[2]).not.toMatch(/image tokens/)
+    expect(imageLines('H100 ×1 recorded no prompt-token counter')[2]).toMatch(/\. Image tokens per request: RNGD ×4 280\. Server power/)
+    expect(imageLines('H100 ×1 recorded no prompt-token counter', { imageTokens: new Map() })[2]).not.toMatch(/image tokens/i)
+    expect(imageLines("s4-image's default", { imageTokens: undefined })[2]).not.toMatch(/image tokens/i)
   })
 
   it('every value the old page gave a run drawn, in every link; with "Hide" too (they describe the runs, not the lines)', () => {
@@ -737,16 +736,16 @@ describe('line 3 on Image + text: the image tokens per request (D67)', () => {
       for (const id of l.shown) {
         const v = l.imageTokens.find((t) => t.run === id)?.value
         if (v === null || v === undefined) continue
-        expect(line, l.name).toMatch(new RegExp(` ${v}(,| ·)`))
+        expect(line, l.name).toMatch(new RegExp(` ${v}[,;.]`))
       }
     }
-    expect(imageLines('overlay=off')[2]).toMatch(/image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
+    expect(imageLines('overlay=off')[2]).toMatch(/Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
   })
 
   it('before a custom Y\'s formula and the rack power, as D70 orders them', () => {
-    expect(imageLines("s4-image's default", { rack: { rackKw: 15 } })[2]).toMatch(/ · image tokens per request: [^·]+ · server power: [^·]+ · rack power: 15 kW$/)
+    expect(imageLines("s4-image's default", { rack: { rackKw: 15 } })[2]).toMatch(/\. Image tokens per request: [^.]+\. Server power: .+\. Rack power: 15 kW\.$/)
     const custom = readCustomY({ y: 'custom', fy: 'out * 2' })
-    expect(imageLines("s4-image's default", { y: customMetric(custom), custom: { custom, rows: [] } })[2]).toMatch(/ · image tokens per request: [^·]+ · y = out \* 2$/)
+    expect(imageLines("s4-image's default", { y: customMetric(custom), custom: { custom, rows: [] } })[2]).toMatch(/\. Image tokens per request: [^.]+\. Formula: y = out \* 2\.$/)
   })
 })
 
@@ -771,21 +770,21 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
     const multiple = shownMultiple(shown, shownPoints(shown, P_LOADED, s.shape!), s.y, s.slo, ctx)
     return { model: s.model, task: s.task, shape: s.shape, y: s.y, slo: s.slo, runs: shown.runs, compare: { view: 'runs', lead: shown.lead, against: shown.against, multiple }, generated: R_INDEX.generated, ctx }
   }
-  const RNGD = 'RNGD ×4 · furiosa-llm 2026.4.0'
-  const RTX = 'RTX PRO 6000 ×2 · vLLM 0.12.0'
-  const SIX = 'RNGD ×2 · furiosa-llm 2026.3.0, RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0, RNGD ×4 · furiosa-llm 2026.4.0, H100 80GB HBM3 ×1 · vLLM 0.12.0, H200 ×1 · vLLM 0.12.0, RTX PRO 6000 ×2 · vLLM 0.12.0'
+  const RNGD = 'RNGD ×4, furiosa-llm 2026.4.0'
+  const RTX = 'RTX PRO 6000 ×2, vLLM 0.12.0'
+  const SIX = 'RNGD ×2, furiosa-llm 2026.3.0; RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0; RNGD ×4, furiosa-llm 2026.4.0; H100 80GB HBM3 ×1, vLLM 0.12.0; H200 ×1, vLLM 0.12.0; RTX PRO 6000 ×2, vLLM 0.12.0'
 
   it('the default pair: the runs, no multiple (the chart’s number says it); line two is line 3 as written', () => {
     const b = onChart(inputOf(PAIR), true)
     expect(caption(b)).toEqual([`${RNGD} vs ${RTX}`, text(b)[2]])
-    expect(caption(b)[1]).toBe('Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW')
+    expect(caption(b)[1]).toBe('Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')
     expect(b.caption[0].some((p) => p.kind === 'multiple')).toBe(false)
   })
   it('Across releases: the change figures stay, without the metric’s words the title says', () => {
     const b = onChart(releasesInput(settingsOf(releasesLink('three releases (gemma').new)), false)
     expect(caption(b)).toEqual([
       'RNGD ×4 across 3 furiosa-llm releases, 2026.2.0 to 2026.4.0 → 1.29× from 2026.3.0, 1.88× since 2026.2.0, at 20 tok/s per user',
-      'Runs measured 10 Aug to 3 Nov 2026 · data as of 13 Dec 2026 · no ×4 run of this model on 2026.3.0b3 and 2026.3.0b1 · server power: RNGD 3 kW',
+      'Runs measured 10 Aug to 3 Nov 2026. Data as of 13 Dec 2026. No ×4 run of this model on 2026.3.0b3 and 2026.3.0b1. Server power: RNGD 3 kW.',
     ])
     expect(b.caption[0].filter((p) => p.kind === 'multiple').map((p) => p.text)).toEqual(['1.29×', '1.88×'])
     // The chart never shows a release figure, and a flag that says otherwise cannot take them away.
@@ -797,7 +796,7 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
   })
   it('one release: line 2 as written, said once', () => {
     const b = onChart(releasesInput(settingsOf(releasesLink('the count row picks ×8').new)), false)
-    expect(caption(b)[0]).toBe('RNGD ×8 · furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.')
+    expect(caption(b)[0]).toBe('RNGD ×8, furiosa-llm 2026.4.0, the only release with a run at ×8 for this model and shape.')
   })
   it('no multiple: the runs and why there is none, word for word', () => {
     const b = onChart(inputOf(link('RNGD has a batch exactly at the SLO')), false)
@@ -807,7 +806,7 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
   it('Pick runs… with six runs: every run, then which two the chart’s multiple compares, with no figure', () => {
     const b = onChart(runsInput(settingsOf(picksLink('six runs across four hardware').new)), true)
     expect(caption(b)[0]).toBe(`${SIX}. The multiple on the chart compares RNGD ×2 with H200 ×1.`)
-    expect(caption(b)[1]).toMatch(/^Runs measured 15 Sep, 24 Nov and 25 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW, H100 10\.2 kW, H200 10\.2 kW, RTX PRO 6000 6\.5 kW$/)
+    expect(caption(b)[1]).toMatch(/^Runs measured 15 Sep, 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Server power: RNGD 3 kW, H100 10\.2 kW, H200 10\.2 kW, RTX PRO 6000 6\.5 kW\.$/)
     expect(caption(b)[0]).not.toMatch(/arrow|×\s|→/)
   })
   it('Pick runs… with the lead and its reference alone: as the default pair', () => {
@@ -824,8 +823,8 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
       true,
     )
     expect(caption(b)).toEqual([
-      'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×4 · vLLM 0.12.0',
-      'Runs measured 24 Nov and 25 Nov 2026 · data as of 13 Dec 2026 · image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW',
+      'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×4, vLLM 0.12.0',
+      'Runs measured 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.',
     ])
   })
   it('a custom formula: the runs; line two the formula and its parameters; a parameter missing: why there is no multiple', () => {
@@ -833,7 +832,7 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
     const custom = readCustomY(settings)
     const y = customMetric(custom)
     const b = onChart(inputOf(PAIR, { y, multiple: multipleOf(PAIR, y), custom: { custom, rows: parameterRows(PAIR.shown.map(run), custom) } }), true)
-    expect(caption(b)).toEqual([`${RNGD} vs ${RTX}`, 'Runs measured 3 Nov and 10 Nov 2026 · data as of 11 Dec 2026 · y = out * a · a: RNGD ×4 2, RTX PRO 6000 ×2 1'])
+    expect(caption(b)).toEqual([`${RNGD} vs ${RTX}`, 'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Formula: y = out * a. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1.'])
     const gap = readCustomY({ fy: 'out * a', 'p.a.RNGD.4': '2' })
     const gy = customMetric(gap)
     const missing = onChart(inputOf(PAIR, { y: gy, multiple: multipleOf(PAIR, gy), custom: { custom: gap, rows: parameterRows(PAIR.shown.map(run), gap) } }), false)
@@ -859,7 +858,7 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
   })
   it('a swapped count is said with its run in the caption too', () => {
     const [r] = PAIR.shown as [string]
-    expect(caption(onChart(inputOf(PAIR, { asked: { [r]: 8 } }), true))[0]).toBe(`RNGD ×4 (×8 not measured) · furiosa-llm 2026.4.0 vs ${RTX}`)
+    expect(caption(onChart(inputOf(PAIR, { asked: { [r]: 8 } }), true))[0]).toBe(`RNGD ×4 (×8 not measured), furiosa-llm 2026.4.0 vs ${RTX}`)
   })
   it('no run ticked; a side with no run; the scaling sentence after the runs', () => {
     expect(caption(onChart(runsInput({ model: 's3-picks', view: 'runs', on: '' }), false))[0]).toBe('No run ticked.')

@@ -7,9 +7,10 @@ import type { Point, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { explorerMetrics, METRICS, metricLabel, type MetricContext, type MetricDef, type NameContext } from '../metrics'
 import { num } from '../numbers'
-import { curveOf, sloPlace, type SloPlace } from '../slo'
-import { basisText, PER_USER, type Basis } from './basis'
-import { buildSeries, nameParts, runName, type NamePart, type SeriesIdentity } from './series'
+import { PER_USER, curveOf, sloPlace, type SloPlace } from '../slo'
+import { basisText, type Basis } from './basis'
+import { ITEM_SEPARATOR } from '../separator'
+import { buildSeries, closed, nameFacts, nameParts, NAME_SEPARATOR, runName, runShortName, type NamePart, type SeriesIdentity } from './series'
 
 // value: a measured batch, its metric formatted as the old table wrote it ('—' where the metric has no value, a null
 // cell for one); failed: the batch failed (explorer.js:417), its recorded reason if any; none: the run has no such batch.
@@ -18,9 +19,9 @@ export type BatchCell = { kind: 'value'; text: string; value: number | null } | 
 export interface BatchesColumn {
   runId: string
   title: string // "RNGD ×4", as the chart and the basis lines name the run
-  sub: string // "furiosa-llm 2026.4.0", then what else tells the run apart: "· max-num-seqs=64", "· measured 10 Nov 2026"
+  sub: string // "furiosa-llm 2026.4.0", then what else tells the run apart: ", max-num-seqs=64", ", measured 10 Nov 2026"
   // The run's name in the sentences under the table: the title, with the fewest parts that tell it from the other
-  // columns (D47; Codex 15). "RNGD ×4" where it is unique; "RNGD ×4 · 2026.3.0" beside another RNGD ×4.
+  // columns (D47; Codex 15). "RNGD ×4" where it is unique; "RNGD ×4, 2026.3.0" beside another RNGD ×4.
   name: string
   identity: SeriesIdentity // the chart line's, for the swatch (D24)
 }
@@ -33,9 +34,8 @@ function columnNames(runs: readonly RunSummary[]): { title: string; sub: string;
   return runs.map((run, i) => {
     const needs = parts[i] as Set<NamePart>
     // The head's second line: backend and version, and any changed server option, as the old head (explorer.js:409-410).
-    const full = runName(run, new Set<NamePart>([...needs, 'backend', 'version', 'variant']))
-    const title = runName(run, new Set())
-    return { title, sub: full.slice(title.length + ' · '.length), name: runName(run, needs), full }
+    const all = new Set<NamePart>([...needs, 'backend', 'version', 'variant'])
+    return { title: runShortName(run), sub: nameFacts(run, all).join(ITEM_SEPARATOR), name: runName(run, needs), full: runName(run, all) }
   })
 }
 
@@ -47,7 +47,7 @@ export interface BatchesMark {
 
 export interface BatchesModel {
   metric: MetricDef
-  // The metric as the table's head names it: " · per 8-card server" on a total read so (D56).
+  // The metric as the table's head names it: " per 8-card server" on a total read so (D56).
   label: string
   // The scale the table reads its metric at, so its chips name each metric the same way (D56).
   scale: MetricContext['scale']
@@ -114,10 +114,10 @@ function batchList(concs: readonly number[]): string {
 }
 
 // The line under the table (decision 5): the SLO, then each run's pair in words, in column order, each run by its
-// column's name (D47). "SLO 20 tok/s per user: RNGD ×4 between b64 and b128 · RTX PRO 6000 ×2 between b32 and b64"
+// column's name (D47). "SLO 20 tok/s per user: RNGD ×4 between b64 and b128; RTX PRO 6000 ×2 between b32 and b64"
 export function batchesSloText(model: BatchesModel): string {
   const words = model.marks.map((m, i) => {
-    const title = model.columns[i]?.name ?? ''
+    const title = closed(model.columns[i]?.name ?? '')
     const p = m.place
     if (p.state === 'between') return p.exact !== undefined ? `${title} at b${p.exact}` : `${title} between b${p.lower} and b${p.upper}`
     if (p.state === 'above-all') return `${title} above it at every batch`
@@ -129,7 +129,7 @@ export function batchesSloText(model: BatchesModel): string {
     }).length
     return n === 1 ? `${title} has one batch only` : `${title} has no value`
   })
-  return `SLO ${model.slo} ${PER_USER}: ${words.join(' · ')}`
+  return `SLO ${model.slo} ${PER_USER}: ${words.join(NAME_SEPARATOR)}`
 }
 
 // The failed batches in words, one sentence per run and reason, the batches in order, each run by its column's name
@@ -145,7 +145,7 @@ export function batchesFailureText(model: BatchesModel): string | undefined {
   }
   if (!groups.size) return undefined
   return [...groups.values()]
-    .map((g) => `${model.columns.find((c) => c.runId === g.runId)?.name ?? g.runId} failed at ${batchList(g.concs)}: ${g.reason ?? 'no reason recorded'}.`)
+    .map((g) => `${closed(model.columns.find((c) => c.runId === g.runId)?.name ?? g.runId)} failed at ${batchList(g.concs)}: ${g.reason ?? 'no reason recorded'}.`)
     .join(' ')
 }
 
@@ -173,8 +173,7 @@ export function batchesFollowText(model: Pick<BatchesModel, 'follows'>): string 
 
 // A metric's name in a pasted table, and in the run drawer's numbers: with its unit where the name has none (latency in
 // s or ms, power in W).
-// Per 8-card server, a total says so after its unit, as the old label did ("Power (W) · per 8-card server",
-// explorer.js:19).
+// Per 8-card server, a total says so before its unit: "Power per 8-card server (W)" (explorer.js:19).
 export function copyName(m: MetricDef, ctx: NameContext = MEASURED): string {
   const named = m.group === 'Latency' || m.group === 'Power' ? `${m.label} (${m.unit})` : m.label
   return metricLabel({ ...m, label: named }, ctx)

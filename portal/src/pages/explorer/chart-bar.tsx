@@ -1,6 +1,6 @@
 // Explorer's chart bar (chart controls placement, option A; designer, 14 Dec): the Chart group and its Chart options
 // fold left the control column for a bar on the chart card, above the title, so the exported picture (title, basis
-// lines, curve, rack chart) stays one block under it. Two fixed rows (layout plan, task 1). The first: "Y axis · metric"
+// lines, curve, rack chart) stays one block under it. Two fixed rows (layout plan, task 1). The first: "Metric"
 // (the kit's Select, one group per kind of metric, each total followed by itself per 8-card server, and "Cost (TCO) or
 // custom…" last, after a rule, which draws the address's formula and opens the formula panel under the chart; slice 4
 // task 7, D64), "X axis" and "Y scale" as chips, "Rack chart" as the kit's Switch (feedback round 1, F27). The second:

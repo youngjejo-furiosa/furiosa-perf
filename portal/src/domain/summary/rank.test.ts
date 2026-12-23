@@ -59,23 +59,23 @@ describe('the notes after a name and the comparison line (summary.js:107-108, :1
   const r8 = run('RNGD', 8)
   const g2 = run('RTX-PRO-6000', 2)
   const g2old = run('RTX-PRO-6000', 2, '0.11.0')
-  it('Same as RNGD with another count: "· GPU ×8 not measured", and "(×8 not measured)" in the line', () => {
-    expect(rowNotes(sideOf(r8, 1), sideOf(g2, 1), 'match', 'RTX-PRO-6000', '0.12.0')).toEqual([{ kind: 'nearest', text: '· GPU ×8 not measured' }])
-    expect(comparisonLine(sideOf(r8, 1), sideOf(g2, 1), 'match', 'RTX-PRO-6000')).toBe('RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured) · vLLM 0.12.0')
+  it('Same as RNGD with another count: "GPU ×8 not measured", and "(×8 not measured)" in the line', () => {
+    expect(rowNotes(sideOf(r8, 1), sideOf(g2, 1), 'match', 'RTX-PRO-6000', '0.12.0')).toEqual([{ kind: 'nearest', text: 'GPU ×8 not measured' }])
+    expect(comparisonLine(sideOf(r8, 1), sideOf(g2, 1), 'match', 'RTX-PRO-6000')).toBe('RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0')
   })
   it('Best per side with another count: no note, nothing in the line', () => {
     expect(rowNotes(sideOf(r8, 1), sideOf(g2, 1), 'best', 'RTX-PRO-6000', '0.12.0')).toEqual([])
-    expect(comparisonLine(sideOf(r8, 1), sideOf(g2, 1), 'best', 'RTX-PRO-6000')).toBe('RNGD ×8 · RTX PRO 6000 ×2 · vLLM 0.12.0')
+    expect(comparisonLine(sideOf(r8, 1), sideOf(g2, 1), 'best', 'RTX-PRO-6000')).toBe('RNGD ×8 vs RTX PRO 6000 ×2, vLLM 0.12.0')
   })
-  it('"newest per model" at an older version: "· vLLM 0.11.0", before the count note', () => {
+  it('"newest per model" at an older version: "vLLM 0.11.0", before the count note', () => {
     expect(rowNotes(sideOf(r8, 1), sideOf(g2old, 1), 'match', 'RTX-PRO-6000', '0.12.0')).toEqual([
-      { kind: 'older', text: '· vLLM 0.11.0' },
-      { kind: 'nearest', text: '· GPU ×8 not measured' },
+      { kind: 'older', text: 'vLLM 0.11.0' },
+      { kind: 'nearest', text: 'GPU ×8 not measured' },
     ])
   })
   it('an exact platform: no version note, and no version in the line', () => {
-    expect(rowNotes(sideOf(r8, 1), sideOf(g2old, 1), 'match', undefined, undefined)).toEqual([{ kind: 'nearest', text: '· GPU ×8 not measured' }])
-    expect(comparisonLine(sideOf(r8, 1), sideOf(g2old, 1), 'match', undefined)).toBe('RNGD ×8 · RTX PRO 6000 ×2 (×8 not measured)')
+    expect(rowNotes(sideOf(r8, 1), sideOf(g2old, 1), 'match', undefined, undefined)).toEqual([{ kind: 'nearest', text: 'GPU ×8 not measured' }])
+    expect(comparisonLine(sideOf(r8, 1), sideOf(g2old, 1), 'match', undefined)).toBe('RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured)')
   })
 })
 
@@ -187,7 +187,7 @@ describe('rank on made-up sites: the same rows as the old page\'s code', () => {
     expect(top.ranking.scale.gpuLen).toBe(25)
     expect(top.ranking.rows[0]?.bars).toEqual({ rngd: 88, gpu: 25 })
     expect(top.ranking.total).toBe(12)
-    expect(top.ranking.more).toEqual({ value: 'all', text: 'Show all 12 · 2 more' })
+    expect(top.ranking.more).toEqual({ value: 'all', text: 'Show all 12, 2 more' })
     // Without "big" among the rows shown, the scale is the shown rows' own.
     const tail = await both({ runs: runs.slice(2), files }, { show: '10' })
     expect(tail.now).toEqual(tail.old)

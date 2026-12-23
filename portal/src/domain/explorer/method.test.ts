@@ -105,7 +105,7 @@ describe('methodLines: sentence by sentence', () => {
   it('what is drawn, then the runs, then the server power where Y divides by it: one sentence a line', async () => {
     const lines = methodLines(await pairInput())
     expect(lines[0]).toBe('gemma-4-31B-it-FP8-block, 1024/1024 ISL/OSL.')
-    expect(lines[1]).toMatch(/^RNGD ×4 tp2-dp2 · furiosa-llm 2026\.4\.0, .*, RTX PRO 6000 ×2 · vLLM 0\.12\.0\.$/)
+    expect(lines[1]).toMatch(/^RNGD ×4 tp2-dp2, furiosa-llm 2026\.4\.0; .*; RTX PRO 6000 ×2, vLLM 0\.12\.0\.$/)
     expect(lines[2]).toBe('Per-device throughput scaled to 8-card server power: RNGD 3 kW, H100 10.2 kW, H200 10.2 kW, RTX PRO 6000 6.5 kW.')
     expect(lines).toHaveLength(3)
   })
@@ -135,9 +135,9 @@ describe('methodLines: sentence by sentence', () => {
 describe('inPortalWords: the renamings, and nothing else', () => {
   it('a hardware is named as the portal names it; the scale and rack sentences are the portal\'s', () => {
     const old =
-      'm, 1024/1024 ISL/OSL. H100-80GB-HBM3 ×2 · vLLM 0.11.0, RTX-PRO-6000 ×2 · vLLM 0.12.0. Output TPS, total TPS and power are scaled to an 8-card server (× 8 / devices measured). ' +
+      'm, 1024/1024 ISL/OSL. H100-80GB-HBM3 ×2, vLLM 0.11.0, RTX-PRO-6000 ×2, vLLM 0.12.0. Output TPS, total TPS and power are scaled to an 8-card server (× 8 / devices measured). ' +
       'Rack: servers per rack = rack power ÷ 8-card server power, rounded down to whole servers; users per server = the most concurrent users still at ≥ 25 TPS per user, × 8 ÷ devices measured. ≥: the largest batch measured still met the SLO.'
-    expect(inPortalWords(old)).toBe(`m, 1024/1024 ISL/OSL. H100 80GB HBM3 ×2 · vLLM 0.11.0, RTX PRO 6000 ×2 · vLLM 0.12.0. ${SCALED_SENTENCE} ${rackNote(25).join(' ')}`)
+    expect(inPortalWords(old)).toBe(`m, 1024/1024 ISL/OSL. H100 80GB HBM3 ×2, vLLM 0.11.0, RTX PRO 6000 ×2, vLLM 0.12.0. ${SCALED_SENTENCE} ${rackNote(25).join(' ')}`)
   })
   it('text it has no renaming for is left as it is', () => {
     expect(inPortalWords('Per-device throughput scaled to 8-card server power: RNGD 3 kW.')).toBe('Per-device throughput scaled to 8-card server power: RNGD 3 kW.')

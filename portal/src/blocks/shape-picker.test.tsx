@@ -62,11 +62,11 @@ describe('ShapePicker: the kit dropdown labelled Shape', () => {
     ])
   })
 
-  it('an embedding run: its eight shapes in the run’s order, "ISL 128 · 1 text / request" and so on', () => {
+  it('an embedding run: its eight shapes in the run’s order, "ISL 128, 1 text / request" and so on', () => {
     const listed = options(draw(embedding, '128/0#1'))
     expect(listed.map((o) => o.key)).toEqual(embedding.shapes)
     expect(listed.map((o) => o.label)).toEqual(embedding.shapes!.map((s) => shapeLabel(s, 'embedding')))
-    expect(listed.slice(0, 2).map((o) => o.label)).toEqual(['ISL 128 · 1 text / request', 'ISL 128 · 16 texts / request'])
+    expect(listed.slice(0, 2).map((o) => o.label)).toEqual(['ISL 128, 1 text / request', 'ISL 128, 16 texts / request'])
     expect(listed.map((o) => o.selected)).toEqual([true, false, false, false, false, false, false, false])
   })
 
@@ -77,13 +77,13 @@ describe('ShapePicker: the kit dropdown labelled Shape', () => {
         <ShapePicker shapes={shapesOf(rerank, decodeRunFile(rerankFile as RunFile))} value="256/0#50" onChange={() => {}} />,
       ),
     )
-    expect(listed[1]).toEqual({ selected: true, key: '256/0#50', label: 'ISL 256 · 50 documents / query' })
+    expect(listed[1]).toEqual({ selected: true, key: '256/0#50', label: 'ISL 256, 50 documents / query' })
   })
 
   it('an image-text run: the image in the label', () => {
     const run = byId('image-text')
     expect(options(draw(run, '768/1024@512x512'))).toEqual([
-      { selected: true, key: '768/1024@512x512', label: '768/1024 · 512² image' },
+      { selected: true, key: '768/1024@512x512', label: '768/1024 with a 512² image' },
     ])
   })
 
@@ -95,15 +95,15 @@ describe('ShapePicker: the kit dropdown labelled Shape', () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith('2048/128')
   })
 
-  // Codex 21: Explorer names the control "Shape · ISL / OSL"; the name goes on the trigger's label and on the list.
+  // Codex 21: Explorer names the control "Shape (ISL / OSL)"; the name goes on the trigger's label and on the list.
   it('a label prop names both the trigger and the list the kit opens; "Shape" without it', () => {
     const html = renderToStaticMarkup(
-      <ShapePicker label="Shape · ISL / OSL" shapes={shapesOf(text)} value="1024/1024" onChange={() => {}} />,
+      <ShapePicker label="Shape (ISL / OSL)" shapes={shapesOf(text)} value="1024/1024" onChange={() => {}} />,
     )
-    const id = /<label [^>]*for="([^"]+)"[^>]*>Shape · ISL \/ OSL<\/label>/.exec(html)?.[1]
+    const id = /<label [^>]*for="([^"]+)"[^>]*>Shape \(ISL \/ OSL\)<\/label>/.exec(html)?.[1]
     expect(id).toBeTruthy()
     expect(html).toMatch(new RegExp(`<button [^>]*role="combobox"[^>]*id="${id}"`))
-    expect(html).toMatch(/role="listbox"[^>]*aria-label="Shape · ISL \/ OSL"|aria-label="Shape · ISL \/ OSL"[^>]*role="listbox"/)
+    expect(html).toMatch(/role="listbox"[^>]*aria-label="Shape \(ISL \/ OSL\)"|aria-label="Shape \(ISL \/ OSL\)"[^>]*role="listbox"/)
     expect(html).not.toMatch(/aria-label="Shape"/)
     expect(draw(text, '1024/1024')).toMatch(/aria-label="Shape"/)
   })

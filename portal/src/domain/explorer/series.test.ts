@@ -11,6 +11,8 @@ import { multipleAtSlo, type Multiple } from '../slo'
 import {
   buildSeries,
   chartCallout,
+  chartSaid,
+  closed,
   chartFacts,
   colourNote,
   distinctNames,
@@ -22,6 +24,7 @@ import {
   slotOf,
   swatchColor,
   toParetoSeries,
+  subject,
   viewCallout,
   type ExplorerSeries,
 } from './series'
@@ -159,13 +162,13 @@ describe('colourNote: the line under the chart when lines share a colour (D39)',
   it('three RNGD runs of one version: names the two that share, as the chart names them', () => {
     const s = seriesOfRuns([fake('RNGD', 2, '2026.4.0'), fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0')])
     expect(colourNote(s)).toBe(
-      'RNGD ×4 · 2026.4.0 and RNGD ×8 · 2026.4.0 are drawn in the same colour; the chart has two shades for each hardware. The read-out and Batches name each.',
+      'RNGD ×4, 2026.4.0, and RNGD ×8, 2026.4.0, are drawn in the same colour. The chart has two shades for each hardware. The read-out and Batches name each.',
     )
   })
   it('releases named by version (D38): the plan’s own sentence', () => {
     const s = seriesOfRuns(['2026.4.0', '2026.3.0', '2026.2.0'].map((v) => fake('RNGD', 4, v)), { names: 'version' })
     expect(colourNote(s)).toBe(
-      '2026.3.0 and 2026.2.0 are drawn in the same colour; the chart has two shades for each hardware. The read-out and Batches name each.',
+      '2026.3.0 and 2026.2.0 are drawn in the same colour. The chart has two shades for each hardware. The read-out and Batches name each.',
     )
   })
   it('two colours shared: each group named, the explanation once', () => {
@@ -179,7 +182,7 @@ describe('colourNote: the line under the chart when lines share a colour (D39)',
       fake('H200', 4, '0.11.0'),
     ])
     expect(colourNote(s)).toBe(
-      'RNGD ×4 · 2026.4.0 and RNGD ×8 · 2026.4.0 are drawn in the same colour, as are H200 ×2 · 0.12.0, H200 ×8 · 0.12.0 and H200 ×4 · 0.11.0; the chart has two shades for each hardware. The read-out and Batches name each.',
+      'RNGD ×4, 2026.4.0, and RNGD ×8, 2026.4.0, are drawn in the same colour. So are H200 ×2, 0.12.0; H200 ×8, 0.12.0; and H200 ×4, 0.11.0. The chart has two shades for each hardware. The read-out and Batches name each.',
     )
   })
 })
@@ -197,7 +200,7 @@ describe('hardwareLabel: hardware named as written (D48)', () => {
   })
   it('an RTX 4090 is never called RTX PRO 6000, on the line, in the read-out or anywhere a run is named', () => {
     const [s] = seriesOfRuns([fake('RTX-4090', 1, '0.11.0')])
-    expect([s?.name, s?.shortName]).toEqual(['RTX 4090 ×1 · 0.11.0', 'RTX 4090 ×1'])
+    expect([s?.name, s?.shortName]).toEqual(['RTX 4090 ×1, 0.11.0', 'RTX 4090 ×1'])
   })
 })
 
@@ -212,79 +215,79 @@ describe('distinctNames: the fewest parts that tell runs apart (D47, Codex 15)',
   })
   it('the same hardware, count and layout on two versions: both gain the version, others do not (D47)', () => {
     expect(names([fake('RNGD', 4, '2026.4.0'), fake('RNGD', 4, '2026.3.0'), fake('RNGD', 8, '2026.4.0')])).toEqual([
-      'RNGD ×4 · 2026.4.0',
-      'RNGD ×4 · 2026.3.0',
+      'RNGD ×4, 2026.4.0',
+      'RNGD ×4, 2026.3.0',
       'RNGD ×8',
     ])
   })
   it('two measurements of one run (s3-picks): the measured day, not the version they share', () => {
     const newer = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-24T03:00:00+00:00' })
     const older = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-10T03:00:00+00:00' })
-    expect(names([newer, older])).toEqual(['RNGD ×4 · measured 24 Nov 2026', 'RNGD ×4 · measured 10 Nov 2026'])
+    expect(names([newer, older])).toEqual(['RNGD ×4, measured 24 Nov 2026', 'RNGD ×4, measured 10 Nov 2026'])
     // With the version always written (the chart's line names).
-    expect(names([newer, older], ['version'])).toEqual(['RNGD ×4 · 2026.4.0 · measured 24 Nov 2026', 'RNGD ×4 · 2026.4.0 · measured 10 Nov 2026'])
+    expect(names([newer, older], ['version'])).toEqual(['RNGD ×4, 2026.4.0, measured 24 Nov 2026', 'RNGD ×4, 2026.4.0, measured 10 Nov 2026'])
   })
   it('two measurements on one day: the time of day, in UTC', () => {
     const a = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-24T03:00:00+00:00' })
     const b = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-24T15:30:00+00:00' })
-    expect(names([a, b])).toEqual(['RNGD ×4 · measured 24 Nov 2026 03:00 UTC', 'RNGD ×4 · measured 24 Nov 2026 15:30 UTC'])
+    expect(names([a, b])).toEqual(['RNGD ×4, measured 24 Nov 2026 03:00 UTC', 'RNGD ×4, measured 24 Nov 2026 15:30 UTC'])
   })
   it('a plain run and a changed-option run of one layout and version (s3-picks): the option, shortened as the old list did', () => {
     const plain = fake('RNGD', 4, '2026.4.0', 'tp2-dp2')
     const opt = fake('RNGD', 4, '2026.4.0', 'tp2-dp2', { variant: 'max-num-seqs=64' })
-    expect(names([plain, opt])).toEqual(['RNGD ×4 tp2-dp2', 'RNGD ×4 tp2-dp2 · max-num-seqs=64'])
+    expect(names([plain, opt])).toEqual(['RNGD ×4 tp2-dp2', 'RNGD ×4 tp2-dp2, max-num-seqs=64'])
     const img = fake('RNGD', 4, '2026.4.0', '', { variant: 'mm-processor-kwargs={"image": {"max_soft_tokens": 1024}}' })
-    expect(names([fake('RNGD', 4, '2026.4.0'), img])[1]).toBe('RNGD ×4 · max_soft_tokens=1024')
+    expect(names([fake('RNGD', 4, '2026.4.0'), img])[1]).toBe('RNGD ×4, max_soft_tokens=1024')
   })
   it('the same version on two backends: the backend, written with the version', () => {
     const a = fake('RTX-PRO-6000', 2, '0.12.0')
     const b = fake('RTX-PRO-6000', 2, '0.12.0', '', { backend: 'sglang' })
-    expect(names([a, b])).toEqual(['RTX PRO 6000 ×2 · vLLM', 'RTX PRO 6000 ×2 · sglang'])
-    expect(names([a, b], ['version'])).toEqual(['RTX PRO 6000 ×2 · vLLM 0.12.0', 'RTX PRO 6000 ×2 · sglang 0.12.0'])
+    expect(names([a, b])).toEqual(['RTX PRO 6000 ×2, vLLM', 'RTX PRO 6000 ×2, sglang'])
+    expect(names([a, b], ['version'])).toEqual(['RTX PRO 6000 ×2, vLLM 0.12.0', 'RTX PRO 6000 ×2, sglang 0.12.0'])
   })
   it('a version, then a date, only within the runs still alike', () => {
     const a = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-24T03:00:00+00:00' })
     const b = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-10T03:00:00+00:00' })
     const c = fake('RNGD', 4, '2026.3.0', '', { date: '2026-11-10T03:00:00+00:00' })
-    expect(names([a, b, c])).toEqual(['RNGD ×4 · 2026.4.0 · measured 24 Nov 2026', 'RNGD ×4 · 2026.4.0 · measured 10 Nov 2026', 'RNGD ×4 · 2026.3.0'])
+    expect(names([a, b, c])).toEqual(['RNGD ×4, 2026.4.0, measured 24 Nov 2026', 'RNGD ×4, 2026.4.0, measured 10 Nov 2026', 'RNGD ×4, 2026.3.0'])
   })
   it('a run with no readable date beside one with a date: "no date recorded"', () => {
     const a = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-24T03:00:00+00:00' })
     const b = fake('RNGD', 4, '2026.4.0', '', { date: null })
-    expect(names([a, b])).toEqual(['RNGD ×4 · measured 24 Nov 2026', 'RNGD ×4 · no date recorded'])
+    expect(names([a, b])).toEqual(['RNGD ×4, measured 24 Nov 2026', 'RNGD ×4, no date recorded'])
   })
   it('the chart’s line and read-out names use it: two measurements of one run are told apart on both', () => {
     const newer = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-24T03:00:00+00:00' })
     const older = fake('RNGD', 4, '2026.4.0', '', { date: '2026-11-10T03:00:00+00:00' })
     expect(seriesOfRuns([newer, older]).map((x) => [x.name, x.shortName])).toEqual([
-      ['RNGD ×4 · 2026.4.0 · measured 24 Nov 2026', 'RNGD ×4 · measured 24 Nov 2026'],
-      ['RNGD ×4 · 2026.4.0 · measured 10 Nov 2026', 'RNGD ×4 · measured 10 Nov 2026'],
+      ['RNGD ×4, 2026.4.0, measured 24 Nov 2026', 'RNGD ×4, measured 24 Nov 2026'],
+      ['RNGD ×4, 2026.4.0, measured 10 Nov 2026', 'RNGD ×4, measured 10 Nov 2026'],
     ])
   })
 })
 
 describe('buildSeries: names', () => {
-  // Slice 8 task 4b: the one switch (separator.ts), asked for by Embedding and Rerank alone.
-  it('under "comma" a name is its facts with commas, and the shared-colour sentence one sentence for each colour', () => {
+  // The writing rule (separator.ts): a name is its facts with commas, on every page.
+  it('a name is its facts with commas, and the shared-colour sentence one sentence for each colour', () => {
     const runs = [fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0'), fake('RNGD', 8, '2026.3.0'), fake('RNGD', 2, '2026.4.0')]
-    const names = lineNames(runs, 'run', 'comma')
+    const names = lineNames(runs, 'run')
     expect(names).toEqual(['RNGD ×4, 2026.4.0', 'RNGD ×8, 2026.4.0', 'RNGD ×8, 2026.3.0', 'RNGD ×2, 2026.4.0'])
-    expect(distinctNames(runs, [], 'comma')).toEqual(['RNGD ×4', 'RNGD ×8, 2026.4.0', 'RNGD ×8, 2026.3.0', 'RNGD ×2'])
+    expect(distinctNames(runs, [])).toEqual(['RNGD ×4', 'RNGD ×8, 2026.4.0', 'RNGD ×8, 2026.3.0', 'RNGD ×2'])
     const identities = seriesIdentities(runs)
-    expect(colourNote(runs.map((_, i) => ({ name: names[i] as string, identity: identities[i] as SeriesIdentity })), 'no-batches', 'comma')).toBe(
-      'RNGD ×8, 2026.4.0; RNGD ×8, 2026.3.0; and RNGD ×2, 2026.4.0 are drawn in the same colour. The chart has two shades for each hardware. The read-out names each line.',
+    expect(colourNote(runs.map((_, i) => ({ name: names[i] as string, identity: identities[i] as SeriesIdentity })), 'no-batches')).toBe(
+      'RNGD ×8, 2026.4.0; RNGD ×8, 2026.3.0; and RNGD ×2, 2026.4.0, are drawn in the same colour. The chart has two shades for each hardware. The read-out names each line.',
     )
   })
-  it('names: "RNGD ×4 · 2026.4.0" on the line, "RNGD ×4" short; a layout run names its layout', () => {
+  it('names: "RNGD ×4, 2026.4.0" on the line, "RNGD ×4" short; a layout run names its layout', () => {
     const s = seriesOf(link('the default pair'))
     expect(s.map((x) => [x.name, x.shortName])).toEqual([
-      ['RNGD ×4 · 2026.4.0', 'RNGD ×4'],
-      ['RTX PRO 6000 ×2 · 0.12.0', 'RTX PRO 6000 ×2'],
+      ['RNGD ×4, 2026.4.0', 'RNGD ×4'],
+      ['RTX PRO 6000 ×2, 0.12.0', 'RTX PRO 6000 ×2'],
     ])
     const tp = seriesOfRuns([fake('RNGD', 4, '2026.4.0', 'tp2-dp2'), fake('L40S', 8, '0.12.0')])
     expect(tp.map((x) => [x.name, x.shortName])).toEqual([
-      ['RNGD ×4 tp2-dp2 · 2026.4.0', 'RNGD ×4 tp2-dp2'],
-      ['L40S ×8 · 0.12.0', 'L40S ×8'],
+      ['RNGD ×4 tp2-dp2, 2026.4.0', 'RNGD ×4 tp2-dp2'],
+      ['L40S ×8, 0.12.0', 'L40S ×8'],
     ])
   })
   it('names: "version" names each line and its read-out by version alone (D38)', () => {
@@ -305,7 +308,7 @@ describe('buildSeries: names', () => {
 describe('toParetoSeries', () => {
   it('hands the kit the identity as brand, slot and shade, and each point as [x, y, batch]', () => {
     const [r, g] = toParetoSeries(seriesOf(link('the default pair')))
-    expect(r).toMatchObject({ brand: true, shade: 1, name: 'RNGD ×4 · 2026.4.0', shortName: 'RNGD ×4' })
+    expect(r).toMatchObject({ brand: true, shade: 1, name: 'RNGD ×4, 2026.4.0', shortName: 'RNGD ×4' })
     expect(r?.slot).toBeUndefined()
     expect(g).toMatchObject({ brand: false, slot: 2, shade: 1 })
     expect(r?.points[0]).toEqual([81.411, 54.274, 1])
@@ -341,6 +344,40 @@ describe('swatchColor: the kit’s colour rule at 0.1.0, copied (K1, D24)', () =
       'var(--ui-color-chart-2)',
       'var(--ui-color-chart-3)',
     ])
+  })
+})
+
+describe('names in sentences (the writing rule, separator.ts)', () => {
+  it('closed: a name that holds a comma is closed by one', () => {
+    expect([closed('RNGD ×4'), closed('RNGD ×4, 2026.4.0')]).toEqual(['RNGD ×4', 'RNGD ×4, 2026.4.0,'])
+  })
+  it('subject: two names each closed; of three, the last alone, and a plain list of three not at all', () => {
+    expect(subject(['RNGD ×4', 'H200 ×1'])).toBe('RNGD ×4 and H200 ×1')
+    expect(subject(['RNGD ×4, 2026.4.0', 'H200 ×1'])).toBe('RNGD ×4, 2026.4.0, and H200 ×1')
+    expect(subject(['RNGD ×2', 'RNGD ×4', 'RNGD ×8'])).toBe('RNGD ×2, RNGD ×4 and RNGD ×8')
+    expect(subject(['RNGD ×2, 2026.4.0', 'RNGD ×4', 'RNGD ×8, 2026.4.0'])).toBe('RNGD ×2, 2026.4.0; RNGD ×4; and RNGD ×8, 2026.4.0,')
+  })
+})
+
+describe('chartSaid: the chart’s name for a screen reader, where the kit would run names together', () => {
+  const o = { x: 'TPS / User', y: 'TPS per kW', slo: 20, yScale: 'linear' as const, onChart: false }
+  const none = { callout: { at: 20 }, hideRatio: true, better: 'higher' as const }
+  it('names that hold commas: ";" between two lines, then the batches; on a log scale, said', () => {
+    const s = seriesOfRuns([fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0')]).map((x) => ({ ...x, curve: [{ x: 1, y: 2, conc: 1 }, { x: 2, y: 1, conc: 64 }] }))
+    expect(chartSaid(s, none, o)).toBe('TPS per kW by TPS / User. Lines: RNGD ×4, 2026.4.0; RNGD ×8, 2026.4.0. Points are Batch b1 to b64.')
+    expect(chartSaid(s, none, { ...o, yScale: 'log' })).toContain('TPS per kW is on a log scale. Lines: ')
+    // The multiple the chart shows, by the short names.
+    const other = { ...s[1]!, identity: { brand: false, shade: 1 } as (typeof s)[number]['identity'], shortName: 'H200 ×1, 0.12.0' }
+    expect(chartSaid([s[0]!, other], { ...none, callout: { at: 20, against: other.id, ratio: { 20: 2.04 } }, hideRatio: false }, { ...o, onChart: true })).toMatch(
+      / At 20 TPS per user: 2\.0×, RNGD ×4 over H200 ×1, 0\.12\.0\.$/,
+    )
+  })
+  it('undefined where the kit’s own words can be told apart, and with nothing drawn', () => {
+    const l = link('the default pair')
+    const s = seriesOf(l)
+    expect(chartSaid(s, { ...none, callout: { at: 20, against: s[1]!.id, ratio: { 20: 2 } }, hideRatio: false }, { ...o, onChart: true })).toBeUndefined()
+    expect(chartSaid([], none, o)).toBeUndefined()
+    expect(chartSaid(s.map((x) => ({ ...x, curve: [] })), none, o)).toBeUndefined()
   })
 })
 
@@ -574,20 +611,20 @@ describe('buildSeries with the text-only lines (D69)', () => {
     }
   })
 
-  it('named after its run: "RNGD ×4 · 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image"; "· text only" in the read-out', () => {
+  it('named after its run: "RNGD ×4, 2026.4.0, text only 1024/1024 ≈ 768 text + 280 image"; ", text only" in the read-out', () => {
     const { series } = imageSeries("s4-image's default")
     expect(series.map((x) => x.name)).toEqual([
-      'RNGD ×4 · 2026.4.0',
-      'RTX PRO 6000 ×4 · 0.12.0',
-      'RNGD ×4 · 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image',
-      'RTX PRO 6000 ×4 · 0.12.0 · text only 1024/1024 ≈ 768 text + 276 image',
+      'RNGD ×4, 2026.4.0',
+      'RTX PRO 6000 ×4, 0.12.0',
+      'RNGD ×4, 2026.4.0, text only 1024/1024 ≈ 768 text + 280 image',
+      'RTX PRO 6000 ×4, 0.12.0, text only 1024/1024 ≈ 768 text + 276 image',
     ])
-    expect(series.map((x) => x.shortName)).toEqual(['RNGD ×4', 'RTX PRO 6000 ×4', 'RNGD ×4 · text only', 'RTX PRO 6000 ×4 · text only'])
+    expect(series.map((x) => x.shortName)).toEqual(['RNGD ×4', 'RTX PRO 6000 ×4', 'RNGD ×4, text only', 'RTX PRO 6000 ×4, text only'])
     // Across releases names lines by version (D38), the text-only lines too.
     expect(imageSeries('every release ticked', 'version').series.map((x) => x.name).slice(3)).toEqual([
-      '2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image',
-      '2026.3.0 · text only 1024/1024 ≈ 768 text + 280 image',
-      '2026.2.0 · text only 1024/1024 ≈ 768 text + 280 image',
+      '2026.4.0, text only 1024/1024 ≈ 768 text + 280 image',
+      '2026.3.0, text only 1024/1024 ≈ 768 text + 280 image',
+      '2026.2.0, text only 1024/1024 ≈ 768 text + 280 image',
     ])
   })
 
@@ -601,9 +638,9 @@ describe('buildSeries with the text-only lines (D69)', () => {
       expect(lines[0]?.name).not.toBe(lines[1]?.name)
     }
     expect(imageSeries('max_soft_tokens=1120').series.filter((x) => x.textOnly).map((x) => x.name)).toEqual([
-      'RNGD ×4 · 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image',
-      'RNGD ×4 · 2026.4.0 · max_soft_tokens=1120 · text only 2048/1024 ≈ 768 text + 1120 image',
-      'RTX PRO 6000 ×4 · 0.12.0 · text only 1024/1024 ≈ 768 text + 276 image',
+      'RNGD ×4, 2026.4.0, text only 1024/1024 ≈ 768 text + 280 image',
+      'RNGD ×4, 2026.4.0, max_soft_tokens=1120, text only 2048/1024 ≈ 768 text + 1120 image',
+      'RTX PRO 6000 ×4, 0.12.0, text only 1024/1024 ≈ 768 text + 276 image',
     ])
   })
 
@@ -664,7 +701,7 @@ describe('buildSeries with the text-only lines (D69)', () => {
     // Every release ticked: the older two releases and all three text-only lines are RNGD's second shade.
     const { series } = imageSeries('every release ticked', 'version')
     expect(colourNote(series)).toBe(
-      '2026.3.0, 2026.2.0, 2026.4.0 · text only 1024/1024 ≈ 768 text + 280 image, 2026.3.0 · text only 1024/1024 ≈ 768 text + 280 image and 2026.2.0 · text only 1024/1024 ≈ 768 text + 280 image are drawn in the same colour; the chart has two shades for each hardware. The read-out names each line, and Batches each run.',
+      '2026.3.0; 2026.2.0; 2026.4.0, text only 1024/1024 ≈ 768 text + 280 image; 2026.3.0, text only 1024/1024 ≈ 768 text + 280 image; and 2026.2.0, text only 1024/1024 ≈ 768 text + 280 image, are drawn in the same colour. The chart has two shades for each hardware. The read-out names each line, and Batches each run.',
     )
     // The default pair with its two text-only lines: four colours, none shared.
     expect(colourNote(imageSeries("s4-image's default").series)).toBeUndefined()
@@ -675,9 +712,9 @@ describe('buildSeries with the text-only lines (D69)', () => {
     const { series } = imageSeries('every release ticked', 'version')
     const file = colourNote(series, 'file')
     expect(file).toBe((colourNote(series) as string).replace(' The read-out names each line, and Batches each run.', ''))
-    expect(file).toMatch(/; the chart has two shades for each hardware\.$/)
+    expect(file).toMatch(/\. The chart has two shades for each hardware\.$/)
     const runs = seriesOfRuns([fake('RNGD', 2, '2026.4.0'), fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0')])
-    expect(colourNote(runs, 'file')).toBe('RNGD ×4 · 2026.4.0 and RNGD ×8 · 2026.4.0 are drawn in the same colour; the chart has two shades for each hardware.')
+    expect(colourNote(runs, 'file')).toBe('RNGD ×4, 2026.4.0, and RNGD ×8, 2026.4.0, are drawn in the same colour. The chart has two shades for each hardware.')
     expect(colourNote(seriesOf(link('the default pair')), 'file')).toBeUndefined()
   })
 })

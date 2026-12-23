@@ -21,8 +21,8 @@ function oldDataCell(v: unknown): string {
 const EXPLORER_CELLS: (string | number)[] = [
   '',
   'Batch',
-  'RNGD ×4 · furiosa-llm 2026.4.0',
-  'Batches: Output TPS · tok/s',
+  'RNGD ×4, furiosa-llm 2026.4.0',
+  'Batches: Output TPS, tok/s',
   'a,b',
   'say "hi"',
   'two\nlines',

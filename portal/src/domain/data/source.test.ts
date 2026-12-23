@@ -63,7 +63,7 @@ describe('Data against the source data: every reference address', () => {
         models: count(new Set(c.runs.map((r) => r.model)).size),
         failed: count(sum(c.runs, (r) => r.failed)),
       })
-      const tile = (rs: RunSummary[]) => `${counted(rs.length, 'run', 'runs')} · ${counted(sum(rs, (r) => r.num_points), 'point', 'points')} · CSV`
+      const tile = (rs: RunSummary[]) => `${counted(rs.length, 'run', 'runs')}, ${counted(sum(rs, (r) => r.num_points), 'point', 'points')}`
       const platforms = new Map<string, RunSummary[]>()
       const models = new Map<string, RunSummary[]>()
       for (const r of c.runs) {
@@ -75,7 +75,7 @@ describe('Data against the source data: every reference address', () => {
       same(
         'the platform tiles',
         byKey(platformTiles(c.shown)),
-        [...platforms].map(([k, rs]) => [k, `${hardwareName(rs[0]!.hw)} · ${backendName(rs[0]!.backend)} ${rs[0]!.ver}`, tile(rs)]).sort(),
+        [...platforms].map(([k, rs]) => [k, `${hardwareName(rs[0]!.hw)}, ${backendName(rs[0]!.backend)} ${rs[0]!.ver}`, tile(rs)]).sort(),
       )
       same('the model tiles', byKey(modelTiles(c.shown)), [...models].map(([m, rs]) => [m, m, tile(rs)]).sort())
     })

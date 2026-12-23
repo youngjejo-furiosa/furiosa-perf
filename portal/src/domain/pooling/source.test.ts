@@ -23,6 +23,9 @@ import { poolRates } from './rate'
 import { poolingView, readPooling, resolvePooling } from './state'
 import { poolCaption, poolMethod } from './words'
 
+// A name that holds a comma is closed by one before the sentence goes on (separator.ts).
+const closes = (name: string) => (name.includes(',') ? `${name},` : name)
+
 const SETS = { main: sample.main as unknown as SiteIndex, six: sample.six as unknown as SiteIndex }
 
 describe.each(Object.entries(SETS))('the %s set', (_, index) => {
@@ -147,7 +150,9 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         const lists = groups
           .map((g) => g.map((i) => lines[i]?.shortName as string))
           .map((g) => (g.length > 2 && g.join().split(',').length > g.length ? `${g.slice(0, -1).join('; ')}; and ${g[g.length - 1]}` : `${g.slice(0, -1).join(', ')} and ${g[g.length - 1]}`))
-        if (lists.length) expect(caption.overlap, said).toBe(`${lists[0]} have the same values here, so their lines overlap.${lists.slice(1).map((l) => ` So do ${l}.`).join('')}`)
+        const first = groups[0]?.map((i) => lines[i]?.shortName as string) ?? []
+        const who = first.length === 2 ? first.map(closes).join(' and ') : closes(lists[0]?.split('; and ').at(-1) ?? '') === lists[0]?.split('; and ').at(-1) || !lists[0]?.includes('; and ') ? lists[0] : `${lists[0]},`
+        if (lists.length) expect(caption.overlap, said).toBe(`${who} have the same values here, so their lines overlap.${lists.slice(1).map((l) => ` So do ${l}.`).join('')}`)
         expect((caption.room ?? '').length, said).toBeGreaterThanOrEqual((caption.overlap ?? '').length)
       }
     expect(seen).toBeGreaterThan(0)
@@ -346,8 +351,8 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
               const who = i ? names[i] : undefined
               const server = who ? `On ${who}, the server` : 'The server'
               return [
-                ...(c.kind === 'none' ? [`${who} was not measured here.`] : []),
-                ...(c.kind === 'failed' ? [`${who ? `${who} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),
+                ...(c.kind === 'none' ? [`${closes(who as string)} was not measured here.`] : []),
+                ...(c.kind === 'failed' ? [`${who ? `${closes(who)} failed` : 'Failed'}${c.reason ? `: ${c.reason.replace(/\.$/, '')}` : ''}.`] : []),
                 ...(c.fellTo === undefined ? [] : [`${server} answered ${written(c.fellTo)} of the ${c.sentAt} requests sent each second.`]),
                 ...(c.cutTo === undefined ? [] : [`${server} cut each text to ${c.cutTo} tokens.`]),
               ]
@@ -429,7 +434,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         const said = `${JSON.stringify(at)} ${run.id}`
         expect(first?.batches, said).toEqual(concs)
         expect(first?.lines[0], said).toBe(`${at.model}, ${at.task === 'rerank' ? 'Rerank' : 'Embedding'}, ISL ${len}, ${words}`)
-        if (concs.length) expect(first?.lines[1].endsWith(`, ${concs.length} ${concs.length === 1 ? 'concurrency' : 'concurrencies'}, ${failed || 'none'} failed`), `${said}: ${first?.lines[1]}`).toBe(true)
+        if (concs.length) expect(first?.lines[1].endsWith(`, ${concs.length} ${concs.length === 1 ? 'concurrency' : 'concurrencies'} with ${failed || 'none'} failed`), `${said}: ${first?.lines[1]}`).toBe(true)
         else {
           expect([first?.batch, first?.numbers, first?.details], said).toEqual([undefined, undefined, { id: run.id }])
           count.nothing++

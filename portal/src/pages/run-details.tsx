@@ -11,7 +11,7 @@ export interface RunDetailsViewProps {
   // The id the address asks for, as written.
   id: string | undefined
   state: RunLoadable
-  // Where "← Explorer · model" goes for the run shown.
+  // Where "← model in Explorer" goes for the run shown.
   backHref: (run: RunSummary) => string
   // The shape and batch the address asks for, as written (`scen` and `b`).
   asked?: { shape?: string; batch?: string }
@@ -40,7 +40,7 @@ export function RunDetailsView({
           <Stack gap="sm">
             <div>
               <Link variant="subtle" href={backHref(run)}>
-                ← Explorer · {run.model}
+                ← {run.model} in Explorer
               </Link>
             </div>
             <PageHead title={TITLE} data>

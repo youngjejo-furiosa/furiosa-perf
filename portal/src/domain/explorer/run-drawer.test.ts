@@ -216,11 +216,11 @@ describe('buildRunDrawer: the numbers equal the Batches cells', () => {
   it('per 8-card server, a total is scaled as Batches scales it, and named so (D56)', () => {
     const at = (ctx: MetricContext, label: string) => build(gemmaRngd, 32, ctx).numbers!.rows.find((r) => r.label === label)?.text
     expect(at(CTX, 'Output TPS')).toBeDefined()
-    expect(at(CTX_8, 'Output TPS · per 8-card server')).toBeDefined()
-    expect(at(CTX_8, 'Output TPS · per 8-card server')).not.toBe(at(CTX, 'Output TPS'))
+    expect(at(CTX_8, 'Output TPS per 8-card server')).toBeDefined()
+    expect(at(CTX_8, 'Output TPS per 8-card server')).not.toBe(at(CTX, 'Output TPS'))
     expect(build(gemmaRngd, 32, CTX_8).numbers!.rows.map((r) => r.label)).toEqual([
-      'TPS / User', 'TPS per kW', 'Output TPS / W', 'Output TPS · per 8-card server', 'Total TPS · per 8-card server',
-      'TTFT p50 (s)', 'TTFT p99 (s)', 'TPOT p50 (ms)', 'TPOT p99 (ms)', 'Power (W) · per 8-card server',
+      'TPS / User', 'TPS per kW', 'Output TPS / W', 'Output TPS per 8-card server', 'Total TPS per 8-card server',
+      'TTFT p50 (s)', 'TTFT p99 (s)', 'TPOT p50 (ms)', 'TPOT p99 (ms)', 'Power per 8-card server (W)',
     ])
   })
 })
@@ -263,32 +263,32 @@ describe('buildRunDrawer: the stepper', () => {
 })
 
 describe('buildRunDrawer: the head', () => {
-  it('title: hardware × count, backend and version; then model · task · shape; then kind, measured, batches', () => {
+  it('title: hardware × count, backend and version; then model, task, shape; then kind, measured, batches', () => {
     const d = build(gemmaRngd, 32)
     expect(d.run).toBe(gemmaRngd.run)
-    expect(d.title).toBe('RNGD ×4 · furiosa-llm 2026.4.0')
-    expect(d.lines).toEqual(['gemma-4-31B-it-FP8-block · Text · 1024/1024', 'baseline · measured 3 Nov 2026 03:00 UTC · 9 batches, none failed'])
+    expect(d.title).toBe('RNGD ×4, furiosa-llm 2026.4.0')
+    expect(d.lines).toEqual(['gemma-4-31B-it-FP8-block, Text, 1024/1024', 'baseline, measured 3 Nov 2026 03:00 UTC, 9 batches with none failed'])
   })
 
   it('a layout and a changed server option are in the title', () => {
-    expect(build(changedOption, 32).title).toBe('RNGD ×4 tp2-dp2 · furiosa-llm 2026.4.0 · max-num-seqs=64')
+    expect(build(changedOption, 32).title).toBe('RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0, max-num-seqs=64')
   })
 
   it('an older measurement: the same title, told apart by its measured date and time', () => {
-    expect(build(older, 32).title).toBe('RNGD ×4 · furiosa-llm 2026.4.0')
-    expect(build(older, 32).lines[1]).toBe('baseline · measured 10 Nov 2026 03:00 UTC · 7 batches, none failed')
+    expect(build(older, 32).title).toBe('RNGD ×4, furiosa-llm 2026.4.0')
+    expect(build(older, 32).lines[1]).toBe('baseline, measured 10 Nov 2026 03:00 UTC, 7 batches with none failed')
   })
 
   it('a GPU and its backend; failed batches counted', () => {
     const d = build(failedReason, 64)
-    expect(d.title).toBe('RTX PRO 6000 ×4 · vLLM 0.12.0')
-    expect(d.lines[1]).toBe('baseline · measured 25 Nov 2026 03:00 UTC · 7 batches, 1 failed')
+    expect(d.title).toBe('RTX PRO 6000 ×4, vLLM 0.12.0')
+    expect(d.lines[1]).toBe('baseline, measured 25 Nov 2026 03:00 UTC, 7 batches with 1 failed')
   })
 
   it('a shape that is not the run’s first; one batch; no date', () => {
-    expect(build(legacy, 1).lines).toEqual(['legacy · Text · 128/128', 'baseline · measured 8 Jul 2026 04:53 UTC · 2 batches, 1 failed'])
+    expect(build(legacy, 1).lines).toEqual(['legacy, Text, 128/128', 'baseline, measured 8 Jul 2026 04:53 UTC, 2 batches with 1 failed'])
     const one = buildRunDrawer({ ...madeRun, date: null }, { points: [point(8)], details: {} }, '1024/1024', undefined, CTX)
-    expect(one.lines[1]).toBe('baseline · no date recorded · 1 batch, none failed')
+    expect(one.lines[1]).toBe('baseline, no date recorded, 1 batch with none failed')
   })
 })
 
@@ -308,8 +308,8 @@ describe('buildRunDrawer: the Run details link', () => {
 describe('drawerRunNames', () => {
   it('names each run as the drawer title does when nothing else is needed', () => {
     expect(drawerRunNames([gemmaRngd.run, gemmaRtx.run])).toEqual([
-      'RNGD ×4 · furiosa-llm 2026.4.0',
-      'RTX PRO 6000 ×2 · vLLM 0.12.0',
+      'RNGD ×4, furiosa-llm 2026.4.0',
+      'RTX PRO 6000 ×2, vLLM 0.12.0',
     ])
     expect(drawerRunNames([gemmaRngd.run])[0]).toBe(build(gemmaRngd, 32).title)
     expect(drawerRunNames([changedOption.run])[0]).toBe(build(changedOption, 32).title)
@@ -320,7 +320,7 @@ describe('drawerRunNames', () => {
     if (!newer) throw new Error('no newer s3-picks run')
     const names = drawerRunNames([older.run, newer])
     expect(new Set(names).size).toBe(2)
-    expect(names[0]).toMatch(/^RNGD ×4 · furiosa-llm 2026\.4\.0 · measured 10 Nov 2026/)
-    expect(names[1]).toMatch(/^RNGD ×4 · furiosa-llm 2026\.4\.0 · measured 24 Nov 2026/)
+    expect(names[0]).toMatch(/^RNGD ×4, furiosa-llm 2026\.4\.0, measured 10 Nov 2026/)
+    expect(names[1]).toMatch(/^RNGD ×4, furiosa-llm 2026\.4\.0, measured 24 Nov 2026/)
   })
 })

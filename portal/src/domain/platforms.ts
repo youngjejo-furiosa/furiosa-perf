@@ -53,8 +53,8 @@ export function platformKey(run: { hw: string; backend: string; ver: string }): 
   return `${run.hw}|${run.backend}|${run.ver}`
 }
 
-// A platform named with the shared hardware name (common.js:133, D87): 'RTX PRO 6000 · vLLM 0.12.0'.
+// A platform named with the shared hardware name (common.js:133, D87): 'RTX PRO 6000, vLLM 0.12.0'.
 export function platformLabel(key: string): string {
   const [hw = '', backend = '', ver = ''] = key.split('|')
-  return `${hardwareLabel(hw)} · ${backendLabel(backend)} ${ver}`
+  return `${hardwareLabel(hw)}, ${backendLabel(backend)} ${ver}`
 }

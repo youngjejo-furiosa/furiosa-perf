@@ -37,7 +37,6 @@ import { AXES, type MetricContext, type MetricDef, type MetricId } from '../../d
 import { customEmpty, formulaPatch, paramPatch, parameterRows, type ParameterRow } from '../../domain/custom-y'
 import type { Multiple } from '../../domain/slo'
 import { taskName, TASKS, type TaskId } from '../../domain/scenario'
-import { POOL_SEPARATOR } from '../../domain/separator'
 import { FAMILY_NAME, powerControl, powerFamilies, powerFigures, powerPatch, rackPatch, serverPower, type PowerFamily, type PowerFigures } from '../../domain/server-power'
 import { useHrefFor, useHrefWith, useLeave, useRoute, useSetSettings, type HistoryMode, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, OnePage, PageEmpty, PageFailed, PageLoading, Panel, SidePage } from '../../shell'
@@ -483,7 +482,7 @@ function Resolved({
     // Only runs whose file is in (D45: the drawer shows a run on the chart). A ticked run still on its way is not drawn
     // yet; choosing it would leave the drawer with nothing to show, and the sheet would close (Codex #4, task 11).
     const on = (pooling ? pooling.drawn : (shown?.runs ?? [])).filter((r) => loaded?.has(r.id))
-    const names = drawerRunNames(on, pooling ? POOL_SEPARATOR : 'dot')
+    const names = drawerRunNames(on)
     return on.map((r, i) => ({ id: r.id, label: names[i] ?? r.id, identity: identities.get(r.id) }))
   }, [shown, pooling, loaded, identities])
   // The three basis lines and Batches as shown, read by the chart's head, the table and the files (D74).

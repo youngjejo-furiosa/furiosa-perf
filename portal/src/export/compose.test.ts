@@ -31,21 +31,21 @@ const CURVE = drawing(PICTURE.width, 420, 'curve')
 const RACK = drawing(PICTURE.rackWidth, 260, 'rack')
 
 const LINE2 =
-  'RNGD ×4 · furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2 · vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user. ' +
+  'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×2, vLLM 0.12.0 → 2.0× the tokens per second per kW at 20 tok/s per user. ' +
   'Device counts differ; Output TPS is as measured, not scaled to one count. And a sentence long enough to wrap twice at this width.'
 const TEXT: PictureText = {
-  lines: ['A&B <model> · Text · 1024/1024', LINE2, 'Runs measured 3 Nov and 10 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW'],
+  lines: ['A&B <model>, Text, 1024/1024', LINE2, 'Runs measured 3 Nov and 10 Nov 2026. Data as of 13 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW'],
   parts: [
-    [{ text: 'A&B <model> · Text · 1024/1024', whole: false }],
+    [{ text: 'A&B <model>, Text, 1024/1024', whole: false }],
     [
-      { text: 'RNGD ×4 · furiosa-llm 2026.4.0', whole: true },
+      { text: 'RNGD ×4, furiosa-llm 2026.4.0', whole: true },
       { text: ' vs ', whole: false },
-      { text: 'RTX PRO 6000 ×2 · vLLM 0.12.0', whole: true },
+      { text: 'RTX PRO 6000 ×2, vLLM 0.12.0', whole: true },
       { text: ' → ', whole: false },
       { text: '2.0×', whole: true },
       { text: LINE2.slice(LINE2.indexOf(' the tokens')), whole: false },
     ],
-    [{ text: 'Runs measured 3 Nov and 10 Nov 2026 · data as of 13 Dec 2026 · server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', whole: false }],
+    [{ text: 'Runs measured 3 Nov and 10 Nov 2026. Data as of 13 Dec 2026. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', whole: false }],
   ],
   rack: {
     heading: 'Users per rack at 20 tok/s per user',
@@ -53,7 +53,7 @@ const TEXT: PictureText = {
     empty: undefined,
     note: 'Servers per rack: rack power ÷ 8-card server power, rounded down to whole servers. ≥: the largest batch completed still met the SLO.',
   },
-  notes: ['Paler lines: the same server serving the same text without the image.', 'RNGD ×4 · 2026.3.0 and RNGD ×4 · 2026.2.0 share a colour.'],
+  notes: ['Paler lines: the same server serving the same text without the image.', 'RNGD ×4, 2026.3.0 and RNGD ×4, 2026.2.0 share a colour.'],
 }
 const NO_RACK: PictureText = { ...TEXT, rack: undefined }
 
@@ -155,7 +155,7 @@ describe('composePicture', () => {
     expect(p.svg).toContain('A&amp;B &lt;model&gt;')
     expect(p.svg).not.toContain('A&B <model>')
     const root = parseXml(p.svg)
-    expect(textOf(texts(root)[0] as XmlElement)).toBe('A&B <model> · Text · 1024/1024')
+    expect(textOf(texts(root)[0] as XmlElement)).toBe('A&B <model>, Text, 1024/1024')
     expect(texts(root)[0]?.attrs['font-family']).toBe(STYLE.font)
   })
 
@@ -201,7 +201,7 @@ describe('composePicture', () => {
   })
 
   it('an empty line takes no row, as the page draws none', () => {
-    const t: PictureText = { ...NO_RACK, lines: ['m · Text · 1024/1024', '', 'Run measured 3 Nov 2026'], parts: [[{ text: 'm · Text · 1024/1024', whole: false }], [], [{ text: 'Run measured 3 Nov 2026', whole: false }]], notes: [] }
+    const t: PictureText = { ...NO_RACK, lines: ['m, Text, 1024/1024', '', 'Run measured 3 Nov 2026'], parts: [[{ text: 'm, Text, 1024/1024', whole: false }], [], [{ text: 'Run measured 3 Nov 2026', whole: false }]], notes: [] }
     const root = parseXml(svgOf(t, { curve: CURVE }).svg)
     expect(texts(root).flatMap((e) => (e.attrs['data-line'] ? [e.attrs['data-line']] : []))).toEqual(['1', '3'])
   })

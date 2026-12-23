@@ -8,7 +8,7 @@ export interface ShapePickerProps {
   // The shape shown; none when the run has no shape.
   value: string | undefined
   onChange(shape: string): void
-  // The control's name, on the trigger's label and on the list the kit opens. Explorer: "Shape · ISL / OSL".
+  // The control's name, on the trigger's label and on the list the kit opens. Explorer: "Shape (ISL / OSL)".
   label?: string
 }
 

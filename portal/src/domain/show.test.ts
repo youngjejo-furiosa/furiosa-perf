@@ -77,6 +77,9 @@ describe('showChoices: the Show select (common.js:404-407)', () => {
   })
 })
 
+// The old button's words after the writing rule (separator.ts): "Show all 20 · 10 more" reads "Show all 20, 10 more".
+const inComma = <T extends { text: string } | undefined>(step: T): T => (step ? { ...step, text: step.text.replace(' · ', ', ') } : step)
+
 describe('applyShow and moreStep: the rows shown and the next step (common.js:409-417)', () => {
   it('featured keeps the listed models in ranked order; a number keeps the first N; all keeps all', () => {
     expect(applyShow(ranked(60), 'featured', FEATURED).map((x) => x.model)).toEqual(['m001', 'm003', 'm040'])
@@ -90,20 +93,20 @@ describe('applyShow and moreStep: the rows shown and the next step (common.js:40
     expect(list).toHaveLength(30)
   })
   it('"more" steps to the first of 10, 20, 50 above what is shown and below the total, else to all', () => {
-    expect(moreStep(10, 24, 10)).toEqual({ value: '20', text: 'Show top 20 · 14 more' })
-    expect(moreStep(20, 24, 20)).toEqual({ value: 'all', text: 'Show all 24 · 4 more' })
-    expect(moreStep(10, 120, 10)).toEqual({ value: '20', text: 'Show top 20 · 110 more' })
-    expect(moreStep(20, 120, 20)).toEqual({ value: '50', text: 'Show top 50 · 100 more' })
-    expect(moreStep(50, 120, 50)).toEqual({ value: 'all', text: 'Show all 120 · 70 more' })
+    expect(moreStep(10, 24, 10)).toEqual({ value: '20', text: 'Show top 20, 14 more' })
+    expect(moreStep(20, 24, 20)).toEqual({ value: 'all', text: 'Show all 24, 4 more' })
+    expect(moreStep(10, 120, 10)).toEqual({ value: '20', text: 'Show top 20, 110 more' })
+    expect(moreStep(20, 120, 20)).toEqual({ value: '50', text: 'Show top 50, 100 more' })
+    expect(moreStep(50, 120, 50)).toEqual({ value: 'all', text: 'Show all 120, 70 more' })
     expect(moreStep(24, 24, 'all')).toBeUndefined()
     expect(moreStep(5, 5, 10)).toBeUndefined()
   })
   it('a step equal to the total is not offered: with 50 ranked and 20 shown, "Show all 50", not "Show top 50" (Codex 17)', () => {
-    expect(moreStep(20, 50, 20)).toEqual({ value: 'all', text: 'Show all 50 · 30 more' })
-    expect(moreStep(10, 20, 10)).toEqual({ value: 'all', text: 'Show all 20 · 10 more' })
+    expect(moreStep(20, 50, 20)).toEqual({ value: 'all', text: 'Show all 50, 30 more' })
+    expect(moreStep(10, 20, 10)).toEqual({ value: 'all', text: 'Show all 20, 10 more' })
   })
   it('with 50 shown, Top 50 is not offered again (the step must be above what is shown)', () => {
-    expect(moreStep(50, 51, 50)).toEqual({ value: 'all', text: 'Show all 51 · 1 more' })
+    expect(moreStep(50, 51, 50)).toEqual({ value: 'all', text: 'Show all 51, 1 more' })
   })
   it('no step under Featured (F17): a hand-picked list does not lead to another list, whatever it hides', () => {
     expect(moreStep(5, 24, 'featured')).toBeUndefined()
@@ -121,7 +124,7 @@ describe('applyShow and moreStep: the rows shown and the next step (common.js:40
           const rows = applyShow(ranked(total), show, featured)
           const at = `${total} ${JSON.stringify(featured)} ${asked}`
           expect(rows, at).toEqual(oldList)
-          if (show !== 'featured') expect(moreStep(rows.length, total, show), at).toEqual(oldMore(oldList.length, total, show))
+          if (show !== 'featured') expect(moreStep(rows.length, total, show), at).toEqual(inComma(oldMore(oldList.length, total, show)))
           n++
         }
     expect(n).toBe(8 * 3 * 6)
@@ -158,7 +161,7 @@ describe('Models and Show (F17): two questions, two controls', () => {
 describe('stepOf: the one button the list or its empty line draws (F17; Codex #14)', () => {
   it('under Top N and All, the "more" step as before', () => {
     expect(stepOf(10, 24, 10)).toEqual(moreStep(10, 24, 10))
-    expect(stepOf(50, 120, 50)).toEqual({ value: 'all', text: 'Show all 120 · 70 more' })
+    expect(stepOf(50, 120, 50)).toEqual({ value: 'all', text: 'Show all 120, 70 more' })
     expect(stepOf(24, 24, 'all')).toBeUndefined()
   })
   it('under Featured with featured rows shown: no button, however many are hidden', () => {

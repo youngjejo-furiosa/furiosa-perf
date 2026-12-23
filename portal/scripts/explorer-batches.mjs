@@ -81,9 +81,9 @@ export const SWATCH_HASHES = [
 ]
 const CASES = /** @type {const} */ ([
   ['default-pair-slo-20', '#explorer', undefined],
-  ['x-order-slo-81-4', '#explorer?counts=hand&rn=8&gn=2&slo=81.4', 'SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8 · RTX PRO 6000 ×2 between b1 and b2'],
-  ['exact-hit-slo-20', '#explorer?model=explorer-slo-edges', 'SLO 20 tok/s per user: RNGD ×4 at b8 · RTX PRO 6000 ×2 has one batch only'],
-  ['slo-unreached-500', '#explorer?slo=500', 'SLO 500 tok/s per user: RNGD ×4 below it at every batch · RTX PRO 6000 ×2 below it at every batch'],
+  ['x-order-slo-81-4', '#explorer?counts=hand&rn=8&gn=2&slo=81.4', 'SLO 81.4 tok/s per user: RNGD ×8 between b4 and b8; RTX PRO 6000 ×2 between b1 and b2'],
+  ['exact-hit-slo-20', '#explorer?model=explorer-slo-edges', 'SLO 20 tok/s per user: RNGD ×4 at b8; RTX PRO 6000 ×2 has one batch only'],
+  ['slo-unreached-500', '#explorer?slo=500', 'SLO 500 tok/s per user: RNGD ×4 below it at every batch; RTX PRO 6000 ×2 below it at every batch'],
 ])
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -261,7 +261,7 @@ const card = (page) => page.locator('table[aria-label^="Batches"]').locator('xpa
 /** The table's metric, the follow line, the selected rows, the address. @param {Page} page */
 async function state(page) {
   return page.evaluate(() => ({
-    table: document.querySelector('table[aria-label^="Batches"]')?.getAttribute('aria-label')?.replace('Batches · ', ''),
+    table: document.querySelector('table[aria-label^="Batches"]')?.getAttribute('aria-label')?.replace('Batches for ', ''),
     follows: (document.body.textContent ?? '').includes('Follows the chart’s Y axis until you pick a metric.'),
     selected: [...document.querySelectorAll('table[aria-label^="Batches"] tbody tr[aria-selected="true"]')].map((tr) => Number(/** @type {HTMLElement} */ (tr).dataset.batch)),
     hash: location.hash,
@@ -293,13 +293,13 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
   const page = await context.newPage()
   const errors = /** @type {string[]} */ ([])
   page.on('pageerror', (e) => errors.push(e.message))
-  const metricGroup = () => page.getByRole('radiogroup', { name: 'Metric' })
+  const metricGroup = () => page.getByRole('radiogroup', { name: 'Batches metric' })
 
   // chips
   await openBatches(page, base + '#explorer')
   const before = await state(page)
   await metricGroup().getByRole('radio', { name: 'Output TPS' }).click()
-  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches · Output TPS"]'))
+  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches for Output TPS"]'))
   const afterChip = await state(page)
   verdict('a chip changes the table and writes table=out (replacing), not the chart', afterChip.table === 'Output TPS' && /table=out/.test(afterChip.hash) &&
     afterChip.history === before.history && afterChip.facts === before.facts && !afterChip.follows, { before: { ...before, facts: before.facts.length }, after: { ...afterChip, facts: afterChip.facts.length } })
@@ -315,7 +315,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
     if (box) await page.screenshot({ path: join(shots, 'more-menu-open-1440.png'), clip: { x: box.x, y: Math.max(0, box.y), width: box.width, height: Math.min(box.height, 900 - Math.max(0, box.y)) } })
   }
   await page.getByRole('menuitemradio', { name: 'TTFT p99' }).click()
-  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches · TTFT p99"]'))
+  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches for TTFT p99"]'))
   // Read the button's fill away from the pointer and after the kit's colour transition.
   await page.mouse.move(5, 5)
   await page.waitForTimeout(500)
@@ -339,7 +339,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
   // The Y select sits below the column's fold at 900 px: a click that scrolls the column would close its list (the kit
   // closes a list whose trigger a scroll moves), so it is scrolled into view first.
   const pickY = async (/** @type {string} */ name) => {
-    const y = page.getByRole('combobox', { name: 'Y axis · metric' })
+    const y = page.getByRole('combobox', { name: 'Metric' })
     await y.scrollIntoViewIfNeeded()
     await y.click()
     await page.getByRole('option', { name, exact: true }).click()
@@ -348,10 +348,10 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
   await openBatches(page, base + '#explorer')
   const fresh = await state(page)
   await pickY('Output TPS')
-  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches · Output TPS"]'))
+  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches for Output TPS"]'))
   const followed = await state(page)
   await metricGroup().getByRole('radio', { name: 'TPOT p50' }).click()
-  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches · TPOT p50"]'))
+  await page.waitForFunction(() => document.querySelector('table[aria-label="Batches for TPOT p50"]'))
   await pickY('Power')
   await page.waitForTimeout(200)
   const stayed = await state(page)
@@ -432,7 +432,7 @@ async function partTwo({ browser, base, dev, verdict, shots }) {
         await page.locator('.batches-more').click()
         await page.getByRole('menuitemradio', { name: m.label, exact: true }).click()
       }
-      await page.waitForFunction((l) => document.querySelector(`table[aria-label="Batches · ${l}"]`), m.label)
+      await page.waitForFunction((l) => document.querySelector(`table[aria-label="Batches for ${l}"]`), m.label)
       const shown = await page.evaluate((c) => [...document.querySelectorAll(`tr[data-batch="${c}"] td.batches-num`)].map((td) => td.textContent), conc)
       const row = lines.find((l) => { const name = l.split('\t')[0] ?? ''; return name === m.label || name === `${m.label} (${m.unit})` })?.split('\t').slice(1) ?? []
       const asShown = row.map((v) => (v === 'failed' ? 'failed' : v === '' ? '—' : formatNumber(Number(v))))
@@ -660,8 +660,8 @@ async function partThree({ browser, base, verdict, shots }) {
     await openBatches(page, base + CUSTOM)
     const m = await batchesLayout(page)
     const before = await state(page)
-    await page.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'Output TPS', exact: true }).click()
-    await page.waitForFunction(() => document.querySelector('table[aria-label="Batches · Output TPS"]'))
+    await page.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { name: 'Output TPS', exact: true }).click()
+    await page.waitForFunction(() => document.querySelector('table[aria-label="Batches for Output TPS"]'))
     const after = await state(page)
     await page.locator('.batches-more').click()
     await page.getByRole('menuitemradio', { name: 'Tokens per dollar', exact: true }).click()
@@ -684,7 +684,7 @@ async function partThree({ browser, base, verdict, shots }) {
       return { page: document.documentElement.scrollWidth, scrolls: v ? v.scrollWidth > v.clientWidth + 1 : null, box: v ? [v.clientWidth, v.scrollWidth] : null }
     })
     const before = await state(narrow)
-    const group = narrow.getByRole('radiogroup', { name: 'Metric' })
+    const group = narrow.getByRole('radiogroup', { name: 'Batches metric' })
     await group.getByRole('radio', { checked: true }).focus()
     // Reached as a keyboard reader does: from the stop before it.
     await narrow.keyboard.press('Shift+Tab')
@@ -699,7 +699,7 @@ async function partThree({ browser, base, verdict, shots }) {
       stops.push(await where())
     }
     await narrow.keyboard.press('Enter')
-    await narrow.waitForFunction(() => document.querySelector('table[aria-label="Batches · Power"]'), null, { timeout: 5000 }).catch(() => {})
+    await narrow.waitForFunction(() => document.querySelector('table[aria-label="Batches for Power"]'), null, { timeout: 5000 }).catch(() => {})
     const picked = await state(narrow)
     await narrow.keyboard.press('Tab')
     await narrow.waitForTimeout(80)
@@ -732,7 +732,7 @@ async function partThree({ browser, base, verdict, shots }) {
     const wide = await context.newPage()
     await openBatches(wide, base + '#explorer')
     await card(wide).scrollIntoViewIfNeeded()
-    await wide.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).focus()
+    await wide.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { checked: true }).focus()
     await wide.keyboard.press('Shift+Tab')
     await wide.keyboard.press('Tab')
     const stops = [await focusedChip(wide)]
@@ -749,7 +749,7 @@ async function partThree({ browser, base, verdict, shots }) {
       const sharp = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 3 })
       await openBatches(sharp, base + '#explorer')
       await card(sharp).scrollIntoViewIfNeeded()
-      await sharp.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { checked: true }).focus()
+      await sharp.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { checked: true }).focus()
       await sharp.keyboard.press('Shift+Tab')
       await sharp.keyboard.press('Tab')
       await sharp.waitForTimeout(300)
@@ -793,7 +793,7 @@ async function partThree({ browser, base, verdict, shots }) {
     const loading = await standIn(p)
     const before = await state(p)
     // A chip picked while the files load: the table opens on it.
-    await p.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TTFT p50', exact: true }).click({ timeout: 3000 }).catch(() => {})
+    await p.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { name: 'TTFT p50', exact: true }).click({ timeout: 3000 }).catch(() => {})
     await p.waitForFunction(() => /[?&]table=ttft50/.test(location.hash), null, { timeout: 5000 }).catch(() => {})
     const picked = await state(p)
     const stillLoading = await standIn(p)
@@ -802,7 +802,7 @@ async function partThree({ browser, base, verdict, shots }) {
     await p.evaluate(() => { /** @type {any} */ (window).__chip = document.activeElement })
     hold = false
     for (const go of held.splice(0)) go()
-    await p.waitForSelector('table[aria-label="Batches · TTFT p50"]', { timeout: 15000 }).catch(() => {})
+    await p.waitForSelector('table[aria-label="Batches for TTFT p50"]', { timeout: 15000 }).catch(() => {})
     const drawn = await standIn(p)
     const focus = await p.evaluate(() => {
       const chip = /** @type {any} */ (window).__chip
@@ -828,7 +828,7 @@ async function partThree({ browser, base, verdict, shots }) {
     await p.goto(base + '#explorer')
     await p.waitForFunction(() => [...document.querySelectorAll('[data-slot="card"] h2')].some((h) => h.textContent === 'Batches'), null, { timeout: 15000 })
     await p.waitForTimeout(300)
-    await p.getByRole('radiogroup', { name: 'Metric' }).getByRole('radio', { name: 'TTFT p50', exact: true }).focus()
+    await p.getByRole('radiogroup', { name: 'Batches metric' }).getByRole('radio', { name: 'TTFT p50', exact: true }).focus()
     await p.evaluate(() => { /** @type {any} */ (window).__chip = document.activeElement })
     for (const r of held.splice(0)) await r.fulfill({ status: 503, body: 'down' }).catch(() => {})
     await p.waitForFunction(() => /HTTP 503/.test(document.querySelector('main')?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {})

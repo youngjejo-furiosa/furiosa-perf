@@ -69,7 +69,7 @@ export function moreStep(shown: number, total: number, show: Show): { value: str
   const next = SHOW_STEPS.find((n) => n > shown && n < total)
   return {
     value: next === undefined ? 'all' : String(next),
-    text: `Show ${next === undefined ? `all ${total}` : `top ${next}`} · ${total - shown} more`,
+    text: `Show ${next === undefined ? `all ${total}` : `top ${next}`}, ${total - shown} more`,
   }
 }
 

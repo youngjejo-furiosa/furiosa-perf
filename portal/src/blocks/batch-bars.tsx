@@ -3,10 +3,10 @@
 //   - A level-3 heading with the model, and its comparison line under it (Codex #21: the old heading's whole line).
 //   - The kit BarChart with the series given, one group per batch in numeric order; a batch a series did not measure
 //     is a null point, left empty. On RNGD vs GPU: RNGD the brand series (red), the GPU the second (the first grey).
-//     Each group's label carries its multiple ("b64 · 2.47× faster", question 10) until K13. The chart's own legend
+//     Each group's label carries its multiple ("b64 (2.47× faster)", question 10) until K13. The chart's own legend
 //     is the body's key (question 11).
 //     Values are written in the old page's format (formatNumber, common.js:258; Codex #7), not the kit's default.
-//   - The per-batch line ("Per batch: b1 · 2.47× faster; b4; …"), under the chart only when the chart does not draw
+//   - The per-batch line ("Per batch: b1 (2.47× faster); b4; …"), under the chart only when the chart does not draw
 //     every label in full: the kit thins the labels at a narrow width and cuts a long one short (Codex #5, #6;
 //     portal-orch: desktop first, the multiples move to a sentence there). Up to kit 0.1.2 a chart of one batch named
 //     its bars by series, so the line named the batch; 0.1.3 draws it grouped, the batch under its bars.
@@ -19,11 +19,11 @@
 //     the kit draws no legend for it, so its name goes where the legend would be, and the chart is that row shorter: the
 //     plot keeps its place and the bars their name.
 //   - "No measured batches." in place of the chart when no batch has a reading.
-import { BarChart, Heading } from '@furiosa-ai/ui-kit/components'
-import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
+import { BarChart, Heading, type BarChartReading } from '@furiosa-ai/ui-kit/components'
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { formatNumber } from '../domain/format'
 import { swatchColor } from '../domain/explorer/series'
-import { labelsInFull, type BatchChartGroup, type BatchChartInput } from '../domain/batch-chart'
+import { batchesSaid, labelsInFull, type BatchChartGroup, type BatchChartInput } from '../domain/batch-chart'
 import './batch-bars.css'
 
 export interface BatchBarsChartProps {
@@ -40,6 +40,7 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
   const labels = bars.groups.map((g) => g.label)
   const key = labels.join('\n')
   const alone = bars.keepLegend && bars.series.length === 1 ? bars.series[0] : undefined
+  const said = useMemo(() => batchesSaid(bars, formatNumber), [bars])
   const room = useRef<HTMLSpanElement>(null)
   const [height, setHeight] = useState<number>()
   useLayoutEffect(() => {
@@ -101,13 +102,14 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
             </div>
           )}
           <div ref={host}>
-            {/* ui-kit-gap: a note per group (K13): each batch's multiple is written into its category label ("b64 ·
-                2.47× faster", question 10), until the kit can put a figure over a group. */}
+            {/* ui-kit-gap: a note per group (K13): each batch's multiple is written into its category label ("b64
+                (2.47× faster)", question 10), until the kit can put a figure over a group. */}
             <BarChart
               series={bars.series}
               category={{ title: bars.categoryTitle, order: labels }}
               value={{ title: bars.valueTitle }}
               formatValue={formatNumber}
+              {...(said ? { 'aria-label': said.chart, labels: { announce: (r: BarChartReading) => said.reading(String(r.x), r.rows) } } : {})}
               height={alone && height}
             />
           </div>

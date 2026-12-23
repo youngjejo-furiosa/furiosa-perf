@@ -47,7 +47,7 @@ describe('the page\'s words are the old page\'s, word for word', () => {
   })
   it('the words of a tile\'s build (D120; the plan\'s Codex review, #17): its line while busy, what is heard, the failure', () => {
     expect(DATA_WORDS.preparing).toBe('Preparing…')
-    expect(preparingStatus('RNGD · furiosa-llm 2026.4.0')).toBe('Preparing the CSV of RNGD · furiosa-llm 2026.4.0…')
+    expect(preparingStatus('RNGD, furiosa-llm 2026.4.0')).toBe('Preparing the CSV of RNGD, furiosa-llm 2026.4.0…')
     expect(savedStatus('furiosa-perf_bge-m3.csv')).toBe('Saved furiosa-perf_bge-m3.csv.')
     expect(buildFailed('run-b: HTTP 503')).toBe('Could not build the CSV: run-b: HTTP 503')
   })
@@ -77,7 +77,7 @@ describe('totals (D113)', () => {
 })
 
 describe('platform tiles (D115; data.js:43-47)', () => {
-  it('key hw|backend|ver, shared hardware name, "N runs · P points · CSV"; family, hardware, newest version', async () => {
+  it('key hw|backend|ver, shared hardware name, "N runs, P points"; family, hardware, newest version', async () => {
     const rows = [
       run('a', { hw: 'RTX-PRO-6000', backend: 'vllm', ver: '0.12.0', num_points: 10 }),
       run('b', { hw: 'RNGD', ver: '2026.3.0', num_points: 1500 }),
@@ -88,11 +88,11 @@ describe('platform tiles (D115; data.js:43-47)', () => {
     ]
     const tiles = platformTiles(rows)
     expect(tileFacts(tiles)).toEqual([
-      ['RNGD|furiosa-llm|2026.4.0', 'RNGD · furiosa-llm 2026.4.0', '2 runs · 5 points · CSV'],
-      ['RNGD|furiosa-llm|2026.3.0', 'RNGD · furiosa-llm 2026.3.0', '1 run · 1,500 points · CSV'],
-      ['H200|vllm|0.11.0', 'H200 · vLLM 0.11.0', '1 run · 1 point · CSV'],
-      ['RTX-PRO-6000|vllm|0.12.0', 'RTX PRO 6000 · vLLM 0.12.0', '1 run · 10 points · CSV'],
-      ['MI300X|vllm|0.12.0', 'MI300X · vLLM 0.12.0', '1 run · 1 point · CSV'],
+      ['RNGD|furiosa-llm|2026.4.0', 'RNGD, furiosa-llm 2026.4.0', '2 runs, 5 points'],
+      ['RNGD|furiosa-llm|2026.3.0', 'RNGD, furiosa-llm 2026.3.0', '1 run, 1,500 points'],
+      ['H200|vllm|0.11.0', 'H200, vLLM 0.11.0', '1 run, 1 point'],
+      ['RTX-PRO-6000|vllm|0.12.0', 'RTX PRO 6000, vLLM 0.12.0', '1 run, 10 points'],
+      ['MI300X|vllm|0.12.0', 'MI300X, vLLM 0.12.0', '1 run, 1 point'],
     ])
     expect(tiles.map((t) => t.kind)).toEqual(Array(5).fill('platform'))
     expect(tiles[0]!.runIds).toEqual(['c', 'd'])
@@ -116,8 +116,8 @@ describe('platform tiles (D115; data.js:43-47)', () => {
   it('two hardware values with one shared name: two tiles, both named RNGD (D111; the risk in the plan\'s section 7)', () => {
     const tiles = platformTiles([run('a', { hw: 'RNGD' }), run('b', { hw: 'RNGD-S' })])
     expect(tiles.map((t) => [t.key, t.name])).toEqual([
-      ['RNGD|furiosa-llm|2026.4.0', 'RNGD · furiosa-llm 2026.4.0'],
-      ['RNGD-S|furiosa-llm|2026.4.0', 'RNGD · furiosa-llm 2026.4.0'],
+      ['RNGD|furiosa-llm|2026.4.0', 'RNGD, furiosa-llm 2026.4.0'],
+      ['RNGD-S|furiosa-llm|2026.4.0', 'RNGD, furiosa-llm 2026.4.0'],
     ])
   })
   it('no rows: no tile', () => {
@@ -128,16 +128,16 @@ describe('platform tiles (D115; data.js:43-47)', () => {
 
 describe('tile lines: correct plurals (D115, D125 (5); portal-orch\'s call after tasks 3-4)', () => {
   it('"1 run" and "1 point" for one, "runs" and "points" otherwise, 0 included', () => {
-    expect(tileLine([run('a', { num_points: 1 })])).toBe('1 run · 1 point · CSV')
-    expect(tileLine([run('a', { num_points: 0 })])).toBe('1 run · 0 points · CSV')
-    expect(tileLine([run('a', { num_points: 1 }), run('b', { num_points: 0 })])).toBe('2 runs · 1 point · CSV')
-    expect(tileLine([run('a', { num_points: 1000 }), run('b', { num_points: 1 })])).toBe('2 runs · 1,001 points · CSV')
+    expect(tileLine([run('a', { num_points: 1 })])).toBe('1 run, 1 point')
+    expect(tileLine([run('a', { num_points: 0 })])).toBe('1 run, 0 points')
+    expect(tileLine([run('a', { num_points: 1 }), run('b', { num_points: 0 })])).toBe('2 runs, 1 point')
+    expect(tileLine([run('a', { num_points: 1000 }), run('b', { num_points: 1 })])).toBe('2 runs, 1,001 points')
   })
   // Slice 7 task 9, Codex code review #4: from 1,000 runs a tile writes its run count with a separator, as its points and
   // the four totals; the old page wrote the run count bare. A listed difference ("tile runs separator").
   it('a tile\'s run count with a thousands separator from 1,000, as its points (the old page wrote it bare)', async () => {
     const many = Array.from({ length: 1000 }, (_, i) => run(`r${String(i).padStart(4, '0')}`, { model: 'big', model_id: 'org/big', num_points: 56 }))
-    expect(modelTiles(many)[0]!.line).toBe('1,000 runs · 56,000 points · CSV')
+    expect(modelTiles(many)[0]!.line).toBe('1,000 runs, 56,000 points')
     const old = oldTiles(await oldPage(many), 'model')
     expect(old[0]![2]).toBe('1000 runs · 56,000 points · CSV')
   })
@@ -159,9 +159,9 @@ describe('model tiles (D115; data.js:48-50)', () => {
     ]
     const tiles = modelTiles(rows)
     expect(tileFacts(tiles)).toEqual([
-      ['_x', '_x', '1 run · 1 point · CSV'],
-      ['alpha', 'alpha', '1 run · 1 point · CSV'],
-      ['Zulu', 'Zulu', '2 runs · 7 points · CSV'],
+      ['_x', '_x', '1 run, 1 point'],
+      ['alpha', 'alpha', '1 run, 1 point'],
+      ['Zulu', 'Zulu', '2 runs, 7 points'],
     ])
     expect(tiles[2]!.runIds).toEqual(['1', '3'])
     expect(tileFacts(tiles)).toEqual(oldTiles(await oldPage(rows), 'model').map(([k, n, l]) => [k, n, renameTileLine(l!)]))

@@ -14,15 +14,15 @@ import { backendLabel, hwName } from './platforms'
 // How one run was measured: the rules of Run details, kept apart from the drawing so tests and the comparison with
 // the old viewer check them. Every rule follows run.js:39-86.
 
-// '<hardware> ×n[ layout] · <backend> <version> · <kind> · <task>[ · variant] · measured <YYYY-MM-DD HH:MM> UTC'
+// '<hardware> ×n[ layout], <backend> <version>, <kind>, <task>[, variant], measured <YYYY-MM-DD HH:MM> UTC'
 // (run.js:84-85). A run with no date reads 'measured  UTC', as in the old viewer.
 export function runLine(run: RunSummary): string {
   return (
     `${hwName(run.hw)} ×${run.n}` +
     (run.layout ? ` ${run.layout}` : '') +
-    ` · ${backendLabel(run.backend)} ${run.ver} · ${run.kind} · ${run.task}` +
-    (run.variant ? ` · ${run.variant}` : '') +
-    ` · measured ${(run.date || '').replace('T', ' ').slice(0, 16)} UTC`
+    `, ${backendLabel(run.backend)} ${run.ver}, ${run.kind}, ${run.task}` +
+    (run.variant ? `, ${run.variant}` : '') +
+    `, measured ${(run.date || '').replace('T', ' ').slice(0, 16)} UTC`
   )
 }
 
@@ -51,15 +51,19 @@ export function explorerLink(run: RunSummary, asked: string | undefined): Record
 export interface ShapeChoice {
   key: string
   label: string
-  kind: 'ISL / OSL' | 'ISL · request'
+  kind: ShapeKind
 }
+export type ShapeKind = 'ISL / OSL' | 'ISL, texts per request' | 'ISL, documents per query'
+export const shapeKind = (task: string): ShapeKind => (task === 'rerank' ? 'ISL, documents per query' : task === 'embedding' ? 'ISL, texts per request' : 'ISL / OSL')
+// The label of a shape select: "Shape (ISL / OSL)".
+export const shapeControlLabel = (task: string): string => `Shape (${shapeKind(task)})`
 
 // Shapes as a reader picks them, in the order given: Run details lists a run's shapes, Explorer a model's.
 export function shapeChoices(keys: readonly string[], task: string): ShapeChoice[] {
   return keys.map((key) => ({
     key,
     label: shapeLabel(key, task),
-    kind: parseShape(key).batch ? 'ISL · request' : 'ISL / OSL',
+    kind: parseShape(key).batch ? shapeKind(task) : 'ISL / OSL',
   }))
 }
 
@@ -173,7 +177,7 @@ export function buildRunMethod(run: RunSummary, loaded: LoadedRun, asked: { shap
 
 // The muted line above the picked batch's command (run.js:71). The shape is written as the address has it.
 export function pickedCaption(model: RunMethodModel): string | null {
-  return model.picked ? `Full command of b${model.picked.conc} · ${model.shape} — click a batch below to switch` : null
+  return model.picked ? `Full command of b${model.picked.conc} for ${model.shape}. Click a batch below to switch.` : null
 }
 
 // The warnings of the Benchmark panel, worded as built (run.js:72-73).
@@ -205,7 +209,7 @@ export type DrawerStep = 'batch' | 'concurrency'
 const STEPS: Readonly<Record<DrawerStep, string>> = { batch: 'batches', concurrency: 'concurrencies' }
 export interface BatchMethod {
   command: { conc: string; command: string } | null
-  caption: string | null // "Full command of b32 · 1024/1024"
+  caption: string | null // "Full command of b32 for 1024/1024"
   missing: string | null // "No command was recorded for b64."
   notes: string[]
 }
@@ -218,7 +222,7 @@ export function batchMethod(model: RunMethodModel, conc: string | undefined, ste
     notes.push(`${model.missingCommands} of ${model.batches.length} ${STEPS[step]} have no recorded command.`)
   return {
     command,
-    caption: command ? `Full command of b${command.conc}${step === 'batch' ? ` · ${model.shape}` : ''}` : null,
+    caption: command ? `Full command of b${command.conc}${step === 'batch' ? ` for ${model.shape}` : ''}` : null,
     missing: conc !== undefined && !command ? `No command was recorded for b${conc}.` : null,
     notes,
   }

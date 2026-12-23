@@ -119,11 +119,11 @@ export function renameHardwareCell(cell: string, hw: string): string {
   if (!cell.startsWith(`${hw} ×`)) throw new Error(`the Hardware cell "${cell}" does not start with ${hw}`)
   return hardwareLabel(hw) + cell.slice(hw.length)
 }
-// "RTX-PRO-6000 · vLLM 0.12.0" for the key "RTX-PRO-6000|vllm|0.12.0".
+// The old "RTX-PRO-6000 · vLLM 0.12.0", for the key "RTX-PRO-6000|vllm|0.12.0".
 export function renamePlatformName(name: string, key: string): string {
   const [hw = '', backend = '', ver = ''] = key.split('|')
   if (name !== `${hw} · ${backendLabel(backend)} ${ver}`) throw new Error(`the platform name "${name}" is not the old one of ${key}`)
-  return `${hardwareLabel(hw)} · ${backendLabel(backend)} ${ver}`
+  return `${hardwareLabel(hw)}, ${backendLabel(backend)} ${ver}`
 }
 export const renameTaskCell = (cell: string) => taskName(cell)
 // Feedback round 1 task 11 (portal-orch's call, 17 Dec; listed as 'Run tab wording'): a tile tab's line says its runs
@@ -132,7 +132,12 @@ export function renamePanelLine(line: string): string {
   if (line.split(' shown below').length !== 2) throw new Error(`the line "${line}" does not say "shown below" once`)
   return line.replace(' shown below', ' on the Run tab')
 }
-export const renameTileLine = (line: string) => line.replace(/^1 runs · /, '1 run · ').replace(/ · 1 points · /, ' · 1 point · ')
+// "81 runs · 999 points · CSV" as the page writes it since the writing rule (separator.ts): "81 runs, 999 points".
+export function renameTileLine(line: string): string {
+  const m = /^([\d,]+) runs · ([\d,]+) points · CSV$/.exec(line)
+  if (!m) throw new Error(`the tile's line "${line}" is not the old one`)
+  return `${m[1]} ${m[1] === '1' ? 'run' : 'runs'}, ${m[2]} ${m[2] === '1' ? 'point' : 'points'}`
+}
 
 // Task 4: a CSV as the data form writes it, read back into cells (RFC 4180 with LF line ends; a CR is a cell's own
 // character), each cell's text and whether it was quoted. For the real-runs check and the writer's round trips.

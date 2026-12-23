@@ -30,13 +30,14 @@ const file = (...ps: P[]): LoadedRun => ({
     })
   }),
 })
-const grid = (files: Record<string, LoadedRun>, settings: Record<string, string> = {}, task = 'embedding') => {
+const grid = (files: Record<string, LoadedRun>, settings: Record<string, string> = {}, task = 'embedding', more: (shapes: string[]) => RunSummary[] = () => []) => {
   const shapes = [...new Set(Object.values(files).flatMap((f) => f.points.map((p) => `${p.isl}/0#${p.batch}`)))]
   const all = [
     run('r4', 'RNGD', 4, '2026.5.0', task, shapes),
     run('r8', 'RNGD', 8, '2026.5.0', task, shapes),
     run('h100', 'H100-80GB-HBM3', 1, '0.12.0', task, shapes),
     run('rtx', 'RTX-PRO-6000', 1, '0.12.0', task, shapes),
+    ...more(shapes),
   ].filter((r) => files[r.id])
   const loaded = new Map(Object.entries(files))
   const s = resolvePooling({ generated: '', runs: all } as SiteIndex, readPooling({ task, view: 'runs', on: all.map((r) => r.id).join('~'), ...settings }))
@@ -299,5 +300,17 @@ describe('cellTip', () => {
       'ISL 512, b40, 1 text / request. RNGD ×4 failed: Timed out. RTX PRO 6000 ×1: Total TPS 20,480, RPS 40, E2EL p50 (s) 0.400, E2EL p99 (s) 0.800, Run duration (s) 30.',
     )
     expect(cellTip(v, loaded, { len: 512, conc: 1 })).toBeUndefined()
+  })
+})
+
+describe('a dated name in the tooltip (the writing rule, separator.ts)', () => {
+  it('is closed by its comma before "was not measured here" and "failed"', () => {
+    const again = (shapes: string[]) => [{ ...run('rtxb', 'RTX-PRO-6000', 1, '0.12.0', 'embedding', shapes), date: '2026-12-01T03:00:00+00:00' }]
+    const notes = (b: LoadedRun, conc: number) => {
+      const t = grid({ r4: file({ conc: 1 }, { conc: 2 }), rtx: file({ conc: 1 }), rtxb: b }, {}, 'embedding', again)
+      return cellTip(t.v, t.loaded, { len: 512, conc })?.notes
+    }
+    expect(notes(file({ conc: 1 }), 2)).toEqual(['RTX PRO 6000 ×1, measured 1 Dec 2026, was not measured here.'])
+    expect(notes(file({ conc: 1 }, { conc: 2, ok: false, why: 'timed out' }), 2)).toEqual(['RTX PRO 6000 ×1, measured 1 Dec 2026, failed: timed out.'])
   })
 })

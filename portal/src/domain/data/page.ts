@@ -87,7 +87,7 @@ export interface Tile {
   /** The raw key the tile's file is built from: platformKey for a platform, the short model for a model. */
   key: string
   name: string
-  /** "81 runs · 999 points · CSV"; one run reads "1 run" and one point "1 point" (D115, D125 (5); the old page said "1 runs", "1 points"). */
+  /** "81 runs, 999 points"; one run reads "1 run" and one point "1 point" (D115, D125 (5); the old page said "1 runs", "1 points"). */
   line: string
   /** The tile's runs among those given, in index order: the points CSV's order. */
   runIds: readonly string[]
@@ -95,7 +95,7 @@ export interface Tile {
 // A count and its noun, singular for one (portal-orch's call after tasks 3-4: correct plurals in every count).
 const counted = (n: number, one: string, many: string) => `${countText(n)} ${n === 1 ? one : many}`
 export function tileLine(runs: readonly RunSummary[]): string {
-  return `${counted(runs.length, 'run', 'runs')} · ${counted(sum(runs, (r) => r.num_points), 'point', 'points')} · CSV`
+  return `${counted(runs.length, 'run', 'runs')}, ${counted(sum(runs, (r) => r.num_points), 'point', 'points')}`
 }
 
 // One tile per key, the keys first met in the table's order, then sorted (a stable sort, so ties keep that order).

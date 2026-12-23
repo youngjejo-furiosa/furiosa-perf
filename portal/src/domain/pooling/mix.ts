@@ -3,9 +3,8 @@
 // duration draw both and say which was sent how. No multiple is between the two. A run whose rate isn't recorded makes
 // no mix by itself; on a mixed chart it is drawn, and gets no multiple. Read from each point's own record (rate.ts).
 import type { LoadedRun, RunSummary } from '../../data/types'
-import { distinctNames, nameList } from '../explorer/series'
+import { closed, distinctNames, subject } from '../explorer/series'
 import { family } from '../platforms'
-import { POOL_SEPARATOR } from '../separator'
 import { poolRates, type PoolRates, type RateSent } from './rate'
 import type { PoolingScenario } from './state'
 
@@ -65,9 +64,6 @@ export function everUndrawn(s: PoolingScenario, loaded: Loaded): ReadonlySet<str
   return new Set(placesOf(s, loaded).flatMap((at) => [...(poolMix({ ...s, ...at }, loaded)?.undrawn ?? [])]))
 }
 
-// Runs' names as a sentence's subject: one that holds a comma ("RNGD ×4, measured 1 Dec 2026") is closed by one.
-const closed = (name: string) => (name.includes(',') ? `${name},` : name)
-const subject = (names: readonly string[]) => (names.length < 3 ? names.map(closed).join(' and ') : closed(nameList(names)))
 const were = (names: readonly string[]) => (names.length > 1 ? 'were' : 'was')
 
 // What isn't recorded: of runs with no point whose rate is, and of runs with some. Both pages' (summary/sending.ts).
@@ -81,7 +77,7 @@ export function unrecordedSentences(whole: readonly string[], partly: readonly s
 // The sentence under a mixed chart, on a metric where higher is better (throughput) or not (latency, Run duration). A
 // run with points whose rate isn't recorded is never said to be sent one way throughout.
 export function mixSentence(s: Pick<PoolingScenario, 'drawn'>, mix: PoolMix, higher: boolean): string {
-  const all = distinctNames(s.drawn, [], POOL_SEPARATOR)
+  const all = distinctNames(s.drawn)
   const named = (ids: Iterable<string>) => {
     const set = new Set(ids)
     return s.drawn.flatMap((r, i) => (set.has(r.id) ? [all[i] as string] : []))

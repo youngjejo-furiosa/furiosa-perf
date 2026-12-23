@@ -124,7 +124,7 @@ describe('CompareGroup', () => {
     const r = rows(html)
     expect(r.map((x) => x.label)).toEqual(['Device counts', 'RNGD', 'RTX PRO 6000'])
     for (const x of r) expect(x.at).toBeGreaterThan(viewSwitch(html).closes)
-    expect(r[0]!.chips.map((c) => [c.text, c.pressed])).toEqual([['Same count', true], ['Best per side · TPS/kW', false]])
+    expect(r[0]!.chips.map((c) => [c.text, c.pressed])).toEqual([['Same count', true], ['Best count by TPS per kW', false]])
   })
 
   it('every count of the task on both rows; the drawn ones pressed; one a side lacks disabled, with its reason (D20)', () => {

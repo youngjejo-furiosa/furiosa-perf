@@ -4,8 +4,7 @@
 import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { family } from '../platforms'
-import { POOL_SEPARATOR } from '../separator'
-import { distinctNames, type SeriesIdentity } from '../explorer/series'
+import { closed, distinctNames, type SeriesIdentity } from '../explorer/series'
 import { poolIdentities } from './chart'
 import { poolMix, sendingOf, undrawnRuns } from './mix'
 import { failReason, missedLoad, pointAt, truncatedTo } from './points'
@@ -215,7 +214,7 @@ export function poolGrid(s: PoolingScenario, loaded: Loaded): PoolGrid | undefin
 }
 
 function shortNames(s: Pick<PoolingScenario, 'drawn'>): Map<string, string> {
-  const names = distinctNames(s.drawn, [], POOL_SEPARATOR)
+  const names = distinctNames(s.drawn)
   return new Map(s.drawn.map((r, i) => [r.id, names[i] as string]))
 }
 
@@ -276,9 +275,9 @@ export function cellTip(s: PoolingScenario, loaded: Loaded, at: { len: number; c
 // A sentence for each thing a point's figures don't say; under a run's name where it is not the grid's own. The CSV's
 // too, under the table (export.ts).
 export function sentencesOf(s: PoolingScenario, p: Point | undefined, sent: RateSent, name?: string): string[] {
-  if (!p) return [name === undefined ? 'Not measured here.' : `${name} was not measured here.`]
+  if (!p) return [name === undefined ? 'Not measured here.' : `${closed(name)} was not measured here.`]
   const reason = failReason(p)
-  const failed = `${name === undefined ? 'Failed' : `${name} failed`}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`
+  const failed = `${name === undefined ? 'Failed' : `${closed(name)} failed`}${reason === undefined ? '' : `: ${withoutStop(reason)}`}.`
   return [...(p.ok ? [] : [failed]), ...markSentences(s, p, sent, name)]
 }
 // The sentences of a point's marks alone, for the drawer too (drawer.ts).

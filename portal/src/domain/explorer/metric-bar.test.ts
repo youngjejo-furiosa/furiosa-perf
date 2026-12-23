@@ -15,15 +15,15 @@ const FEATURED = sample.featured as Featured
 const scenario = (settings: Record<string, string>) => resolveScenario(INDEX, FEATURED, readExplorer(settings), settings)
 
 describe('metricBar on Text', () => {
-  it('the metric: "Y axis · metric", every Y choice in its group under a heading, each total followed by itself per 8-card server; "Cost (TCO) or custom…" last, with no heading', () => {
+  it('the metric: "Metric", every Y choice in its group under a heading, each total followed by itself per 8-card server; "Cost (TCO) or custom…" last, with no heading', () => {
     const bar = metricBar(scenario({ y: 'ttft99' }))
-    expect(bar.metric.label).toBe('Y axis · metric')
+    expect(bar.metric.label).toBe('Metric')
     expect(bar.metric.value).toBe('ttft99')
     expect(bar.metric.groups.map((g) => [g.heading, g.choices.map((c) => c.label)])).toEqual([
       ['Efficiency', ['TPS per kW', 'Output TPS / W']],
-      ['Throughput', ['Output TPS', 'Output TPS · per 8-card server', 'Total TPS', 'Total TPS · per 8-card server']],
+      ['Throughput', ['Output TPS', 'Output TPS per 8-card server', 'Total TPS', 'Total TPS per 8-card server']],
       ['Latency', ['TTFT p50', 'TTFT p99', 'TPOT p50', 'TPOT p99']],
-      ['Power', ['Power', 'Power · per 8-card server']],
+      ['Power', ['Power', 'Power per 8-card server']],
       [undefined, ['Cost (TCO) or custom…']],
     ])
     const values = bar.metric.groups.flatMap((g) => g.choices.map((c) => c.value))

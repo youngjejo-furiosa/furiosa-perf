@@ -315,10 +315,10 @@ describe('DataView: the runs table (task 6; D116, D117)', () => {
       expect(r.tags[2]).toMatch(/scope="row"/)
     }
   })
-  it('"Details · JSON": the run\'s page and its file, each named for its run, so no two links share a name (#16)', () => {
+  it('Details and JSON: the run\'s page and its file, each named for its run, so no two links share a name (#16)', () => {
     const rows = rowsOf(panel)
     const r = rows[0]!
-    expect(r.cells[10]).toBe('Details · JSON')
+    expect(r.cells[10]).toBe('Details JSON')
     expect(r.links).toEqual([
       { text: 'Details', href: `#run?id=${encodeURIComponent(r.id)}`, download: false, label: `Details, ${r.id}` },
       { text: 'JSON', href: `data/runs/${encodeURIComponent(r.id)}.json`, download: true, label: `JSON, ${r.id}` },
@@ -462,8 +462,8 @@ describe('DataView: the download tiles (task 7; D115, D120)', () => {
   it('each tile a kit Item button, outline, marked with its raw key, holding its name and its line', () => {
     expect(panels.map((p) => p.tiles.length)).toEqual([12, 48])
     const first = panels[0]!.tiles[0]!
-    expect(first).toMatchObject({ key: 'RNGD|furiosa-llm|2026.4.0', name: 'RNGD · furiosa-llm 2026.4.0' })
-    expect(first.line).toMatch(/^\d+ runs · [\d,]+ points · CSV$/)
+    expect(first).toMatchObject({ key: 'RNGD|furiosa-llm|2026.4.0', name: 'RNGD, furiosa-llm 2026.4.0' })
+    expect(first.line).toMatch(/^\d+ runs, [\d,]+ points$/)
     for (const t of panels.flatMap((p) => p.tiles)) {
       expect(t.tag).toMatch(/class="ui-item data-tile"/)
       expect(t.tag).toMatch(/data-variant="outline"/)

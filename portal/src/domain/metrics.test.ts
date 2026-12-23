@@ -73,18 +73,18 @@ describe('scaleOf: per 8-card server only for the totals on the chart (explorer.
 describe('a metric as named on the page, measured or per 8-card server (D56; explorer.js:7)', () => {
   const at = (scale: 'measured' | '8card') => ({ scale })
   const TOTALS = ['out', 'total', 'power']
-  it('per 8-card server: each total gains " · per 8-card server" in its label and its axis title', () => {
+  it('per 8-card server: each total gains " per 8-card server" in its label and its axis title, before a unit in brackets', () => {
     for (const id of TOTALS) {
       const m = findMetric(id)!
-      expect(metricLabel(m, at('8card')), id).toBe(`${m.label} · per 8-card server`)
-      expect(metricAxisTitle(m, at('8card')), id).toBe(`${m.axisTitle} · per 8-card server`)
+      expect(metricLabel(m, at('8card')), id).toBe(`${m.label} per 8-card server`)
+      expect(metricAxisTitle(m, at('8card')), id).toBe({ out: 'Output TPS per 8-card server', total: 'Total TPS per 8-card server', power: 'Power per 8-card server (W)' }[id])
     }
   })
-  it('the axis title of a scaled total is the old axis label, word for word (explorer.js:7, :10-11, :19)', () => {
+  it('the axis title of a scaled total is the old axis label (explorer.js:7, :10-11, :19) in the writing rule\'s words: no "·", the unit last', () => {
     OLDV.setState({})
     for (const id of TOTALS) {
       OLDV.setScale8(true)
-      expect(metricAxisTitle(findMetric(id)!, at('8card'))).toBe(OLDV.AXES[id]?.label())
+      expect(metricAxisTitle(findMetric(id)!, at('8card'))).toBe(OLDV.AXES[id]?.label().replace(/( \(W\))? · per 8-card server$/, ' per 8-card server$1'))
       OLDV.setScale8(false)
       expect(metricAxisTitle(findMetric(id)!, at('measured'))).toBe(OLDV.AXES[id]?.label())
     }
