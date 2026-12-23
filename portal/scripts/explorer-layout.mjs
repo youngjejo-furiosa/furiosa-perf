@@ -170,7 +170,7 @@ await run(async () => {
         task: JSON.parse(document.querySelector('[data-resolved]')?.getAttribute('data-resolved') ?? '{}').task,
       }))
       verdict('Embedding opens its own view in the main column (the chart card headed by its metric), not a "not rebuilt" line',
-        embedMain.task === 'embedding' && embedMain.title === 'Total TPS' && !/is not rebuilt yet/.test(embedMain.text), embedMain)
+        embedMain.task === 'embedding' && embedMain.title === 'E2EL p50 (s)' && !/is not rebuilt yet/.test(embedMain.text), embedMain)
       await page.getByRole('radio', { name: 'Text', exact: true }).click()
       await page.waitForFunction(() => location.hash.includes('task=text'))
 

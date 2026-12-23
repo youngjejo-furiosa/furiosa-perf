@@ -49,7 +49,7 @@ const multiples = (g: ReturnType<typeof grid>['g'], row = 0) => cells(g, row).ma
 
 describe('the grid’s shape', () => {
   it('a row for each length of the request, a column for each concurrency any drawn run measured there; the chart’s length marked; a point the run lacks is none', () => {
-    const { v, g } = grid({ r4: file({ conc: 1 }, { conc: 4 }, { conc: 2, isl: 8192 }), rtx: file({ conc: 3 }, { conc: 64, batch: 16 }) })
+    const { v, g } = grid({ r4: file({ conc: 1 }, { conc: 4 }, { conc: 2, isl: 8192 }), rtx: file({ conc: 3 }, { conc: 64, batch: 16 }) }, { y: 'tok' })
     expect(g?.heads).toEqual(['b1', 'b2', 'b3', 'b4'])
     expect(g?.rows.map((r) => [r.label, r.selected])).toEqual([['512', true], ['8192', false]])
     expect(cells(g).map((c) => c.kind)).toEqual(['value', 'none', 'none', 'value'])
@@ -79,7 +79,7 @@ describe('the multiple', () => {
     expect(gridAgainst(grid({ r4: files.r4, r8: files.r8 }).v)).toBeUndefined()
   })
   it('is turned so that above 1 is better, and the sentence says so on a latency', () => {
-    const tps = grid(files)
+    const tps = grid(files, { y: 'tok' })
     expect(cells(tps.g)[0]).toMatchObject({ multiple: { text: '1.05×', below: false } })
     expect(tps.g?.note).toBe('Each multiple is RNGD ×4 over H100 80GB HBM3 ×1.')
     const e2el = grid(files, { y: 'e2el50' })
@@ -94,7 +94,7 @@ describe('the multiple', () => {
     expect(multiples(g)).toEqual(['1.00×', 'failed', undefined, undefined, undefined, undefined])
   })
   it('"1.00×" is not muted, whichever side of 1 it was rounded from; with no other hardware there is none, and it is said', () => {
-    expect(cells(grid({ r4: file({ conc: 1, rps: 0.998 }), rtx: file({ conc: 1, rps: 1 }) }).g)[0]).toMatchObject({ multiple: { text: '1.00×', below: false } })
+    expect(cells(grid({ r4: file({ conc: 1, rps: 0.998 }), rtx: file({ conc: 1, rps: 1 }) }, { y: 'tok' }).g)[0]).toMatchObject({ multiple: { text: '1.00×', below: false } })
     const one = grid({ r4: file({ conc: 1 }), r8: file({ conc: 1 }) }).g
     expect(multiples(one)).toEqual([undefined])
     expect(one?.note).toBe('No run of another hardware is drawn, so there is no multiple.')
@@ -118,7 +118,7 @@ describe('the marks (D160)', () => {
     expect(cells(g).map((c) => (c.kind === 'none' ? '' : c.missed?.achieved))).toEqual([undefined, 11.699, undefined, 0.6299])
   })
   it('missed load is read against the rate the point was sent at, never its concurrency; none where it was sent without one, or none is recorded', () => {
-    const { g } = grid({ r4: file({ conc: 4, rate: 20, rps: 12 }, { conc: 16, rate: 10, rps: 10 }, { conc: 32, rate: 'inf', rps: 5 }, { conc: 64, rate: 'none', rps: 5 }, { conc: 128, rate: null, rps: 5 }) })
+    const { g } = grid({ r4: file({ conc: 4, rate: 20, rps: 12 }, { conc: 16, rate: 10, rps: 10 }, { conc: 32, rate: 'inf', rps: 5 }, { conc: 64, rate: 'none', rps: 5 }, { conc: 128, rate: null, rps: 5 }) }, { y: 'tok' })
     expect(cells(g).map((c) => (c.kind === 'none' ? '' : c.missed))).toEqual([{ achieved: 12, sent: 20, text: '12 RPS' }, undefined, undefined, undefined, undefined])
     expect(cells(g)[0]).toHaveProperty('said', '6,144, 12 of 20 RPS answered')
   })
@@ -172,7 +172,7 @@ describe('cellTip', () => {
     r4: file({ conc: 20, rps: 10, text: 100 }, { conc: 40, ok: false, why: 'Timed out.' }, { conc: 60 }),
     rtx: file({ conc: 20, rps: 20 }, { conc: 40 }, { conc: 1 }),
   }
-  const { v, loaded } = grid(files)
+  const { v, loaded } = grid(files, { y: 'tok' })
   it('heads the point, then this run and the compared one, every metric of the task in order, the chart’s strong', () => {
     const t = cellTip(v, loaded, { len: 512, conc: 20 })
     expect(t?.head).toBe('ISL 512, b20, 1 text / request')

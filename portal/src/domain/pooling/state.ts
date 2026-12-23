@@ -107,7 +107,10 @@ export interface PoolingView extends PoolingScenario {
 
 const byName = (a: string, b: string) => a.localeCompare(b)
 const DEFAULT_LEN = 512
-const DEFAULT_METRIC: Readonly<Record<PoolTaskId, string>> = { embedding: 'tok', rerank: 'seq' }
+// The metric shown until the address names one. Embedding's follows the request size: at one text a request the points are
+// sent at a set rate, so every server that keeps up has the same Total TPS, and the latency tells them apart; larger
+// requests are sent as fast as they are answered, so Total TPS does.
+const defaultMetric = (task: PoolTaskId, batch: number | undefined): string => (task === 'rerank' ? 'seq' : batch === 1 ? 'e2el50' : 'tok')
 
 // A run's requests and lengths, from its shapes: `<isl>/0#<request>`; a shape naming no request is one text (the old
 // point's `batch` is 1 where the run recorded none).
@@ -178,7 +181,7 @@ export function resolvePooling(index: SiteIndex, asked: PoolingAsked): PoolingSc
   const len = lens.includes(asked.len ?? Number.NaN) ? asked.len : lens.includes(DEFAULT_LEN) ? DEFAULT_LEN : lens[0]
 
   const metrics = poolMetrics(task)
-  const metric = metrics.find((m) => m.id === asked.y) ?? (metrics.find((m) => m.id === DEFAULT_METRIC[task]) as PoolMetric)
+  const metric = metrics.find((m) => m.id === asked.y) ?? (metrics.find((m) => m.id === defaultMetric(task, batch)) as PoolMetric)
   const gridRun = ticked.find((r) => r.id === asked.table) ?? ticked[0]
   return {
     kind: 'pooling',

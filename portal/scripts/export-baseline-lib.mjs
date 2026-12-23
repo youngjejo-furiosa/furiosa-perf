@@ -21,8 +21,9 @@ import { inflateSync } from 'node:zlib'
 // "More" no longer mounts on the others); and again at slice 8 task 6 (explorer-exports-s8t6), which adds the 13 files of
 // Embedding and Rerank (19-22) and changes none of the 59 before them; and again at the Embedding sample's correction
 // (explorer-exports-emb1), which adds the 3 files of Embedding's Total TPS (23) and changes the 7 files of cases 19 and
-// 22, whose Total TPS the sample had wrong.
-export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-emb1')
+// 22, whose Total TPS the sample had wrong; and again when Embedding opened on E2EL p50 at one text a request
+// (explorer-exports-emb2), whose only change is those same 7 files, now of that metric and named by it.
+export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-emb2')
 
 // ---- the plan (tooling task 2; the Codex review of tooling task 1b, #12) -------------------------------------------
 // The count of files a full comparison reaches, and their names, written by hand in tests/exports-plan.txt, apart from

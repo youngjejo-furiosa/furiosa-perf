@@ -63,7 +63,7 @@ describe('the file name (D162): <model>_<task>_isl<length>_b<request>_<metric>_v
 
 describe('the picture’s words: the head, the conditions, the lines under the chart', () => {
   it('the metric; the model, task, length and request; the runs, their dates and the data’s', () => {
-    const { f } = files(two)
+    const { f } = files(two, { y: 'tok' })
     expect(f.picture.text.lines).toEqual([
       'Total TPS',
       'emb, Embedding, ISL 512, 1 text / request',
@@ -96,7 +96,7 @@ describe('the picture’s words: the head, the conditions, the lines under the c
 
 describe('the CSV: the grid’s run at every length and concurrency', () => {
   it('what it is, then the head, then a row for each length: unrounded values, "failed" for a failed point, empty where there is none', () => {
-    const { f } = files({ r4: file({ conc: 1, rps: 1 / 3 }, { conc: 4, ok: false, why: 'Out of memory.' }, { conc: 2, isl: 8192, rps: 1.7 }), rtx: file({ conc: 8 }) })
+    const { f } = files({ r4: file({ conc: 1, rps: 1 / 3 }, { conc: 4, ok: false, why: 'Out of memory.' }, { conc: 2, isl: 8192, rps: 1.7 }), rtx: file({ conc: 8 }) }, { y: 'tok' })
     expect(rows(f.csv.text())).toEqual([
       '"emb, Embedding, 1 text / request"',
       '"RNGD ×4, furiosa-llm 2026.5.0"',
@@ -132,7 +132,7 @@ describe('the CSV: the grid’s run at every length and concurrency', () => {
       'ISL 16384 at every concurrency. Failed: too long.',
       '',
     ])
-    expect(rows(files({ r4: file({ conc: 1 }) }).f.csv.text()).slice(5)).toEqual(['Input length,b1', '512,512', ''])
+    expect(rows(files({ r4: file({ conc: 1 }) }, { y: 'tok' }).f.csv.text()).slice(5)).toEqual(['Input length,b1', '512,512', ''])
   })
 })
 

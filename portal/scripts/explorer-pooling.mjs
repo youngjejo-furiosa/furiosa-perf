@@ -8,8 +8,12 @@
 //
 // Main set (bge-m3, bge-reranker-v2-m3 and the s5 models):
 //   arrive    a fresh #explorer?task=embedding writes nothing (no rewrite, no entry); the defaults: the first model by
-//             name, one text per request, 512 where measured, Total TPS (Pairs / s on Rerank), and the runs ticked as
+//             name, one text per request, 512 where measured, E2EL p50 (Pairs / s on Rerank), and the runs ticked as
 //             the old rule ticks them (source-oracle.testing.ts poolingSelectionOf, from the served index)
+//   metric    Embedding with no `y`: E2EL p50 at one text a request and Total TPS at 16, as the request is changed there and
+//             back, nothing written for it; with a `y`, or a metric picked, that metric at both. At 1440 x 900 and 1280 x
+//             720 nothing that stays on the page moves meanwhile (0 px): `still`'s boxes but the grid's columns, which are
+//             the request's own concurrencies; the limit field comes and goes with the metric
 //   history   Model, Request, Input length and a tick each add one Back step; Task, the metric and "Newest only" none;
 //             each survives a reload
 //   keep      unknown `y`, `table` and `eslo` fall back and stay in the address; `x`, `slo` and the power keys are
@@ -90,7 +94,7 @@ import { download, explorerApp, fullShot, launch, printVerdict, run } from './ha
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const MAIN_PARTS = ['arrive', 'history', 'keep', 'absent', 'ticks', 'embed', 'back', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty', 'narrow', 'order', 'keys']
+const MAIN_PARTS = ['arrive', 'metric', 'history', 'keep', 'absent', 'ticks', 'embed', 'back', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty', 'narrow', 'order', 'keys']
 const SIX_PARTS = ['exact', 'onelen', 'back', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'note', 'dots', 'empty', 'csv', 'narrow']
 /** The six set's model with a chart for each way of sending (task 6b, make-six-runs.mjs). */
 const RATES = '#explorer?task=embedding&model=s8-rates'
@@ -253,8 +257,8 @@ await run(async () => {
         const want = expected(task)
         const lens = f.lens ?? []
         verdict(`arrive ${task}: a fresh link writes nothing (no rewrite, no entry)`, later.hash === first.hash && later.length === first.length, { first, later })
-        verdict(`arrive ${task}: the first model by name, the smallest request, the length shown by default is 512 where measured (else the first), ${task === 'rerank' ? 'Pairs / s' : 'Total TPS'}`,
-          f.model === want.model && f.batch === Math.min(...f.batches) && f.len === (lens.includes(512) ? 512 : lens[0]) && f.y === (task === 'rerank' ? 'seq' : 'tok'),
+        verdict(`arrive ${task}: the first model by name, the smallest request, the length shown by default is 512 where measured (else the first), ${task === 'rerank' ? 'Pairs / s' : 'E2EL p50'}`,
+          f.model === want.model && f.batch === Math.min(...f.batches) && f.len === (lens.includes(512) ? 512 : lens[0]) && f.y === (task === 'rerank' ? 'seq' : 'e2el50'),
           { model: f.model, want: want.model, batches: f.batches, batch: f.batch, lens, len: f.len, y: f.y })
         verdict(`arrive ${task}: the defaults tick every run at its hardware's newest version, in the old order (the served index, read again)`,
           JSON.stringify(f.listed) === JSON.stringify(want.listed) && JSON.stringify(f.drawn) === JSON.stringify(want.ticked),
@@ -264,7 +268,7 @@ await run(async () => {
           line: document.querySelector('.side-page-main [data-basis="1"]')?.textContent ?? '',
         }))
         verdict(`arrive ${task}: the head is the metric over "model, task, ISL, request"`,
-          head.title === (task === 'rerank' ? 'Pairs / s' : 'Total TPS') && head.line === `${f.model}, ${task === 'rerank' ? 'Rerank' : 'Embedding'}, ISL ${f.len}, ${task === 'rerank' ? `${f.batch} documents / query` : f.batch === 1 ? '1 text / request' : `${f.batch} texts / request`}`,
+          head.title === (task === 'rerank' ? 'Pairs / s' : 'E2EL p50 (s)') && head.line === `${f.model}, ${task === 'rerank' ? 'Rerank' : 'Embedding'}, ISL ${f.len}, ${task === 'rerank' ? `${f.batch} documents / query` : f.batch === 1 ? '1 text / request' : `${f.batch} texts / request`}`,
           head)
         if (shots) await fullShot(page, { path: join(shots, `explorer-${task}-arrival-1440.png`) })
         await page.close()
@@ -334,8 +338,8 @@ await run(async () => {
       const page = await open(hash)
       const f = await facts(page)
       const q = query((await at(page)).hash)
-      verdict('keep unknown y, table and eslo fall back (Total TPS, the first drawn run, no limit) and stay in the address',
-        f.y === 'tok' && f.gridRun === f.drawn[0] && f.limit.asked === null && q.y === 'tps_kw' && q.table === 'nope' && q.eslo === '-1', { y: f.y, gridRun: f.gridRun, limit: f.limit, q })
+      verdict('keep unknown y, table and eslo fall back (E2EL p50, the first drawn run, no limit) and stay in the address',
+        f.y === 'e2el50' && f.gridRun === f.drawn[0] && f.limit.asked === null && q.y === 'tps_kw' && q.table === 'nope' && q.eslo === '-1', { y: f.y, gridRun: f.gridRun, limit: f.limit, q })
       const named = f.drawn[f.drawn.length - 1]
       await page.goto(app.base + `#explorer?task=embedding&table=${encodeURIComponent(named)}`)
       await settle(page)
@@ -623,6 +627,59 @@ await run(async () => {
     }
     // The states the last run is unticked in: each task's default model.
     const UNTICKED = ['#explorer?task=embedding', '#explorer?task=rerank']
+
+    // ---- metric -------------------------------------------------------------------------------------------------------
+    // The first metric (23 Dec): Embedding's follows the request size until the address names one.
+    if (parts.includes('metric')) {
+      const SIZES = /** @type {const} */ ([[16, '16 texts / request'], [1, '1 text / request']])
+      const TITLES = /** @type {Record<string, string>} */ ({ tok: 'Total TPS', reqps: 'RPS', e2el50: 'E2EL p50 (s)', e2el99: 'E2EL p99 (s)', duration: 'Run duration (s)' })
+      for (const [w, h] of [[1440, 900], [1280, 720]]) {
+        /** What the metric was at each step that was wrong. @type {unknown[]} */
+        const wrong = []
+        /** @type {unknown[]} */
+        const kept = []
+        /** @type {unknown[]} */
+        const moved = []
+        const count = { steps: 0, boxes: 0, limitShown: 0, limitHidden: 0 }
+        for (const model of ['', '&model=s5-embed']) {
+          /** One page through both sizes and back; `y` the address's metric, `pick` one picked on the control first. */
+          for (const { y, pick } of /** @type {{ y?: string, pick?: string }[]} */ ([{}, { y: 'tok' }, { y: 'e2el50' }, { pick: 'reqps' }])) {
+            const page = await open(`#explorer?task=embedding${model}${y ? `&y=${y}` : ''}`, w, h)
+            if (pick) await choose(page, 'Metric', String(TITLES[pick]))
+            const named = y ?? pick
+            /** @type {Record<string, string>} */
+            const first = {}
+            const read = async (/** @type {number} */ batch, /** @type {string} */ step) => {
+              const f = await facts(page)
+              const q = query((await at(page)).hash)
+              const title = await page.evaluate(() => document.querySelector('.side-page-main h2')?.textContent ?? '')
+              const want = named ?? (batch === 1 ? 'e2el50' : 'tok')
+              const ok = f.batch === batch && f.y === want && title === TITLES[want] && q.y === named
+              if (!ok) (named ? kept : wrong).push({ at: `${model || 'the first model'}, ${named ?? 'no y'}, ${step}`, batch: f.batch, y: f.y, title, want, inAddress: q.y ?? null })
+              const { boxes } = await page.evaluate(readBoxes)
+              count.steps++
+              count[boxes.limit === null ? 'limitHidden' : 'limitShown']++
+              for (const [k, v] of Object.entries(boxes)) {
+                if (k === 'columns' || (k === 'limit' && v === null)) continue
+                if (v !== null && first[k] === undefined) first[k] = v
+                else if (v === null || first[k] !== v) moved.push({ at: `${model || 'the first model'}, ${named ?? 'no y'}, ${step}`, control: k, from: first[k] ?? null, to: v })
+                count.boxes++
+              }
+            }
+            await read(1, 'as it opens')
+            for (const [batch, option] of SIZES) {
+              await choose(page, 'Request', option)
+              await read(batch, `then ${option}`)
+            }
+            await page.close()
+          }
+        }
+        verdict(`metric at ${w} x ${h} with no y, Embedding shows E2EL p50 at one text a request and Total TPS at 16, there and back, and writes no y`, !wrong.length && count.steps > 0, wrong.length ? wrong : count)
+        verdict(`metric at ${w} x ${h} a metric in the address, or picked, stays at both request sizes`, !kept.length && count.steps > 0, kept.length ? kept : count)
+        verdict(`metric at ${w} x ${h} no control and no card moves as the request changes the metric; the limit field alone comes and goes (0 px)`,
+          !moved.length && Math.min(count.boxes, count.limitShown, count.limitHidden) > 0, moved.length ? moved.slice(0, 12) : count)
+      }
+    }
 
     // ---- still --------------------------------------------------------------------------------------------------------
     if (parts.includes('still')) {
@@ -952,8 +1009,8 @@ await run(async () => {
       const ratesRun = (/** @type {string} */ hw, /** @type {number} */ n) => index.runs.find((r) => r.model === 's8-rates' && r.hw.startsWith(hw) && r.n === n)?.id
       /** @type {[string, 'embedding' | 'rerank', string, number, number][]} */
       const cells = set === 'six'
-        ? [['a failed cell', 'embedding', '#explorer?task=embedding&model=s8-embed', 512, 8], ['a missed load', 'embedding', `#explorer?task=embedding&model=s8-embed&table=${encodeURIComponent(rtx)}`, 512, 32], ['a failed cell with a cut', 'embedding', '#explorer?task=embedding&model=s8-embed', 8192, 64], ['one run alone', 'embedding', '#explorer?task=embedding&model=s8-one', 256, 1], ['a missed load at another rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('RNGD', 8))}`, 1024, 4], ['no rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('H100', 1))}`, 8192, 64]]
-        : [['a plain cell', 'embedding', '#explorer?task=embedding', 512, 32], ['a cut text on a latency', 'embedding', '#explorer?task=embedding&y=e2el50', 8192, 1], ['the last column', 'embedding', '#explorer?task=embedding', 128, 64], ['Rerank', 'rerank', '#explorer?task=rerank', 256, 1]]
+        ? [['a failed cell', 'embedding', '#explorer?task=embedding&model=s8-embed', 512, 8], ['a missed load', 'embedding', `#explorer?task=embedding&model=s8-embed&table=${encodeURIComponent(rtx)}`, 512, 32], ['a failed cell with a cut', 'embedding', '#explorer?task=embedding&model=s8-embed', 8192, 64], ['a missed load on Total TPS', 'embedding', `#explorer?task=embedding&model=s8-embed&y=tok&table=${encodeURIComponent(rtx)}`, 512, 32], ['one run alone', 'embedding', '#explorer?task=embedding&model=s8-one', 256, 1], ['a missed load at another rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('RNGD', 8))}`, 1024, 4], ['no rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('H100', 1))}`, 8192, 64]]
+        : [['a plain cell', 'embedding', '#explorer?task=embedding', 512, 32], ['a cut text on a latency', 'embedding', '#explorer?task=embedding&y=e2el50', 8192, 1], ['the last column', 'embedding', '#explorer?task=embedding', 128, 64], ['a plain cell on Total TPS', 'embedding', '#explorer?task=embedding&y=tok', 512, 32], ['the last column on Total TPS', 'embedding', '#explorer?task=embedding&y=tok', 128, 64], ['Rerank', 'rerank', '#explorer?task=rerank', 256, 1]]
       /** @type {string[]} */
       const badWords = []
       /** @type {string[]} */
@@ -1045,7 +1102,7 @@ await run(async () => {
 
     // ---- columns ------------------------------------------------------------------------------------------------------
     if (parts.includes('columns')) {
-      const hashes = set === 'six' ? ['#explorer?task=embedding&model=s8-embed', '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding', '#explorer?task=rerank']
+      const hashes = set === 'six' ? ['#explorer?task=embedding&model=s8-embed', '#explorer?task=embedding&model=s8-embed&y=tok', '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding', '#explorer?task=embedding&y=tok', '#explorer?task=rerank']
       /** @type {unknown[]} */
       const bad = []
       /** @type {Record<string, unknown>} */
@@ -1656,12 +1713,12 @@ await run(async () => {
       // tall, and the kit shows its strip until the pointer moves again.
       /** @type {Record<string, unknown>} */
       const first = {}
-      for (const width of [1440, 1280]) {
-        const page = await open('#explorer?task=embedding', width)
+      for (const [width, y] of /** @type {[number, string][]} */ ([[1440, ''], [1280, ''], [1440, '&y=tok'], [1280, '&y=tok']])) {
+        const page = await open(`#explorer?task=embedding${y}`, width)
         const box = await page.locator('[data-pool-chart] [data-slot="pareto-chart"] svg').boundingBox()
         if (box) await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2)
         await page.waitForTimeout(300)
-        first[width] = await page.evaluate(() => (document.querySelector('[data-pool-chart] .ui-pareto-chart-card')?.hasAttribute('data-shown') ? 'card' : 'strip'))
+        first[`${width}${y}`] = await page.evaluate(() => (document.querySelector('[data-pool-chart] .ui-pareto-chart-card')?.hasAttribute('data-shown') ? 'card' : 'strip'))
         await page.close()
       }
       verdict('readout the first move of the pointer on a fresh page shows the card with its multiples, with three runs', Object.values(first).every((x) => x === 'card'), first)
@@ -1744,7 +1801,7 @@ await run(async () => {
       }
       const drawers = set === 'six'
         ? ['#explorer?task=embedding&model=s8-embed', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048', '#explorer?task=rerank&model=s8-rerank']
-        : ['#explorer?task=embedding', '#explorer?task=embedding&batch=16', '#explorer?task=rerank', '#explorer?task=rerank&len=4096']
+        : ['#explorer?task=embedding', '#explorer?task=embedding&y=tok', '#explorer?task=embedding&batch=16', '#explorer?task=rerank', '#explorer?task=rerank&len=4096']
       for (const hash of drawers) {
         const page = await open(hash)
         const { drawn } = await facts(page)
@@ -1807,7 +1864,9 @@ await run(async () => {
       /** @type {string[]} */
       const bad = []
       const count = { files: 0, cells: 0, failed: 0, missed: 0, said: 0 }
-      for (const [i, id] of drawn.entries()) {
+      // On the metric it opens with, then on Total TPS.
+      for (const [i, id, y] of /** @type {[number, string, string][]} */ (['', 'Total TPS'].flatMap((y) => drawn.map((/** @type {string} */ id, /** @type {number} */ i) => [i, id, y])))) {
+        if (y && i === 0) await choose(page, 'Metric', y)
         await choose(page, 'Run', String(names[i]))
         const g = JSON.parse((await page.locator('[data-grid-facts]').getAttribute('data-grid-facts')) ?? 'null')
         const byButton = await download(page, () => page.getByRole('button', { name: 'Export CSV' }).click())
@@ -1847,8 +1906,8 @@ await run(async () => {
       const rtx = (/** @type {string} */ model) => encodeURIComponent(index.runs.find((r) => r.model === model && r.hw.startsWith('RTX') && r.n === 1)?.id ?? '')
       const older = index.runs.find((r) => r.model === 's8-embed' && String(r.date).startsWith('2026-11-28'))?.id
       const hashes = set === 'six'
-        ? [SIX_HASH(), `#explorer?task=embedding&model=s8-embed&newest=off&table=${rtx('s8-embed')}`, `#explorer?task=embedding&model=s8-embed&view=runs&on=${encodeURIComponent(`${older}~another-run-that-is-not-on-this-site-at-all`)}`, '#explorer?task=embedding&model=s8-one', ...[512, 1024, 2048, 4096, 8192].map((len) => `${RATES}&len=${len}`), '#explorer?task=rerank&model=s8-rerank']
-        : ['#explorer?task=embedding', '#explorer?task=embedding&y=e2el50&eslo=0.02', '#explorer?task=embedding&batch=16&y=duration&eslo=100', '#explorer?task=embedding&len=8192', '#explorer?task=embedding&model=s5-embed&y=reqps', '#embed?model=nope', '#explorer?task=rerank', '#explorer?task=rerank&y=e2el99&eslo=0.5', '#explorer?task=rerank&len=4096', '#explorer?task=rerank&view=runs&on=']
+        ? [SIX_HASH(), `${SIX_HASH()}&y=tok`, `#explorer?task=embedding&model=s8-embed&newest=off&table=${rtx('s8-embed')}`, `#explorer?task=embedding&model=s8-embed&view=runs&on=${encodeURIComponent(`${older}~another-run-that-is-not-on-this-site-at-all`)}`, '#explorer?task=embedding&model=s8-one', ...[512, 1024, 2048, 4096, 8192].map((len) => `${RATES}&len=${len}`), '#explorer?task=rerank&model=s8-rerank']
+        : ['#explorer?task=embedding', '#explorer?task=embedding&y=tok', '#explorer?task=embedding&y=e2el50&eslo=0.02', '#explorer?task=embedding&batch=16&y=duration&eslo=100', '#explorer?task=embedding&len=8192', '#explorer?task=embedding&model=s5-embed&y=reqps', '#embed?model=nope', '#explorer?task=rerank', '#explorer?task=rerank&y=e2el99&eslo=0.5', '#explorer?task=rerank&len=4096', '#explorer?task=rerank&view=runs&on=']
       /** @type {unknown[]} */
       const wide = []
       /** @type {unknown[]} */

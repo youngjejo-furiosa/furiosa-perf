@@ -320,7 +320,7 @@ describe('ExplorerView', () => {
     it('the grid under it: the Run select naming the drawn runs by their swatches, the grid of the run `table` names, what its multiples compare', () => {
       const first = pool({ task: 'embedding' })
       const last = first.v.drawn[first.v.drawn.length - 1]?.id ?? ''
-      const { v, html } = pool({ task: 'embedding', table: last })
+      const { v, html } = pool({ task: 'embedding', table: last, y: 'tok' })
       const f = JSON.parse((/data-grid-facts="([^"]*)"/.exec(html)?.[1] ?? 'null').replace(/&quot;/g, '"'))
       expect([f.run, f.y, f.rows.length]).toEqual([last, 'tok', v.lens.length])
       const bar = /aria-label="Grid controls".*?data-pool-grid/s.exec(html)?.[0] ?? ''

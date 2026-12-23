@@ -64,7 +64,7 @@ const METRICS = /** @type {const} */ ([['reqps', 'RPS'], ['e2el50', 'E2EL p50 (s
 /** @type {State[]} */
 const STATES = [
   // Task 2: the page, its defaults and its states.
-  { name: 'embedding', hash: E, shows: 'Embedding by default: Total TPS, ISL 512, 1 text / request' },
+  { name: 'embedding', hash: E, shows: 'Embedding by default: E2EL p50 (s), ISL 512, 1 text / request' },
   { name: 'rerank', hash: R, shows: 'Rerank by default: Pairs / s, ISL 512, 10 documents / query' },
   { name: 'none-ticked', hash: `${R}&view=runs&on=`, shows: '"No run ticked." in the chart and in the grid' },
   { name: 'stale-ticks', set: 'six', hash: (runs) => `${S8}&view=runs&on=${older(runs)}`, shows: 'An exact link: an older measurement drawn, a run of another model and one not on the site named above the chart' },
@@ -79,10 +79,11 @@ const STATES = [
   { name: 'length-list', hash: E, shows: 'The Input length list open', window: true, act: list('Input length') },
   // Task 3: the chart.
   ...METRICS.map(([y, label]) => ({ name: `embedding-${y}`, hash: `${E}&y=${y}`, shows: `Embedding, ${label}` })),
+  { name: 'embedding-tok', hash: `${E}&y=tok`, shows: 'Embedding, Total TPS' },
   { name: 'rerank-tok', hash: `${R}&y=tok`, shows: 'Rerank, Total TPS' },
   ...METRICS.map(([y, label]) => ({ name: `rerank-${y}`, hash: `${R}&y=${y}`, shows: `Rerank, ${label}` })),
   { name: 'metric-list', hash: E, shows: 'The Metric list open', window: true, act: list('Metric') },
-  { name: 'indexing', hash: `${E}&batch=16`, shows: 'Indexing, 16 texts / request' },
+  { name: 'indexing', hash: `${E}&batch=16`, shows: 'Indexing, 16 texts / request: Total TPS by default' },
   { name: 'length-8192', hash: `${E}&len=8192`, shows: 'ISL 8192: texts cut by the server' },
   { name: 'all-failed', hash: `${R}&len=4096`, shows: 'Every run failed at this input length, with the one reason' },
   { name: 'limit', hash: `${E}&y=e2el50&eslo=0.02`, shows: 'E2EL p50 with a limit of 0.02 s' },

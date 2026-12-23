@@ -86,15 +86,35 @@ describe('resolvePooling: the task, model, request and length (D152, D153)', () 
     expect(at({ task: 'embedding', model: 'emb', len: '777' }).len).toBe(512)
     expect(at({ task: 'embedding', model: 'another' }).len).toBe(256)
   })
-  it('the metric: Total TPS on Embedding, Pairs / s on Rerank; a value this task lacks falls back', () => {
-    expect(at({ task: 'embedding' }).metric.id).toBe('tok')
+  // At one text a request the points are sent at a set rate, so every server that keeps up draws the same Total TPS.
+  it('the metric by default: E2EL p50 on Embedding at one text a request, Total TPS at any other size, Pairs / s on Rerank', () => {
+    expect(at({ task: 'embedding', model: 'emb' }).metric.id).toBe('e2el50')
+    expect(at({ task: 'embedding', model: 'emb', batch: '1' }).metric.id).toBe('e2el50')
+    expect(at({ task: 'embedding', model: 'emb', batch: '16' }).metric.id).toBe('tok')
     expect(at({ task: 'rerank' }).metric.id).toBe('seq')
-    expect(at({ task: 'embedding', y: 'seq' }).metric.id).toBe('tok')
-    expect(at({ task: 'embedding', y: 'tps_kw' }).metric.id).toBe('tok')
+    // The size shown, not the one asked: this model has no request of 4 texts, and opens on its smallest.
+    expect(at({ task: 'embedding', model: 'emb', batch: '4' })).toMatchObject({ batch: 1, metric: { id: 'e2el50' } })
+    // A model measured only in larger requests.
+    const large = { generated: '', runs: [run({ hw: 'RNGD', n: 4, ver: '2026.5.0', model: 'large', shapes: ['512/0#16'] })] } as SiteIndex
+    expect(resolvePooling(large, readPooling({ task: 'embedding' }))).toMatchObject({ batch: 16, metric: { id: 'tok' } })
+    const one = { generated: '', runs: [run({ hw: 'RNGD', n: 4, ver: '2026.5.0', task: 'rerank', shapes: ['512/0#1'] })] } as SiteIndex
+    expect(resolvePooling(one, readPooling({ task: 'rerank' }))).toMatchObject({ batch: 1, metric: { id: 'seq' } })
+  })
+  it('a metric the address names wins at every request size; one this task lacks falls back to the size’s own', () => {
+    for (const y of ['tok', 'reqps', 'e2el50', 'e2el99', 'duration']) {
+      for (const batch of ['1', '16']) expect(at({ task: 'embedding', model: 'emb', batch, y }).metric.id, `${y} at ${batch}`).toBe(y)
+    }
     expect(at({ task: 'rerank', y: 'duration' }).metric.id).toBe('duration')
+    for (const y of ['seq', 'tps_kw', '']) {
+      expect(at({ task: 'embedding', model: 'emb', y }).metric.id, y).toBe('e2el50')
+      expect(at({ task: 'embedding', model: 'emb', batch: '16', y }).metric.id, y).toBe('tok')
+    }
   })
   it('the limit as asked, applying to the three lower-is-better metrics only', () => {
-    expect(at({ task: 'embedding', eslo: '0.02' }).limit).toEqual({ asked: 0.02, applies: false })
+    expect(at({ task: 'embedding', eslo: '0.02', y: 'tok' }).limit).toEqual({ asked: 0.02, applies: false })
+    // With no metric in the address it follows the request, and so does whether the limit applies; it is kept meanwhile.
+    expect(at({ task: 'embedding', model: 'emb', eslo: '0.02' }).limit).toEqual({ asked: 0.02, applies: true })
+    expect(at({ task: 'embedding', model: 'emb', batch: '16', eslo: '0.02' }).limit).toEqual({ asked: 0.02, applies: false })
     expect(at({ task: 'embedding', eslo: '0.02', y: 'e2el99' }).limit).toEqual({ asked: 0.02, applies: true })
     expect(at({ task: 'embedding', y: 'duration' }).limit).toEqual({ asked: null, applies: true })
   })
@@ -192,8 +212,13 @@ describe('poolingPatch: what each control writes (D152)', () => {
     expect(poolingPatch(s, 'len', 777)).toBeUndefined()
     expect(poolingPatch(s, 'task', 'embedding')).toBeUndefined()
     expect(poolingPatch(s, 'task', 'chat')).toBeUndefined()
-    expect(poolingPatch(s, 'y', 'tok')).toBeUndefined()
+    expect(poolingPatch(s, 'y', 'e2el50')).toBeUndefined()
     expect(poolingPatch(s, 'y', 'seq')).toBeUndefined()
+  })
+  it('a request writes the request alone, never a metric; Total TPS picked at one text is written, being no longer the default', () => {
+    expect(poolingPatch(at({ task: 'embedding', model: 'emb', y: 'reqps' }), 'batch', 16)).toEqual({ patch: { batch: 16 }, history: 'push' })
+    expect(poolingPatch(s, 'batch', 16)).toEqual({ patch: { batch: 16 }, history: 'push' })
+    expect(poolingPatch(s, 'y', 'tok')).toEqual({ patch: { y: 'tok' }, history: 'replace' })
   })
   it('a tick writes view=runs with every tick, in one Back step (Text’s rule, run-list.ts)', () => {
     expect(tickPatch(s.pick, R4_OLD.id, true)).toEqual({ view: 'runs', on: ids([R4, R4_OLD, R8, H100, RTX1]).join('~'), vs: null })
@@ -206,9 +231,18 @@ describe('poolExactLink: the link to these exact runs (D152, C-61)', () => {
     const settings = { task: 'embedding', model: 'emb', drawer: 'x', b: '4', slo: '30', x: 'conc', vs: 'v' }
     const out = poolExactLink(settings, at(settings))
     expect(out).toEqual({
-      task: 'embedding', model: 'emb', batch: '1', len: '512', view: 'runs', on: ids([R4, R8, H100, RTX1]).join('~'), y: 'tok', table: R4.id,
+      task: 'embedding', model: 'emb', batch: '1', len: '512', view: 'runs', on: ids([R4, R8, H100, RTX1]).join('~'), y: 'e2el50', table: R4.id,
       b: '4', slo: '30', x: 'conc', vs: 'v',
     })
+  })
+  it('names the metric shown at either request size, so the link opens on it whatever the default is then', () => {
+    for (const [batch, y] of [['1', 'e2el50'], ['16', 'tok']] as const) {
+      const settings = { task: 'embedding', model: 'emb', batch }
+      const out = poolExactLink(settings, at(settings))
+      expect(out).toMatchObject({ batch, y })
+      // Opened, and the request then changed: the link's metric stays.
+      expect(resolvePooling(INDEX, readPooling({ ...out, batch: batch === '1' ? '16' : '1' }))?.metric.id).toBe(y)
+    }
   })
   it('writes the limit when one is asked, and none otherwise', () => {
     expect(poolExactLink({ task: 'embedding', eslo: '0.5' }, at({ task: 'embedding', eslo: '0.5' })).eslo).toBe('0.5')

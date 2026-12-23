@@ -113,7 +113,7 @@ describe('gates: every typecheck input is the tree checked, from before the buil
 describe('gates: the export output folder the serial comparison would refuse', () => {
   it('#17 a stray file in the shared latest folder fails the gates, as it fails `export-baseline --compare`', () => {
     const root = portal()
-    const latest = join(root, '.local/parity/explorer-exports-emb1.latest')
+    const latest = join(root, '.local/parity/explorer-exports-emb2.latest')
     mkdirSync(latest, { recursive: true })
     writeFileSync(join(latest, 'stray.png'), 'not the tool\'s\n')
     const r = runIn(root, 'gates.mjs')
@@ -127,7 +127,7 @@ describe('gates: the export output folder the serial comparison would refuse', (
 describe('gates: the exports compared against a plan written apart from the baseline', () => {
   it('#12 a baseline reduced by a whole case, its manifest regenerated without it, fails the gates', () => {
     const root = portal()
-    const base = '.local/parity/explorer-exports-emb1'
+    const base = '.local/parity/explorer-exports-emb2'
     const manifest = JSON.parse(readIn(root, `${base}/manifest.json`))
     manifest.cases = manifest.cases.filter((/** @type {any} */ c) => c.name !== '02-b')
     writeFileSync(join(root, base, 'manifest.json'), JSON.stringify(manifest))

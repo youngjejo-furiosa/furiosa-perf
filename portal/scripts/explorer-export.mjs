@@ -955,11 +955,13 @@ await run(async () => {
     const R = '#explorer?task=rerank'
     /** @type {{ name: string, hash: string, file: string, limit?: number }[]} */
     const STATES = [
-      { name: 'embedding', hash: E, file: 'bge-m3_embedding_isl512_b1_tok_vs_conc' },
+      { name: 'embedding', hash: E, file: 'bge-m3_embedding_isl512_b1_e2el50_vs_conc' },
+      { name: 'embedding-tok', hash: `${E}&y=tok`, file: 'bge-m3_embedding_isl512_b1_tok_vs_conc' },
       { name: 'embedding-limit', hash: `${E}&y=e2el50&eslo=0.02`, file: 'bge-m3_embedding_isl512_b1_e2el50_vs_conc', limit: 0.02 },
       { name: 'embedding-indexing-limit-high', hash: `${E}&batch=16&len=8192&y=e2el99&eslo=50`, file: 'bge-m3_embedding_isl8192_b16_e2el99_vs_conc', limit: 50 },
       { name: 'embedding-rps', hash: `${E}&y=reqps&eslo=0.02`, file: 'bge-m3_embedding_isl512_b1_reqps_vs_conc' },
-      { name: 'embedding-many', hash: `${E}&model=s5-embed`, file: 's5-embed_embedding_isl512_b1_tok_vs_conc' },
+      { name: 'embedding-many', hash: `${E}&model=s5-embed`, file: 's5-embed_embedding_isl512_b1_e2el50_vs_conc' },
+      { name: 'embedding-many-tok', hash: `${E}&model=s5-embed&y=tok`, file: 's5-embed_embedding_isl512_b1_tok_vs_conc' },
       { name: 'rerank', hash: R, file: 'bge-reranker-v2-m3_rerank_isl512_b10_seq_vs_conc' },
       { name: 'rerank-limit', hash: `${R}&y=duration&eslo=20`, file: 'bge-reranker-v2-m3_rerank_isl512_b10_duration_vs_conc', limit: 20 },
     ]

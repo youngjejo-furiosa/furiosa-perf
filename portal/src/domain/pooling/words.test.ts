@@ -25,7 +25,9 @@ describe('lengthWords and the options', () => {
 
 describe('poolHead: the chart card’s title and line (D158)', () => {
   it('the metric, then the model, task, length and request, a comma between', () => {
-    expect(poolHead(at({ task: 'embedding' }))).toEqual({ title: 'Total TPS', line: 'bge-m3, Embedding, ISL 512, 1 text / request' })
+    expect(poolHead(at({ task: 'embedding' }))).toEqual({ title: 'E2EL p50 (s)', line: 'bge-m3, Embedding, ISL 512, 1 text / request' })
+    expect(poolHead(at({ task: 'embedding', y: 'tok' }))).toEqual({ title: 'Total TPS', line: 'bge-m3, Embedding, ISL 512, 1 text / request' })
+    expect(poolHead(at({ task: 'embedding', batch: '16' }))).toEqual({ title: 'Total TPS', line: 'bge-m3, Embedding, ISL 512, 16 texts / request' })
     expect(poolHead(at({ task: 'embedding', batch: '16', y: 'e2el50' }))).toEqual({ title: 'E2EL p50 (s)', line: 'bge-m3, Embedding, ISL 512, 16 texts / request' })
     expect(poolHead(at({ task: 'rerank', batch: '50' }))).toEqual({ title: 'Pairs / s', line: 'bge-m3, Rerank, ISL 4096, 50 documents / query' })
   })
@@ -36,7 +38,7 @@ describe('poolMethod: "How this is calculated" (D158)', () => {
   const RATED: PoolRates = { rated: ['a'], without: [], unknown: [], mixed: false, perUser: true }
   const lines = (settings: Record<string, string>, rates: Partial<PoolRates> = {}) => poolMethod(at(settings), { ...RATED, ...rates })
   it('queries sent at a rate: the axis is also the RPS sent, a latency holds the wait, a server that falls behind takes longer', () => {
-    expect(lines({ task: 'embedding' })).toEqual([
+    expect(lines({ task: 'embedding', y: 'tok' })).toEqual([
       'Concurrency: requests in flight at once. It is also the RPS sent: each user sends one request per second.',
       'Total TPS: input tokens embedded per second. There are no output tokens.',
       'Each request is one text of 512 tokens. When a server cannot keep up, the RPS achieved falls below the RPS sent, and the run takes longer.',

@@ -85,12 +85,13 @@ describe('metricBar on Embedding and Rerank', () => {
     expect(pooled({ task: 'embedding' }).metric.groups[0]?.choices.map((c) => c.value)).toEqual(['tok', 'reqps', 'e2el50', 'e2el99', 'duration'])
   })
   it('the E2EL limit on the three lower-is-better metrics alone, empty until one is asked (D157, D168)', () => {
-    for (const task of ['embedding', 'rerank']) {
+    // Each task's own metrics: Embedding has no Pairs / s, and a value it lacks opens on E2EL p50 at one text.
+    for (const [task, higher] of [['embedding', ['tok', 'reqps']], ['rerank', ['tok', 'seq', 'reqps']]] as const) {
       for (const y of ['e2el50', 'e2el99', 'duration']) {
         expect(pooled({ task, y }).limit, `${task} ${y}`).toEqual({ label: 'E2EL limit (s)', value: null })
         expect(pooled({ task, y, eslo: '0.02' }).limit, `${task} ${y}`).toEqual({ label: 'E2EL limit (s)', value: 0.02 })
       }
-      for (const y of ['tok', 'seq', 'reqps']) expect(pooled({ task, y, eslo: '0.02' }), `${task} ${y}`).not.toHaveProperty('limit')
+      for (const y of higher) expect(pooled({ task, y, eslo: '0.02' }), `${task} ${y}`).not.toHaveProperty('limit')
     }
     expect(metricBar(scenario({ y: 'ttft50' }))).not.toHaveProperty('limit')
   })
