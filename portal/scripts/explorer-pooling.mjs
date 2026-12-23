@@ -34,6 +34,8 @@
 //             columns: 0 px, also where the overlap sentence comes and goes; then every request and input length chosen in
 //             turn, two metrics at each, those with an empty chart too: 0 px but for the grid's
 //             columns, which are the request's own; and the last run unticked
+//   picked    the input length, request, model and grid run already shown, picked: each written, with no Back step and nothing
+//             moved; the grid's run then stays when a run before it in the list is ticked
 //   chart     every metric of each task: each point in the chart's blob is the served file's, read again (12 digits), a
 //             failed or unmeasured one absent; each line's stroke is D39's colour for its run and its swatch's in the run
 //             list; no line is dashed
@@ -66,7 +68,7 @@
 //             ring, in the window
 //   keys      every control used by keyboard alone at 1440 and 375, the focus on it afterwards; the read-out's concurrency
 //             after each key; the focus inside the drawer as it opens; its Next and Previous to both ends
-// Six set (s8-embed, s8-one, s8-rates, s8-rerank):
+// Six set (s8-embed, s8-one, s8-rates, s8-mixed, s8-rerank):
 //   grid, tip, columns, run   as above: load missed, points failed alone, unmeasured ones, one run with no multiple; the
 //             missed load against the rate each point's own command gives, never its concurrency (task 6b)
 //   drawer    as above, its figures alone: a run with nothing at the length, a failed point with a mark; the rate sent
@@ -74,9 +76,18 @@
 //   note      as above: the RPS sent and the falling behind said only where every drawn run with points there had a rate,
 //             the next request sent as one returns only where none had one, neither on a chart that mixes the two;
 //             on batches and Rerank, the next request unless a run is recorded with a rate
+//   picked    as above; and an input length picked while it shows stays when the request changes, where one not picked moves
+//   mixed     runs sent at a set rate beside runs sent without one (s8-mixed, s8-rates): the reason under the name of a run
+//             throughput leaves out, its line kept elsewhere, the box level with the name; the sentence under the chart; no
+//             multiple on a mixed latency chart, seen or read aloud, each having given a reading first; unticking the runs drawn shows the other kind
+//   pair      RNGD vs GPU with such a pair: what is drawn, the name in the legend's place, the tile's multiple and each
+//             batch's worked out from the served files, the sentence, and nothing moved across metric and shape at 1440
+//             and 1280 (0 px)
 //   chart     as above: six runs, three of them RNGD and three RTX PRO 6000, a failed point between two measured ones;
-//             its facts say which runs had a rate, none, or none recorded, and that a chart mixes the first two
-//   still     as above, on six runs
+//             its facts say which runs had a rate, none, or none recorded, and that a chart mixes the first two; on such a
+//             chart throughput draws one kind's points alone and latency both
+//   still     as above, on six runs, on the mixed models, and with a run only an exact link lists; the run list's box and
+//             the chart's too
 //   back      as above
 //   empty     one run measured at the length and failed, the others never measured there: said so, not that every run failed
 //   csv       the table saved for every drawn run, by "Export CSV" and by the menu, against the served file, missed loads with
@@ -95,10 +106,12 @@ import { download, explorerApp, fullShot, launch, printVerdict, run } from './ha
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const MAIN_PARTS = ['arrive', 'metric', 'history', 'keep', 'absent', 'ticks', 'embed', 'back', 'selects', 'boxes', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty', 'narrow', 'order', 'keys']
-const SIX_PARTS = ['exact', 'onelen', 'back', 'selects', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'note', 'dots', 'empty', 'csv', 'narrow']
+const MAIN_PARTS = ['arrive', 'metric', 'history', 'keep', 'absent', 'ticks', 'embed', 'back', 'selects', 'boxes', 'picked', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'limit', 'readout', 'note', 'dots', 'empty', 'narrow', 'order', 'keys']
+const SIX_PARTS = ['exact', 'onelen', 'back', 'selects', 'picked', 'mixed', 'pair', 'still', 'chart', 'grid', 'tip', 'columns', 'run', 'drawer', 'note', 'dots', 'empty', 'csv', 'narrow']
 /** The six set's model with a chart for each way of sending (task 6b, make-six-runs.mjs). */
 const RATES = '#explorer?task=embedding&model=s8-rates'
+/** The one RNGD vs GPU can compare too: at 512 and 2048 some runs were sent at a rate and some without one (the user's rule, 23 Dec). */
+const MIXED = '#explorer?task=embedding&model=s8-mixed'
 const READY = () => !!document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]:not([aria-busy]) svg, [data-pool-chart="none"]')
 const TEXT_READY = () => !!document.querySelector('[data-resolved] [data-facts] [data-slot="pareto-chart"]:not([aria-busy]) svg')
 
@@ -586,6 +599,13 @@ await run(async () => {
       if (!files.has(id)) files.set(id, fetch(new URL(`data/runs/${encodeURIComponent(id)}.json`, app.base)).then((r) => r.json()))
       return /** @type {Promise<any>} */ (files.get(id))
     }
+    /** The ticked runs with their served files, and where their ways of sending meet (source-oracle.testing.ts). */
+    const sidesOf = (/** @type {any} */ r) => Promise.all(r.drawn.map(async (/** @type {string} */ id) => ({ id, hw: index.runs.find((x) => x.id === id)?.hw, file: await servedRun(id) })))
+    const mixOf = async (/** @type {any} */ r) => oracle.poolMixOf(await sidesOf(r), { len: r.len, batch: r.batch })
+    /** s8-mixed's runs by hardware; its older RNGD measurement apart. */
+    const mixedRuns = () => index.runs.filter((r) => r.model === 's8-mixed')
+    const earlierRun = () => mixedRuns().find((r) => String(r.date).startsWith('2026-11-08'))?.id
+    const mixedRun = (/** @type {string} */ hw) => mixedRuns().find((r) => r.hw.startsWith(hw) && r.id !== earlierRun())?.id
     const blob = async (/** @type {Page} */ page) => JSON.parse((await page.locator('[data-pool-chart]').getAttribute('data-pool-facts')) ?? 'null')
     // Six runs at one request: every run of s8-embed but the older measurement and H100's.
     const sixRuns = () => index.runs.filter((r) => r.model === 's8-embed' && !r.hw.startsWith('H100') && !String(r.date).startsWith('2026-11-28')).map((r) => r.id)
@@ -613,6 +633,8 @@ await run(async () => {
           compareTop: r(document.querySelector('[data-group="compare"] [data-slot="card-header"]')),
           metric: r(document.querySelector('[role="toolbar"][aria-label="Chart controls"] [role="combobox"]')),
           limit: r(document.querySelector('[data-control="eslo"]')),
+          runList: r(document.querySelector('.run-list')),
+          plot: r(document.querySelector('[data-pool-chart="ready"] [data-slot="pareto-chart"]')),
           head: r(document.querySelector('[data-pool-chart]')?.closest('[data-slot="card"]')?.querySelector('h2'), false),
           gridCard: r(grid, false),
           runSelect: r(document.querySelector('[data-control="table"]')),
@@ -626,6 +648,8 @@ await run(async () => {
         },
       }
     }
+    /** The boxes that come and go: the limit field with the metric, the plot with something to draw. */
+    const GOES = ['limit', 'plot']
     // The states the last run is unticked in: each task's default model.
     const UNTICKED = ['#explorer?task=embedding', '#explorer?task=rerank']
 
@@ -661,7 +685,7 @@ await run(async () => {
               count.steps++
               count[boxes.limit === null ? 'limitHidden' : 'limitShown']++
               for (const [k, v] of Object.entries(boxes)) {
-                if (k === 'columns' || (k === 'limit' && v === null)) continue
+                if (k === 'columns' || (GOES.includes(k) && v === null)) continue
                 if (v !== null && first[k] === undefined) first[k] = v
                 else if (v === null || first[k] !== v) moved.push({ at: `${model || 'the first model'}, ${named ?? 'no y'}, ${step}`, control: k, from: first[k] ?? null, to: v })
                 count.boxes++
@@ -701,6 +725,316 @@ await run(async () => {
       }
     }
 
+    // ---- picked -------------------------------------------------------------------------------------------------------
+    // What is already shown, picked: a pick like any other, written so that no later choice moves it (the user's rule, 23
+    // Dec). It changes nothing on the page, so it adds no Back step.
+    if (parts.includes('picked')) {
+      const hash = set === 'six' ? MIXED : '#explorer?task=embedding'
+      const page = await open(hash)
+      const words = (/** @type {number} */ b) => (b === 1 ? '1 text / request' : `${b} texts / request`)
+      const shown = await facts(page)
+      const before = await at(page)
+      const boxes = JSON.stringify((await page.evaluate(readBoxes)).boxes)
+      await choose(page, 'Input length', String(shown.len))
+      await choose(page, 'Request', words(shown.batch))
+      await pickModel(page, shown.model)
+      await page.locator('[data-control="table"]').click()
+      await page.getByRole('listbox', { name: 'Run', exact: true }).getByRole('option').first().click()
+      await page.waitForTimeout(300)
+      await settle(page)
+      const after = await at(page)
+      const q = query(after.hash)
+      const same = await facts(page)
+      const still = JSON.stringify((await page.evaluate(readBoxes)).boxes) === boxes
+      verdict('picked the input length, request, model and grid run already shown are each written, add no Back step, and change nothing on the page',
+        q.len === String(shown.len) && q.batch === String(shown.batch) && q.model === shown.model && q.table === shown.drawn[0] && after.length === before.length && still && JSON.stringify(same.drawn) === JSON.stringify(shown.drawn),
+        { shown: { len: shown.len, batch: shown.batch, model: shown.model, run: shown.drawn[0] }, inAddress: q, added: after.length - before.length, still })
+      await page.close()
+
+      if (set === 'six') {
+        // Four texts a request were measured at 2048 alone, one text at 512 too: 2048 stays only where it was picked.
+        /** @type {Record<string, number[]>} */
+        const lens = {}
+        for (const pick of [false, true]) {
+          const p = await open(`${MIXED}&batch=4`)
+          const opened = (await facts(p)).len
+          if (pick) await choose(p, 'Input length', '2048')
+          await choose(p, 'Request', words(1))
+          const moved = await facts(p)
+          await choose(p, 'Request', words(4))
+          lens[pick ? 'picked' : 'not picked'] = [opened, moved.len, (await facts(p)).len, (await reload(p)).len]
+          await p.close()
+        }
+        verdict('picked the input length already shown, picked, stays when the request changes, there and back; not picked, each request opens at its own',
+          JSON.stringify(lens) === JSON.stringify({ 'not picked': [2048, 512, 2048, 2048], picked: [2048, 2048, 2048, 2048] }), lens)
+      }
+      // The grid's run: one ticked before it in the list would take its place.
+      const p = await open(hash)
+      const [first, second] = (await facts(p)).drawn
+      await tick(p, first)
+      const alone = (await facts(p)).gridRun
+      await p.locator('[data-control="table"]').click()
+      await p.getByRole('listbox', { name: 'Run', exact: true }).getByRole('option').first().click()
+      await p.waitForTimeout(300)
+      await settle(p)
+      await tick(p, first)
+      const last = await facts(p)
+      verdict('picked the run already in the grid, picked, stays there when a run before it in the list is ticked', alone === second && last.gridRun === second && last.drawn[0] === first, { first, second, alone, gridRun: last.gridRun, drawn: last.drawn })
+      await p.close()
+    }
+
+    // ---- mixed --------------------------------------------------------------------------------------------------------
+    // Some runs sent requests at a set rate, others as fast as they answered (the user's rule, 23 Dec): what the page says
+    // of it. Which lines are drawn, the grid's multiples and the tooltip are held by `chart`, `grid` and `tip`.
+    if (parts.includes('mixed')) {
+      const REASON = 'Not drawn, tested differently'
+      const THROUGHPUT = ['tok', 'reqps']
+      /** @type {unknown[]} */
+      const badReason = []
+      /** @type {unknown[]} */
+      const badSaid = []
+      /** @type {unknown[]} */
+      const badMultiple = []
+      const met = { mixed: 0, plain: 0, left: 0, roomKept: 0, announced: 0, latency: 0, throughput: 0 }
+      const exact = `${MIXED}&view=runs&on=${encodeURIComponent(mixedRuns().map((r) => r.id).join('~'))}`
+      for (const [w, h] of [[1440, 900], [1280, 720]]) {
+        for (const hash of [MIXED, `${MIXED}&len=2048`, `${MIXED}&batch=16`, exact, ...[512, 2048, 4096].map((len) => `${RATES}&len=${len}`)]) {
+          const page = await open(`${hash}&y=tok`, w, h)
+          // Every run left out at some request and length of this model keeps the reason's line everywhere.
+          const r0 = await facts(page)
+          const sides = await sidesOf(r0)
+          const places = [...new Set(sides.flatMap((s) => s.file.rows.map((/** @type {any[]} */ row) => `${row[s.file.cols.indexOf('Input Tokens')]}/${row[s.file.cols.indexOf('Inputs per Request')] ?? 1}`)))].map((x) => x.split('/').map(Number))
+          const ever = new Set(places.flatMap(([len, batch]) => oracle.poolMixOf(sides, { len, batch })?.left ?? []))
+          for (const y of METRICS.embedding) {
+            if (y !== 'tok') await page.goto(app.base + `${hash}&y=${y}`)
+            await page.waitForFunction((want) => JSON.parse(document.querySelector('[data-pool-chart]')?.getAttribute('data-pool-facts') ?? '{}').y === want, y)
+            await settle(page)
+            const r = await facts(page)
+            const mix = await mixOf(r)
+            met[mix ? 'mixed' : 'plain']++
+            const left = mix && THROUGHPUT.includes(y) ? mix.left : []
+            const where = `${hash.slice(0, 80)} ${y} at ${w}`
+            const seen = await page.evaluate(() => ({
+              rows: [...document.querySelectorAll('.run-list-row')].map((row) => {
+                const why = /** @type {HTMLElement | null} */ (row.querySelector('.run-list-reason'))
+                const box = /** @type {Element} */ (row.querySelector('input')).getBoundingClientRect()
+                const name = /** @type {Element} */ (row.querySelector('[id$="-name"]'))
+                const range = document.createRange()
+                range.selectNodeContents(name)
+                const line = /** @type {DOMRect} */ (range.getClientRects()[0])
+                return {
+                  run: row.getAttribute('data-run') ?? '',
+                  ticked: /** @type {HTMLInputElement | null} */ (row.querySelector('input'))?.checked ?? false,
+                  why: why ? why.textContent : null,
+                  under: why ? why.getBoundingClientRect().top >= range.getBoundingClientRect().bottom - 1 : null,
+                  cut: why ? why.scrollWidth > why.clientWidth : false,
+                  whyLines: why ? Math.round(why.getBoundingClientRect().height / parseFloat(getComputedStyle(why).lineHeight)) : 0,
+                  level: Math.abs((box.top + box.bottom) / 2 - (line.top + line.bottom) / 2),
+                  described: (row.querySelector('input')?.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim(),
+                }
+              }),
+              sent: document.querySelector('[data-chart-note="sent"]')?.textContent ?? null,
+              strip: document.querySelector('[data-pool-chart]')?.textContent ?? '',
+              label: document.querySelector('[data-pool-chart] svg[aria-label]')?.getAttribute('aria-label') ?? '',
+            }))
+            for (const row of seen.rows) {
+              const off = left.includes(row.run)
+              const kept = !off && ever.has(row.run) && row.ticked
+              if (off) met.left++
+              if (kept) met.roomKept++
+              const want = off ? REASON : kept ? '\u00a0' : null
+              if (row.why !== want || (row.why !== null && (!row.under || row.cut || row.whyLines !== 1)) || (off && !row.ticked) || row.described.includes(REASON) !== off || row.level > 1.5) badReason.push({ where, want, ...row })
+            }
+            // The sentence: there only where the chart mixes, naming every run sent the other way.
+            const names = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id)).map((/** @type {any} */ x) => `${oracle.hardwareName(x.hw)} ×${x.n}`)
+            if ((seen.sent ?? '') !== '' !== !!mix || (mix && THROUGHPUT.includes(y) !== (seen.sent ?? '').startsWith('Drawn: the '))) badSaid.push({ where, sent: seen.sent, mix })
+            // Latency draws both, so its sentence names every run with a point there.
+            const there = sides.filter((s) => r.drawn.includes(s.id) && oracle.poolCurveOf(s.file, { len: r.len, batch: r.batch, y }).length).map((s) => s.id)
+            for (const id of mix && !THROUGHPUT.includes(y) ? there : left) if (!seen.sent?.includes(names[r.drawn.indexOf(id)])) badSaid.push({ where, sent: seen.sent, missing: id })
+            // No multiple in the chart between runs sent differently: on a mixed latency chart, none at all (ui-kit-gap K106).
+            // On a mixed one the chart has to take the focus and give a reading, in its card and aloud, before that counts.
+            const focused = await page.locator('[data-pool-chart] svg').first().focus({ timeout: mix ? 5000 : 500 }).then(() => page.evaluate(() => !!document.activeElement?.closest('[data-pool-chart]') && document.activeElement.tagName.toLowerCase() === 'svg'), () => false)
+            await page.keyboard.press('ArrowRight')
+            await page.waitForTimeout(250)
+            const read = await page.evaluate(() => ({ card: document.querySelector('.ui-pareto-chart-card')?.textContent ?? '', live: [...document.querySelectorAll('[data-pool-chart] [aria-live]')].map((e) => e.textContent).join(' '), strip: /** @type {HTMLElement} */ (document.querySelector('[data-pool-chart]')).innerText }))
+            if (mix) {
+              const latency = !THROUGHPUT.includes(y)
+              const spoken = (await blob(page)).series.map((/** @type {any} */ x) => x.run).filter((/** @type {string} */ id) => read.live.includes(names[r.drawn.indexOf(id)]))
+              if (!focused || !/^At concurrency \d/.test(read.card) || !/^At concurrency \d/.test(read.live) || spoken.length < (latency ? 2 : 1)) badMultiple.push({ where, noReading: { focused, card: read.card, live: read.live, spoken } })
+              else met[latency ? 'latency' : 'throughput']++
+            }
+            const all = `${read.card} ${read.live} ${read.strip} ${seen.label}`
+            const multiples = all.replace(/×\d+/g, '').match(/\d(\.\d+)?×/g) ?? []
+            if (mix && !THROUGHPUT.includes(y) && multiples.length) badMultiple.push({ where, multiples, all: all.slice(0, 300) })
+            if (read.card) met.announced++
+            await page.keyboard.press('Escape')
+          }
+          await page.close()
+        }
+      }
+      verdict('mixed a run throughput leaves out stays ticked, with "Not drawn, tested differently" on one line under its name, said with its box; the line is kept, empty, wherever another metric, request or length leaves it out; the box is level with the name', !badReason.length && Math.min(met.left, met.roomKept) > 0, badReason.length ? badReason.slice(0, 8) : met)
+      verdict('mixed the sentence under the chart is there on every mixed chart and no other, and names each run left out', !badSaid.length && Math.min(met.mixed, met.plain) > 0, badSaid.length ? badSaid.slice(0, 8) : met)
+      verdict('mixed on latency and Run duration, no multiple in the read-out, the strip or what is read aloud, each mixed chart having given a reading first', !badMultiple.length && Math.min(met.latency, met.throughput) > 0 && met.latency + met.throughput === met.mixed, badMultiple.length ? badMultiple.slice(0, 6) : met)
+
+      // The picture saved: the same runs and the same sentence.
+      {
+        /** @type {Record<string, unknown>} */
+        const pictures = {}
+        let same = true
+        for (const y of ['tok', 'e2el50']) {
+          const page = await open(`${MIXED}&y=${y}`)
+          const file = await download(page, async () => {
+            await page.getByRole('button', { name: 'Export', exact: true }).click()
+            await page.getByRole('menuitem', { name: 'Chart as SVG', exact: true }).click()
+          })
+          const page2 = await page.evaluate((svg) => {
+            const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
+            const flat = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim()
+            return {
+              curves: doc.querySelectorAll('.ui-pareto-chart-curve').length,
+              notes: flat([...doc.querySelectorAll('text[data-note]')].map((n) => n.textContent ?? '').join(' ')),
+              names: [...doc.querySelectorAll('text')].map((n) => n.textContent ?? '').filter((n) => /, 0\.12\.0$|, 2026\.5\.0b5$/.test(n)),
+              onPage: { curves: document.querySelectorAll('[data-pool-chart] .ui-pareto-chart-curve').length, sent: flat(document.querySelector('[data-chart-note="sent"]')?.textContent ?? '') },
+            }
+          }, file.bytes.toString('utf8'))
+          pictures[y] = page2
+          same &&= page2.curves === page2.onPage.curves && page2.curves === (y === 'tok' ? 2 : 3) && page2.onPage.sent !== '' && page2.notes.includes(page2.onPage.sent) && (y !== 'tok' || !page2.names.some((n) => n.startsWith('H100')))
+          await page.close()
+        }
+        verdict('mixed the chart saved as SVG draws the runs the page draws, and carries its sentence', same, pictures)
+      }
+
+      // Unticking the runs drawn shows the other kind.
+      {
+        const page = await open(`${MIXED}&y=tok`)
+        const drawnBy = async () => (await blob(page)).series.map((/** @type {any} */ s) => s.run)
+        const start = await drawnBy()
+        const h100 = mixedRun('H100')
+        const steps = [start]
+        for (const id of start) {
+          await tick(page, id)
+          steps.push(await drawnBy())
+        }
+        const end = { ticked: (await facts(page)).drawn, reasons: await page.locator('.run-list-reason[data-undrawn]').count(), sent: (await page.locator('[data-chart-note="sent"]').allTextContents()).join('') }
+        verdict('mixed unticking the runs drawn shows the other kind, with no reason and no sentence left', !start.includes(h100) && start.length === 2 && JSON.stringify(steps[2]) === JSON.stringify([h100]) && !end.reasons && end.sent === '', { steps, end })
+        await page.close()
+      }
+    }
+
+    // ---- pair ---------------------------------------------------------------------------------------------------------
+    // RNGD vs GPU with the two runs sent differently (the same rule): domain/summary/sending.ts.
+    if (parts.includes('pair')) {
+      const PAIR = '#summary?task=embedding&show=all&gpu=hw%3AH100-80GB-HBM3&pick=s8-mixed'
+      const summaryReady = () => !!document.querySelector('[data-summary-caption]') && !!document.querySelector('.batch-bars [data-slot="bar-chart"] svg')
+      for (const [w, h] of [[1440, 900], [1280, 720]]) {
+        const page = await browser.newPage({ viewport: { width: w, height: h } })
+        watch(page, PAIR)
+        /** @type {unknown[]} */
+        const bad = []
+        /** @type {unknown[]} */
+        const moved = []
+        /** @type {Record<string, string>} */
+        const first = {}
+        const met = { alone: 0, both: 0, plain: 0, partly: 0, multiples: 0, without: 0 }
+        // The pair's two runs as served; the batches sent alike and their multiples, worked out from those.
+        const pair = await Promise.all([mixedRun('RNGD'), mixedRun('H100')].map(async (id) => ({ id: String(id), hw: String(index.runs.find((x) => x.id === id)?.hw), file: await servedRun(String(id)) })))
+        const Y = { etps: 'tok', erps: 'reqps', e2el: 'e2el50', e2el99: 'e2el99' }
+        const wanted = (/** @type {string} */ scen, /** @type {string} */ metric) => {
+          const [len, batch] = scen.split('/0#').map(Number)
+          const y = Y[/** @type {keyof typeof Y} */ (metric)]
+          const [own, other] = pair.map((x) => new Map(oracle.poolCurveOf(x.file, { len, batch, y })))
+          return [...new Set([...own.keys(), ...other.keys()])].sort((a, b) => a - b).map((conc) => {
+            const alike = oracle.gridAlikeOf(pair, [pair[0].id, pair[1].id], { len, batch, conc })
+            return { conc, k: alike ? oracle.gridMultipleOf(own.get(conc) ?? null, other.get(conc) ?? null, y) : null }
+          })
+        }
+        /** A multiple as the page writes it (D86, multiple.ts), worked out here; '' with none. */
+        const written = (/** @type {number | null} */ k, /** @type {boolean} */ higher) =>
+          k === null ? '' : higher || Math.abs(k - 1) < 0.005 ? `${k.toFixed(2)}×` : k >= 1 ? `${k.toFixed(2)}× faster` : `${(1 / k).toFixed(2)}× slower`
+        const state = async (/** @type {string} */ scen, /** @type {string} */ metric, pick = 's8-mixed') => {
+          await page.goto(app.base + `${PAIR.replace('s8-mixed', pick)}&scen=${encodeURIComponent(scen)}&metric=${metric}`)
+          await page.waitForFunction(summaryReady, null, { timeout: 15000 })
+          await page.waitForTimeout(500)
+          return page.evaluate(() => {
+            const r = (/** @type {Element | null | undefined} */ e) => {
+              if (!e) return ''
+              const b = e.getBoundingClientRect()
+              return [b.left, b.top + (e.closest('[data-slot="scroll-area-viewport"]')?.scrollTop ?? 0), b.width, b.height].map((v) => Math.round(v * 2) / 2).join(',')
+            }
+            const svg = /** @type {SVGSVGElement} */ (document.querySelector('.batch-bars [data-slot="bar-chart"] svg'))
+            const own = document.querySelector('.batch-bars-legend')
+            return {
+              sent: document.querySelector('[data-chart-note="sent"]')?.textContent ?? '',
+              own: own?.textContent ?? null,
+              label: svg.getAttribute('aria-label') ?? '',
+              tile: document.querySelector('[data-shown-row="s8-mixed"] .model-tiles-figure')?.textContent ?? '',
+              tileText: document.querySelector('[data-shown-row="s8-mixed"]')?.textContent ?? '',
+              // Its figure's row, there with or without a figure: its place and height, so a tile alone in its row keeps its own.
+              figureRow: r(document.querySelector('[data-shown-row="s8-mixed"] .row-figure')).split(',').filter((_, i) => i % 2).join(','),
+              boxes: { chart: r(document.querySelector('.batch-bars')), caption: r(document.querySelector('[data-summary-caption]')), card: r(document.querySelector('[data-summary-caption]')?.closest('[data-slot="card"]')) },
+              // The value axis, as tall as the plot: its place down the page. Its left goes with the width of the values' own words.
+              plot: r(svg.querySelector('.ui-bar-chart-axis')).split(',').filter((_, i) => i % 2).join(','),
+              // The key's first name: ours where RNGD is alone, else the kit's.
+              legend: ((/** @type {Element | null} */ e) => {
+                const words = e && [e, ...e.querySelectorAll('*')].flatMap((x) => [...x.childNodes]).find((n) => n.nodeType === 3 && n.textContent?.includes('RNGD'))
+                if (!words) return ''
+                const range = document.createRange()
+                range.selectNodeContents(words)
+                const b = range.getBoundingClientRect()
+                return [b.left, b.top, b.width, b.height].join(',')
+              })(own ?? document.querySelector('.batch-bars .ui-bar-chart-legend')),
+            }
+          })
+        }
+        for (const [scen, metric] of [['512/0#1', 'etps'], ['512/0#1', 'e2el'], ['512/0#1', 'erps'], ['512/0#1', 'e2el99'], ['2048/0#1', 'etps'], ['2048/0#1', 'e2el'], ['512/0#16', 'etps'], ['512/0#16', 'e2el']]) {
+          const s = await state(String(scen), String(metric))
+          const where = `${scen} ${metric}`
+          const mixed = scen === '512/0#1'
+          const throughput = ['etps', 'erps'].includes(String(metric))
+          // The tile's figure and each batch, one by one: a multiple where both were sent alike, always, and nowhere else.
+          const want = wanted(String(scen), String(metric))
+          const batches = [...s.label.matchAll(/(?:^|\. )b(\d+)( · [^:]*)?: /g)].map((m) => ({ conc: Number(m[1]), text: m[2] ?? '' }))
+          const counted = want.flatMap((x) => (x.k === null ? [] : [x.k]))
+          const mean = counted.length ? Math.exp(counted.reduce((a, k) => a + Math.log(k), 0) / counted.length) : null
+          // Where RNGD is alone, its own batches; else every batch either measured.
+          const own = new Set(oracle.poolCurveOf(pair[0].file, { len: Number(String(scen).split('/')[0]), batch: Number(String(scen).split('#')[1]), y: 'tok' }).map((/** @type {[number, number]} */ p) => p[0]))
+          const batchWant = want.filter((x) => !(mixed && throughput) || own.has(x.conc)).map((x) => `b${x.conc}${x.k === null ? '' : ` · ${written(x.k, throughput)}`}`)
+          const batchGot = batches.map((b) => `b${b.conc}${b.text}`)
+          const wrong = [
+            ...(batchGot.join('; ') === batchWant.join('; ') ? [] : [`batches ${batchGot.join('; ')}, wanted ${batchWant.join('; ')}`]),
+            ...(s.tile === written(mean, throughput) && (mean !== null || !/\d\.\d+×/.test(s.tileText)) ? [] : [`tile "${s.tile}", wanted "${written(mean, throughput)}"`]),
+          ]
+          met.multiples += counted.length
+          met.without += want.length - counted.length
+          if (wrong.length) bad.push({ where, wrong })
+          const h100 = s.label.includes('H100')
+          if (mixed && throughput) {
+            met.alone++
+            if (h100 || !s.own?.startsWith('RNGD ×4') || !s.sent.startsWith("H100 80GB HBM3 ×1 isn't drawn for s8-mixed: ")) bad.push({ where, ...s })
+          } else if (mixed) {
+            met.both++
+            if (!h100 || s.own !== null || !s.sent.endsWith('so there is no multiple.')) bad.push({ where, ...s })
+          } else if (scen === '2048/0#1') {
+            met.partly++
+            if (!h100 || !s.sent.startsWith('For s8-mixed, ')) bad.push({ where, ...s })
+          } else {
+            met.plain++
+            if (!h100 || s.sent !== '') bad.push({ where, ...s })
+          }
+          for (const [k, v] of Object.entries({ ...s.boxes, plot: s.plot, legend: s.legend, figureRow: s.figureRow })) {
+            first[k] ??= v
+            // Not rounded: the two rows' names are 0.08 px apart, which a rounding could show as half a pixel.
+            const from = String(first[k]).split(',')
+            if (!v || v.split(',').some((x, i) => Math.abs(Number(x) - Number(from[i])) > 0.2)) moved.push({ where, what: k, from: first[k], to: v })
+          }
+        }
+        verdict(`pair at ${w} x ${h} RNGD vs GPU with the two sent differently: throughput draws RNGD alone, named in the legend's place; latency draws both; the tile and each batch have a multiple where both were sent the same way, and nowhere else; the sentence says why`, !bad.length && Math.min(...Object.values(met)) > 0, bad.length ? bad.slice(0, 4) : met)
+        verdict(`pair at ${w} x ${h} the chart, its plot, its legend, the tile's figure row, the caption and the card stay where they are across metric and shape (0 px)`, !moved.length, moved.length ? moved.slice(0, 10) : first)
+        if (shots) await fullShot(page, { path: join(shots, `summary-pair-${w}.png`) })
+        await page.close()
+      }
+    }
+
     // ---- still --------------------------------------------------------------------------------------------------------
     if (parts.includes('still')) {
       for (const [w, h] of [[1440, 900], [1280, 720]]) {
@@ -712,7 +1046,7 @@ await run(async () => {
         /** The same boxes as every request, input length and two metrics are chosen in turn (slice 8 task 8). @type {unknown[]} */
         const shifted = []
         const across = { steps: 0, empty: 0, words: /** @type {string[]} */ ([]), unticked: 0 }
-        const starts = set === 'six' ? [['embedding', SIX_HASH()], ['rerank', '#explorer?task=rerank&model=s8-rerank']] : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['rerank', '#explorer?task=rerank']]
+        const starts = set === 'six' ? [['embedding', SIX_HASH()], ['embedding', MIXED], ['embedding', `${MIXED}&view=runs&on=${encodeURIComponent(mixedRuns().map((r) => r.id).join('~'))}`], ['embedding', RATES], ['rerank', '#explorer?task=rerank&model=s8-rerank']] : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['rerank', '#explorer?task=rerank']]
         for (const [task, hash] of starts) {
           const page = await open(`${hash}&eslo=0.02`, w, h)
           /** @type {Record<string, string>} */
@@ -727,7 +1061,7 @@ await run(async () => {
             seenOverlap.add(now.overlap)
             for (const [k, v] of Object.entries(now.boxes)) {
               if (v === null) {
-                if (k !== 'limit') moved.push({ at: `${hash.slice(0, 60)} ${y}`, control: k, missing: true })
+                if (!GOES.includes(k)) moved.push({ at: `${hash.slice(0, 60)} ${y}`, control: k, missing: true })
               } else if (first[k] === undefined) first[k] = v
               else if (first[k] !== v) moved.push({ at: `${hash.slice(0, 60)} ${y}`, control: k, from: first[k], to: v })
             }
@@ -736,7 +1070,7 @@ await run(async () => {
           const options = (/** @type {string} */ name) => page.evaluate((n) => [...document.querySelectorAll(`[role="listbox"][aria-label="${n}"] [role="option"]`)].map((o) => o.textContent ?? ''), name)
           const same = async (/** @type {string} */ step, skip = ['columns']) => {
             const now = await page.evaluate(readBoxes)
-            for (const [k, v] of Object.entries(now.boxes)) if (!skip.includes(k) && (v === null ? k !== 'limit' : first[k] !== v)) shifted.push({ at: `${hash.slice(0, 60)} ${step}`, control: k, from: first[k], to: v })
+            for (const [k, v] of Object.entries(now.boxes)) if (!skip.includes(k) && (v === null ? !GOES.includes(k) : first[k] !== v)) shifted.push({ at: `${hash.slice(0, 60)} ${step}`, control: k, from: first[k], to: v })
             return now
           }
           const pair = [String(names[names.length - 1]), String(names[0])]
@@ -782,7 +1116,7 @@ await run(async () => {
     // ---- chart --------------------------------------------------------------------------------------------------------
     if (parts.includes('chart')) {
       const states = set === 'six'
-        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ...[512, 1024, 2048, 4096, 8192].map((len) => ['embedding', `${RATES}&len=${len}`]), ['rerank', '#explorer?task=rerank&model=s8-rerank']]
+        ? [['embedding', SIX_HASH()], ['embedding', '#explorer?task=embedding&model=s8-embed&len=8192'], ['embedding', '#explorer?task=embedding&model=s8-embed&batch=16&len=2048'], ...[512, 1024, 2048, 4096, 8192].map((len) => ['embedding', `${RATES}&len=${len}`]), ['embedding', MIXED], ['embedding', `${MIXED}&len=2048`], ['rerank', '#explorer?task=rerank&model=s8-rerank']]
         : [['embedding', '#explorer?task=embedding'], ['embedding', '#explorer?task=embedding&batch=16'], ['embedding', '#explorer?task=embedding&model=s5-embed'], ['embedding', '#explorer?task=embedding&model=s5-one-batch'], ['rerank', '#explorer?task=rerank'], ['rerank', '#explorer?task=rerank&batch=50&len=1024']]
       /** @type {string[]} */
       const badValues = []
@@ -798,6 +1132,7 @@ await run(async () => {
       /** @type {string[]} */
       const badRates = []
       const rates = { perUser: 0, otherRate: 0, without: 0, unknown: 0, mixed: 0 }
+      const mixes = { throughput: 0, latency: 0, left: 0 }
       for (const [task, hash] of /** @type {['embedding' | 'rerank', string][]} */ (states)) {
         const page = await open(hash)
         for (const y of METRICS[task]) {
@@ -807,17 +1142,26 @@ await run(async () => {
           const f = await blob(page)
           const r = await facts(page)
           const where = `${hash.slice(0, 70)} ${y}`
-          if (f?.y !== y || JSON.stringify(f.series.map((/** @type {any} */ x) => x.run)) !== JSON.stringify(r.drawn)) badValues.push(`${where}: draws ${f?.y} of ${f?.series.length} runs`)
+          // Where ways of sending meet, throughput draws one: its runs, and of a run sent both ways its points.
+          const mix = await mixOf(r)
+          const one = oracle.POOL_METRIC_FACTS[y].higher ? mix : undefined
+          const lineRuns = r.drawn.filter((/** @type {string} */ id) => !one?.left.includes(id))
+          if (one) mixes.throughput++
+          else if (mix) mixes.latency++
+          mixes.left += one?.left.length ?? 0
+          if (f?.y !== y || JSON.stringify(f.series.map((/** @type {any} */ x) => x.run)) !== JSON.stringify(lineRuns)) badValues.push(`${where}: draws ${f?.y} of ${f?.series.length} runs`)
+          const wantMix = mix ? { kind: mix.kind, by: mix.by, undrawn: one?.left ?? [] } : undefined
+          if (JSON.stringify(f.mix) !== JSON.stringify(wantMix)) badRates.push(`${where}: mix ${JSON.stringify(f.mix)}, source ${JSON.stringify(wantMix)}`)
           /** @type {[number, number][][]} */
           const curves = []
           for (const line of f.series) {
             const file = await servedRun(line.run)
-            const want = oracle.poolCurveOf(file, { len: f.len, batch: f.batch, y })
+            const want = oracle.poolCurveOf(file, { len: f.len, batch: f.batch, y, kind: one?.kind })
             curves.push(want)
             const same = want.length === line.points.length && want.every((/** @type {[number, number]} */ p, /** @type {number} */ i) => p[0] === line.points[i][0] && p[0] === line.points[i][1] && oracle.agree(p[1], line.points[i][2]))
             if (!same) badValues.push(`${where} ${line.name}: ${JSON.stringify(line.points)}, source ${JSON.stringify(want)}`)
             points += want.length
-            absent += oracle.poolFailuresOf(file, { len: f.len, batch: f.batch }).points - want.length
+            absent += oracle.poolFailuresOf(file, { len: f.len, batch: f.batch }).points - oracle.poolCurveOf(file, { len: f.len, batch: f.batch, y }).length
           }
           const sent = oracle.poolRatesOf(await Promise.all(r.drawn.map(async (/** @type {string} */ id) => ({ id, file: await servedRun(id) }))), { len: f.len, batch: f.batch })
           if (JSON.stringify(f.rates) !== JSON.stringify(sent)) badRates.push(`${where}: ${JSON.stringify(f.rates)}, source ${JSON.stringify(sent)}`)
@@ -827,7 +1171,8 @@ await run(async () => {
           if (sent.unknown.length) rates.unknown++
           if (sent.mixed) rates.mixed++
           const drawn = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id))
-          const colours = oracle.poolColoursOf(drawn)
+          const all = oracle.poolColoursOf(drawn)
+          const colours = all.filter((/** @type {string} */ _, /** @type {number} */ i) => lineRuns.includes(r.drawn[i]))
           // The two sentences: as many runs named as share a line, or a colour, by the served files and D39's rule.
           const said = await page.evaluate(() => ['overlap', 'colour'].map((k) => document.querySelector(`[data-chart-note="${k}"]`)?.textContent ?? ''))
           const named = (/** @type {string} */ t) => (t.split(/ have the same values here| are drawn in the same colour/).join('').match(/ ×\d+/g) ?? []).length
@@ -860,6 +1205,8 @@ await run(async () => {
           }, { colours, series: f.series })
           lines += seen.paths
           if (seen.paths !== seen.expected || seen.dashed) badColours.push(`${where}: ${seen.paths} lines of ${seen.expected}, ${seen.dashed} dashed`)
+          const kept = await page.evaluate((ids) => ids.filter((/** @type {string} */ id) => document.querySelector(`.run-list-row[data-run="${id}"] .series-swatch`)), one?.left ?? [])
+          if (kept.length) badColours.push(`${where}: a swatch beside ${kept}, not drawn`)
           for (const c of [...seen.strokes, ...seen.swatches]) if (c.want !== c.got) badColours.push(`${where} ${c.run.slice(0, 40)}: ${c.got}, not ${c.want}`)
           if (r.drawn.length === 6 && !sixColours) sixColours = f.series.map((/** @type {any} */ x, /** @type {number} */ i) => `${x.name} ${colours[i]}`)
         }
@@ -867,6 +1214,7 @@ await run(async () => {
       }
       verdict('chart every point drawn is the served file\'s to 12 digits, on every metric; a failed or unmeasured one is absent, never zero', !badValues.length && points > 0 && (set === 'main' || absent > 0), badValues.length ? badValues : { points, absent })
       verdict('chart its facts say which drawn runs were sent at a rate, without one, or not known, by each point\'s own command, and whether the chart mixes the first two', !badRates.length && (set === 'six' ? Math.min(...Object.values(rates)) > 0 : Math.min(rates.perUser, rates.without) > 0 && rates.otherRate + rates.unknown + rates.mixed === 0), badRates.length ? badRates : rates)
+      if (set === 'six') verdict('chart where some runs were sent at a rate and some without one, throughput draws the first RNGD run\'s kind alone and latency draws both, by each point\'s own command', !badValues.length && !badRates.length && Math.min(...Object.values(mixes)) > 0, badValues.length + badRates.length ? [...badValues, ...badRates] : mixes)
       verdict('chart the overlap sentence names the runs whose values are the same at every concurrency and no other, the shared-colour sentence those in one colour', !badWords.length && overlapped > 0, badWords.length ? badWords : { overlapped })
       verdict('chart each line is solid, in its run\'s colour by D39, and so is its swatch in the run list', !badColours.length && lines > 0, badColours.length ? badColours : { lines, ...(sixColours ? { sixColours } : {}) })
     }
@@ -875,7 +1223,7 @@ await run(async () => {
     if (parts.includes('grid')) {
       /** @type {[string, 'embedding' | 'rerank', { batch: number, len: number }][]} the address, its task, and the request and length it must open */
       const starts = set === 'six'
-        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', { batch: 1, len: 512 }], ['#explorer?task=embedding&model=s8-embed&batch=16', 'embedding', { batch: 16, len: 512 }], ['#explorer?task=embedding&model=s8-one', 'embedding', { batch: 1, len: 256 }], [`${RATES}&len=1024`, 'embedding', { batch: 1, len: 1024 }], ['#explorer?task=rerank&model=s8-rerank', 'rerank', { batch: 10, len: 512 }], ['#explorer?task=rerank&model=s8-rerank&batch=50', 'rerank', { batch: 50, len: 512 }]]
+        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', { batch: 1, len: 512 }], ['#explorer?task=embedding&model=s8-embed&batch=16', 'embedding', { batch: 16, len: 512 }], ['#explorer?task=embedding&model=s8-one', 'embedding', { batch: 1, len: 256 }], [`${RATES}&len=1024`, 'embedding', { batch: 1, len: 1024 }], [MIXED, 'embedding', { batch: 1, len: 512 }], [`${MIXED}&len=2048`, 'embedding', { batch: 1, len: 2048 }], ['#explorer?task=rerank&model=s8-rerank', 'rerank', { batch: 10, len: 512 }], ['#explorer?task=rerank&model=s8-rerank&batch=50', 'rerank', { batch: 50, len: 512 }]]
         : [['#explorer?task=embedding', 'embedding', { batch: 1, len: 512 }], ['#explorer?task=embedding&batch=16&len=8192', 'embedding', { batch: 16, len: 8192 }], ['#explorer?task=embedding&model=s5-embed&batch=16', 'embedding', { batch: 16, len: 512 }], ['#explorer?task=rerank', 'rerank', { batch: 10, len: 512 }], ['#explorer?task=rerank&batch=50&len=4096', 'rerank', { batch: 50, len: 4096 }]]
       /** @type {string[]} */
       const badCells = []
@@ -883,7 +1231,7 @@ await run(async () => {
       const badFacts = []
       /** @type {string[]} */
       const badNone = []
-      const seen = { grids: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, missedOtherRate: 0, underConcurrency: 0, failed: 0, none: 0, wholeRows: 0, wholeMeasured: 0, withoutMultiple: 0, unmeasured: 0 }
+      const seen = { grids: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, missedOtherRate: 0, underConcurrency: 0, failed: 0, none: 0, wholeRows: 0, wholeMeasured: 0, withoutMultiple: 0, unmeasured: 0, unlike: 0 }
       for (const [hash, task, opens] of starts) {
         const page = await open(hash)
         const shown = await facts(page)
@@ -902,7 +1250,12 @@ await run(async () => {
           const r = await facts(page)
           const drawn = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id))
           const own = drawn.find((/** @type {any} */ x) => x.id === table)
-          const other = oracle.gridOtherOf(own, drawn)
+          const sides = await sidesOf(r)
+          const compared = oracle.gridComparedOf(sides, table, { len: r.len, lens: r.lens, batch: r.batch })
+          const other = drawn.find((/** @type {any} */ x) => x.id === compared)
+          const anyOther = oracle.gridOtherOf(own, drawn)
+          const lacks = anyOther ? oracle.gridLacksOf(sides, table, other?.id, { lens: r.lens, batch: r.batch }) : ''
+          let unlike = 0
           const file = await servedRun(table)
           const otherFile = other && (await servedRun(other.id))
           const concs = oracle.poolConcurrenciesOf(await Promise.all(r.drawn.map(servedRun)), r.batch)
@@ -948,7 +1301,7 @@ await run(async () => {
           if (got.state !== 'ready' || got.csvOff !== false) badNone.push(`${where}: measured, and yet ${got.state}, "Export CSV" ${got.csvOff ? 'off' : 'on'}`)
           if (got.heads.map((h) => h.text).join() !== ['ISL', ...concs.map((/** @type {number} */ c) => `b${c}`)].join() || got.heads.slice(1).some((h) => h.transform !== 'none')) badCells.push(`${where}: heads ${JSON.stringify(got.heads)}`)
           if (got.rows.map((x) => x.len).join() !== r.lens.join() || got.rows.filter((x) => x.selected).map((x) => x.len).join() !== String(r.len)) badCells.push(`${where}: rows ${JSON.stringify(got.rows.map((x) => [x.len, x.selected]))}, wanted ${r.lens} with ${r.len}`)
-          if (other ? !/^Each multiple is .+ over .+\.$/.test(got.note) || got.note.includes('turned so that above 1× is better') === oracle.POOL_METRIC_FACTS[y].higher : got.note !== 'No run of another hardware is drawn, so there is no multiple.') badCells.push(`${where}: note ${got.note}`)
+          if (other ? !/^Each multiple is .+ over .+\.$/.test(got.note) || got.note.includes('turned so that above 1× is better') === oracle.POOL_METRIC_FACTS[y].higher : got.note !== (anyOther ? lacks : 'No run of another hardware is drawn, so there is no multiple.')) badCells.push(`${where}: note ${got.note}`)
           if (!other) seen.withoutMultiple++
           if (got.facts.against !== (other?.id ?? null) || got.facts.concs.join() !== concs.join()) badFacts.push(`${where}: against ${got.facts.against}, columns ${got.facts.concs}`)
           r.lens.forEach((/** @type {number} */ len, /** @type {number} */ ri) => {
@@ -961,7 +1314,9 @@ await run(async () => {
             if (sentence?.includes(' measured')) seen.wholeMeasured++
             if (row?.whole !== sentence || said?.failedWhole !== sentence) badCells.push(`${where} ISL ${len}: the row says ${row?.whole}, wanted ${sentence}`)
             wants.forEach((/** @type {any} */ w, /** @type {number} */ i) => {
-              const over = otherFile ? oracle.poolCellOf(otherFile, { task, len, batch: r.batch, conc: concs[i], y }).value : null
+              const alike = other ? oracle.gridAlikeOf(sides, [table, other.id], { len, batch: r.batch, conc: concs[i] }) : null
+              if (alike === false) unlike++
+              const over = otherFile && alike !== false ? oracle.poolCellOf(otherFile, { task, len, batch: r.batch, conc: concs[i], y }).value : null
               const k = oracle.gridMultipleOf(w.value, over, y)
               seen.cells++
               if (w.kind === 'failed') seen.failed++
@@ -987,11 +1342,13 @@ await run(async () => {
               if (c?.kind !== w.kind || c.conc !== concs[i] || JSON.stringify(c.lines) !== JSON.stringify(lines) || (w.kind === 'none') !== (c.dash === '—')) badCells.push(`${where} ISL ${len} b${concs[i]}: drawn ${JSON.stringify(c)}, wanted ${JSON.stringify(lines)}`)
             })
           })
+          seen.unlike += unlike
+          if ((got.note.match(/ There is none .*$/)?.[0] ?? '') !== (other ? lacks : '') || (other && (lacks !== '') !== unlike > 0)) badCells.push(`${where}: ${unlike} cells of runs sent differently, note ${got.note}`)
         }
         await page.close()
       }
-      const covered = seen.multiples > 0 && seen.truncated > 0 && seen.wholeRows > 0 && (set === 'main' || (Math.min(seen.missed, seen.missedOtherRate, seen.underConcurrency) > 0 && seen.none > 0 && seen.failed > 0 && seen.withoutMultiple > 0 && seen.wholeMeasured > 0))
-      verdict('grid every cell drawn is the served file\'s: its value, its multiple over the first run of another hardware, "↓… tok", "… RPS", "failed" with its reason, a dash where unmeasured; a row says it failed whole only where every cell measured failed for one reason, and that it is of those measured where the run lacks some',
+      const covered = seen.multiples > 0 && seen.truncated > 0 && seen.wholeRows > 0 && (set === 'main' || (Math.min(seen.missed, seen.missedOtherRate, seen.underConcurrency) > 0 && seen.none > 0 && seen.failed > 0 && seen.withoutMultiple > 0 && seen.wholeMeasured > 0 && seen.unlike > 0))
+      verdict('grid every cell drawn is the served file\'s: its value, its multiple over the first run of another hardware, none where the two were sent differently, "↓… tok", "… RPS", "failed" with its reason, a dash where unmeasured; a row says it failed whole only where every cell measured failed for one reason, and that it is of those measured where the run lacks some',
         !badCells.length && covered, badCells.length ? badCells.slice(0, 8) : seen)
       verdict('grid its facts are the served file\'s to 12 digits, on every metric and for every drawn run', !badFacts.length && covered, badFacts.length ? badFacts.slice(0, 8) : seen)
       verdict('grid a run never measured at the request has a sentence in the grid\'s place, no table, and "Export CSV" off; the card, its Run select, its link and its button stay where they are (0 px)', !badNone.length && seen.unmeasured > 0, badNone.length ? badNone.slice(0, 6) : { unmeasured: seen.unmeasured, grids: seen.grids })
@@ -1015,7 +1372,7 @@ await run(async () => {
             face: box(face),
             window: { width: innerWidth, height: innerHeight },
             head: bubble.querySelector('.cell-tip-head')?.textContent ?? '',
-            runs: [...bubble.querySelectorAll('.cell-tip-run')].map((r) => ({ name: r.textContent, colour: getComputedStyle(/** @type {Element} */ (r.querySelector('.series-swatch'))).backgroundColor })),
+            runs: [...bubble.querySelectorAll('.cell-tip-run')].map((r) => ({ name: r.textContent, colour: ((/** @type {Element | null} */ s) => s && getComputedStyle(s).backgroundColor)(r.querySelector('.series-swatch')) })),
             rows: [...bubble.querySelectorAll('[data-tip-row]')].map((r) => ({ id: r.getAttribute('data-tip-row'), strong: r.hasAttribute('data-strong'), weight: getComputedStyle(/** @type {Element} */ (r.lastElementChild)).fontWeight, values: [...r.querySelectorAll('.cell-tip-value')].map((v) => v.textContent) })),
             notes: [...bubble.querySelectorAll('.cell-tip-note')].map((n) => n.textContent),
             described: document.getElementById(face.getAttribute('aria-describedby') ?? '')?.textContent ?? '',
@@ -1029,7 +1386,7 @@ await run(async () => {
       const ratesRun = (/** @type {string} */ hw, /** @type {number} */ n) => index.runs.find((r) => r.model === 's8-rates' && r.hw.startsWith(hw) && r.n === n)?.id
       /** @type {[string, 'embedding' | 'rerank', string, number, number][]} */
       const cells = set === 'six'
-        ? [['a failed cell', 'embedding', '#explorer?task=embedding&model=s8-embed', 512, 8], ['a missed load', 'embedding', `#explorer?task=embedding&model=s8-embed&table=${encodeURIComponent(rtx)}`, 512, 32], ['a failed cell with a cut', 'embedding', '#explorer?task=embedding&model=s8-embed', 8192, 64], ['a missed load on Total TPS', 'embedding', `#explorer?task=embedding&model=s8-embed&y=tok&table=${encodeURIComponent(rtx)}`, 512, 32], ['one run alone', 'embedding', '#explorer?task=embedding&model=s8-one', 256, 1], ['a missed load at another rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('RNGD', 8))}`, 1024, 4], ['no rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('H100', 1))}`, 8192, 64]]
+        ? [['a failed cell', 'embedding', '#explorer?task=embedding&model=s8-embed', 512, 8], ['a missed load', 'embedding', `#explorer?task=embedding&model=s8-embed&table=${encodeURIComponent(rtx)}`, 512, 32], ['a failed cell with a cut', 'embedding', '#explorer?task=embedding&model=s8-embed', 8192, 64], ['a missed load on Total TPS', 'embedding', `#explorer?task=embedding&model=s8-embed&y=tok&table=${encodeURIComponent(rtx)}`, 512, 32], ['one run alone', 'embedding', '#explorer?task=embedding&model=s8-one', 256, 1], ['a missed load at another rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('RNGD', 8))}`, 1024, 4], ['no rate', 'embedding', `${RATES}&table=${encodeURIComponent(ratesRun('H100', 1))}`, 8192, 64], ['a run throughput leaves undrawn', 'embedding', `${MIXED}&y=tok&table=${encodeURIComponent(mixedRun('H100'))}`, 512, 16], ['two sent differently', 'embedding', `${MIXED}&len=2048&y=tok`, 2048, 1]]
         : [['a plain cell', 'embedding', '#explorer?task=embedding', 512, 32], ['a cut text on a latency', 'embedding', '#explorer?task=embedding&y=e2el50', 8192, 1], ['the last column', 'embedding', '#explorer?task=embedding', 128, 64], ['a plain cell on Total TPS', 'embedding', '#explorer?task=embedding&y=tok', 512, 32], ['the last column on Total TPS', 'embedding', '#explorer?task=embedding&y=tok', 128, 64], ['Rerank', 'rerank', '#explorer?task=rerank', 256, 1]]
       /** @type {string[]} */
       const badWords = []
@@ -1081,15 +1438,17 @@ await run(async () => {
 
           const drawn = r.drawn.map((/** @type {string} */ id) => index.runs.find((x) => x.id === id))
           const own = drawn.find((/** @type {any} */ x) => x.id === r.gridRun)
-          const other = oracle.gridOtherOf(own, drawn)
-          const pair = other ? [own, other] : [own]
+          const sides = await sidesOf(r)
+          const compared = oracle.gridComparedOf(sides, own.id, { len: r.len, lens: r.lens, batch: r.batch })
+          const other = drawn.find((/** @type {any} */ x) => x.id === compared)
+          const pair = other && oracle.gridAlikeOf(sides, [own.id, other.id], { len, batch: r.batch, conc }) !== false ? [own, other] : [own]
           const files2 = await Promise.all(pair.map((x) => servedRun(x.id)))
           const wantRows = METRICS[task].map((y) => ({ id: y, strong: y === r.y, values: files2.map((f) => oracle.figure(oracle.poolCellOf(f, { task, len, batch: r.batch, conc, y }).value)) }))
           if (JSON.stringify(t.rows.map(({ id, strong, values }) => ({ id, strong, values }))) !== JSON.stringify(wantRows)) badWords.push(`${name}: ${JSON.stringify(t.rows)}, wanted ${JSON.stringify(wantRows)}`)
           if (t.rows.some((x) => (Number(x.weight) > 400) !== x.strong)) badWords.push(`${name}: weights ${JSON.stringify(t.rows.map((x) => [x.id, x.weight]))}`)
           const request = task === 'rerank' ? `${r.batch} documents / query` : r.batch === 1 ? '1 text / request' : `${r.batch} texts / request`
           if (t.head !== `ISL ${len}, b${conc}, ${request}`) badWords.push(`${name}: head ${t.head}`)
-          const listed = await page.evaluate((ids) => ids.map((id) => getComputedStyle(/** @type {Element} */ (document.querySelector(`.run-list-row[data-run="${id}"] .series-swatch`))).backgroundColor), pair.map((x) => x.id))
+          const listed = await page.evaluate((ids) => ids.map((id) => ((/** @type {Element | null} */ s) => s && getComputedStyle(s).backgroundColor)(document.querySelector(`.run-list-row[data-run="${id}"] .series-swatch`))), pair.map((x) => x.id))
           if (JSON.stringify(t.runs.map((x) => x.colour)) !== JSON.stringify(listed)) badWords.push(`${name}: swatches ${JSON.stringify(t.runs)}, the run list's ${listed}`)
           const facts2 = files2.map((f) => oracle.poolCellOf(f, { task, len, batch: r.batch, conc, y: r.y }))
           const wantNotes = facts2.flatMap((c, i) => {
@@ -1164,7 +1523,7 @@ await run(async () => {
 
     // ---- run ----------------------------------------------------------------------------------------------------------
     if (parts.includes('run')) {
-      const hashes = set === 'six' ? ['#explorer?task=embedding&model=s8-embed', '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding', '#explorer?task=rerank']
+      const hashes = set === 'six' ? ['#explorer?task=embedding&model=s8-embed', `${MIXED}&y=tok`, '#explorer?task=rerank&model=s8-rerank'] : ['#explorer?task=embedding', '#explorer?task=rerank']
       /** @type {unknown[]} */
       const bad = []
       /** @type {unknown[]} */
@@ -1177,7 +1536,7 @@ await run(async () => {
         for (const hash of hashes) {
           const page = await open(hash, w, h)
           const drawn = (await facts(page)).drawn
-          const lines = await page.evaluate((ids) => ids.map((/** @type {string} */ id) => getComputedStyle(/** @type {Element} */ (document.querySelector(`.run-list-row[data-run="${id}"] .series-swatch`))).backgroundColor), drawn)
+          const lines = await page.evaluate((ids) => ids.map((/** @type {string} */ id) => ((/** @type {Element | null} */ s) => s && getComputedStyle(s).backgroundColor)(document.querySelector(`.run-list-row[data-run="${id}"] .series-swatch`))), drawn)
           /** @type {string | undefined} */
           let width
           for (let i = 0; i < drawn.length; i++) {
@@ -1187,7 +1546,7 @@ await run(async () => {
             await trigger.click()
             const items = page.getByRole('listbox', { name: 'Run', exact: true }).getByRole('option')
             await items.first().waitFor({ state: 'visible' })
-            const colours = await items.evaluateAll((all) => all.map((o) => getComputedStyle(/** @type {Element} */ (o.querySelector('.series-swatch'))).backgroundColor))
+            const colours = await items.evaluateAll((all) => all.map((o) => ((/** @type {Element | null} */ s) => s && getComputedStyle(s).backgroundColor)(o.querySelector('.series-swatch'))))
             if (JSON.stringify(colours) !== JSON.stringify(lines)) bad.push({ at: `${hash} ${w}`, items: colours, lines })
             if (shots && !i) await page.screenshot({ path: join(shots, `explorer-run-select-${set}-${w}.png`) })
             await items.nth(i).click()
@@ -1200,7 +1559,7 @@ await run(async () => {
               return {
                 text: value.textContent ?? '',
                 cut: value.scrollWidth > value.clientWidth || range.getBoundingClientRect().width > value.getBoundingClientRect().width + 0.5,
-                colour: getComputedStyle(/** @type {Element} */ (t.querySelector('.series-swatch'))).backgroundColor,
+                colour: ((/** @type {Element | null} */ s) => s && getComputedStyle(s).backgroundColor)(t.querySelector('.series-swatch')),
                 width: `${t.getBoundingClientRect().width}`,
                 focused: t === document.activeElement,
               }
@@ -1749,7 +2108,7 @@ await run(async () => {
       /** @type {string[]} */
       const bad = []
       const states = /** @type {[string, 'embedding' | 'rerank', number, string[]][]} */ (set === 'six'
-        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', 1, METRICS.embedding], ...[512, 1024, 2048, 4096, 8192].map((len) => [`${RATES}&len=${len}`, 'embedding', 1, ['tok', 'duration']])]
+        ? [['#explorer?task=embedding&model=s8-embed', 'embedding', 1, METRICS.embedding], ...[512, 1024, 2048, 4096, 8192].map((len) => [`${RATES}&len=${len}`, 'embedding', 1, ['tok', 'duration']]), [MIXED, 'embedding', 1, METRICS.embedding], [`${MIXED}&len=2048`, 'embedding', 1, METRICS.embedding]]
         : [['#explorer?task=embedding', 'embedding', 1, METRICS.embedding], ['#explorer?task=embedding&batch=16', 'embedding', 16, METRICS.embedding], ['#explorer?task=rerank', 'rerank', 10, METRICS.rerank]])
       /** @type {string[]} */
       const badRate = []
@@ -1763,7 +2122,11 @@ await run(async () => {
             runs: [...document.querySelectorAll('[data-chart-caption] [data-pool-run]')].map((r) => r.getAttribute('data-pool-run')),
           }))
           const shown = await facts(page)
-          const rates = oracle.poolRatesOf(await Promise.all(shown.drawn.map(async (/** @type {string} */ id) => ({ id, file: await servedRun(id) }))), { len: shown.len, batch })
+          // On throughput, of the kind drawn alone.
+          const mix = await mixOf(shown)
+          const one = oracle.POOL_METRIC_FACTS[y].higher ? mix : undefined
+          const lineRuns = shown.drawn.filter((/** @type {string} */ id) => !one?.left.includes(id))
+          const rates = oracle.poolRatesOf(await sidesOf(shown), { len: shown.len, batch }, one?.kind)
           const want = oracle.poolNoteFactsOf(task, batch, y, rates)
           met.states++
           for (const k of /** @type {const} */ (['rpsSent', 'behind', 'below', 'next'])) if (want[k]) met[k]++
@@ -1773,12 +2136,12 @@ await run(async () => {
           if (queries && rates.mixed) met.mixed++
           if (seen.note.length !== 3 || (!queries && /RPS sent|falls behind/.test(text)) || /wait in the server/.test(text) !== want.wait || /query rows|·/.test(text)) bad.push(`${hash} ${y}: ${text}`)
           if (/RPS sent:/.test(text) !== want.rpsSent || /falls behind takes longer/.test(text) !== want.behind || /falls below the RPS sent/.test(text) !== want.below || /sent as soon as one returns/.test(text) !== want.next) badRate.push(`${hash} ${y}: ${text}`)
-          if (!seen.caption.includes('Failed points are left off the lines.') || !/Data as of \d+ \w+ \d{4}\./.test(seen.caption) || JSON.stringify(seen.runs) !== JSON.stringify(shown.drawn)) bad.push(`${hash} ${y} caption: ${seen.caption}`)
+          if (!seen.caption.includes('Failed points are left off the lines.') || !/Data as of \d+ \w+ \d{4}\./.test(seen.caption) || JSON.stringify(seen.runs) !== JSON.stringify(lineRuns)) bad.push(`${hash} ${y} caption: ${seen.caption}`)
           await page.close()
         }
       }
       verdict('note three lines, the RPS sent, the wait and the falling behind said for queries alone; the caption names the runs, the failed points and the dates', !bad.length, bad.length ? bad : `${met.states} states`)
-      verdict('note on queries, the RPS sent and the falling behind are said only where every drawn run with points there was sent at a rate, the next request sent as one returns only where a run was sent without one, neither where a rate is not recorded', !badRate.length && (set === 'six' ? Math.min(...Object.values(met)) > 0 : Math.min(met.rpsSent, met.behind, met.below, met.next) > 0 && met.neither + met.mixed === 0), badRate.length ? badRate : met)
+      verdict('note on queries, the RPS sent and the falling behind are said only where every point drawn was sent at a rate, the next request sent as one returns only where a run was sent without one, neither where a rate is not recorded', !badRate.length && (set === 'six' ? Math.min(...Object.values(met)) > 0 : Math.min(met.rpsSent, met.behind, met.below, met.next) > 0 && met.neither + met.mixed === 0), badRate.length ? badRate : met)
     }
 
     // ---- dots ---------------------------------------------------------------------------------------------------------
@@ -1926,7 +2289,7 @@ await run(async () => {
       const rtx = (/** @type {string} */ model) => encodeURIComponent(index.runs.find((r) => r.model === model && r.hw.startsWith('RTX') && r.n === 1)?.id ?? '')
       const older = index.runs.find((r) => r.model === 's8-embed' && String(r.date).startsWith('2026-11-28'))?.id
       const hashes = set === 'six'
-        ? [SIX_HASH(), `${SIX_HASH()}&y=tok`, `#explorer?task=embedding&model=s8-embed&newest=off&table=${rtx('s8-embed')}`, `#explorer?task=embedding&model=s8-embed&view=runs&on=${encodeURIComponent(`${older}~another-run-that-is-not-on-this-site-at-all`)}`, '#explorer?task=embedding&model=s8-one', ...[512, 1024, 2048, 4096, 8192].map((len) => `${RATES}&len=${len}`), '#explorer?task=rerank&model=s8-rerank']
+        ? [SIX_HASH(), `${SIX_HASH()}&y=tok`, `#explorer?task=embedding&model=s8-embed&newest=off&table=${rtx('s8-embed')}`, `#explorer?task=embedding&model=s8-embed&view=runs&on=${encodeURIComponent(`${older}~another-run-that-is-not-on-this-site-at-all`)}`, '#explorer?task=embedding&model=s8-one', ...[512, 1024, 2048, 4096, 8192].map((len) => `${RATES}&len=${len}`), `${MIXED}&y=tok`, `${MIXED}&len=2048`, '#explorer?task=rerank&model=s8-rerank']
         : ['#explorer?task=embedding', '#explorer?task=embedding&y=tok', '#explorer?task=embedding&y=e2el50&eslo=0.02', '#explorer?task=embedding&batch=16&y=duration&eslo=100', '#explorer?task=embedding&len=8192', '#explorer?task=embedding&model=s5-embed&y=reqps', '#embed?model=nope', '#explorer?task=rerank', '#explorer?task=rerank&y=e2el99&eslo=0.5', '#explorer?task=rerank&len=4096', '#explorer?task=rerank&view=runs&on=']
       /** @type {unknown[]} */
       const wide = []

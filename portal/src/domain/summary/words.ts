@@ -11,6 +11,8 @@ import type { SummaryScenario } from './state'
 export interface PanelWords {
   title: string
   caption: string
+  /** Embedding and Rerank: the longest the caption gets at any shape and metric, for a page that keeps its room. */
+  captionRoom?: string
   /** "How this is calculated": the old how-line, then one sentence per hover hint the rows shown need (D97). */
   method: readonly string[]
   /** The two-colour key: RNGD's platform, then the GPU compared. */
@@ -62,19 +64,24 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
   const { title, how } = m.words(s.slo, s.rackKw)
   const pooling = s.task === 'embedding' || s.task === 'rerank'
   const taskLabel = TASKS.find((t) => t.id === s.task)?.label ?? ''
-  const caption =
-    s.shape === undefined
-      ? ''
-      : `${taskLabel}, ${shapeLabel(s.shape, s.task ?? '')}${pooling ? '.' : ' ISL/OSL.'}${servers(s)}${devices(s)}` +
-        (m.uses.slo ? ' ≥ = lower bound.' : '') +
-        // D96: "lower is better" in the caption, where the old page had it in the per-batch chart's legend (Codex #21).
-        (m.higher ? '' : ' Lower is better.')
+  const captionAt = (shape: string, higher: boolean) =>
+    `${taskLabel}, ${shapeLabel(shape, s.task ?? '')}${pooling ? '.' : ' ISL/OSL.'}${servers(s)}${devices(s)}` +
+    (m.uses.slo ? ' ≥ = lower bound.' : '') +
+    // D96: "lower is better" in the caption, where the old page had it in the per-batch chart's legend (Codex #21).
+    (higher ? '' : ' Lower is better.')
+  const caption = s.shape === undefined ? '' : captionAt(s.shape, m.higher)
+  const captionRoom = pooling ? s.shapes.map((shape) => captionAt(shape, false)).sort((a, b) => b.length - a.length)[0] : undefined
   // How a per-batch metric is ranked, as rank.ts does it (pairRatio): the geometric mean of the per-batch multiples over
   // the batches where both sides have a value above zero, and the single value at batch 1 or the peak only where there
   // is no such batch (task 10, Codex code review 4: a batch both sides measured can still have no usable pair). The old
   // page said "Ranked at batch 1", which was wrong (slice 5 task 5's open item; portal-orch's call, done in task 6).
+  // Where a pair shown was sent differently (sending.ts), its ranking uses the batches both sides draw that were sent
+  // alike, and has no single value to fall back on (rank.ts).
+  const mixed = ranking?.rows.some((r) => r.mix)
+    ? ' For a model whose two runs were sent requests differently, only the batches drawn on both sides and recorded as sent the same way count, and with none it has no multiple.'
+    : ''
   const rankedAt = m.perBatch
-    ? ` Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at ${m.perBatch.read} where there is no such batch; pick a model to see every batch.`
+    ? ` Ranked by the geometric mean of the per-batch multiples over the batches where both sides have a value above zero, or at ${m.perBatch.read} where there is no such batch; pick a model to see every batch.${mixed}`
     : ''
   // "at or above" (Releases task 11, code review #5): a users figure that meets the SLO exactly is a bound too.
   const bound = m.uses.slo ? ` ≥: still at or above ${s.slo} tok/s per user at the largest batch measured.` : ''
@@ -84,6 +91,7 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
   return {
     title,
     caption,
+    ...(captionRoom === undefined ? {} : { captionRoom }),
     method: [how + rankedAt + bound, ...hints],
     key: [s.rngd === undefined ? '' : platformLabel(s.rngd), gpu],
     empty: s.noResults ? NO_RESULTS : ranking && !ranking.rows.length ? NOTHING_RANKED : undefined,

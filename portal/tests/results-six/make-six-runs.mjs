@@ -29,8 +29,8 @@
 //    carrying a mark, a failed point with no reason, a row failed whole, an uneven concurrency set, a doubled record,
 //    an older measurement of a run, and a model with one run; and what each query point was sent at (task 6b): a rate of
 //    one request per user, another rate, none ("inf", or a command without the option), or nothing recorded, with a chart
-//    of each and one that mixes a run at a rate with one without. The RNGD runs use the six releases above and the counts
-//    ×4 and ×8 only, and Releases reads generation runs alone, so its options and columns do not move.
+//    of each and one that mixes a run at a rate with one without; and `s8-mixed`, a mix RNGD vs GPU can show too. The
+//    RNGD runs use the six releases above and the counts ×4 and ×8 only, and Releases reads generation runs alone, so its options and columns do not move.
 // The exact values are read back from the old page by scripts/releases-old.mjs, never from this file. Standard library
 // only; the same input gives the same bytes.
 //
@@ -235,6 +235,35 @@ const POOLING = {
       gpu('H100-80GB-HBM3', 1, '0.12.0', [
         { isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 310, latency: 0.0032, sent: 'closed' },
         { isl: 8192, batch: 1, concs: [1, 4, 16, 64], rate: 2.4, latency: 0.42, sent: 'closed' },
+      ]),
+    ],
+  },
+  // Runs sent at a rate beside runs sent without one, on a pair RNGD vs GPU compares too (s8-rates' RNGD ×8 has no points at
+  // 512, so that page drops it). 512: RNGD ×4 and RTX PRO 6000 ×1 at a rate, H100 ×1 and an earlier measurement of the same
+  // RNGD platform, which only an exact link lists, without one. 2048: RNGD ×4 at a rate but for its point at 64, sent at
+  // "inf"; RTX PRO 6000 ×1 at a rate; H100 ×1 without one. At four and sixteen texts none has a rate, so nothing mixes; four
+  // texts were measured at 2048 alone, so its length by default is not the one the other requests open at.
+  's8-mixed': {
+    task: 'embedding',
+    runs: [
+      rngd(4, '2026.5.0b5', [
+        { isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.0036 },
+        { isl: 2048, batch: 1, concs: [1, 4, 16, 64], rate: 6, latency: 0.0092, sent: { 64: 'inf' } },
+        { isl: 2048, batch: 4, concs: [1, 4, 16], rate: 340, latency: 0.047 },
+        { isl: 512, batch: 16, concs: [1, 4, 16, 64], rate: 5000, latency: 0.082 },
+      ]),
+      rngd(4, '2026.5.0b5', [{ isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 290, latency: 0.0038, sent: 'closed' }], '2026-11-08T03:00:00+00:00', 'earlier'),
+      gpu('RTX-PRO-6000', 1, '0.12.0', [
+        { isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.0031 },
+        { isl: 2048, batch: 1, concs: [1, 4, 16, 64], rate: 0, latency: 0.0084 },
+        { isl: 2048, batch: 4, concs: [1, 4, 16], rate: 280, latency: 0.052 },
+        { isl: 512, batch: 16, concs: [1, 4, 16, 64], rate: 4100, latency: 0.09 },
+      ]),
+      gpu('H100-80GB-HBM3', 1, '0.12.0', [
+        { isl: 512, batch: 1, concs: [1, 4, 16, 64], rate: 320, latency: 0.0033, sent: 'closed' },
+        { isl: 2048, batch: 1, concs: [1, 4, 16, 64], rate: 90, latency: 0.0105, sent: 'closed' },
+        { isl: 2048, batch: 4, concs: [1, 4, 16], rate: 370, latency: 0.041 },
+        { isl: 512, batch: 16, concs: [1, 4, 16, 64], rate: 5400, latency: 0.075 },
       ]),
     ],
   },

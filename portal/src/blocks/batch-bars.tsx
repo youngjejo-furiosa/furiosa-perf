@@ -15,10 +15,14 @@
 //     for this width", and there is nothing to hover or read by key), each batch's sentence as a plain line under the
 //     chart, in the caption's type. They say each batch with its multiple, so the per-batch line is not drawn beside
 //     them. Where bars are drawn, the kit's read-out gives every reading. RNGD vs GPU gives none and draws as before.
+//   - One series drawn alone where the page compares two (keepLegend; RNGD vs GPU, where the GPU was tested differently):
+//     the kit draws no legend for it, so its name goes where the legend would be, and the chart is that row shorter: the
+//     plot keeps its place and the bars their name.
 //   - "No measured batches." in place of the chart when no batch has a reading.
 import { BarChart, Heading } from '@furiosa-ai/ui-kit/components'
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatNumber } from '../domain/format'
+import { swatchColor } from '../domain/explorer/series'
 import { labelsInFull, type BatchChartGroup, type BatchChartInput } from '../domain/batch-chart'
 import './batch-bars.css'
 
@@ -35,6 +39,18 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
   const host = useRef<HTMLDivElement>(null)
   const labels = bars.groups.map((g) => g.label)
   const key = labels.join('\n')
+  const alone = bars.keepLegend && bars.series.length === 1 ? bars.series[0] : undefined
+  const room = useRef<HTMLSpanElement>(null)
+  const [height, setHeight] = useState<number>()
+  useLayoutEffect(() => {
+    const el = room.current
+    if (!el) return setHeight(undefined)
+    const read = () => setHeight(Math.round(el.clientHeight) || undefined)
+    read()
+    const watch = new ResizeObserver(read)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [alone === undefined])
   // Until the chart is seen, its labels are taken to be drawn in full (the desktop case).
   const [inFull, setInFull] = useState(true)
   // Until the chart is seen, its bars are taken to be drawn (the desktop case).
@@ -75,6 +91,15 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
         </p>
       ) : (
         <>
+          {/* ui-kit-gap: a legend for one series. The kit names a series alone nowhere and gives the legend's 39 px to the plot;
+              this is its legend's row, and the height it would then have. */}
+          {alone && (
+            <div className="batch-bars-legend" data-legend="">
+              <span aria-hidden="true" className="batch-bars-legend-key" style={{ backgroundColor: swatchColor({ brand: alone.brand === true, shade: 1 }) }} />
+              {alone.name}
+              <span aria-hidden="true" className="batch-bars-legend-room" ref={room} />
+            </div>
+          )}
           <div ref={host}>
             {/* ui-kit-gap: a note per group (K13): each batch's multiple is written into its category label ("b64 ·
                 2.47× faster", question 10), until the kit can put a figure over a group. */}
@@ -83,6 +108,7 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
               category={{ title: bars.categoryTitle, order: labels }}
               value={{ title: bars.valueTitle }}
               formatValue={formatNumber}
+              height={alone && height}
             />
           </div>
           {readings !== undefined && readings.length > 0 && !barsDrawn ? (

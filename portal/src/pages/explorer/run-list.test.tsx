@@ -257,3 +257,24 @@ describe('RunList with no Reference run', () => {
     expect(html).toContain('Copy link to these exact runs')
   })
 })
+
+// Embedding and Rerank, a chart that mixes runs sent at a set rate with runs sent without one (23 Dec).
+describe('RunList with a run the chart leaves out', () => {
+  it('its row says why under the name, described by it, with no swatch; one left out elsewhere keeps an empty line; the others have none', () => {
+    const p = pickOf(PICKS)
+    const [first, second, ...rest] = p.ticked.map((r) => r.id)
+    const reason = 'Not drawn, tested differently'
+    const html = draw(p, { undrawn: { reason, now: new Set([first as string]), ever: new Set([first as string, second as string]) } })
+    const row = (id: string) => html.split('data-run="').find((x) => x.startsWith(`${id}"`)) ?? ''
+    const line = (id: string) => /<span class="run-list-reason"[^>]*>(.*?)<\/span>/.exec(row(id))
+    expect(line(first as string)?.[1]).toBe(reason)
+    const reasonId = / id="([^"]+)"/.exec(line(first as string)?.[0] ?? '')?.[1]
+    expect(/aria-describedby="([^"]*)"/.exec(row(first as string))?.[1]?.split(' ')).toContain(reasonId)
+    expect(line(second as string)?.[1]).toMatch(/^(\u00a0|&nbsp;|&#xa0;)$/)
+    for (const id of rest) expect(line(id)).toBeNull()
+    const swatches = (s: string) => s.split('series-swatch').length
+    const plain = draw(p).split('data-run="').find((x) => x.startsWith(`${first}"`)) ?? ''
+    expect(swatches(row(first as string))).toBeLessThan(swatches(plain))
+    expect(row(second as string)).not.toContain('data-undrawn')
+  })
+})

@@ -1,0 +1,29 @@
+{
+  "model": "six/s8-mixed",
+  "hardware_product": "H100-80GB-HBM3",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 512,
+    "random-batch-size": 16,
+    "max-concurrency": 1,
+    "num-prompts": 16
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model six/s8-mixed --dataset-name random --random-input-len 512 --random-batch-size 16 --max-concurrency 1 --num-prompts 16 --save-result --result-dir /home/bench/results/baseline/H100-80GB-HBM3_1_vllm_0.12.0/embedding/six--s8-mixed/i512-b16-c1",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 512,
+    "Output Tokens": 0,
+    "Concurrent": 1,
+    "Inputs per Request": 16,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 2764800,
+    "Sequence Throughput(seq/s)": 5400,
+    "Request Throughput(req/s)": 337.5,
+    "Median E2EL(s)": 0.075,
+    "P99 E2EL(s)": 0.1275,
+    "active_s": 30,
+    "completed": 100,
+    "ok": true,
+    "mean_power": 560
+  }
+}

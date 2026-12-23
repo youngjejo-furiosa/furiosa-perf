@@ -8,9 +8,10 @@ import { dayList, measuredDay } from '../explorer/basis'
 import { colourNote, nameList, nameParts, runName } from '../explorer/series'
 import { taskName } from '../scenario'
 import { POOL_SEPARATOR } from '../separator'
-import { overlapNote, overlapRoom, type PoolChart, type PoolLine } from './chart'
+import { overlapNote, overlapRoom, poolLines, type PoolChart, type PoolLine } from './chart'
 import { FAILED_LEFT_OFF } from './kit-stand-ins'
 import type { PoolMetricId } from './points'
+import { everUndrawn, mixRoom, mixSentence, poolMix, undrawnRuns } from './mix'
 import type { PoolRates } from './rate'
 import type { PoolingScenario } from './state'
 
@@ -40,7 +41,8 @@ export function poolHead(s: PoolingScenario): { title: string; line: string } {
 // what the metric is, what a request is. The old page said on every Embedding chart that requests are sent at a rate, one per
 // user each second. Here that is said only of queries (Embedding at one text per request) where every run with points in
 // the chart was sent at a rate (rate.ts), and "per user" only where each rate is the concurrency. Where none
-// of them was, it says what the other requests say. A chart that mixes the two, or has a run whose rate isn't recorded, says
+// of them was, it says what the other requests say. `rates` is of the points drawn (mix.ts drawnRates), so on throughput a
+// chart that mixes the two describes the kind it draws. One that draws both, or has a run whose rate isn't recorded, says
 // neither: each sentence would be untrue of some run in it. Batches and Rerank say the next request follows at once, but
 // not where any run of the chart is recorded as sent at a rate.
 export function poolMethod(s: PoolingScenario, rates: PoolRates): string[] {
@@ -85,25 +87,43 @@ export function poolRunNames(s: Pick<PoolingScenario, 'drawn'>): string[] {
 }
 
 // The caption under the chart (D158): the runs drawn, each a part of its own (task 5 makes them links); that failed
-// points are left off; the runs' dates and the data's; then, where they apply, the shared-colour and the overlap
-// sentence. `room`: the longest overlap sentence another metric, request or input length brings, whose place is kept
-// (chart.ts overlapRoom); `roomHere`: the longest another metric alone brings, for a narrow page.
+// points are left off; how the runs were sent, on a chart that mixes the two (mix.ts); the runs' dates and the data's; then,
+// where they apply, the shared-colour and the overlap sentence. Where another metric, request or input length has a mix,
+// `sentRoom`, `runsRoom` and `colourRoom` are the longest each line gets, whose place is kept, so choosing one moves
+// nothing; `sentRoomHere` the longest another metric alone brings, for a narrow page. `room`: the longest overlap
+// sentence another metric, request or input length brings, whose place is kept (chart.ts overlapRoom); `roomHere`: the
+// longest another metric alone brings, for a narrow page.
 export interface PoolCaption {
   runs: { id: string; text: string }[]
   failed: string
+  runsRoom: string | undefined
+  sent: string | undefined
+  sentRoom: string | undefined
+  sentRoomHere: string | undefined
   dates: string
   colour: string | undefined
+  colourRoom: string | undefined
   overlap: string | undefined
   room: string | undefined
   roomHere: string | undefined
 }
 export function poolCaption(s: PoolingScenario, lines: readonly PoolLine[], loaded: ReadonlyMap<string, LoadedRun>, generated: string): PoolCaption {
   const names = poolRunNames(s)
+  const mix = poolMix(s, loaded)
+  const undrawn = undrawnRuns(s, mix)
+  const leaves = everUndrawn(s, loaded).size > 0
+  // Every run's line, as latency draws them: what the colour sentence is of where none is left out.
+  const every = s.metrics.find((m) => !m.higher)
   return {
-    runs: s.drawn.map((r, i) => ({ id: r.id, text: names[i] as string })),
+    runs: s.drawn.map((r, i) => ({ id: r.id, text: names[i] as string })).filter((r) => !undrawn.has(r.id)),
     failed: FAILED_LEFT_OFF,
+    runsRoom: leaves ? `${names.join('; ')}. ${FAILED_LEFT_OFF}` : undefined,
+    sent: mix && mixSentence(s, mix, s.metric.higher),
+    sentRoom: mixRoom(s, loaded),
+    sentRoomHere: mixRoom(s, loaded, true),
     dates: poolDates(s.drawn.map((r, i) => ({ date: r.date, name: names[i] as string })), generated),
     colour: colourNote(lines, 'no-batches', POOL_SEPARATOR),
+    colourRoom: leaves && every ? colourNote(poolLines(s, loaded, every), 'no-batches', POOL_SEPARATOR) : undefined,
     overlap: overlapNote(lines),
     room: overlapRoom(s, loaded),
     roomHere: overlapRoom(s, loaded, true),

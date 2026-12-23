@@ -7,7 +7,8 @@ import { distinctNames, lineNames, nameList, seriesIdentities, swatchColor, type
 import { POOL_SEPARATOR } from '../separator'
 import { failReason, pointsOf, type PoolMetric } from './points'
 import { poolPoint } from './kit-stand-ins'
-import type { PoolRates } from './rate'
+import { placesOf, poolMix, sendingOf, undrawnRuns, type PoolMix, type Sending } from './mix'
+import { rateSent, type PoolRates } from './rate'
 import type { PoolingScenario } from './state'
 
 export interface PoolLine {
@@ -28,15 +29,18 @@ export function poolIdentities(s: Pick<PoolingScenario, 'drawn'>): ReadonlyMap<s
   return new Map(s.drawn.map((r, i) => [r.id, identities[i] as SeriesIdentity]))
 }
 
-// The runs whose files are in, in list order. A failed point, or one without the metric, is no point: never zero.
+// The runs whose files are in, in list order. A failed point, or one without the metric, is no point: never zero. On
+// throughput, where the chart would mix runs sent at a set rate with runs sent without one, the kind drawn alone (mix.ts).
 export function poolLines(s: PoolingScenario, loaded: Loaded, metric: PoolMetric = s.metric): PoolLine[] {
   const identities = poolIdentities(s)
   const names = lineNames(s.drawn, 'run', POOL_SEPARATOR)
   const short = distinctNames(s.drawn, [], POOL_SEPARATOR)
+  const mix = metric.higher ? poolMix(s, loaded) : undefined
   return s.drawn.flatMap((run, i) => {
     const file = loaded.get(run.id)
-    if (!file) return []
+    if (!file || mix?.undrawn.has(run.id)) return []
     const points = pointsOf(file.points, s)
+      .filter((p) => !mix || (sendingOf(rateSent(run, file, p)) ?? mix.kind) === mix.kind)
       .map((p) => poolPoint(Number(p.conc), p.ok ? metric.value(p) : null))
       .filter((p) => p !== undefined)
     return [{ run, id: run.id, name: names[i] as string, shortName: short[i] as string, identity: identities.get(run.id) as SeriesIdentity, points }]
@@ -128,8 +132,7 @@ export function overlapNote(lines: readonly PoolLine[]): string | undefined {
 // is kept in the caption whichever is chosen, so choosing another moves nothing under the chart (D168), not even one
 // where every run failed. `here`: at the request and input length shown alone, the room a narrow page keeps.
 export function overlapRoom(s: PoolingScenario, loaded: Loaded, here = false): string | undefined {
-  const places = here ? new Map([['here', {}]]) : new Map(s.drawn.flatMap((r) => (loaded.get(r.id)?.points ?? []).map((p) => [`${p.isl}#${p.batch}`, { len: Number(p.isl), batch: Number(p.batch) }] as const)))
-  const notes = [...places.values()].flatMap((at) => s.metrics.flatMap((m) => overlapNote(poolLines({ ...s, ...at }, loaded, m)) ?? []))
+  const notes = (here ? [{}] : placesOf(s, loaded)).flatMap((at) => s.metrics.flatMap((m) => overlapNote(poolLines({ ...s, ...at }, loaded, m)) ?? []))
   return notes.sort((a, b) => b.length - a.length)[0]
 }
 
@@ -147,8 +150,10 @@ export interface PoolChartFacts {
   empty: string | null
   // Which runs were sent at a rate here, and whether the chart mixes them with runs sent without one (rate.ts).
   rates: PoolRates
+  // Only on a chart that mixes the two: the kind throughput draws, whose it is, and the runs not drawn on this metric (mix.ts).
+  mix?: { kind: Sending; by: string; undrawn: string[] }
 }
-export function poolChartFacts(s: PoolingScenario, lines: readonly PoolLine[], c: PoolChart, rates: PoolRates): PoolChartFacts {
+export function poolChartFacts(s: PoolingScenario, lines: readonly PoolLine[], c: PoolChart, rates: PoolRates, mix?: PoolMix): PoolChartFacts {
   return {
     task: s.task,
     model: s.model,
@@ -161,5 +166,6 @@ export function poolChartFacts(s: PoolingScenario, lines: readonly PoolLine[], c
     yMax: c.yMax ?? null,
     empty: c.empty ?? null,
     rates,
+    ...(mix ? { mix: { kind: mix.kind, by: mix.by.id, undrawn: [...undrawnRuns(s, mix)] } } : {}),
   }
 }

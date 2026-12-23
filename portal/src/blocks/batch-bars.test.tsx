@@ -51,6 +51,12 @@ describe('BatchBarsChart', () => {
   it('the per-batch line is not drawn until the chart is seen not to show every label in full', () => {
     expect(html).not.toContain('Per batch:')
   })
+  it('one series drawn alone where the page compares two: its name in the legend’s place; two, the kit’s own legend', () => {
+    const alone = (bars: Bars) => /<div [^>]*data-legend=""[^>]*>(.*?)<\/div>/.exec(renderToStaticMarkup(<BatchBarsChart bars={bars} line="" />))?.[1]
+    expect(text(alone({ ...BARS, series: BARS.series.slice(0, 1), keepLegend: true }) ?? '')).toBe('RNGD ×8 · furiosa-llm 2026.4.0')
+    expect(alone({ ...BARS, series: BARS.series.slice(0, 1) })).toBeUndefined()
+    expect(alone({ ...BARS, keepLegend: true })).toBeUndefined()
+  })
   it('nothing to draw: "No measured batches." in place of the chart', () => {
     const empty = renderToStaticMarkup(<BatchBarsChart bars={{ ...BARS, groups: [], series: BARS.series.map((s) => ({ ...s, points: [] })), empty: 'No measured batches.' }} line="" />)
     expect(empty).not.toContain('data-slot="bar-chart"')

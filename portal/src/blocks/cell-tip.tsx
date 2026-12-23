@@ -12,7 +12,7 @@ import './hidden-text.css'
 
 export interface CellTipFacts {
   head: string
-  runs: readonly { name: string; identity: SeriesIdentity }[]
+  runs: readonly { name: string; identity: SeriesIdentity | undefined }[]
   rows: readonly { id: string; label: string; values: readonly string[]; strong: boolean }[]
   notes: readonly string[]
   said: string
@@ -28,7 +28,7 @@ export function CellTipTable({ tip, id }: { tip: CellTipFacts; id: string }): Re
             <span />
             {tip.runs.map((r, i) => (
               <span className="cell-tip-run" key={i}>
-                <SeriesSwatch identity={r.identity} />
+                {r.identity && <SeriesSwatch identity={r.identity} />}
                 <span>{r.name}</span>
               </span>
             ))}

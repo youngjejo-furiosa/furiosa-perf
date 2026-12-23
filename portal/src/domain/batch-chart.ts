@@ -16,6 +16,8 @@ export interface BatchChartInput {
   series: BarChartSeries[]
   valueTitle: string
   categoryTitle: string
+  /** Name a series drawn alone too, in the legend's place (RNGD vs GPU, where one side isn't drawn). */
+  keepLegend?: boolean
   /** In place of the chart when no batch has a reading ("No measured batches."). */
   empty: string | undefined
 }

@@ -28,6 +28,7 @@ import { optionPatch, type OptionKey } from '../../domain/explorer/options'
 import { settingUse } from '../../domain/explorer/setting-use'
 import { readExplorer, resolveScenario, type ExplorerAsked, type ExplorerScenario, type ViewId } from '../../domain/explorer/state'
 import { poolIdentities } from '../../domain/pooling/chart'
+import { everUndrawn, NOT_DRAWN, poolMix, undrawnRuns } from '../../domain/pooling/mix'
 import { poolDrawer } from '../../domain/pooling/drawer'
 import { poolFileName, poolFiles } from '../../domain/pooling/export'
 import { limitPatch, poolExactLink, poolingPatch, poolingView, readPooling, resolvePooling, type PoolingKey, type PoolingView } from '../../domain/pooling/state'
@@ -448,6 +449,10 @@ function Resolved({
   const params = useMemo(() => (s.custom && line === undefined ? parameterRows(waitingFor(shown, compare) ? [] : (shown?.runs ?? []), s.custom) : []), [s.custom, line, shown, compare])
   const chart = useShownChart(s, shown, compare, loaded, ctx, rackKw, index)
   const identities = useMemo(() => (pooling ? poolIdentities(pooling) : new Map<string, SeriesIdentity>(chart.series.map((x) => [x.id, x.identity]))), [chart, pooling])
+  const undrawn = useMemo(
+    () => pooling && loaded && { reason: NOT_DRAWN, now: undrawnRuns(pooling, poolMix(pooling, loaded)), ever: everUndrawn(pooling, loaded) },
+    [pooling, loaded],
+  )
   const pick = s.view === 'runs' && line === undefined ? shown?.pick : undefined
   const textDrawer = line === undefined && runs.state === 'ready' && !waitingFor(shown, compare) ? drawerOf(shown, loaded, drawer, s.shape, selected, ctx, s.metrics) : undefined
   // Embedding and Rerank's own, at the chart's length and request (D161).
@@ -561,7 +566,7 @@ function Resolved({
         children: {
           model: modelGroup,
           compare: pooling ? (
-            <RunList pick={pooling.pick} identities={identities} exactHref={exactHref} onTick={onTick} onNewestOnly={onNewestOnly} />
+            <RunList pick={pooling.pick} identities={identities} undrawn={undrawn} exactHref={exactHref} onTick={onTick} onNewestOnly={onNewestOnly} />
           ) : (
             <CompareGroup
               view={s.view}

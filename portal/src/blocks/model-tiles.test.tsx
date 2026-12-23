@@ -110,6 +110,13 @@ describe('ModelTiles, the figure (F29)', () => {
     expect(figureOf(tiles[2] ?? '')).toBeNull()
     expect(tiles[2]).toContain(`>${FIG[2]?.line}<`)
   })
+  it('with `figureRoom`, a tile with no figure keeps its row, empty, with nothing in it to read out; the others as they were', () => {
+    const kept = renderToStaticMarkup(<ModelTiles tiles={FIG} label="Models" figureRoom onPick={() => {}} />)
+    const [a, b, c] = [...kept.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map((m) => m[2] ?? '')
+    expect([a, b]).toEqual(tiles.slice(0, 2))
+    expect(c).toMatch(/<div class="model-tiles-figure-room row-figure" aria-hidden="true"><\/div><\/div>$/)
+    expect(c?.replace('<div class="model-tiles-figure-room row-figure" aria-hidden="true"></div>', '')).toBe(tiles[2])
+  })
   it('the stylesheet: the figure\'s colours are the rows\' (text, muted below 1×), tokens only, no kit class', async () => {
     const { readFileSync } = await import('node:fs')
     const css = readFileSync(new URL('./model-tiles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')

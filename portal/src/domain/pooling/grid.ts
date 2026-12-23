@@ -7,6 +7,7 @@ import { family } from '../platforms'
 import { POOL_SEPARATOR } from '../separator'
 import { distinctNames, type SeriesIdentity } from '../explorer/series'
 import { poolIdentities } from './chart'
+import { poolMix, sendingOf, undrawnRuns } from './mix'
 import { failReason, missedLoad, pointAt, truncatedTo } from './points'
 import { rateSent, type RateSent } from './rate'
 import type { PoolingScenario } from './state'
@@ -61,10 +62,69 @@ export function gridLine(s: PoolingScenario): string {
 
 const concHead = (conc: number) => `b${conc}`
 
-// The run each multiple is over: the first drawn run of another hardware family (embed.js:125).
-export function gridAgainst(s: Pick<PoolingScenario, 'drawn' | 'gridRun'>): RunSummary | undefined {
+// Whether two runs' points at one length and concurrency may be compared (mix.ts): both sent at a set rate, or both
+// without one. Where one's way isn't recorded, only at a length whose chart has no mix, and otherwise that is why not.
+// Undefined where one has no measured value there, so there is nothing to compare.
+type Alike = 'like' | 'unlike' | 'unrecorded'
+type Like = (a: RunSummary, b: RunSummary, at: { len: number; conc: number }) => Alike | undefined
+function likeOf(s: PoolingScenario, loaded: Loaded): Like {
+  const mixed = new Map<number, boolean>()
+  const mixedAt = (len: number) => {
+    const known = mixed.get(len) ?? poolMix({ ...s, len }, loaded) !== undefined
+    mixed.set(len, known)
+    return known
+  }
+  return (a, b, { len, conc }) => {
+    if (s.batch === undefined) return undefined
+    const at = { len, batch: s.batch, conc }
+    const sent = [a, b].map((run) => {
+      const file = loaded.get(run.id)
+      const p = file && pointAt(file.points, at)
+      return file && p?.ok ? { kind: sendingOf(rateSent(run, file, p)) } : undefined
+    })
+    const [x, y] = sent
+    if (!x || !y) return undefined
+    if (x.kind === undefined || y.kind === undefined) return mixedAt(len) ? 'unrecorded' : 'like'
+    return x.kind === y.kind ? 'like' : 'unlike'
+  }
+}
+
+const concsAt = (s: PoolingScenario, loaded: Loaded) =>
+  [...new Set(s.drawn.flatMap((r) => (loaded.get(r.id)?.points ?? []).filter((p) => Number(p.batch) === s.batch).map((p) => Number(p.conc))))].filter((c) => Number.isFinite(c)).sort((a, b) => a - b)
+
+// The run each multiple is over: the first drawn run of another hardware family (embed.js:125). Where the chart's length
+// mixes the two ways and that run has no point there to compare, or one that can't be, the one with the most points there
+// that can; with none, the first that has one at another length, else the first run again if none of its points were
+// sent otherwise.
+export function gridAgainst(s: PoolingScenario, loaded: Loaded): RunSummary | undefined {
   const { gridRun } = s
-  return gridRun && s.drawn.find((r) => family(r.hw) !== family(gridRun.hw))
+  if (!gridRun) return undefined
+  const others = s.drawn.filter((r) => family(r.hw) !== family(gridRun.hw))
+  const like = likeOf(s, loaded)
+  const concs = concsAt(s, loaded)
+  const at = (r: RunSummary, len: number) => concs.flatMap((conc) => like(gridRun, r, { len, conc }) ?? [])
+  const count = (r: RunSummary, len: number) => at(r, len).filter((x) => x === 'like').length
+  const [first] = others
+  if (!first || s.len === undefined || !poolMix(s, loaded)) return first
+  const { len: shown } = s
+  const own = at(first, shown)
+  if (own.length && own.every((x) => x === 'like')) return first
+  const here = others.map((r) => count(r, shown))
+  const most = Math.max(...here)
+  return most > 0 ? others[here.indexOf(most)] : (others.find((r) => s.lens.some((len) => count(r, len) > 0)) ?? (own.length ? undefined : first))
+}
+
+// Why the grid has no multiple, though runs of another hardware are ticked: "tested the same way" is said only where the
+// records show none was, a failed point's included. Otherwise, only that there is no point to compare.
+function noneAlike(s: PoolingScenario, loaded: Loaded, run: RunSummary): string {
+  const waysOf = (r: RunSummary) => {
+    const file = loaded.get(r.id)
+    return new Set((file?.points ?? []).filter((p) => Number(p.batch) === s.batch).map((p) => sendingOf(rateSent(r, file as LoadedRun, p))))
+  }
+  const own = waysOf(run)
+  const others = s.drawn.filter((r) => family(r.hw) !== family(run.hw)).map(waysOf)
+  const shown = !own.has(undefined) && others.every((w) => !w.has(undefined) && ![...w].some((way) => own.has(way)))
+  return `No ticked run of another hardware ${shown ? 'was tested the same way' : 'has a point to compare'}, so there is no multiple.`
 }
 
 // This point over the other's, turned so that above 1 is better; none unless both are measured and above zero.
@@ -125,27 +185,33 @@ export function poolGrid(s: PoolingScenario, loaded: Loaded): PoolGrid | undefin
   const { gridRun: run, batch } = s
   const file = run && loaded.get(run.id)
   if (!run || !file || batch === undefined) return undefined
-  const against = gridAgainst(s)
+  const against = gridAgainst(s, loaded)
   const other = against && loaded.get(against.id)?.points
+  const like = likeOf(s, loaded)
   const names = shortNames(s)
   const over = against ? `${names.get(against.id)}` : ''
   const note = against
     ? `Each multiple is ${names.get(run.id)} over ${over}.${s.metric.higher ? '' : ' It is turned so that above 1× is better.'}`
-    : 'No run of another hardware is drawn, so there is no multiple.'
+    : s.drawn.some((r) => family(r.hw) !== family(run.hw))
+      ? noneAlike(s, loaded, run)
+      : 'No run of another hardware is drawn, so there is no multiple.'
   if (!file.points.some((p) => Number(p.batch) === batch))
     return { run, against, concs: [], heads: [], rows: [], note, unmeasured: `This run wasn't measured at ${requestOption(s.task, batch)}.` }
-  const measured = s.drawn.flatMap((r) => (loaded.get(r.id)?.points ?? []).filter((p) => Number(p.batch) === batch).map((p) => Number(p.conc)))
-  const concs = [...new Set(measured)].filter((c) => Number.isFinite(c)).sort((a, b) => a - b)
+  const concs = concsAt(s, loaded)
+  const why = new Set<Alike>()
   const rows = s.lens.map((len): GridRow => {
     const cells = concs.map((conc) => {
       const at = { len, batch, conc }
       const p = pointAt(file.points, at)
-      return cellOf(s, conc, p, p ? rateSent(run, file, p) : 'unknown', other && pointAt(other, at), over)
+      const alike = against && like(run, against, at)
+      if (alike) why.add(alike)
+      return cellOf(s, conc, p, p ? rateSent(run, file, p) : 'unknown', other && (alike === undefined || alike === 'like') ? pointAt(other, at) : undefined, over)
     })
     const whole = failedWhole(cells)
     return { len, label: lengthWords(len), selected: len === s.len, cells, ...(whole === undefined ? {} : { failedWhole: whole }) }
   })
-  return { run, against, concs, heads: concs.map(concHead), rows, note }
+  const none = [...(why.has('unlike') ? ['the two were tested differently'] : []), ...(why.has('unrecorded') ? ["how one was tested isn't recorded"] : [])]
+  return { run, against, concs, heads: concs.map(concHead), rows, note: none.length ? `${note} There is none where ${none.join(' or where ')}.` : note }
 }
 
 function shortNames(s: Pick<PoolingScenario, 'drawn'>): Map<string, string> {
@@ -154,11 +220,12 @@ function shortNames(s: Pick<PoolingScenario, 'drawn'>): Map<string, string> {
 }
 
 // One cell's figures (D159): this run's column, then the compared run's; every metric of the task, the chart's marked;
-// then a sentence for each mark, the compared run's naming it. A failed or unmeasured point has no figures: what a
-// failed point recorded is not a measurement.
+// then a sentence for each mark, the compared run's naming it. The compared run is left out where the two can't be
+// compared (likeOf). A failed or unmeasured point has no figures: what a failed point recorded is not a measurement.
 export interface CellTip {
   head: string
-  runs: readonly { name: string; identity: SeriesIdentity }[]
+  // A run throughput leaves undrawn has no swatch: there is no line for it to match (mix.ts).
+  runs: readonly { name: string; identity: SeriesIdentity | undefined }[]
   rows: readonly { id: string; label: string; values: readonly string[]; strong: boolean }[]
   notes: readonly string[]
   // All of it as sentences, run by run, for a screen reader, which would hear a table of figures without its columns.
@@ -175,13 +242,15 @@ export function cellTip(s: PoolingScenario, loaded: Loaded, at: { len: number; c
   }
   const own = read(run)
   if (!own.p) return undefined
-  const against = gridAgainst(s)
+  const against = gridAgainst(s, loaded)
   const names = shortNames(s)
   const identities = poolIdentities(s)
-  const shown = [own, ...(against ? [read(against)] : [])].map((x) => ({
+  const undrawn = undrawnRuns(s, poolMix(s, loaded))
+  const alike = against && likeOf(s, loaded)(run, against, at)
+  const shown = [own, ...(against && (alike === undefined || alike === 'like') ? [read(against)] : [])].map((x) => ({
     ...x,
     name: names.get(x.run.id) as string,
-    identity: identities.get(x.run.id) as SeriesIdentity,
+    identity: undrawn.has(x.run.id) ? undefined : identities.get(x.run.id),
   }))
   const head = `ISL ${lengthWords(at.len)}, ${concHead(at.conc)}, ${requestOption(s.task, batch)}`
   const rows = s.metrics.map((m) => ({

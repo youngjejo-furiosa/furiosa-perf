@@ -5,11 +5,13 @@
 // limit's line, which waits for K12, in limit-line.tsx.
 import { ParetoChart, type ParetoChartLabels } from '@furiosa-ai/ui-kit/components'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { HeldLine } from '../../blocks/held-line'
 import { RunLink } from '../../blocks/run-link'
 import type { Loadable, LoadedRun } from '../../data'
 import { formatNumber, joinUnits } from '../../domain/format'
 import { poolChart, poolChartFacts, poolLines } from '../../domain/pooling/chart'
 import { POOL_SETTING, POOL_X } from '../../domain/pooling/kit-stand-ins'
+import { drawnRates, poolMix } from '../../domain/pooling/mix'
 import { poolRates } from '../../domain/pooling/rate'
 import type { PoolingView } from '../../domain/pooling/state'
 import { poolCaption, poolChartName, poolHead, poolMethod } from '../../domain/pooling/words'
@@ -46,6 +48,16 @@ function useRoom(room: RefObject<HTMLElement | null>, mounted: boolean): number 
   return height || undefined
 }
 
+// A caption's line as it is, or over its room where another metric, request or length makes it longer.
+const held = (key: string, room: string | undefined, line: React.JSX.Element) =>
+  room === undefined ? (
+    line
+  ) : (
+    <HeldLine key={key} room={room} roomHere={room}>
+      {line}
+    </HeldLine>
+  )
+
 export interface PoolingChartProps {
   view: PoolingView
   runs: Loadable<ReadonlyMap<string, LoadedRun>>
@@ -74,9 +86,10 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
   const settled = poolChartState(s, runs.state)
   const state = settled === 'ready' && refreshing && chart.empty !== undefined ? 'loading' : settled
   const rates = useMemo(() => poolRates(s, loaded), [s, loaded])
-  const facts = useMemo(() => JSON.stringify(poolChartFacts(s, lines, chart, rates)), [s, lines, chart, rates])
+  const mix = useMemo(() => poolMix(s, loaded), [s, loaded])
+  const facts = useMemo(() => JSON.stringify(poolChartFacts(s, lines, chart, rates, mix)), [s, lines, chart, rates, mix])
   const name = useMemo(() => poolChartName(s, lines, chart), [s, lines, chart])
-  const method = useMemo(() => poolMethod(s, rates), [s, rates])
+  const method = useMemo(() => poolMethod(s, drawnRates(s, loaded, mix)), [s, loaded, mix])
   const caption = useMemo(() => poolCaption(s, lines, loaded, generated), [s, lines, loaded, generated])
   const yAxis = useMemo(() => ({ title: s.metric.label, ...(chart.yMax === undefined ? {} : { max: chart.yMax }) }), [s.metric, chart.yMax])
   const labels = useMemo<ParetoChartLabels>(
@@ -104,6 +117,9 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
         markers
         setting={POOL_SETTING}
         better={chart.better}
+        // ui-kit-gap: K106. The kit hides every multiple or none, in its card, its strip and what it says aloud: with two
+        // lines that can't be compared on the chart, all go (mix.ts). K106 would hide those between the two kinds alone.
+        hideRatio={mix !== undefined && (!s.metric.higher || mix.unknown.length > 0)}
         formatValue={formatNumber}
         height={height}
         labels={labels}
@@ -147,7 +163,7 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
       ) : (
         <PanelCaption data-chart-caption="">
           {[
-            <span key="runs" data-caption="runs">
+            held('runs', caption.runsRoom, <span key="runs" data-caption="runs">
               {caption.runs.map((r, i) => (
                 <span key={r.id}>
                   {i > 0 && '; '}
@@ -159,18 +175,27 @@ export function PoolingChart({ view: s, runs, generated, bar, refreshing, runHre
                 </span>
               ))}
               . {caption.failed}
-            </span>,
+            </span>),
+            ...(caption.sentRoom === undefined
+              ? []
+              : [
+                  <HeldLine key="sent" note="sent" room={caption.sentRoom} roomHere={caption.sentRoomHere ?? ''}>
+                    {caption.sent}
+                  </HeldLine>,
+                ]),
             <span key="dates" data-caption="dates">
               {caption.dates}
             </span>,
-            ...(caption.colour === undefined ? [] : [<span key="colour" data-chart-note="colour">{caption.colour}</span>]),
+            ...(caption.colourRoom === undefined && caption.colour === undefined
+              ? []
+              : [held('colour', caption.colourRoom, <span key="colour" data-chart-note="colour">{caption.colour}</span>)]),
             // Last, its place kept at every request, length and metric while any brings it (D158, D168): nothing under it moves.
             ...(caption.room === undefined
               ? []
               : [
-                  <span key="overlap" className="pooling-chart-overlap" data-chart-note="overlap" data-room={caption.room} data-room-here={caption.roomHere ?? ''}>
-                    <span>{caption.overlap}</span>
-                  </span>,
+                  <HeldLine key="overlap" note="overlap" room={caption.room} roomHere={caption.roomHere ?? ''}>
+                    {caption.overlap}
+                  </HeldLine>,
                 ]),
           ]}
         </PanelCaption>

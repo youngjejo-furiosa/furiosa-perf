@@ -19,10 +19,11 @@ export const KIT_DIST = join(PORTAL, 'node_modules', '@furiosa-ai', 'ui-kit', 'd
 // Kit class names, each with the files that read it (a selector or a class test) or put it on an element of ours.
 /** @type {Record<string, string[]>} */
 export const KIT_CLASSES = {
+  'ui-bar-chart-axis': ['scripts/explorer-pooling.mjs'],
   'ui-bar-chart-axis-title': ['scripts/summary-page.mjs'],
   'ui-bar-chart-bar': ['scripts/explorer-export.mjs', 'scripts/explorer-options.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx', 'src/export/copy-drawing.ts'],
   'ui-bar-chart-label': ['scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx'],
-  'ui-bar-chart-legend': ['scripts/releases-checks.mjs', 'scripts/summary-page.mjs'],
+  'ui-bar-chart-legend': ['scripts/explorer-pooling.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs'],
   'ui-bar-chart-svg': ['src/export/copy-drawing.ts', 'src/pages/explorer/use-export.tsx'],
   'ui-bar-chart-value': ['scripts/explorer-parity.mjs', 'scripts/summary-page.mjs'],
   'ui-bar-chart-wash': ['scripts/summary-page.mjs'],
@@ -71,7 +72,7 @@ export const KIT_CLASSES = {
 /** @type {Record<string, string[]>} */
 export const KIT_SLOTS = {
   alert: ['scripts/explorer-parity.mjs', 'scripts/parity.mjs', 'scripts/releases-checks.mjs', 'scripts/releases-page.mjs'],
-  'bar-chart': ['scripts/explorer-image.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-s4-shots.mjs', 'scripts/kit-probes.mjs', 'scripts/summary-page.mjs'],
+  'bar-chart': ['scripts/explorer-image.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-s4-shots.mjs', 'scripts/kit-probes.mjs', 'scripts/summary-page.mjs'],
   card: ['scripts/browser-checks.mjs', 'scripts/data-checks.mjs', 'scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-drawer.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-views.mjs', 'scripts/harness.mjs', 'scripts/layout-probe.mjs', 'scripts/measure.mjs', 'scripts/parity.mjs', 'scripts/releases-checks.mjs', 'scripts/scroll-checks.mjs'],
   'card-content': ['scripts/explorer-batches.mjs', 'scripts/explorer-options.mjs', 'scripts/releases-checks.mjs', 'scripts/scroll-checks.mjs'],
   'card-description': ['scripts/explorer-batches.mjs', 'scripts/parity.mjs'],

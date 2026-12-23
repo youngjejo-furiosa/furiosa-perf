@@ -16,6 +16,12 @@
   font: var(--ui-text-body);
   padding-inline: calc(var(--ui-space-3) + var(--ui-space-4) + var(--ui-space-2) + 1px);
 }
+/* The swatch's room beside a run that has no line on the chart: the swatch's width (series-swatch.css). */
+.pooling-grid-no-key {
+  flex: none;
+  display: inline-block;
+  inline-size: var(--ui-space-4);
+}
 /* "Open this run": as tall as the bar's controls, its words level with the select's. */
 .pooling-grid-open {
   display: flex;

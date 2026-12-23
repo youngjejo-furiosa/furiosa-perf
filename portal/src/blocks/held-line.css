@@ -1,0 +1,22 @@
+/* A line over the room of the longest one it gets (held-line.tsx), which is laid out and never shown, so its text can come,
+ * go and change and nothing under it moves. On a narrow page the room is what the choices at hand bring, and with none
+ * the line takes no place: there the empty lines would be many. */
+.held-line {
+  display: grid;
+}
+.held-line > *,
+.held-line::after {
+  grid-area: 1 / 1;
+}
+.held-line::after {
+  content: attr(data-room);
+  visibility: hidden;
+}
+@media (width < 60rem) {
+  .held-line::after {
+    content: attr(data-room-here);
+  }
+  p:has(> .held-line[data-room-here=""]) {
+    display: none;
+  }
+}

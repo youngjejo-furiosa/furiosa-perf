@@ -74,6 +74,9 @@ export interface PoolingScenario {
   tasks: readonly TaskId[]
   models: readonly ModelChoice[]
   model: string | undefined
+  // Whether the address names the model, request, length and grid's run shown (metricAsked says it of the metric): until it
+  // does, a pick of what is shown is still to be written, or a later choice could move the page off it.
+  asked: { model: boolean; batch: boolean; len: boolean; table: boolean }
   // The model's runs in list order: poolingRuns, plus an older measurement an exact link names (D43).
   runs: readonly RunSummary[]
   // The requests the runs measured, in order, and the one shown; the lengths at that request, and the one shown.
@@ -83,7 +86,7 @@ export interface PoolingScenario {
   len: number | undefined
   metrics: readonly PoolMetric[]
   metric: PoolMetric
-  // Whether the address names the metric shown: until it does, a pick of it is still to be written.
+  // Whether the address names the metric shown.
   metricAsked: boolean
   // The E2EL limit (D157): as asked (null: none), and whether the metric takes one (lower is better).
   limit: { asked: number | null; applies: boolean }
@@ -192,6 +195,7 @@ export function resolvePooling(index: SiteIndex, asked: PoolingAsked): PoolingSc
     tasks,
     models: modelOrder(names, []),
     model,
+    asked: { model: asked.model !== undefined && model === asked.model, batch: asked.batch !== undefined && batch === asked.batch, len: asked.len !== undefined && len === asked.len, table: asked.table !== undefined && gridRun?.id === asked.table },
     runs: listed,
     batches,
     batch,
@@ -216,28 +220,35 @@ export function poolingView(s: PoolingScenario, loaded: ReadonlyMap<string, Load
   return { ...s, concs: sortedSet(concs) }
 }
 
+// A pick of what is already shown.
+const shownPick = (asked: boolean, patch: Patch): { patch: Patch; history: HistoryMode } | undefined => (asked ? undefined : { patch, history: 'replace' })
+
 export type PoolingKey = 'task' | 'model' | 'batch' | 'len' | 'y' | 'table'
 
-// What a control writes (D152): Model, the request and the length add a Back step; Task, the metric and
-// the grid's run (`table`) replace. A
-// change of task or model removes the ticks (`on`, and Text's reference `vs` with them: D41) and leaves `view`. What is
-// already shown, or a value the control does not offer, writes nothing; but the metric shown, picked, is written until
-// the address names it, so it stays when the request changes (the user's rule, 23 Dec). A tick and "Newest only" are
-// Text's (run-list.ts tickPatch, newestPatch).
+// What a control writes (D152): Model, the request and the length add a Back step; Task, the metric and the grid's run
+// (`table`) replace. A change of task or model removes the ticks (`on`, and Text's reference `vs` with them: D41) and
+// leaves `view`. What is already shown, or a value the control does not offer, writes nothing; but the model, request,
+// length, metric or grid's run shown, picked, is written until the address names it, so it stays when another choice
+// would change the default (the user's rule, 23 Dec). That replaces: nothing on the page changes, so it is no Back step,
+// and no tick is removed. The task's default is the site's first, which nothing here changes. A tick and "Newest only"
+// are Text's (run-list.ts tickPatch, newestPatch).
 export function poolingPatch(s: PoolingScenario, key: PoolingKey, value: string | number): { patch: Patch; history: HistoryMode } | undefined {
   switch (key) {
     case 'task':
       return value === s.task || !s.tasks.some((t) => t === value) ? undefined : { patch: { task: String(value), on: null, vs: null }, history: 'replace' }
     case 'model':
-      return value === s.model || !s.models.some((m) => m.value === value) ? undefined : { patch: { model: String(value), on: null, vs: null }, history: 'push' }
+      if (value === s.model) return shownPick(s.asked.model, { model: String(value) })
+      return !s.models.some((m) => m.value === value) ? undefined : { patch: { model: String(value), on: null, vs: null }, history: 'push' }
     case 'batch':
-      return Number(value) === s.batch || !s.batches.includes(Number(value)) ? undefined : { patch: { batch: Number(value) }, history: 'push' }
+      if (Number(value) === s.batch) return shownPick(s.asked.batch, { batch: s.batch })
+      return !s.batches.includes(Number(value)) ? undefined : { patch: { batch: Number(value) }, history: 'push' }
     case 'len':
-      return Number(value) === s.len || !s.lens.includes(Number(value)) ? undefined : { patch: { len: Number(value) }, history: 'push' }
+      if (Number(value) === s.len) return shownPick(s.asked.len, { len: s.len })
+      return !s.lens.includes(Number(value)) ? undefined : { patch: { len: Number(value) }, history: 'push' }
     case 'y':
       return (s.metricAsked && value === s.metric.id) || !s.metrics.some((m) => m.id === value) ? undefined : { patch: { y: String(value) }, history: 'replace' }
     case 'table':
-      return value === s.gridRun?.id || !s.drawn.some((r) => r.id === value) ? undefined : { patch: { table: String(value) }, history: 'replace' }
+      return (s.asked.table && value === s.gridRun?.id) || !s.drawn.some((r) => r.id === value) ? undefined : { patch: { table: String(value) }, history: 'replace' }
   }
 }
 

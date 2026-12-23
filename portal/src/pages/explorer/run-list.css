@@ -53,6 +53,23 @@
   color: var(--ui-color-foreground-muted);
 }
 
+/* Why a ticked run has no line (Embedding and Rerank), on a line of its own under the name: beside it, it fits no RNGD
+ * run's. The line is there, empty, for a run another metric, request or length leaves out, so the list keeps its
+ * height. The tick box stays level with the name. */
+.run-list-row:has(.run-list-reason) {
+  align-items: start;
+}
+.run-list-label:has(.run-list-reason) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--ui-space-2);
+}
+.run-list-reason {
+  grid-column: 2;
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}
+
 /* The warning's IDs: one per line, an ID with no break opportunity wraps rather than widening the page. */
 .gone-runs-list {
   margin: 0;

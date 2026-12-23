@@ -45,8 +45,8 @@ export function rateSent(run: RunSummary, loaded: LoadedRun, p: Point): RateSent
 
 // How the drawn runs were sent at the chart's length and request, by run ID, in list order. A run whose points differ is
 // in more than one list; one with no point there, or whose file is on its way, in none. `mixed`: the chart puts requests
-// held to a rate beside requests sent as fast as they were answered, whose RPS and Total TPS aren't like for like. The
-// page doesn't say so yet: it is in the chart's facts (chart.ts), and how to tell the reader is the designer's choice.
+// held to a rate beside requests sent as fast as they were answered, whose RPS and Total TPS aren't like for like: mix.ts
+// has what the page then draws and says. `counts`: the points to read, every one unless given.
 export interface PoolRates {
   rated: string[]
   without: string[]
@@ -55,10 +55,17 @@ export interface PoolRates {
   // Every point there was sent its concurrency each second: one request per user.
   perUser: boolean
 }
-export function poolRates(s: Pick<PoolingScenario, 'drawn' | 'len' | 'batch'>, loaded: ReadonlyMap<string, LoadedRun>): PoolRates {
+export function poolRates(
+  s: Pick<PoolingScenario, 'drawn' | 'len' | 'batch'>,
+  loaded: ReadonlyMap<string, LoadedRun>,
+  counts: (p: Point, rate: RateSent) => boolean = () => true,
+): PoolRates {
   const sent = s.drawn.flatMap((run) => {
     const file = loaded.get(run.id)
-    return file ? pointsOf(file.points, s).map((p) => ({ id: run.id, conc: Number(p.conc), rate: rateSent(run, file, p) })) : []
+    return file ? pointsOf(file.points, s).flatMap((p) => {
+      const rate = rateSent(run, file, p)
+      return counts(p, rate) ? [{ id: run.id, conc: Number(p.conc), rate }] : []
+    }) : []
   })
   const runsOf = (points: typeof sent) => [...new Set(points.map((p) => p.id))]
   const rated = runsOf(sent.filter((p) => typeof p.rate === 'number'))

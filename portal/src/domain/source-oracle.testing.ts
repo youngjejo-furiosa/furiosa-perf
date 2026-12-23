@@ -444,9 +444,10 @@ const poolMeasured = (r: Record<string, unknown>) =>
 /**
  * The line a run draws: [concurrency, value] in order of concurrency, read from the served file. A concurrency
  * recorded twice is read at its first record. A failed point, or one with no value, is left out, never zero. Total TPS
- * is the server's total, or, where it reports none (Rerank), pairs per second times the pair's length.
+ * is the server's total, or, where it reports none (Rerank), pairs per second times the pair's length. `kind`: leave out
+ * the points known to be sent the other way (poolMixOf).
  */
-export function poolCurveOf(run: ServedRun, at: { len: number; batch: number; y: string }): [number, number][] {
+export function poolCurveOf(run: ServedRun, at: { len: number; batch: number; y: string; kind?: PoolWay | undefined }): [number, number][] {
   const seen = new Set<unknown>()
   const out: [number, number][] = []
   for (const r of poolRows(run, at)) {
@@ -454,6 +455,7 @@ export function poolCurveOf(run: ServedRun, at: { len: number; batch: number; y:
     if (seen.has(conc)) continue
     seen.add(conc)
     if (!poolMeasured(r)) continue
+    if (at.kind !== undefined && (poolWayOf(run, { ...at, conc: Number(conc) }) ?? at.kind) !== at.kind) continue
     const total = Number(r['Total Throughput(tok/s)'])
     const pairs = Number(r['Sequence Throughput(seq/s)'])
     const v = at.y === 'tok' ? (total > 0 ? total : pairs * at.len) : r[POOL_COLUMN[at.y] as string]
@@ -530,12 +532,39 @@ export function poolCommandOf(run: ServedRun, at: { len: number; batch: number; 
   return rest.join(' ')
 }
 
-/** How the runs drawn were sent at a length and request: which had a rate, none, or none recorded, and if the first two meet. */
+/** The two ways a point can be sent: at a rate, or without one. */
+export type PoolWay = 'rated' | 'none'
+const poolWayOf = (run: ServedRun, at: { len: number; batch: number; conc: number }): PoolWay | undefined => {
+  const sent = poolSentOf(run, at)
+  return typeof sent === 'number' ? 'rated' : sent === 'none' ? 'none' : undefined
+}
+
+/**
+ * A chart that puts the two ways beside each other (the user's rule, 23 Dec), read from its runs' measured points: the
+ * way throughput draws, which is the first RNGD run's of those known, else the first run's, a rate where it has both;
+ * whose it is; and the runs throughput leaves out, every measured point of which was sent the other way.
+ */
+export function poolMixOf(
+  runs: readonly { id: string; hw: string; file: ServedRun }[],
+  at: { len: number; batch: number },
+): { kind: PoolWay; by: string; left: string[] } | undefined {
+  const ways = runs.map((r) => ({ ...r, ways: poolCurveOf(r.file, { ...at, y: 'reqps' }).map(([conc]) => poolWayOf(r.file, { ...at, conc })) }))
+  const any = ways.flatMap((r) => r.ways)
+  if (!any.includes('rated') || !any.includes('none')) return undefined
+  const known = ways.filter((r) => r.ways.some((w) => w !== undefined))
+  const by = (known.find((r) => familyOf(r.hw) === 'rngd') ?? known[0]) as (typeof ways)[number]
+  const kind: PoolWay = by.ways.includes('rated') ? 'rated' : 'none'
+  return { kind, by: by.id, left: ways.filter((r) => r.ways.length > 0 && r.ways.every((w) => w !== undefined && w !== kind)).map((r) => r.id) }
+}
+
+/** How the runs drawn were sent at a length and request: which had a rate, none, or none recorded, and if the first two meet.
+ *  `kind`: of the points not known to be sent the other way. */
 export function poolRatesOf(
   runs: readonly { id: string; file: ServedRun }[],
   at: { len: number; batch: number },
+  kind?: PoolWay,
 ): { rated: string[]; without: string[]; unknown: string[]; mixed: boolean; perUser: boolean } {
-  const all = runs.flatMap(({ id, file }) => [...new Set(poolRows(file, at).map((r) => Number(r.Concurrent)))].map((conc) => ({ id, conc, sent: poolSentOf(file, { ...at, conc }) })))
+  const all = runs.flatMap(({ id, file }) => [...new Set(poolRows(file, at).map((r) => Number(r.Concurrent)))].map((conc) => ({ id, conc, sent: poolSentOf(file, { ...at, conc }) }))).filter((p) => kind === undefined || p.sent === 'unknown' || (p.sent === 'none') === (kind === 'none'))
   const ids = (is: (sent: number | 'none' | 'unknown') => boolean) => runs.map((r) => r.id).filter((id) => all.some((p) => p.id === id && is(p.sent)))
   const [rated, without, unknown] = [ids((x) => typeof x === 'number'), ids((x) => x === 'none'), ids((x) => x === 'unknown')]
   return { rated, without, unknown, mixed: rated.length > 0 && without.length > 0, perUser: all.length > 0 && all.every((p) => p.sent === p.conc) }
@@ -687,6 +716,63 @@ export function poolConcurrenciesOf(runs: readonly ServedRun[], batch: number): 
 /** The run a grid's multiples are over: the first of the runs drawn whose hardware is of another family. */
 export function gridOtherOf<R extends { hw: string }>(run: R, drawn: readonly R[]): R | undefined {
   return drawn.find((r) => familyOf(r.hw) !== familyOf(run.hw))
+}
+
+/**
+ * Whether two runs' points at one length and concurrency may be compared: both sent at a rate, or both without; where
+ * one's way isn't known, only at a length whose chart doesn't mix the two. null where either measured nothing there.
+ */
+export function gridAlikeOf(runs: readonly { id: string; hw: string; file: ServedRun }[], pair: readonly [string, string], at: { len: number; batch: number; conc: number }): boolean | null {
+  const ways = pair.map((id) => {
+    const { file } = runs.find((r) => r.id === id) as { file: ServedRun }
+    return poolCurveOf(file, { ...at, y: 'reqps' }).some(([conc]) => conc === at.conc) ? { way: poolWayOf(file, at) } : null
+  })
+  const [a, b] = ways
+  if (!a || !b) return null
+  return a.way && b.way ? a.way === b.way : poolMixOf(runs, at) === undefined
+}
+
+/**
+ * The run the grid's multiples are over: gridOtherOf's; but where ways of sending meet at the chart's length, and there
+ * some of its points can't be compared or none is shared, the run of another hardware with the most there that can, else
+ * the first with one at another length, else none, or gridOtherOf's again where it shares none.
+ */
+export function gridComparedOf(runs: readonly { id: string; hw: string; file: ServedRun }[], run: string, at: { len: number; lens: readonly number[]; batch: number }): string | undefined {
+  const own = runs.find((r) => r.id === run) as (typeof runs)[number]
+  const first = gridOtherOf(own, runs)
+  if (!first) return undefined
+  const concs = poolConcurrenciesOf(runs.map((r) => r.file), at.batch)
+  const alike = (other: string, len: number) => concs.map((conc) => gridAlikeOf(runs, [run, other], { len, batch: at.batch, conc }))
+  const shared = alike(first.id, at.len).filter((x) => x !== null)
+  if (!poolMixOf(runs, at) || (shared.length && !shared.includes(false))) return first.id
+  const others = runs.filter((r) => familyOf(r.hw) !== familyOf(own.hw))
+  const ranked = others.map((r) => ({ id: r.id, n: alike(r.id, at.len).filter((x) => x).length })).sort((a, b) => b.n - a.n)
+  if (ranked[0]?.n) return ranked[0].id
+  return others.find((r) => at.lens.some((len) => alike(r.id, len).includes(true)))?.id ?? (shared.length ? undefined : first.id)
+}
+
+/**
+ * What the grid's sentence says of the multiples it lacks, read from each point's own command. With no run compared: that
+ * none was tested the same way only where no point of the grid's run, or of a run of another hardware, is without a
+ * recorded way and none of the ways are shared. With one: a clause for the points sent differently, and one for those
+ * whose way isn't recorded.
+ */
+export function gridLacksOf(runs: readonly { id: string; hw: string; file: ServedRun }[], run: string, compared: string | undefined, at: { lens: readonly number[]; batch: number }): string {
+  const own = runs.find((r) => r.id === run) as (typeof runs)[number]
+  const concs = poolConcurrenciesOf(runs.map((r) => r.file), at.batch)
+  const wayAt = (file: ServedRun, len: number, conc: number) => poolWayOf(file, { len, batch: at.batch, conc }) ?? 'unknown'
+  if (compared === undefined) {
+    const waysOf = (file: ServedRun) => at.lens.flatMap((len) => poolRows(file, { len, batch: at.batch }).map((r) => wayAt(file, len, Number(r.Concurrent))))
+    const mine = waysOf(own.file)
+    const theirs = runs.filter((r) => familyOf(r.hw) !== familyOf(own.hw)).flatMap((r) => waysOf(r.file))
+    const different = ![...mine, ...theirs].includes('unknown') && !theirs.some((w) => mine.includes(w))
+    return `No ticked run of another hardware ${different ? 'was tested the same way' : 'has a point to compare'}, so there is no multiple.`
+  }
+  const other = (runs.find((r) => r.id === compared) as (typeof runs)[number]).file
+  const apart = at.lens.flatMap((len) => concs.filter((conc) => gridAlikeOf(runs, [run, compared], { len, batch: at.batch, conc }) === false).map((conc) => [wayAt(own.file, len, conc), wayAt(other, len, conc)]))
+  const unrecorded = apart.filter((ways) => ways.includes('unknown'))
+  const clauses = [...(apart.length > unrecorded.length ? ['the two were tested differently'] : []), ...(unrecorded.length ? ["how one was tested isn't recorded"] : [])]
+  return clauses.length ? ` There is none where ${clauses.join(' or where ')}.` : ''
 }
 
 /** A cell's multiple, above 1 where this run is better; null unless both points have a value above zero. */

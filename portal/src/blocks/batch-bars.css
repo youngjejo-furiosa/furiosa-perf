@@ -43,3 +43,29 @@
   font: var(--ui-text-caption);
   color: var(--ui-color-foreground-muted);
 }
+/* The one series' name in the kit legend's row (ui-kit-gap: a legend for one series): a 10 px square, 8 px, the name at
+ * the legend's 16 px in a 23 px row, and the kit's 16 px to the chart (the section's gap). */
+.batch-bars-legend {
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-block-size: 23px;
+  font: var(--ui-text-body-lg);
+  line-height: 23px;
+  color: var(--ui-color-chart-multiplier);
+}
+.batch-bars-legend-key {
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+}
+/* The kit BarChart's own height at this width, its names on one line (12 px over the plot, the plot, 62 px of names and
+ * title under it), less the legend's 39 px: read by batch-bars.tsx, never seen. */
+.batch-bars-legend-room {
+  position: absolute;
+  inset-block-start: 0;
+  visibility: hidden;
+  block-size: calc(12px + round(nearest, clamp(240px, (100cqi - 92px) * 0.361, 400px), 1px) + 62px - 39px);
+}

@@ -52,6 +52,9 @@ export interface RunListProps {
   // Rerank, which have no Reference run: slice 8, D154).
   onReference?(runId: string): void
   onNewestOnly(on: boolean): void
+  // Embedding and Rerank (domain/pooling/mix.ts): the ticked runs the chart leaves out, the reason said under each name,
+  // and those another metric, request or length leaves out, whose line for it is kept.
+  undrawn?: { reason: string; now: ReadonlySet<string>; ever: ReadonlySet<string> }
 }
 
 const NONE = 'none'
@@ -60,7 +63,7 @@ const NONE = 'none'
 // starts as the pick says (RNGD, RTX PRO 6000, and any group holding a tick).
 const openByHardware = new Map<string, boolean>()
 
-function Group({ group, base, identities, onTick }: { group: RunGroup; base: string; identities: RunListProps['identities']; onTick: RunListProps['onTick'] }) {
+function Group({ group, base, identities, undrawn, onTick }: { group: RunGroup; base: string } & Pick<RunListProps, 'identities' | 'undrawn' | 'onTick'>) {
   const [open, setOpen] = useState(() => openByHardware.get(group.hw) ?? group.openAtFirst)
   const hwId = `${base}-hw`
   // An untick can take its row away: "Newest only" shows an older run only while it is ticked. Focus would then fall to
@@ -100,11 +103,13 @@ function Group({ group, base, identities, onTick }: { group: RunGroup; base: str
       <CollapsibleContent className="run-list-rows">
         {group.runs.map((r, i) => {
           const id = `${base}-${i}`
-          const identity = r.ticked ? identities.get(r.run.id) : undefined
+          const off = undrawn?.now.has(r.run.id) ?? false
+          const identity = r.ticked && !off ? identities.get(r.run.id) : undefined
+          const described = [r.reference && `${id}-ref`, off && `${id}-reason`].filter((x) => x).join(' ')
           return (
             <Field key={r.run.id} className="run-list-row" data-run={r.run.id} orientation="horizontal">
               <Checkbox
-                aria-describedby={r.reference ? `${id}-ref` : undefined}
+                aria-describedby={described || undefined}
                 aria-labelledby={`${hwId} ${id}-name`}
                 checked={r.ticked}
                 id={id}
@@ -120,6 +125,11 @@ function Group({ group, base, identities, onTick }: { group: RunGroup; base: str
                 {r.reference && (
                   <span className="run-list-reference" id={`${id}-ref`}>
                     reference
+                  </span>
+                )}
+                {undrawn && (off || undrawn.ever.has(r.run.id)) && (
+                  <span className="run-list-reason" data-undrawn={off ? '' : undefined} id={`${id}-reason`}>
+                    {off ? undrawn.reason : '\u00a0'}
                   </span>
                 )}
               </FieldLabel>
@@ -161,7 +171,7 @@ function CopyExact({ href, disabled }: { href: string; disabled: boolean }) {
   )
 }
 
-export function RunList({ pick, identities, exactHref, onTick, onReference, onNewestOnly }: RunListProps): React.JSX.Element {
+export function RunList({ pick, identities, undrawn, exactHref, onTick, onReference, onNewestOnly }: RunListProps): React.JSX.Element {
   const id = useId()
   const names = tickedNames(pick)
   const note = referenceNote(pick, names)
@@ -176,7 +186,7 @@ export function RunList({ pick, identities, exactHref, onTick, onReference, onNe
       </Field>
       <div className="run-list-groups">
         {pick.groups.map((g, i) => (
-          <Group key={g.hw} base={`${id}-g${i}`} group={g} identities={identities} onTick={onTick} />
+          <Group key={g.hw} base={`${id}-g${i}`} group={g} identities={identities} undrawn={undrawn} onTick={onTick} />
         ))}
       </div>
       {onReference !== undefined && (

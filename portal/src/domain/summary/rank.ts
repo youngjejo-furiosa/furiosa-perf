@@ -9,6 +9,7 @@ import { backendLabel, hardwareLabel } from '../platforms'
 import { pairRatio } from '../run-metrics'
 import { applyShow, stepOf } from '../show'
 import { compareRuns } from './pick'
+import { pairMix, type PairMix } from './sending'
 import type { Dev, SummaryScenario } from './state'
 
 // One side of a model compared: its run, count and value with its bound. The value can be null where the run gives one
@@ -29,6 +30,9 @@ export interface RankedModel {
   perBatch: number | null
   single: number | null
   ratio: number | null
+  /** Embedding and Rerank: the two runs were sent differently, so the ratio is over the batches sent alike alone, and none
+   *  without one (sending.ts). */
+  mix?: PairMix | undefined
 }
 
 export interface RowNote {
@@ -121,8 +125,14 @@ export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>)
   const list: RankedModel[] = []
   for (const [model, x] of compared.sides) {
     if (!x.rngd || !x.gpu) continue
-    const r = pairRatio(m, { points: points(x.rngd.run), run: x.rngd.run, value: x.rngd.value }, { points: points(x.gpu.run), run: x.gpu.run, value: x.gpu.value })
-    list.push({ model, rngd: side(x.rngd), gpu: side(x.gpu), ...r })
+    const mix = pairMix(s, loaded, x.rngd.run, x.gpu.run)
+    const read = (y: { run: RunSummary; value: { v: number | null; ge: boolean } }) => {
+      const all = points(y.run)
+      return { points: mix ? all.filter((p) => mix.like(p.conc as number)) : all, run: y.run, value: y.value }
+    }
+    const r = pairRatio(m, read(x.rngd), read(x.gpu))
+    // The single values compare the two ways of sending, so a mixed pair has none to fall back on.
+    list.push({ model, rngd: side(x.rngd), gpu: side(x.gpu), ...(mix ? { perBatch: r.perBatch, single: null, ratio: r.perBatch, mix } : r) })
   }
   const ranked = orderRanked(list)
   const shown = applyShow(ranked, s.show, s.featured)

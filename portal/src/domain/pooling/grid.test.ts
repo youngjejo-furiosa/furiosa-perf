@@ -66,17 +66,27 @@ describe('the grid’s shape', () => {
   it('choosing a run replaces `table`; the one shown, or one not drawn, writes nothing', () => {
     const { v } = grid({ r4: file({ conc: 1 }), rtx: file({ conc: 1 }) })
     expect(poolingPatch(v, 'table', 'rtx')).toEqual({ patch: { table: 'rtx' }, history: 'replace' })
-    expect(poolingPatch(v, 'table', 'r4')).toBeUndefined()
     expect(poolingPatch(v, 'table', 'h100')).toBeUndefined()
+    expect(poolingPatch(grid({ r4: file({ conc: 1 }), rtx: file({ conc: 1 }) }, { table: 'r4' }).v, 'table', 'r4')).toBeUndefined()
+  })
+  // A pick always wins (the user's rule, 23 Dec), the run already shown included.
+  it('the run shown by default, picked, is written, so a run ticked before it in the list doesn’t take its place', () => {
+    const files = { r4: file({ conc: 1 }), r8: file({ conc: 1 }), rtx: file({ conc: 1 }) }
+    const on = { on: 'r8~rtx' }
+    expect(grid(files, on).g?.run.id).toBe('r8')
+    expect(poolingPatch(grid(files, on).v, 'table', 'r8')).toEqual({ patch: { table: 'r8' }, history: 'replace' })
+    expect(grid(files).g?.run.id).toBe('r4')
+    expect(grid(files, { table: 'r8' }).g?.run.id).toBe('r8')
   })
 })
 
 describe('the multiple', () => {
   const files = { r4: file({ conc: 4, rps: 4, e2el: 0.1 }), r8: file({ conc: 4, rps: 2, e2el: 0.4 }), h100: file({ conc: 4, rps: 3.8, e2el: 0.05 }), rtx: file({ conc: 4, rps: 1, e2el: 1 }) }
   it('is over the first drawn run of another hardware, never one of the same', () => {
-    expect(gridAgainst(grid(files).v)?.id).toBe('h100')
-    expect(gridAgainst(grid(files, { table: 'rtx' }).v)?.id).toBe('r4')
-    expect(gridAgainst(grid({ r4: files.r4, r8: files.r8 }).v)).toBeUndefined()
+    const against = ({ v, loaded }: ReturnType<typeof grid>) => gridAgainst(v, loaded)?.id
+    expect(against(grid(files))).toBe('h100')
+    expect(against(grid(files, { table: 'rtx' }))).toBe('r4')
+    expect(against(grid({ r4: files.r4, r8: files.r8 }))).toBeUndefined()
   })
   it('is turned so that above 1 is better, and the sentence says so on a latency', () => {
     const tps = grid(files, { y: 'tok' })
@@ -167,6 +177,85 @@ describe('a row that failed whole', () => {
   })
 })
 
+describe('runs sent differently (the user’s rule, 23 Dec)', () => {
+  // r4 at a rate; h100 without one; rtx at a rate at 512 and without one at 8192.
+  const files = {
+    r4: file({ conc: 1 }, { conc: 4 }, { conc: 1, isl: 8192, rate: 'none' }),
+    h100: file({ conc: 1, rate: 'none' }, { conc: 4, rate: 'none' }, { conc: 1, isl: 8192, rate: 'none' }),
+    rtx: file({ conc: 1 }, { conc: 4 }, { conc: 1, isl: 8192 }),
+  }
+  it('the multiple is over the run sent the same way, though another is before it in the list', () => {
+    for (const y of ['tok', 'e2el50']) {
+      const { g } = grid(files, { y })
+      expect(g?.against?.id).toBe('rtx')
+      expect(multiples(g)).toEqual(['1.00×', '1.00×'])
+    }
+  })
+  it('each length by itself: none where the two were sent differently, which the sentence says', () => {
+    const { g } = grid(files, { y: 'tok' })
+    expect(multiples(g, 1)).toEqual([undefined, 'none'])
+    expect(g?.note).toBe('Each multiple is RNGD ×4 over RTX PRO 6000 ×1. There is none where the two were tested differently.')
+    const other = grid(files, { y: 'tok', len: '8192' }).g
+    expect(other?.against?.id).toBe('h100')
+    expect([multiples(other, 0), multiples(other, 1)]).toEqual([[undefined, undefined], ['1.00×', 'none']])
+  })
+  it('no run sent the same way: no multiple, and the sentence says why', () => {
+    const { g } = grid({ r4: file({ conc: 1 }), h100: file({ conc: 1, rate: 'none' }) }, { y: 'e2el50' })
+    expect([g?.against, multiples(g), g?.note]).toEqual([undefined, [undefined], 'No ticked run of another hardware was tested the same way, so there is no multiple.'])
+  })
+  it('a run throughput leaves undrawn still opens in the grid, over a run sent as it was, without a swatch', () => {
+    const { g, v, loaded } = grid({ ...files, r8: file({ conc: 1, rate: 'none' }) }, { y: 'tok', table: 'h100' })
+    expect([g?.run.id, g?.against?.id, multiples(g)]).toEqual(['h100', 'r8', ['1.00×', undefined]])
+    expect(cellTip(v, loaded, { len: 512, conc: 1 })?.runs.map((r) => [r.name, r.identity !== undefined])).toEqual([['H100 80GB HBM3 ×1', false], ['RNGD ×8', false]])
+  })
+  it('a cell’s tooltip leaves the compared run out where the two were sent differently', () => {
+    const { v, loaded } = grid(files, { y: 'tok' })
+    expect(cellTip(v, loaded, { len: 512, conc: 1 })?.runs.map((r) => r.name)).toEqual(['RNGD ×4', 'RTX PRO 6000 ×1'])
+    expect(cellTip(v, loaded, { len: 8192, conc: 1 })?.runs.map((r) => r.name)).toEqual(['RNGD ×4'])
+  })
+  it('a run whose rate isn’t recorded: a multiple where nothing is mixed, none on a mixed chart', () => {
+    expect(multiples(grid({ r4: file({ conc: 1 }), rtx: file({ conc: 1, rate: null }) }, { y: 'tok' }).g)).toEqual(['1.00×'])
+    const { g } = grid({ r4: file({ conc: 1 }), h100: file({ conc: 1, rate: 'none' }), rtx: file({ conc: 1, rate: null }) }, { y: 'tok' })
+    expect([g?.against, multiples(g)]).toEqual([undefined, [undefined]])
+  })
+})
+
+describe('which run the grid compares with, and what it says where there is none', () => {
+  const NONE = 'No ticked run of another hardware was tested the same way, so there is no multiple.'
+  const NO_POINT = 'No ticked run of another hardware has a point to compare, so there is no multiple.'
+  it('on a length that mixes, not the first run where it has no point to compare and another has', () => {
+    const { g } = grid({ r4: file({ conc: 1 }), h100: file({ conc: 4, rate: 'none' }), rtx: file({ conc: 1 }) }, { y: 'tok' })
+    expect([g?.against?.id, multiples(g)]).toEqual(['rtx', ['1.00×', 'none']])
+  })
+  it('on a length that mixes, the first run still where it shares no point and no other has one to compare', () => {
+    const { g } = grid({ r4: file({ conc: 1 }), h100: file({ conc: 4, rate: 'none' }), rtx: file({ conc: 1, rate: 'none' }) }, { y: 'tok' })
+    expect([g?.against?.id, multiples(g)]).toEqual(['h100', [undefined, 'none']])
+  })
+  it('on a length that doesn’t mix, the first run of another hardware, as ever', () => {
+    const { g } = grid({ r4: file({ conc: 1 }), h100: file({ conc: 4 }), rtx: file({ conc: 1 }) }, { y: 'tok' })
+    expect([g?.against?.id, multiples(g)]).toEqual(['h100', [undefined, 'none']])
+  })
+  it('"tested the same way" is said only where the records show none was', () => {
+    // RTX was sent requests the same way, at another concurrency.
+    const { g } = grid({ r4: file({ conc: 1 }), h100: file({ conc: 1, rate: 'none' }), rtx: file({ conc: 4 }) }, { y: 'tok' })
+    expect([g?.against, g?.note]).toEqual([undefined, NO_POINT])
+    // The same way, at a point that failed.
+    expect(grid({ r4: file({ conc: 1 }), h100: file({ conc: 1, rate: 'none' }), rtx: file({ conc: 1, ok: false }) }, { y: 'tok' }).g?.note).toBe(NO_POINT)
+    // How the grid's own run, or another, was sent isn't recorded.
+    expect(grid({ r4: file({ conc: 1, rate: null }), h100: file({ conc: 1, rate: 'none' }), rtx: file({ conc: 1 }) }, { y: 'tok' }).g?.note).toBe(NO_POINT)
+    expect(grid({ r4: file({ conc: 1 }), h100: file({ conc: 1, rate: 'none' }), rtx: file({ conc: 1, rate: null }) }, { y: 'tok' }).g?.note).toBe(NO_POINT)
+    expect(grid({ r4: file({ conc: 1 }), h100: file({ conc: 1, rate: 'none' }), rtx: file({ conc: 4, rate: 'none' }) }, { y: 'tok' }).g?.note).toBe(NONE)
+  })
+  it('the same of the lengths with no multiple: tested differently, or not recorded', () => {
+    const note = (h100: P[], rtx: P[]) => grid({ r4: file({ conc: 1 }, { conc: 1, isl: 8192 }), h100: file(...h100), rtx: file(...rtx) }, { y: 'tok', len: '512' }).g?.note
+    const over = 'Each multiple is RNGD ×4 over RTX PRO 6000 ×1.'
+    const h100: P[] = [{ conc: 1, rate: 'none' }, { conc: 1, isl: 8192, rate: 'none' }]
+    expect(note(h100, [{ conc: 1 }, { conc: 1, isl: 8192, rate: 'none' }])).toBe(`${over} There is none where the two were tested differently.`)
+    expect(note(h100, [{ conc: 1 }, { conc: 1, isl: 8192, rate: null }])).toBe(`${over} There is none where how one was tested isn't recorded.`)
+    expect(note([...h100, { conc: 4, rate: 'none' }], [{ conc: 1 }, { conc: 1, isl: 8192, rate: null }, { conc: 4, isl: 8192, rate: 'none' }])).toBe(`${over} There is none where how one was tested isn't recorded.`)
+  })
+})
+
 describe('cellTip', () => {
   const files = {
     r4: file({ conc: 20, rps: 10, text: 100 }, { conc: 40, ok: false, why: 'Timed out.' }, { conc: 60 }),
@@ -196,11 +285,12 @@ describe('cellTip', () => {
     expect(cellTip(v, loaded, { len: 512, conc: 60 })?.notes).toEqual(['RTX PRO 6000 ×1 was not measured here.'])
   })
   it('each run’s missed load is against its own rate: the compared run’s sentence is there only where that run had one', () => {
-    const own = (rtx: P) => {
-      const t = grid({ r4: file({ conc: 20, rps: 20, rate: 'none' }), rtx: file(rtx) })
+    const own = (rtx: P, r4: P['rate'] = 'none') => {
+      const t = grid({ r4: file({ conc: 20, rps: 20, rate: r4 }), rtx: file(rtx) })
       return cellTip(t.v, t.loaded, { len: 512, conc: 20 })?.notes
     }
-    expect(own({ conc: 20, rps: 10 })).toEqual(['On RTX PRO 6000 ×1, the server answered 10 of the 20 requests sent each second.'])
+    expect(own({ conc: 20, rps: 10 }, 20)).toEqual(['On RTX PRO 6000 ×1, the server answered 10 of the 20 requests sent each second.'])
+    expect(own({ conc: 20, rps: 10 }, null)).toEqual(['On RTX PRO 6000 ×1, the server answered 10 of the 20 requests sent each second.'])
     expect(own({ conc: 20, rps: 10, rate: 'none' })).toEqual([])
     expect(own({ conc: 20, rps: 10, rate: null })).toEqual([])
   })

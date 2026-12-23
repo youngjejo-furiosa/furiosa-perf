@@ -1,0 +1,29 @@
+{
+  "model": "six/s8-mixed",
+  "hardware_product": "RTX-PRO-6000",
+  "backend_version": "0.12.0",
+  "point": {
+    "random-input-len": 2048,
+    "random-batch-size": 4,
+    "max-concurrency": 1,
+    "num-prompts": 16
+  },
+  "command": "vllm bench serve --backend openai --base-url http://127.0.0.1:8000 --model six/s8-mixed --dataset-name random --random-input-len 2048 --random-batch-size 4 --max-concurrency 1 --num-prompts 16 --save-result --result-dir /home/bench/results/baseline/RTX-PRO-6000_1_vllm_0.12.0/embedding/six--s8-mixed/i2048-b4-c1",
+  "ok": true,
+  "summary": {
+    "Input Tokens": 2048,
+    "Output Tokens": 0,
+    "Concurrent": 1,
+    "Inputs per Request": 4,
+    "Output Throughput(tok/s)": 0,
+    "Total Throughput(tok/s)": 573440,
+    "Sequence Throughput(seq/s)": 280,
+    "Request Throughput(req/s)": 70,
+    "Median E2EL(s)": 0.052,
+    "P99 E2EL(s)": 0.0884,
+    "active_s": 30,
+    "completed": 100,
+    "ok": true,
+    "mean_power": 440
+  }
+}

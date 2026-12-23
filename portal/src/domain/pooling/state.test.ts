@@ -204,11 +204,12 @@ describe('poolingPatch: what each control writes (D152)', () => {
     expect(poolingPatch(s, 'y', 'e2el99')).toEqual({ patch: { y: 'e2el99' }, history: 'replace' })
   })
   it('what is already shown, or a value the control does not offer, writes nothing', () => {
-    expect(poolingPatch(s, 'model', 'emb')).toBeUndefined()
+    const named = at({ task: 'embedding', model: 'emb', batch: '1', len: '512' })
+    expect(poolingPatch(named, 'model', 'emb')).toBeUndefined()
     expect(poolingPatch(s, 'model', 'nope')).toBeUndefined()
-    expect(poolingPatch(s, 'batch', 1)).toBeUndefined()
+    expect(poolingPatch(named, 'batch', 1)).toBeUndefined()
     expect(poolingPatch(s, 'batch', 4)).toBeUndefined()
-    expect(poolingPatch(s, 'len', 512)).toBeUndefined()
+    expect(poolingPatch(named, 'len', 512)).toBeUndefined()
     expect(poolingPatch(s, 'len', 777)).toBeUndefined()
     expect(poolingPatch(s, 'task', 'embedding')).toBeUndefined()
     expect(poolingPatch(s, 'task', 'chat')).toBeUndefined()
@@ -226,6 +227,38 @@ describe('poolingPatch: what each control writes (D152)', () => {
     const picked = poolingPatch(at(open), 'y', 'e2el50')
     expect(picked).toEqual({ patch: { y: 'e2el50' }, history: 'replace' })
     expect(at({ ...open, y: String(picked?.patch.y), batch: '16' })).toMatchObject({ batch: 16, metric: { id: 'e2el50' } })
+  })
+  // The same of every other picker whose default another choice moves. Each replaces: nothing on the page changes.
+  const INDEX_2: SiteIndex = { generated: '', runs: [
+    run({ hw: 'RNGD', n: 4, ver: '1', model: 'a', shapes: ['1024/0#1', '1024/0#16', '512/0#16'] }),
+    run({ hw: 'RNGD', n: 4, ver: '1', model: 'b', shapes: ['512/0#16', '512/0#32'] }),
+    run({ hw: 'RNGD', n: 4, ver: '1', model: 'a', task: 'rerank', shapes: ['512/0#10'] }),
+    run({ hw: 'RNGD', n: 4, ver: '1', model: 'b', task: 'rerank', shapes: ['512/0#10'] }),
+    run({ hw: 'RNGD', n: 4, ver: '1', model: '0', task: 'rerank', shapes: ['512/0#10'] }),
+  ] }
+  const at2 = (settings: Record<string, string>) => resolvePooling(INDEX_2, readPooling(settings)) as PoolingScenario
+  it('the input length picked while it shows is written, so it stays when the request changes', () => {
+    const open = { task: 'embedding', model: 'a' }
+    expect(at2(open).len).toBe(1024)
+    expect(at2({ ...open, batch: '16' }).len).toBe(512)
+    expect(poolingPatch(at2(open), 'len', 1024)).toEqual({ patch: { len: 1024 }, history: 'replace' })
+    expect(at2({ ...open, len: '1024', batch: '16' }).len).toBe(1024)
+  })
+  it('a length the address names that the request lacks: the one shown instead, picked, is written', () => {
+    const lost = at2({ task: 'embedding', model: 'a', batch: '1', len: '512' })
+    expect(lost.len).toBe(1024)
+    expect(poolingPatch(lost, 'len', 1024)).toEqual({ patch: { len: 1024 }, history: 'replace' })
+  })
+  it('the request picked while it shows is written, so it stays when the model changes', () => {
+    const open = { task: 'embedding', model: 'b' }
+    expect([at2(open).batch, at2({ ...open, model: 'a' }).batch]).toEqual([16, 1])
+    expect(poolingPatch(at2(open), 'batch', 16)).toEqual({ patch: { batch: 16 }, history: 'replace' })
+    expect(at2({ ...open, model: 'a', batch: '16' }).batch).toBe(16)
+  })
+  it('the model picked while it shows is written, so it stays when the task changes; the ticks stay', () => {
+    expect([at2({ task: 'embedding' }).model, at2({ task: 'rerank' }).model]).toEqual(['a', '0'])
+    expect(poolingPatch(at2({ task: 'embedding' }), 'model', 'a')).toEqual({ patch: { model: 'a' }, history: 'replace' })
+    expect(at2({ task: 'rerank', model: 'a' }).model).toBe('a')
   })
   it('a pick the address already names writes nothing; one it names wrongly is written', () => {
     expect(poolingPatch(at({ task: 'embedding', model: 'emb', y: 'e2el50' }), 'y', 'e2el50')).toBeUndefined()

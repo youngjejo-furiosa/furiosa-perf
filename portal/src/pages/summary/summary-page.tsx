@@ -18,6 +18,7 @@ import { useId, useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ControlSelect } from '../../blocks/control-select'
+import { HeldLine } from '../../blocks/held-line'
 import { ModelTiles } from '../../blocks/model-tiles'
 import { featuredLine, ModelsAndShow } from '../../blocks/models-show'
 import { RankedBars } from '../../blocks/ranked-bars'
@@ -43,6 +44,7 @@ import {
 } from '../../domain/summary/page'
 import { rank } from '../../domain/summary/rank'
 import { readSummary, resolveSummary, type SummaryScenario } from '../../domain/summary/state'
+import { isPoolTask, pairRoom, pairSentence } from '../../domain/summary/sending'
 import { panelWords } from '../../domain/summary/words'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
 import { ControlGroups, MethodNote, OnePage, PageFailed, PageLoading, Panel, PanelCaption, SidePage, useFocusAfterMore } from '../../shell'
@@ -98,6 +100,11 @@ export function SummaryView({
   // The tiles and the picked model's chart, for a metric with a per-batch reading (D96): one object for the page and
   // the blob, so the blob says what the chart is given (Codex #7).
   const perBatch = perBatchBody(s, ranking, runs.state === 'ready' ? runs.value : undefined)
+  // How the picked model's two runs were sent, where they were sent differently, in its own line under the caption. Both
+  // lines keep the room of the longest any model, metric or shape brings (sending.ts), where one of them brings such a pair.
+  const picked = perBatch && ranking?.rows.find((r) => r.model === perBatch.pick)
+  const sent = picked?.mix && pairSentence(picked, picked.mix, s.metric.higher)
+  const sentRoom = perBatch && ranking && runs.state === 'ready' ? pairRoom(s, runs.value, ranking.rows) : undefined
   const facts = pageFacts(s, settings, { state: runs.state, ranking, words, perBatch })
   const power = controls.power
 
@@ -183,7 +190,7 @@ export function SummaryView({
       // The tiles, the picked model's chart, then "more" (summary.js:110-112, :146: the old page's order).
       <Stack align="stretch" gap="xl">
         {/* A tile's id is its model (pickTiles), so the id picked is the model. */}
-        <ModelTiles tiles={pickTiles(perBatch.tiles)} label="Models" onPick={(id) => onPick(perBatch, id)} />
+        <ModelTiles tiles={pickTiles(perBatch.tiles)} label="Models" figureRoom={isPoolTask(s.task)} onPick={(id) => onPick(perBatch, id)} />
         <BatchBarsChart bars={perBatch.bars} line={batchLine(perBatch.bars.groups)} />
         {more && <div>{more}</div>}
       </Stack>
@@ -212,7 +219,26 @@ export function SummaryView({
           busy={busy}
         >
           {body}
-          {!s.noResults && words.caption !== '' && <PanelCaption data-summary-caption="">{joinUnits(words.caption)}</PanelCaption>}
+          {!s.noResults && words.caption !== '' && (
+            <PanelCaption data-summary-caption="">
+              {[
+                sentRoom === undefined ? (
+                  joinUnits(words.caption)
+                ) : (
+                  <HeldLine key="caption" room={joinUnits(words.captionRoom ?? words.caption)} roomHere={joinUnits(words.caption)}>
+                    {joinUnits(words.caption)}
+                  </HeldLine>
+                ),
+                ...(sentRoom === undefined
+                  ? []
+                  : [
+                      <HeldLine key="sent" note="sent" room={sentRoom} roomHere={sent ?? ''}>
+                        {sent}
+                      </HeldLine>,
+                    ]),
+              ]}
+            </PanelCaption>
+          )}
         </Panel>
       </SidePage>
     </div>

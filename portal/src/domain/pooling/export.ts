@@ -25,8 +25,8 @@ export function poolFileName(s: PoolingScenario, kind: 'png' | 'svg' | 'csv'): s
 
 // The picture's words, laid out as Text's three lines and notes: the head's title; its line; the conditions, which are the
 // caption's runs and dates, with the E2EL limit where its line is drawn (the words beside the line are left out where
-// they have no clear place, and a file has no field to name it). Under the chart the sentences on shared colours and
-// overlapping lines, the first without the read-out, which a file does not have.
+// they have no clear place, and a file has no field to name it). Under the chart the sentences on how the runs
+// were sent (mix.ts), shared colours and overlapping lines, the colours' without the read-out, which a file does not have.
 function pictureText(s: PoolingScenario, lines: ReturnType<typeof poolLines>, limit: PoolLimit | undefined, loaded: Loaded, generated: string): PictureText {
   const head = poolHead(s)
   const caption = poolCaption(s, lines, loaded, generated)
@@ -39,7 +39,7 @@ function pictureText(s: PoolingScenario, lines: ReturnType<typeof poolLines>, li
     lines: [head.title, head.line, conditions.map((p) => p.text).join('')],
     parts: [[text(head.title)], [text(head.line)], conditions],
     rack: undefined,
-    notes: [colourNote(lines, 'file', POOL_SEPARATOR), caption.overlap].filter((n) => n !== undefined),
+    notes: [caption.sent, colourNote(lines, 'file', POOL_SEPARATOR), caption.overlap].filter((n) => n !== undefined),
   }
 }
 

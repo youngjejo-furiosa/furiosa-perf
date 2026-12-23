@@ -14,11 +14,13 @@ export interface ModelTilesProps {
   tiles: readonly PickTile[]
   // The group's name for assistive technology.
   label: string
+  // A tile with no figure keeps its row, so gaining or losing one moves nothing under the tiles (Embedding and Rerank).
+  figureRoom?: boolean
   // The id of the tile picked.
   onPick(id: string): void
 }
 
-export function ModelTiles({ tiles, label, onPick }: ModelTilesProps): React.JSX.Element {
+export function ModelTiles({ tiles, label, figureRoom = false, onPick }: ModelTilesProps): React.JSX.Element {
   return (
     <Grid role="group" aria-label={label} className="model-tiles" columns={{ minWidth: 210 }} gap="sm">
       {tiles.map((t) => (
@@ -28,6 +30,7 @@ export function ModelTiles({ tiles, label, onPick }: ModelTilesProps): React.JSX
             <ItemTitle>{t.title}</ItemTitle>
             <ItemDescription className="model-tiles-line">{t.line}</ItemDescription>
             {t.figure && <div className={t.figure.dimmed ? 'model-tiles-figure row-figure model-tiles-figure-dimmed' : 'model-tiles-figure row-figure'}>{t.figure.shown}</div>}
+            {!t.figure && figureRoom && <div className="model-tiles-figure-room row-figure" aria-hidden="true" />}
           </ItemContent>
         </Item>
       ))}

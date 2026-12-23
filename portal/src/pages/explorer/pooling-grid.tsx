@@ -13,6 +13,7 @@ import { ViewBar } from '../../blocks/view-bar'
 import type { Loadable, LoadedRun } from '../../data'
 import type { SeriesIdentity } from '../../domain/explorer/series'
 import { poolIdentities } from '../../domain/pooling/chart'
+import { poolMix, undrawnRuns } from '../../domain/pooling/mix'
 import { cellTip, GRID_TITLE, gridLine, poolGrid, poolGridFacts } from '../../domain/pooling/grid'
 import type { PoolingView } from '../../domain/pooling/state'
 import { poolRunNames } from '../../domain/pooling/words'
@@ -37,6 +38,7 @@ export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen, csvReady
   const grid = useMemo(() => poolGrid(s, loaded), [s, loaded])
   const facts = useMemo(() => grid && JSON.stringify(poolGridFacts(s, grid)), [s, grid])
   const identities = useMemo(() => poolIdentities(s), [s])
+  const undrawn = useMemo(() => undrawnRuns(s, poolMix(s, loaded)), [s, loaded])
   const names = useMemo(() => poolRunNames(s), [s])
   const waiting = s.gridRun !== undefined && runs.state !== 'failed' && grid === undefined
   // The run its link opens: none with no run ticked, or where the files failed, since the drawer needs the run's.
@@ -53,7 +55,7 @@ export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen, csvReady
       }
     >
       <RunSelect
-        runs={s.drawn.map((r, i) => ({ id: r.id, name: names[i] as string, identity: identities.get(r.id) as SeriesIdentity }))}
+        runs={s.drawn.map((r, i) => ({ id: r.id, name: names[i] as string, identity: undrawn.has(r.id) ? undefined : identities.get(r.id) }))}
         value={s.gridRun?.id}
         onRun={onRun}
       />
@@ -88,8 +90,13 @@ export function PoolingGrid({ view: s, runs, onRun, runHref, onRunOpen, csvReady
   )
 }
 
+// A run's swatch, or its room beside a run throughput leaves undrawn (mix.ts), which has no line to match.
+function RunKey({ identity }: { identity: SeriesIdentity | undefined }): React.JSX.Element {
+  return identity ? <SeriesSwatch identity={identity} /> : <span aria-hidden="true" className="pooling-grid-no-key" />
+}
+
 interface RunSelectProps {
-  runs: readonly { id: string; name: string; identity: SeriesIdentity }[]
+  runs: readonly { id: string; name: string; identity: SeriesIdentity | undefined }[]
   value: string | undefined
   onRun(runId: string): void
 }
@@ -108,7 +115,7 @@ function RunSelect({ runs, value, onRun }: RunSelectProps): React.JSX.Element {
       <Select disabled={!runs.length} value={value ?? ''} onValueChange={onRun}>
         <div className="pooling-grid-run">
           <SelectTrigger data-control="table" id={id}>
-            {chosen && <SeriesSwatch identity={chosen.identity} />}
+            {chosen && <RunKey identity={chosen.identity} />}
             <SelectValue placeholder={NO_CHOICE} />
           </SelectTrigger>
           {runs.map((r) => (
@@ -120,7 +127,7 @@ function RunSelect({ runs, value, onRun }: RunSelectProps): React.JSX.Element {
         <SelectContent aria-label="Run">
           {runs.map((r) => (
             <SelectItem key={r.id} textValue={r.name} value={r.id}>
-              <SeriesSwatch identity={r.identity} />
+              <RunKey identity={r.identity} />
               {r.name}
             </SelectItem>
           ))}

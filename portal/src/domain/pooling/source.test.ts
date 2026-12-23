@@ -12,12 +12,13 @@ import { decodeRunFile } from '../../data/point'
 import type { RunFile, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/pooling-index.sample.json'
 import files from '../../data/samples/pooling-runs.sample.json'
-import { agree, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, poolEmptyOf, POOL_METRIC_FACTS, poolingSelectionOf, poolNoteFactsOf, poolRatesOf, poolWholeRowOf, sameLines, type ServedRun } from '../source-oracle.testing'
+import { agree, gridAlikeOf, gridComparedOf, gridLacksOf, gridMultipleOf, gridOtherOf, poolCellOf, poolColoursOf, poolConcurrenciesOf, poolCurveOf, poolEmptyOf, poolMixOf, POOL_METRIC_FACTS, poolingSelectionOf, poolNoteFactsOf, poolRatesOf, poolWholeRowOf, sameLines, type ServedRun } from '../source-oracle.testing'
 import { swatchColor } from '../explorer/series'
 import { poolChart, poolChartFacts, poolLines } from './chart'
 import { poolDrawer } from './drawer'
 import { poolFiles } from './export'
 import { cellTip, poolGrid, poolGridFacts } from './grid'
+import { drawnRates, poolMix } from './mix'
 import { poolRates } from './rate'
 import { poolingView, readPooling, resolvePooling } from './state'
 import { poolCaption, poolMethod } from './words'
@@ -75,6 +76,9 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     if (!s) throw new Error(JSON.stringify(settings))
     return poolingView(s, loaded)
   }
+  // Where a chart mixes runs sent at a set rate with runs sent without one, by the served files: undefined where it doesn't.
+  const filesOf = (v: ReturnType<typeof viewOf>) => v.drawn.map((r) => ({ id: r.id, hw: r.hw, file: served[r.id] as ServedRun }))
+  const mixAt = (settings: Record<string, string>) => poolMixOf(filesOf(viewOf(settings)), { len: Number(settings.len), batch: Number(settings.batch) })
   const drawn = (settings: Record<string, string>) => {
     const v = viewOf(settings)
     const lines = poolLines(v, loaded)
@@ -89,12 +93,22 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
 
   it('chart values: every point equals the source to 12 digits, and a failed or unmeasured one is absent', () => {
     let points = 0
+    const mixes = { throughput: 0, latency: 0, left: 0 }
     for (const at of states)
       for (const y of metricsOf(at.task)) {
-        const { facts, chart } = drawn({ ...at, y })
+        const { v, facts, chart, caption } = drawn({ ...at, y })
         const said = JSON.stringify({ ...at, y })
+        const mix = mixAt(at)
+        const one = mix && POOL_METRIC_FACTS[y]?.higher ? mix : undefined
+        // Throughput draws one way of sending; every other ticked run is drawn, and named in the caption.
+        const lines = v.drawn.map((r) => r.id).filter((id) => !one?.left.includes(id))
+        expect([facts.series.map((l) => l.run), caption.runs.map((r) => r.id)], said).toEqual([lines, lines])
+        expect(caption.sent !== undefined, said).toBe(mix !== undefined)
+        if (one) mixes.throughput++
+        else if (mix) mixes.latency++
+        mixes.left += one?.left.length ?? 0
         for (const line of facts.series) {
-          const want = poolCurveOf(served[line.run] as ServedRun, { len: Number(at.len), batch: Number(at.batch), y })
+          const want = poolCurveOf(served[line.run] as ServedRun, { len: Number(at.len), batch: Number(at.batch), y, kind: one?.kind })
           expect(line.points.map((p) => p[0]), said).toEqual(want.map((p) => p[0]))
           line.points.forEach((p, i) => expect(p[1] === p[0] && agree(p[2], want[i]?.[1]), `${said} ${line.run} b${p[0]}: ${p[2]}, source ${want[i]?.[1]}`).toBe(true))
           points += want.length
@@ -104,6 +118,8 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
         expect(facts.better, said).toBe(POOL_METRIC_FACTS[y]?.higher ? 'higher' : 'lower')
       }
     expect(points).toBeGreaterThan(200)
+    if (name === 'main') expect(mixes).toEqual({ throughput: 0, latency: 0, left: 0 })
+    else expect(Math.min(...Object.values(mixes)), JSON.stringify(mixes)).toBeGreaterThan(0)
   })
 
   it('the colours: one run in the full colour for each hardware, of its newest version; the sentence names exactly the runs that share', () => {
@@ -122,7 +138,8 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     for (const at of states)
       for (const y of metricsOf(at.task)) {
         const { v, lines, caption } = drawn({ ...at, y })
-        const groups = sameLines(v.drawn.map((r) => poolCurveOf(served[r.id] as ServedRun, { len: Number(at.len), batch: Number(at.batch), y })))
+        const one = POOL_METRIC_FACTS[y]?.higher ? mixAt(at) : undefined
+        const groups = sameLines(v.drawn.filter((r) => !one?.left.includes(r.id)).map((r) => poolCurveOf(served[r.id] as ServedRun, { len: Number(at.len), batch: Number(at.batch), y, kind: one?.kind })))
         const said = JSON.stringify({ ...at, y })
         expect(caption.overlap !== undefined, said).toBe(groups.length > 0)
         if (groups.length) seen++
@@ -152,7 +169,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
   })
 
   // How the runs drawn were sent, by the served files (task 6b).
-  const ratesOf = (v: ReturnType<typeof viewOf>) => poolRatesOf(v.drawn.map((r) => ({ id: r.id, file: served[r.id] as ServedRun })), { len: v.len as number, batch: v.batch as number })
+  const ratesOf = (v: ReturnType<typeof viewOf>, kind?: 'rated' | 'none') => poolRatesOf(filesOf(v), { len: v.len as number, batch: v.batch as number }, kind)
   it('the rates: which drawn runs were sent at one, without one, or not known, and whether the chart mixes the first two', () => {
     const met = { perUser: 0, otherRate: 0, without: 0, unknown: 0, mixed: 0, inOneRun: 0 }
     for (const at of states) {
@@ -172,13 +189,15 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
     else expect(Math.min(...Object.values(met)), JSON.stringify(met)).toBeGreaterThan(0)
   })
 
-  it('the method note says the RPS sent and the falling behind only for queries every run of which had a rate, the next request at once only where none had one, neither on a chart that mixes the two, the wait only for queries, the pair length only for Rerank’s total', () => {
+  it('the method note says the RPS sent and the falling behind only for queries every run of which had a rate, the next request at once only where none had one, neither on a chart that draws both, the wait only for queries, the pair length only for Rerank’s total', () => {
     const met = { rpsSent: 0, behind: 0, below: 0, next: 0, neither: 0, mixed: 0 }
     for (const at of states)
       for (const y of metricsOf(at.task)) {
         const { v } = drawn({ ...at, y })
-        const text = poolMethod(v, poolRates(v, loaded))
-        const rates = ratesOf(v)
+        const text = poolMethod(v, drawnRates(v, loaded, poolMix(v, loaded)))
+        const mix = mixAt(at)
+        // Of the kind drawn alone, on throughput.
+        const rates = ratesOf(v, POOL_METRIC_FACTS[y]?.higher ? mix?.kind : undefined)
         const want = poolNoteFactsOf(at.task, Number(at.batch), y, rates)
         if (want.rpsSent) met.rpsSent++
         if (want.behind) met.behind++
@@ -206,7 +225,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
   })
 
   // ---- the grid (task 4) ---------------------------------------------------------------------------------------------------
-  const seen = { states: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, failed: 0, failedMarked: 0, none: 0, wholeRows: 0, wholeMeasured: 0, unmeasured: 0, tips: 0, figures: 0, sentences: 0 }
+  const seen = { states: 0, cells: 0, multiples: 0, truncated: 0, missed: 0, failed: 0, failedMarked: 0, none: 0, wholeRows: 0, wholeMeasured: 0, unmeasured: 0, unlike: 0, tips: 0, figures: 0, sentences: 0 }
   // A figure as the page writes it: grouped from 1,000, fewer decimals the larger it is.
   const written = (v: number | null) => {
     if (v === null) return '—'
@@ -225,9 +244,12 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
           const said = JSON.stringify({ ...at, y, table: run.id })
           const batch = Number(at.batch)
           const file = served[run.id] as ServedRun
-          const other = gridOtherOf(run, v.drawn)
-          const otherFile = other && (served[other.id] as ServedRun)
-          expect([f.run, f.against], said).toEqual([run.id, other?.id ?? null])
+          const other = gridComparedOf(filesOf(v), run.id, { len: Number(at.len), lens: v.lens, batch })
+          const otherFile = other && (served[other] as ServedRun)
+          // The first run of another hardware, as the old page took it, wherever nothing is mixed.
+          if (name === 'main') expect(other, said).toBe(gridOtherOf(run, v.drawn)?.id)
+          expect([f.run, f.against], said).toEqual([run.id, other ?? null])
+          let unlike = 0
           // A run with nothing at this request has a sentence and no table.
           if (!poolConcurrenciesOf([file], batch).length) {
             const words = at.task === 'rerank' ? `${batch} documents / query` : batch === 1 ? '1 text / request' : `${batch} texts / request`
@@ -240,7 +262,9 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
           expect(grid.heads, said).toEqual(f.concs.map((c) => `b${c}`))
           expect(grid.rows.map((r) => r.label), said).toEqual(v.lens.map((l) => `${l}`))
           expect(f.rows.filter((r) => r.selected).map((r) => r.len), said).toEqual([Number(at.len)])
-          expect(grid.note.startsWith(other ? 'Each multiple is ' : 'No run of another hardware'), said).toBe(true)
+          const lacks = gridLacksOf(filesOf(v), run.id, other, { lens: v.lens, batch })
+          if (other) expect(grid.note, said).toMatch(/^Each multiple is /)
+          else expect(grid.note, said).toBe(gridOtherOf(run, v.drawn) ? lacks : 'No run of another hardware is drawn, so there is no multiple.')
           seen.states++
           f.rows.forEach((row, ri) => {
             const wants = row.cells.map((c) => poolCellOf(file, { task: at.task, len: row.len, batch, conc: c.conc, y }))
@@ -251,7 +275,9 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
               expect(c.v === want.value || agree(c.v as number, want.value as number), `${where}: ${c.v}, source ${want.value}`).toBe(true)
               expect([c.reason ?? undefined, c.truncated ?? undefined, c.missed?.[0]], where).toEqual([want.reason, want.cutTo, want.fellTo])
               if (c.missed) expect(c.missed[1], where).toBe(want.sentAt)
-              const over = otherFile ? poolCellOf(otherFile, { task: at.task, len: row.len, batch, conc: c.conc, y }).value : null
+              const alike = other === undefined ? null : gridAlikeOf(filesOf(v), [run.id, other], { len: row.len, batch, conc: c.conc })
+              if (alike === false) unlike++
+              const over = otherFile && alike !== false ? poolCellOf(otherFile, { task: at.task, len: row.len, batch, conc: c.conc, y }).value : null
               const k = gridMultipleOf(want.value, over, y)
               expect(c.k === k || agree(c.k as number, k as number), `${where}: ${c.k}×, source ${k}`).toBe(true)
               const cell = grid.rows[ri]?.cells[i]
@@ -277,11 +303,15 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
             if (whole) seen.wholeRows++
             if (whole?.includes(' measured')) seen.wholeMeasured++
           })
+          if (other) expect(grid.note.replace(/^.*? There is none/, ' There is none') === lacks || (!lacks && !grid.note.includes('There is none')), `${said}: ${grid.note}`).toBe(true)
+          expect(lacks.startsWith(' There is none'), said).toBe(unlike > 0)
+          seen.unlike += unlike
         }
     expect(seen.multiples).toBeGreaterThan(100)
     expect(seen.truncated).toBeGreaterThan(0)
     expect(seen.wholeRows).toBeGreaterThan(0)
-    if (name === 'six') expect(Math.min(seen.missed, seen.failedMarked, seen.none, seen.wholeMeasured, seen.unmeasured)).toBeGreaterThan(0)
+    if (name === 'six') expect(Math.min(seen.missed, seen.failedMarked, seen.none, seen.wholeMeasured, seen.unmeasured, seen.unlike)).toBeGreaterThan(0)
+    else expect(seen.unlike).toBe(0)
   }, 30_000)
 
   it('the tooltip: every figure of both runs for every cell, and each mark’s sentence', () => {
@@ -289,12 +319,15 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
       for (const run of viewOf(at).drawn) {
         const v = viewOf({ ...at, table: run.id })
         const batch = Number(at.batch)
-        const other = gridOtherOf(run, v.drawn)
-        const pair = other ? [run, other] : [run]
+        const compared = gridComparedOf(filesOf(v), run.id, { len: Number(at.len), lens: v.lens, batch })
+        const other = v.drawn.find((r) => r.id === compared)
+        const left = POOL_METRIC_FACTS[v.metric.id]?.higher ? (mixAt(at)?.left ?? []) : []
         for (const len of v.lens)
           for (const conc of poolConcurrenciesOf(v.drawn.map((r) => served[r.id] as ServedRun), batch)) {
             const tip = cellTip(v, loaded, { len, conc })
             const where = `${JSON.stringify({ ...at, table: run.id })} ISL ${len} b${conc}`
+            // The compared run's column goes where the two were sent differently.
+            const pair = other && gridAlikeOf(filesOf(v), [run.id, other.id], { len, batch, conc }) !== false ? [run, other] : [run]
             const facts = pair.map((r) => (y: string) => poolCellOf(served[r.id] as ServedRun, { task: at.task, len, batch, conc, y }))
             if (facts[0]?.('tok').kind === 'none') {
               expect(tip, where).toBeUndefined()
@@ -307,7 +340,7 @@ describe.each(Object.entries(SETS))('the chart, the %s set', (name, index) => {
             )
             const colours = poolColoursOf(v.drawn)
             const names = tip?.runs.map((r) => r.name) ?? []
-            expect(tip?.runs.map((r) => swatchColor(r.identity)), where).toEqual(pair.map((r) => colours[v.drawn.indexOf(r)]))
+            expect(tip?.runs.map((r) => r.identity && swatchColor(r.identity)), where).toEqual(pair.map((r) => (left.includes(r.id) ? undefined : colours[v.drawn.indexOf(r)])))
             const notes = facts.flatMap((f, i) => {
               const c = f('tok')
               const who = i ? names[i] : undefined

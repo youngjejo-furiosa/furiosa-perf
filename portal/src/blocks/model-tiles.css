@@ -19,6 +19,10 @@
   color: var(--ui-color-foreground);
   white-space: nowrap;
 }
+/* The figure's row, kept empty (`figureRoom`): one line of its type. */
+.model-tiles-figure-room {
+  min-block-size: 1lh;
+}
 .model-tiles-figure-dimmed {
   color: var(--ui-color-foreground-muted);
 }

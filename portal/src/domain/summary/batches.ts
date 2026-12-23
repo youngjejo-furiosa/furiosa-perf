@@ -42,7 +42,7 @@ export interface BatchGroup extends BatchChartGroup {
 // (D96); empty: "No measured batches." when no batch has a reading on either side.
 export interface BatchBars extends BatchChartInput {
   groups: readonly BatchGroup[]
-  /** The two runs drawn, RNGD's and the GPU's (the facts blob, D105). */
+  /** The two runs compared, RNGD's and the GPU's (the facts blob, D105). */
   runs: { rngd: string; gpu: string }
 }
 
@@ -51,7 +51,9 @@ const seriesName = (run: RunSummary, n: number) => `${hardwareLabel(run.hw)} ×$
 
 // A picked row's chart (common.js:336-368). The batches are every concurrency either run recorded at the shape, in
 // order; a side's reading at a batch is its first OK record there, the ranking reading the last (Codex #4); a reading that
-// is none or not finite is a gap; a batch with a gap on both sides is left out.
+// is none or not finite is a gap; a batch with a gap on both sides is left out. Where the two runs were sent differently
+// (sending.ts): on throughput the points of the kind drawn alone, and no GPU series where it has none; a multiple only at a
+// batch sent alike.
 export function batchBars(s: SummaryScenario, row: RankedRow, loaded: ReadonlyMap<string, LoadedRun>): BatchBars {
   const m = s.metric
   const read = m.perBatch
@@ -62,14 +64,17 @@ export function batchBars(s: SummaryScenario, row: RankedRow, loaded: ReadonlyMa
     const v = p ? read.value(p, run) : null
     return v === null || !Number.isFinite(v) ? null : v
   }
-  const rp = at(row.rngd.run)
-  const gp = at(row.gpu.run)
+  const { mix } = row
+  const alone = mix !== undefined && m.higher
+  const drawn = (run: RunSummary) => at(run).filter((p) => !alone || mix.draws(run, p))
+  const rp = drawn(row.rngd.run)
+  const gp = drawn(row.gpu.run)
   const concs = [...new Set([...rp, ...gp].map((p) => p.conc))].sort((a, b) => Number(a) - Number(b)) as number[]
   const groups = concs
     .map((conc) => ({ conc, rngd: cell(rp, row.rngd.run, conc), gpu: cell(gp, row.gpu.run, conc) }))
     .filter((g) => g.rngd !== null || g.gpu !== null)
     .map((g): BatchGroup => {
-      const ratio = g.rngd !== null && g.gpu !== null && g.rngd > 0 && g.gpu > 0 ? (m.higher ? g.rngd / g.gpu : g.gpu / g.rngd) : null
+      const ratio = (!mix || mix.like(g.conc)) && g.rngd !== null && g.gpu !== null && g.rngd > 0 && g.gpu > 0 ? (m.higher ? g.rngd / g.gpu : g.gpu / g.rngd) : null
       const multiple = ratio === null ? undefined : comparisonMultipleText(ratio, m.higher)
       return { conc: g.conc, label: `b${g.conc}${multiple ? ` · ${multiple}` : ''}`, rngd: g.rngd, gpu: g.gpu, ratio, multiple }
     })
@@ -78,8 +83,9 @@ export function batchBars(s: SummaryScenario, row: RankedRow, loaded: ReadonlyMa
     groups,
     series: [
       { id: 'rngd', name: seriesName(row.rngd.run, row.rngd.n), brand: true, points: groups.map((g) => [g.label, g.rngd] as const) },
-      { id: 'gpu', name: seriesName(row.gpu.run, row.gpu.n), points: groups.map((g) => [g.label, g.gpu] as const) },
+      ...(alone && !mix.gpuDrawn ? [] : [{ id: 'gpu', name: seriesName(row.gpu.run, row.gpu.n), points: groups.map((g) => [g.label, g.gpu] as const) }]),
     ],
+    keepLegend: true,
     runs: { rngd: row.rngd.run.id, gpu: row.gpu.run.id },
     valueTitle: read.label,
     categoryTitle: 'Batch (concurrency)',
