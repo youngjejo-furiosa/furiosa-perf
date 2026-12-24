@@ -1,5 +1,5 @@
 // Server power on Explorer's chart bar (layout plan, task 1): a button that says the figures in use, "Server power" and
-// then "RNGD 3 kW, RTX PRO 6000 6.5 kW" (and the rack's while the rack chart uses it), and opens a popover that edits
+// then "RNGD: 3 kW, RTX PRO 6000: 6.5 kW" (and the rack's while the rack chart uses it), and opens a popover that edits
 // them. The popover holds the rows RNGD vs GPU and Releases have in their Server power card (server-power-fields.tsx):
 // the hardware drawn, then Rack power while it is used, and one line where a placeholder figure is listed. What it
 // holds comes from domain/server-power.ts powerControl; the page draws it only where the figures are used.
@@ -26,6 +26,20 @@ export interface PowerControlProps {
 }
 
 const NAME = 'Server power'
+
+// The place of a button that isn't drawn, as wide as the button is (RNGD vs GPU's bar): what the bar holds keeps its rows and
+// its places whether or not the metric uses server power.
+export function PowerControlRoom({ widest }: { widest: string }): React.JSX.Element {
+  return (
+    <span aria-hidden="true" className="ui-select-trigger power-control power-control-none" data-not-drawn="power" data-size="default">
+      <span className="power-control-label">{NAME}</span>
+      <span className="power-control-value">{widest}</span>
+      <span className="power-control-caret">
+        <CaretDown size={16} weight="light" />
+      </span>
+    </span>
+  )
+}
 
 export function PowerControl({ control: c, at, onPower, onRack }: PowerControlProps): React.JSX.Element {
   const id = useId()

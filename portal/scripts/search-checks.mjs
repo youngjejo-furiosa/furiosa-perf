@@ -61,6 +61,9 @@ function look() {
     items: items.length,
     line: (line?.textContent ?? '').replace(/\s+/g, ' ').trim(),
     more: more?.textContent ?? null,
+    // What the list is ordered by, and the height its line keeps (RNGD vs GPU).
+    order: document.querySelector('[data-model-order]')?.textContent ?? null,
+    orderHeight: document.querySelector('[data-model-order]')?.getBoundingClientRect().height ?? null,
     // The lines the words of the line take: two boxes that share no height are on two lines.
     lines: words.filter((b, i) => !words.slice(0, i).some((c) => c.top < b.bottom - 2 && b.top < c.bottom - 2)).length,
     rows: rows.map((r) => ({ key: r.getAttribute('data-shown-row') ?? '', multiple: has(r) })),
@@ -92,21 +95,21 @@ function expected({ all, featured, show, q, unit }) {
   const hit = (/** @type {Look['rows']} */ rows) => rows.filter((r) => model(r.key).toLowerCase().includes(text))
   const rows = hit(show === 'featured' ? featured : all)
   const more = show === 'featured' && (text || !rows.length) ? hit(all).length - rows.length : 0
-  const with_ = rows.filter((r) => r.multiple).length
-  const without = rows.length - with_
-  const count = (/** @type {Look['rows']} */ x) => x.filter((r) => r.multiple).length
+  // One population (Codex on task 4, L1): the rows shown, of every row All shows, then how many of those shown have no multiple.
+  const without = rows.filter((r) => !r.multiple).length
   const s = (/** @type {number} */ n) => (n === 1 ? '' : 's')
   const unranked = without === 1 ? 'unranked' : 'none ranked'
   let line
-  if (!rows.length) line = text ? (more ? 'No featured model matches' : 'No model matches') : count(all) ? `0 of ${count(all)} ${unit}${s(count(all))}` : `0 of ${all.length} ${unit}${s(all.length)}, none ranked`
-  else if (!with_) line = `${without} ${show === 'featured' && text ? 'featured' : `${unit}${s(without)}`}${text ? (without === 1 ? ' matches' : ' match') : ''}, ${unranked}`
+  if (!rows.length) line = text ? (more ? 'No featured model matches' : 'No model matches') : `0 of ${all.length} ${unit}${s(all.length)}${all.some((r) => r.multiple) ? '' : ', none ranked'}`
+  else if (without === rows.length && text) line = `${without} ${show === 'featured' ? 'featured' : `${unit}${s(without)}`}${without === 1 ? ' matches' : ' match'}, ${unranked}`
   else {
-    line = show === 'featured' && text ? `${with_} of ${count(featured)} featured` : show === 'featured' || text ? `${with_} of ${count(all)} ${unit}${s(count(all))}` : `${with_} ${unit}${s(with_)}`
+    const n = rows.length
+    line = show === 'featured' && text ? `${n} of ${featured.length} featured` : show === 'featured' || text ? `${n} of ${all.length} ${unit}${s(all.length)}` : `${n} ${unit}${s(n)}`
     // Beside an unranked count the line leaves "match" out, to stay one line on a phone.
-    if (without) line += `, ${without} unranked`
-    else if (text) line += with_ === 1 ? ' matches' : ' match'
+    if (without) line += without === n ? `, ${unranked}` : `, ${without} unranked`
+    else if (text) line += n === 1 ? ' matches' : ' match'
   }
-  return { rows: rows.map((r) => r.key), line: more ? `${line}, ${more} more in All` : line, more: more ? `${more} more in All` : null }
+  return { rows: rows.map((r) => r.key), line: more ? `${line}, ${more} more in All` : line, more: more ? `${more} more in All` : null, order: unit === 'model' ? (rows.some((r) => r.multiple) ? "Ranked by RNGD's multiple" : '') : null }
 }
 
 /**
@@ -171,17 +174,17 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
       const l = await read(page)
       const w = want(show, q)
       for (const [kind, re] of /** @type {[string, RegExp][]} */ ([['featured', /^\d+ of \d+ (model|row)s$/], ['some', /featured match(es)?, \d+ more in All$/], ['none', /^No featured model matches, \d+ more in All$/], ['all', /^\d+ of \d+ (model|row)s match$/], ['nothing', /^No model matches$/], ['unranked', /unranked$/]])) if (re.test(l.line)) kinds.add(kind)
-      seen.push({ show, q, line: l.line, rows: l.rows.length, ok: l.line === w.line && l.more === w.more && same(keys(l), w.rows) && l.show === show, want: w.line })
+      seen.push({ show, q, line: l.line, rows: l.rows.length, ok: l.line === w.line && l.more === w.more && l.order === w.order && same(keys(l), w.rows) && l.show === show, want: w.line })
       await page.close()
     }
-    verdict(`search the line and the rows in every state: Featured; some featured match; none does and All has some; All searched; nothing matches${name === 'summary' ? '; a model with no multiple listed but not counted' : ''}`, seen.every((x) => /** @type {any} */ (x).ok) && kinds.size === (name === 'summary' ? 6 : 5), { kinds: [...kinds], seen })
+    verdict(`search the line and the rows in every state: Featured; some featured match; none does and All has some; All searched; nothing matches${name === 'summary' ? '; a model with no multiple counted as a row shown and said to be unranked; the order named only where a row shown has a multiple' : ''}`, seen.every((x) => /** @type {any} */ (x).ok) && kinds.size === (name === 'summary' ? 6 : 5), { kinds: [...kinds], seen })
   }
 
   // ---- the line, one line on a phone ------------------------------------------------------------------------------
   // Codex on task 3, #2 and #4: true where hardly a row has a multiple, and one line in every state, since a second line
   // moves what is under it.
   {
-    /** @type {{ query: string, line: string, lines: number, ok: boolean }[]} */
+    /** @type {{ query: string, line: string, lines: number, order: string | null, ok: boolean }[]} */
     const seen = []
     const kinds = new Set()
     for (const base_ of ['', none, hides]) {
@@ -203,7 +206,7 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
           const w = expected({ all: lists[0] ?? [], featured: lists[1] ?? [], show, q, unit })
           if (/ranked/.test(l.line)) kinds.add(/none ranked/.test(l.line) ? 'none ranked' : 'some unranked')
           if (l.more) kinds.add('more in All')
-          seen.push({ query: at_(show, q), line: l.line, lines: l.lines, ok: l.line === w.line && l.lines === 1 && l.line !== '' })
+          seen.push({ query: at_(show, q), line: l.line, lines: l.lines, order: l.order, ok: l.line === w.line && l.lines === 1 && l.line !== '' && l.order === w.order && (l.order === null || l.orderHeight === 24) })
         }
       }
       await page.close()

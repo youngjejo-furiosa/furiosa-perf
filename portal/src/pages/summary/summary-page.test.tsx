@@ -78,17 +78,15 @@ describe('SummaryView: the band, and one card', () => {
     expect(main(html).indexOf('data-model-count')).toBeLessThan(main(html).indexOf('<table'))
     expect(searchOf(html)).toContain('aria-label="Search models"')
     expect(chips(searchOf(html))).toEqual([['Featured', 'on'], ['All', 'off']])
-    // Two of the models ranked have no multiple: listed under All, not counted.
-    const counted = ranking?.ranked.filter((r) => r.ratio !== null).length ?? 0
-    expect(counted).toBe((ranking?.total ?? 0) - 2)
-    expect(line(html)).toBe(`${ranking?.rows.length} of ${counted} models`)
+    // Of every row All shows, the two with no multiple included.
+    expect(line(html)).toBe(`${ranking?.rows.length} of ${ranking?.total} models`)
     for (const show of ['10', '010', '1e1', '20', '50', 'nope']) {
       expect(chips(searchOf(draw({ show }))), show).toEqual([['Featured', 'on'], ['All', 'off']])
       expect(line(draw({ show })), show).toBe(line(html))
     }
     const all = draw({ show: 'all' })
     expect(chips(searchOf(all))).toEqual([['Featured', 'off'], ['All', 'on']])
-    expect(line(all)).toBe(`${counted} models, 2 unranked`)
+    expect(line(all)).toBe(`${ranking?.total} models, 2 unranked`)
     for (const h of [html, all]) expect(main(h)).not.toContain('card-description')
   })
   it('with no featured list (Embedding): the search without the switch', () => {
@@ -175,13 +173,13 @@ describe('a setting that does nothing is not drawn, and its place is kept (A3; C
   it('each kind of metric, with the counts as RNGD\'s and at each side\'s best', () => {
     expect(drawn({ metric: 'tpkw' })).toEqual({ slo: true, power: true, rack: false, kept: [] })
     expect(drawn({ metric: 'rack' })).toEqual({ slo: true, power: true, rack: true, kept: [] })
-    expect(drawn({ metric: 'users' })).toEqual({ slo: true, power: false, rack: false, kept: [] })
-    expect(drawn({ metric: 'tps' })).toEqual({ slo: false, power: false, rack: false, kept: ['slo'] })
-    expect(drawn({ metric: 'tps', dev: 'best' })).toEqual({ slo: true, power: false, rack: false, kept: [] })
+    expect(drawn({ metric: 'users' })).toEqual({ slo: true, power: false, rack: false, kept: ['power'] })
+    expect(drawn({ metric: 'tps' })).toEqual({ slo: false, power: false, rack: false, kept: ['slo', 'power'] })
+    expect(drawn({ metric: 'tps', dev: 'best' })).toEqual({ slo: true, power: false, rack: false, kept: ['power'] })
   })
   it('server power is said with the GPU\'s name, and a changed figure shows on it', () => {
     const said = unHtml(/aria-label="(Server power[^"]*)"/.exec(draw({ kw_rtx: '8' }))?.[1] ?? '').replaceAll('\u202F', ' ')
-    expect(said).toBe('Server power: RNGD 3 kW, RTX PRO 6000 8 kW')
+    expect(said).toBe('Server power, RNGD: 3 kW, RTX PRO 6000: 8 kW')
   })
 })
 
@@ -194,7 +192,7 @@ describe('the lines under a picked model\'s chart, in one order', () => {
     const rows = rank(s, loaded)?.rows ?? []
     const [lacks, has] = [rows.find((r) => r.rngd.n !== r.gpu.n), rows.find((r) => r.rngd.n === r.gpu.n)]
     const of = (pick: string | undefined) => foot(draw({ ...settings, pick: pick ?? '' }))
-    expect(of(lacks?.model)).toEqual([`RTX PRO 6000 has no ×${lacks?.rngd.n} run for this model; ×${lacks?.gpu.n} is shown.`, expect.stringMatching(/^Text, 1024 input and 1024 output tokens\./)])
+    expect(of(lacks?.model)).toEqual([`RTX PRO 6000 has no ×${lacks?.rngd.n} run for this model with these settings; ×${lacks?.gpu.n} is shown.`, expect.stringMatching(/^Text, 1024 input and 1024 output tokens\./)])
     expect(of(has?.model)).toEqual([expect.stringMatching(/^Text, 1024 input/)])
     expect(facts(draw({ ...settings, pick: lacks?.model ?? '' })).perBatch.notes.missing).toMatch(/^RTX PRO 6000 has no/)
   })
@@ -228,11 +226,11 @@ describe("D101's states", () => {
     expect(selects(bandOf(html))).toEqual(['Task', 'Shape (ISL, texts per request)', 'GPU', 'vLLM', 'Devices'])
     expect(notDrawn(bandOf(html))).toEqual(['rngd'])
     expect(selects(main(html))).toEqual(['Metric'])
-    expect(notDrawn(main(html))).toEqual(['slo', 'q show'])
+    expect(notDrawn(main(html))).toEqual(['slo', 'power', 'note', 'q show'])
     expect(searchOf(html)).toBe('')
     expect(text(main(html))).toContain('No RNGD results for this task and shape.')
     // Nothing is compared: no method note and no caption.
-    expect(text(main(html))).not.toContain('How this is calculated')
+    expect(main(html)).not.toContain('data-method-note')
     expect(main(html)).not.toContain('panel-caption')
     expect(facts(html).state).toBe('no-results')
   })

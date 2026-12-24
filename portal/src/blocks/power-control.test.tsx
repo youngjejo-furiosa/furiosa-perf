@@ -33,16 +33,16 @@ const rows = (h: string) => [...panel(h).matchAll(/<label [^>]*>([^<]+)<\/label>
 describe('PowerControl', () => {
   it('the button: "Server power", then the figures in use, read out as one name; it opens a dialog of that name', () => {
     const b = trigger(draw(['rngd', 'rtx'], false))
-    expect(b).toContain(`aria-label="Server power: RNGD 3${N}kW, RTX PRO 6000 6.5${N}kW"`)
+    expect(b).toContain(`aria-label="Server power, RNGD: 3${N}kW, RTX PRO 6000: 6.5${N}kW"`)
     expect(b).toMatch(/aria-haspopup="dialog"/)
     expect(b).toMatch(/aria-expanded="false"/)
     expect(words(b)[0]).toBe('Server power')
-    expect(words(b)).toContain(`RNGD 3${N}kW, RTX PRO 6000 6.5${N}kW`)
+    expect(words(b)).toContain(`RNGD: 3${N}kW, RTX PRO 6000: 6.5${N}kW`)
     expect(panel(draw(['rngd'], false))).toMatch(/role="dialog"[^>]*aria-label="Server power"|aria-label="Server power"[^>]*role="dialog"/)
   })
   it('its width is the face with the rack in it, whether or not the rack is used', () => {
     const wide = (h: string) => /<span [^>]*class="power-control-room"[^>]*>([^<]*)</.exec(trigger(h))?.[1]
-    expect(wide(draw(['rngd'], false))).toBe(`RNGD 3${N}kW, rack 15${N}kW`)
+    expect(wide(draw(['rngd'], false))).toBe(`RNGD: 3${N}kW, rack: 15${N}kW`)
     expect(wide(draw(['rngd'], true))).toBe(wide(draw(['rngd'], false)))
     expect(trigger(draw(['rngd'], false))).toMatch(/<span [^>]*aria-hidden="true"[^>]*class="power-control-room"|<span [^>]*class="power-control-room"[^>]*aria-hidden="true"/)
   })

@@ -129,16 +129,16 @@ describe('powerCard: the server power card over the families the caller names', 
 describe('powerControl', () => {
   const N = '\u202F'
   const control = (families: PowerFamily[], rack: boolean, settings: Record<string, string> = {}) => powerControl(families, rack, powerFigures(settings))
-  it('the face: each family listed with its figure, in the old order, then the rack while the rack chart uses it', () => {
-    expect(control(['rtx', 'rngd'], false)?.face).toBe(`RNGD 3${N}kW, RTX PRO 6000 6.5${N}kW`)
-    expect(control(['rngd', 'rtx'], true, { kw_rngd: '4.25', rack: '20' })?.face).toBe(`RNGD 4.25${N}kW, RTX PRO 6000 6.5${N}kW, rack 20${N}kW`)
-    expect(control([], true)?.face).toBe(`rack 15${N}kW`)
+  it('the face: each family listed with its figure, a ":" between, since a name can end in a number (Codex on task 4, L7), in the old order, then the rack while the rack chart uses it', () => {
+    expect(control(['rtx', 'rngd'], false)?.face).toBe(`RNGD: 3${N}kW, RTX PRO 6000: 6.5${N}kW`)
+    expect(control(['rngd', 'rtx'], true, { kw_rngd: '4.25', rack: '20' })?.face).toBe(`RNGD: 4.25${N}kW, RTX PRO 6000: 6.5${N}kW, rack: 20${N}kW`)
+    expect(control([], true)?.face).toBe(`rack: 15${N}kW`)
   })
   it('the widest face, which the trigger keeps room for: with the rack, whether or not it is used', () => {
-    for (const rack of [false, true]) expect(control(['rngd'], rack)?.widest).toBe(`RNGD 3${N}kW, rack 15${N}kW`)
+    for (const rack of [false, true]) expect(control(['rngd'], rack)?.widest).toBe(`RNGD: 3${N}kW, rack: 15${N}kW`)
   })
   it('spoken: its name, then the face', () => {
-    expect(control(['rngd'], false)?.said).toBe(`Server power: RNGD 3${N}kW`)
+    expect(control(['rngd'], false)?.said).toBe(`Server power, RNGD: 3${N}kW`)
   })
   it('the popover: a field per family listed, and rack power only while it is used', () => {
     const c = control(['rngd', 'h100'], true, { kw_h100: '9', rack: '12' })

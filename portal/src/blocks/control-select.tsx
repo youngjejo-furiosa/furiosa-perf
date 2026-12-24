@@ -14,7 +14,8 @@ import type { SelectControl } from '../domain/controls'
 export const NO_CHOICE = 'None'
 
 export interface ControlSelectProps<K extends string> {
-  control: SelectControl<K>
+  // `said`: its spoken name, where the label drawn is short for it ("Shape" for "Shape (ISL / OSL)").
+  control: SelectControl<K> & { said?: string | undefined }
   onChange(key: K, value: string): void
 }
 
@@ -25,10 +26,10 @@ export function ControlSelect<K extends string>({ control: c, onChange }: Contro
     <Field>
       <FieldLabel htmlFor={id}>{c.label}</FieldLabel>
       <Select disabled={empty} value={c.value} onValueChange={(value) => onChange(c.key, value)}>
-        <SelectTrigger data-control={c.key} id={id}>
+        <SelectTrigger data-control={c.key} id={id} {...(c.said === undefined ? {} : { 'aria-label': c.said })}>
           <SelectValue placeholder={NO_CHOICE} />
         </SelectTrigger>
-        <SelectContent aria-label={c.label}>
+        <SelectContent aria-label={c.said ?? c.label}>
           {c.options.map((o) => (
             <SelectItem key={o.value} value={o.value}>
               {o.label}

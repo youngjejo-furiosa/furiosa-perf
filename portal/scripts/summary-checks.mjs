@@ -72,6 +72,15 @@ const RANKED_HEAD = /** @type {Record<number, number>} */ ({ 1440: 36, 375: 39.6
 // columns leave of a card as wide as the page (layout plan, task 4); at 375 of the table's 36rem, which scrolls in its box. A bar's length is a share of the track, so the share alone cannot see the track shrink.
 const RANKED_TRACK = /** @type {Record<number, number>} */ ({ 1440: 710.25, 375: 158.73 })
 
+// What says the runs are loading, by its own name (the count's line is a status too), and the ranked table (Codex on task 4, C6).
+const LOADING_STATUS = '[data-region="main"] [role="status"][aria-label="Loading the data"]'
+const RANKED = 'table.ranked-bars'
+// The band's six selects, as places() names them.
+const BAND = ['task', 'scen', 'rngd', 'hw', 'ver', 'dev']
+
+// Server power figures a reader can type, longer in words than the defaults (Codex on task 4, U4).
+const TYPED = ['metric=tpkw&kw_rngd=3.25', 'metric=rack&rack=13.5', 'metric=rack&kw_rngd=3.25&kw_rtx=10.25&rack=13.5', 'metric=rack&kw_rngd=12.75&kw_rtx=10.25&rack=42.25']
+
 /**
  * In the page: where each part of RNGD vs GPU is, a part not drawn by the place kept for it, and what should be there by
  * the page's own facts. The region is read at the top of its scroll.
@@ -101,19 +110,17 @@ function places() {
   put('metric', find('[role="toolbar"] [data-control="metric"]'))
   if (!c.slo) kept.push('slo')
   put('slo', c.slo ? find('[role="toolbar"] [data-control="slo"]')?.closest('.inline-number') : find('[role="toolbar"] [data-not-drawn="slo"]'))
-  // Last on the bar, so nothing is after it to move.
-  if (c.power) put('power', find('[role="toolbar"] [data-control="power"]'))
-  else {
-    kept.push('power')
-    if (find('[data-control="power"]')) missing.push('power is drawn where nothing uses it')
-  }
+  if (!c.power) kept.push('power')
+  if (!c.power && find('[data-control="power"]')) missing.push('power is drawn where nothing uses it')
+  put('power', find(c.power ? '[role="toolbar"] [data-control="power"]' : '[role="toolbar"] [data-not-drawn="power"]'))
   const none = facts.state === 'no-results' || facts.list?.empty === 'none-ranked'
-  if (facts.state !== 'no-results') put('note', find('[data-method-note]'))
+  put('note', find(facts.state === 'no-results' ? '[role="toolbar"] [data-not-drawn="note"] .method-note-trigger' : '[data-method-note]'))
   if (none) kept.push('search')
   put('search', find(none ? '[data-not-drawn="q show"] .model-search-row' : '[data-model-search] .model-search-row'))
   put('count', find(none ? '[data-not-drawn="q show"] .model-search-count' : '[data-model-count]'))
   if (!none) put('field', find('[data-model-search] .model-search-field'))
   if (!none && c.show) put('switch', find('[data-model-search] [data-control="show"]'))
+  put('bar', find('[role="toolbar"]'))
   put('card', find('[data-region="main"] .ui-card'))
   const card = boxes['card']
   if (card) boxes['card'] = { ...card, h: 0 }
@@ -133,7 +140,7 @@ function places() {
   // The lines under a chart, as tall as they are drawn: what the footer's kept room must hold.
   const lines = [...document.querySelectorAll('.batch-bars-foot > *')].map((e) => e.getBoundingClientRect())
   const foot = lines.length ? Math.max(...lines.map((b) => b.bottom)) - Math.min(...lines.map((b) => b.top)) : 0
-  return { boxes, missing, kept, result, foot, scrolled: main?.scrollTop ?? 0, oneRow: Math.max(...mids) - Math.min(...mids) <= 4, room: innerWidth - Math.max(...['task', 'scen', 'rngd', 'hw', 'ver', 'dev', 'note'].map((k) => (boxes[k] ? boxes[k].x + boxes[k].w : 0))) }
+  return { boxes, missing, kept, result, foot, task: c.task?.value ?? '', scrolled: main?.scrollTop ?? 0, oneRow: Math.max(...mids) - Math.min(...mids) <= 4, room: innerWidth - Math.max(...['task', 'scen', 'rngd', 'hw', 'ver', 'dev', 'note'].map((k) => (boxes[k] ? boxes[k].x + boxes[k].w : 0))) }
 }
 
 await run(async () => {
@@ -274,7 +281,7 @@ await run(async () => {
       const drawnPairs = [...d.controls, ...d.bar.filter((x) => x.kind === 'select')].map((x) => [x.name, x.shown])
       const names = d.controls.map((x) => x.label)
       await page.close()
-      verdict('selects in the accessibility tree each select has its name, said once, and the value it shows, and Server power its figures with the GPU\'s own name (K108; not read with a screen reader)', JSON.stringify(tree) === JSON.stringify(drawnPairs) && tree.length === 7 && JSON.stringify(names) === JSON.stringify(['Task', 'Shape', 'furiosa-llm', 'GPU', 'vLLM', 'Devices']) && String(button?.name?.value ?? '').replace(/\u202f/g, ' ') === 'Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', { tree, drawnPairs, power: button?.name?.value })
+      verdict('selects in the accessibility tree each select has its name, said once, and the value it shows, and Server power its figures with the GPU\'s own name (K108; not read with a screen reader)', JSON.stringify(tree) === JSON.stringify(drawnPairs) && tree.length === 7 && JSON.stringify(names) === JSON.stringify(['Task', 'Shape', 'furiosa-llm', 'GPU', 'vLLM', 'Devices']) && String(button?.name?.value ?? '').replace(/\u202f/g, ' ') === 'Server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW', { tree, drawnPairs, power: button?.name?.value })
     }
 
     // ---- address ------------------------------------------------------------------------------------------------
@@ -486,7 +493,7 @@ await run(async () => {
       await waitHash(page, 'metric=rack')
       await settle(page)
       const rack = await read()
-      const is = (/** @type {Awaited<ReturnType<typeof read>>} */ x, /** @type {string} */ face, /** @type {string[]} */ rows) => x.face === face && x.said === `Server power: ${face.replace('GPU', 'RTX PRO 6000')}` && x.open === true && x.closed && x.drawn && JSON.stringify(x.rows) === JSON.stringify(rows)
+      const is = (/** @type {Awaited<ReturnType<typeof read>>} */ x, /** @type {string} */ face, /** @type {string[]} */ rows) => x.face === face && x.said === `Server power, ${face.replace('GPU', 'RTX PRO 6000').replace(/ (?=[\d.]+ kW)/g, ': ')}` && x.open === true && x.closed && x.drawn && JSON.stringify(x.rows) === JSON.stringify(rows)
       const ok = is(first, 'RNGD 3 kW, GPU 6.5 kW', ['RNGD 3 kW', 'RTX PRO 6000 6.5 kW']) && is(reloaded, 'RNGD 3 kW, GPU 8 kW', ['RNGD 3 kW', 'RTX PRO 6000 8 kW']) && is(rack, 'RNGD 3 kW, GPU 8 kW, rack 15 kW', ['RNGD 3 kW', 'RTX PRO 6000 8 kW', 'Rack power 15 kW']) && first.w === rack.w && first.w === reloaded.w
       verdict('power Server power on the bar says each figure in use, its panel has a field for each with "kW"; a typed figure shows on both after a reload and a metric change; the rack comes with its metric, the button keeping its width', ok, { first, reloaded, rack })
       await page.close()
@@ -562,9 +569,9 @@ await run(async () => {
       const state = async () => {
         const b = await blob(page)
         return {
-          state: b.state, total: b.total, rows: b.rows.length, ranked: await page.locator('[data-ranked]').count(),
+          state: b.state, total: b.total, rows: b.rows.length, ranked: await page.locator(RANKED).count(),
           tiles: await page.locator('[data-shown-row]').count(), chart: await page.locator('[data-batch-bars]').count(),
-          spinner: await page.locator('[data-region="main"] [role="status"]').count(),
+          spinner: await page.locator(LOADING_STATUS).filter({ visible: true }).count(),
         }
       }
       const waiting = await state()
@@ -582,7 +589,7 @@ await run(async () => {
       await page.waitForTimeout(1000)
       const textAgain = await state()
       const none = (/** @type {any} */ s) => s.state === 'loading' && s.total === null && s.rows === 0 && s.ranked === 0 && s.tiles === 0 && s.chart === 0 && s.spinner > 0
-      const ok = asked.length > 0 && none(waiting) && none(otherMetric) && embedding.state === 'ready' && embedding.total > 0 && none(textAgain)
+      const ok = asked.length > 0 && none(waiting) && none(otherMetric) && embedding.state === 'ready' && embedding.total > 0 && embedding.spinner === 0 && none(textAgain)
       verdict('stale with a run file held back the column works and the panel waits; no row, tile or chart worked out for other controls is drawn', ok, { held: asked.length, waiting, otherMetric, embedding, textAgain })
       await page.close()
       // A slow file (task 9): it answers 2.5 s late, on the ranked body and on the per-batch one. Until it lands the
@@ -605,14 +612,15 @@ await run(async () => {
         await p.goto(app.base + hash)
         await p.waitForSelector('[data-summary]')
         await p.waitForTimeout(1200)
-        const during = await p.evaluate(() => {
+        const during = await p.evaluate(({ ranked, status }) => {
           const b = JSON.parse(document.querySelector('[data-summary]')?.getAttribute('data-facts') ?? '{}')
-          return { state: b.state, rows: (b.rows ?? []).length, ranked: document.querySelectorAll('[data-ranked]').length, tiles: document.querySelectorAll('[data-shown-row]').length, chart: document.querySelectorAll('[data-batch-bars]').length, spinner: document.querySelectorAll('[data-region="main"] [role="status"]').length }
-        })
+          return { state: b.state, rows: (b.rows ?? []).length, ranked: document.querySelectorAll(ranked).length, tiles: document.querySelectorAll('[data-shown-row]').length, chart: document.querySelectorAll('[data-batch-bars]').length, spinner: [...document.querySelectorAll(status)].filter((e) => e.checkVisibility()).length }
+        }, { ranked: RANKED, status: LOADING_STATUS })
         await settle(p)
         const got = JSON.stringify(drawnOf(await p.evaluate(drawnSummary)))
+        const after = { ranked: await p.locator(RANKED).count(), spinner: await p.locator(LOADING_STATUS).count() }
         await p.close()
-        slow.push({ hash, late, during, same: got === want })
+        slow.push({ hash, late, during, after, same: got === want && after.ranked === (hash === '#summary' ? 1 : 0) && after.spinner === 0 })
       }
       verdict(
         'stale a run file answering 2.5 s late: the spinner alone until it lands, then the page as opened with every file at hand (ranked and per-batch bodies)',
@@ -625,7 +633,7 @@ await run(async () => {
     if (parts.includes('keyboard')) {
       // The band, then the bar (Metric, the SLO, server power, the note), the search, Featured or All (one stop, the chosen
       // one). With a search, its clear button after it, and "N more in All" after the switch.
-      const head = ['combobox Task', 'combobox Shape (ISL / OSL)', 'combobox furiosa-llm', 'combobox GPU', 'combobox vLLM', 'combobox Devices', 'combobox Metric', 'spinbutton SLO', 'button Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', 'button How this is calculated']
+      const head = ['combobox Task', 'combobox Shape (ISL / OSL)', 'combobox furiosa-llm', 'combobox GPU', 'combobox vLLM', 'combobox Devices', 'combobox Metric', 'spinbutton SLO', 'button Server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW', 'button How this is calculated']
       for (const [hash, tail] of /** @type {[string, string[]][]} */ ([
         ['#summary', ['input Search models', 'radio Featured']],
         ['#summary?q=-3', ['input Search models', 'button Clear search', 'radio Featured', 'button 2 more in All']],
@@ -675,7 +683,7 @@ await run(async () => {
           const what = el.hasAttribute('data-shown-row') ? `row ${el.getAttribute('data-shown-row')}` : el.closest('[data-batch-bars]') && el.tagName.toLowerCase() === 'svg' ? 'chart' : el.getAttribute('data-control') === 'q' ? 'search' : el.closest('[data-control="show"]') ? `switch ${el.textContent}` : `${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 30)}`
           const box = el.closest('.model-picker')?.getBoundingClientRect()
           const r = el.getBoundingClientRect()
-          return { what, ring, pressed: el.getAttribute('aria-pressed'), inView: !box || (r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5), overflows: !!el.closest('.model-picker') && /** @type {Element} */ (el.closest('.model-picker')).scrollHeight > /** @type {Element} */ (el.closest('.model-picker')).clientHeight }
+          return { what, ring, pressed: el.getAttribute('aria-pressed'), inView: !box || (r.top - 3 >= box.top - 0.5 && r.bottom + 3 <= box.bottom + 0.5), overflows: !!el.closest('.model-picker') && /** @type {Element} */ (el.closest('.model-picker')).scrollHeight > /** @type {Element} */ (el.closest('.model-picker')).clientHeight }
         })
       /** @type {Awaited<ReturnType<typeof here>>[]} */
       const after = []
@@ -691,7 +699,7 @@ await run(async () => {
       /** @type {unknown[]} */
       const moves = []
       let movesOk = true
-      for (const [key, i] of /** @type {[string, number][]} */ ([['ArrowDown', 1], ['ArrowDown', 2], ['ArrowUp', 1], ['End', models.length - 1], ['ArrowDown', models.length - 1], ['Home', 0], ['ArrowUp', 0]])) {
+      for (const [key, i] of /** @type {[string, number][]} */ ([...models.slice(1).map((/** @type {string} */ _, /** @type {number} */ i) => ['ArrowDown', i + 1]), ['ArrowDown', models.length - 1], ...models.slice(1).map((/** @type {string} */ _, /** @type {number} */ i) => ['ArrowUp', models.length - 2 - i]), ['ArrowUp', 0], ['End', models.length - 1], ['Home', 0]])) {
         await pb.keyboard.press(key)
         await settle(pb)
         const h = await here()
@@ -700,7 +708,7 @@ await run(async () => {
         movesOk &&= ok
         moves.push({ key, ...h, ok })
       }
-      verdict('keyboard in the list Down, Up, Home and End pick the row they go to: focus, the chart and the address follow with no Back step, the row in view, and the ends hold', movesOk, moves)
+      verdict('keyboard in the list Down and Up through every row, Home and End pick the row they go to: focus, the chart and the address follow with no Back step, the row in view whole with its focus ring, and the ends hold', movesOk && models.length > 15, moves)
       await pb.close()
     }
 
@@ -809,14 +817,16 @@ await run(async () => {
       const before = await read()
       /** @type {Record<string, unknown>} */
       const sheets = {}
-      for (const [name, wants] of [['Change scenario', ['Task', 'Shape']], ['Change compare', ['furiosa-llm', 'GPU', 'vLLM', 'Devices']]]) {
+      for (const [name, wants, says] of /** @type {[string, string[], string[]][]} */ ([['Change scenario', ['Task', 'Shape'], ['Task', 'Shape (ISL / OSL)']], ['Change compare', ['furiosa-llm', 'GPU', 'vLLM', 'Devices'], ['furiosa-llm', 'GPU', 'vLLM', 'Devices']]])) {
         await page.getByRole('button', { name: /** @type {string} */ (name), exact: true }).click()
         const sheet = page.getByRole('dialog')
         await sheet.waitFor({ state: 'visible', timeout: 5000 })
         await page.waitForTimeout(400)
         const labels = await sheet.locator('label').allTextContents()
-        const inside = await sheet.evaluate((e) => [...e.querySelectorAll('[role="combobox"]')].every((c) => { const b = c.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight }))
-        sheets[/** @type {string} */ (name)] = { labels, ok: JSON.stringify(labels) === JSON.stringify(wants) && inside }
+        // By role and name, as a screen reader finds them; each on the screen.
+        const inside = await sheet.evaluate((e) => [...e.querySelectorAll('[role="combobox"]')].filter((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight }).length)
+        const said = await Promise.all(says.map((n) => sheet.getByRole('combobox', { name: n, exact: true }).count()))
+        sheets[/** @type {string} */ (name)] = { labels, inside, said, ok: JSON.stringify(labels) === JSON.stringify(wants) && inside === says.length && said.every((n) => n === 1) }
         if (name === 'Change compare') {
           await sheet.getByRole('combobox', { name: 'GPU', exact: true }).click()
           await page.getByRole('option', { name: 'H100 80GB HBM3', exact: true }).click()
@@ -837,7 +847,7 @@ await run(async () => {
       await page.close()
       const ok = before.selects === 0 && before.list === 0 && before.overflow <= 375 && JSON.stringify(before.lines) === JSON.stringify(['Text, 1024/1024', 'RNGD, furiosa-llm 2026.4.0 vs RTX PRO 6000, newest version per model; devices same as RNGD']) &&
         Object.values(sheets).every((x) => /** @type {any} */ (x).ok) && /vs H100 80GB HBM3, newest/.test(after.lines[1] ?? '') && picked.pick === name && /^.+ \([\d.]+×\)$/.test(name) && picked.heading === name.replace(/ \(.*$/, '') && pick === picked.heading
-      verdict('narrow at 375 px each group of settings is a line that says what is chosen, with "Change" opening a sheet of its selects, which work; the list is one select over the chart, and a pick there is written', ok, { before, sheets, after: after.lines, picked, name, pick })
+      verdict('narrow at 375 px each group of settings is a line that says what is chosen, with "Change" opening a sheet of its selects, each there and named as on the band, which work; the list is one select over the chart, and a pick there is written', ok, { before, sheets, after: after.lines, picked, name, pick })
     }
 
     // ---- units --------------------------------------------------------------------------------------------------
@@ -1021,6 +1031,22 @@ await run(async () => {
         await settle(page)
         const heading = await page.locator('[data-batch-bars] h3').textContent()
         await page.close()
+        // The same rows in the same order, their figures longer ("2.31× faster"): a name that fitted no longer does, and the
+        // other way round (Codex on task 4, U5).
+        const turned = await open('#summary?metric=tps&show=all&q=gemma-4-31B-it-FP8-block', 1280, 720)
+        const one = turned.locator('[data-shown-row]').first()
+        /** @type {{ cut: boolean, tips: string[] }[]} */
+        const turns = []
+        for (const metric of ['tps', 'tpot', 'tps']) {
+          await turned.mouse.move(2, 2)
+          await turned.evaluate((m) => { location.replace(`#summary?metric=${m}&show=all&q=gemma-4-31B-it-FP8-block`) }, metric)
+          await settle(turned)
+          await one.hover()
+          await turned.waitForTimeout(900)
+          turns.push({ cut: await one.locator('.model-picker-name').evaluate((e) => e.scrollWidth > e.clientWidth), tips: await turned.locator('[role="tooltip"]:visible').allTextContents() })
+        }
+        await turned.close()
+        verdict('names in the list after a change of the figures alone, a name now cut has its tooltip and one that fits again has none', JSON.stringify(turns.map((t) => [t.cut, t.tips.join()])) === JSON.stringify([[false, ''], [true, 'gemma-4-31B-it-FP8-block'], [false, '']]), turns)
         verdict('names in the list a name too long for its row is cut before its multiple and whole in a tooltip and in the chart\'s heading; a name that fits has no tooltip', cut && JSON.stringify(hovered) === JSON.stringify([long]) && whole.length === 0 && edges[0] === edges[1] && heading === long, { cut, hovered, whole, edges, heading })
       }
       // Feedback round 1 task 11c (F28, F29; the addendum's Codex calls #1, #2, #10). The notes: none starts with "·",
@@ -1432,6 +1458,12 @@ await run(async () => {
     // search row, the table's columns, the list, the chart, its plot and its footer keep their boxes to 0 px over every
     // task, every metric of each and every Devices option, every GPU, version and shape, a search, and the runs arriving.
     // Each part must first be there, or be one the page's facts leave out, whose place is then the one measured.
+    //
+    // Shape is as wide as the longest shape of the task that is open, so a change of task, and nothing else, may move
+    // something (24 Dec; it replaces finding 15 for Shape). Each task's states are held to that task's first one. Then the
+    // tasks' first ones are held to each other, all four sides of every part, but for exactly this: Shape's own width; the
+    // place of Compare's four selects, by one step for the four, which is Shape's where the band has as many rows; and,
+    // only where the band has more or fewer rows, how far down everything under it starts, by one step for all of it.
     if (parts.includes('still')) {
       const look = async (/** @type {number} */ width, /** @type {number} */ height) => {
         const page = await browser.newPage({ viewport: { width, height } })
@@ -1443,8 +1475,10 @@ await run(async () => {
         await page.goto(`${app.base}#summary`)
         await page.waitForSelector('[data-summary]')
         await page.waitForTimeout(600)
-        /** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
-        const first = {}
+        /** @type {Record<string, Record<string, { x: number, y: number, w: number, h: number }>>} */
+        const firsts = {}
+        /** @type {Record<string, Set<number>>} */
+        const bandRows = {}
         /** @type {{ state: string, moved: string[], missing: string[] }[]} */
         const bad = []
         /** @type {Record<string, number>} */
@@ -1464,6 +1498,8 @@ await run(async () => {
           foot = Math.max(foot, p.foot)
           room = Math.min(room, p.room)
           const moved = []
+          const first = (firsts[p.task] ??= {})
+          ;(bandRows[p.task] ??= new Set()).add(new Set(BAND.map((k) => p.boxes[k]?.y)).size)
           for (const [k, b] of Object.entries(p.boxes)) {
             drawn.add(k)
             const was = (first[k] ??= b)
@@ -1490,6 +1526,7 @@ await run(async () => {
           const own = (await blob(page)).controls
           for (const { value: metric } of own.metric.options) for (const { value: dev } of own.compare[2].options) await to(`task=${task}&metric=${metric}&dev=${dev}`)
           for (const { value: scen } of own.shape.options) await to(`task=${task}&scen=${encodeURIComponent(scen)}`)
+          if (task === 'text') for (const typed of TYPED) await to(`task=text&${typed}`)
           for (const metric of [own.metric.options[0].value, own.metric.options.at(-1).value]) for (const { value: gpu } of own.compare[1].options) await to(`task=${task}&metric=${metric}&gpu=${encodeURIComponent(gpu)}`)
         }
         for (const metric of ['tpkw', 'tps']) for (const q of ['-3', 'llama', 'qwen', 's4']) for (const show of ['featured', 'all']) await to(`metric=${metric}&show=${show}&q=${q}`)
@@ -1500,16 +1537,131 @@ await run(async () => {
           for (const { model } of (await blob(page)).perBatch.tiles) await to(`${from}&pick=${encodeURIComponent(model)}`)
         }
         await page.close()
-        return { states, rows, room, foot, results, kept: [...kept], drawn: [...drawn], bad: bad.slice(0, 8), more: Math.max(0, bad.length - 8) }
+        // The tasks against the first: `apart` is every difference the rule above doesn't allow.
+        const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) <= 0.01
+        const names = Object.keys(firsts)
+        const base = firsts[names[0] ?? ''] ?? {}
+        /** @type {string[]} */
+        const apart = []
+        const tasks = names.map((task) => {
+          const own = firsts[task] ?? {}
+          const by = (/** @type {string} */ k, /** @type {'x' | 'y' | 'w' | 'h'} */ side) => (own[k]?.[side] ?? NaN) - (base[k]?.[side] ?? NaN)
+          const rowsOf = (/** @type {string} */ t) => [...(bandRows[t] ?? [])]
+          const sameRows = JSON.stringify(rowsOf(task)) === JSON.stringify(rowsOf(names[0] ?? ''))
+          const step = sameRows ? { x: by('scen', 'w'), y: 0, under: 0 } : { x: by('rngd', 'x'), y: by('rngd', 'y'), under: by('card', 'y') }
+          for (const k of Object.keys(own).filter((x) => base[x])) {
+            const compare = ['rngd', 'hw', 'ver', 'dev'].includes(k)
+            const may = { x: compare ? step.x : 0, y: compare ? step.y : BAND.includes(k) ? 0 : step.under, w: k === 'scen' ? by(k, 'w') : 0, h: 0 }
+            for (const side of /** @type {const} */ (['x', 'y', 'w', 'h'])) if (!near(by(k, side), may[side])) apart.push(`${task}: ${k} ${side} by ${by(k, side)}, not ${may[side]}`)
+          }
+          return { task, shape: own['scen']?.w, bandRows: rowsOf(task), compareX: own['rngd']?.x, compareEnd: (own['dev']?.x ?? 0) + (own['dev']?.w ?? 0), cardTop: own['card']?.y }
+        })
+        return { tasks, apart, states, rows, room, foot, results, kept: [...kept], drawn: [...drawn], bad: bad.slice(0, 8), more: Math.max(0, bad.length - 8) }
       }
       const sizes = /** @type {[number, number][]} */ ([[1440, 900], [1280, 720]])
       const seen = await Promise.all(sizes.map(([w, h]) => look(w, h)))
       seen.forEach((x, i) => {
         const at_ = `${sizes[i]?.[0]}×${sizes[i]?.[1]}`
-        const every = ['task', 'scen', 'rngd', 'hw', 'ver', 'dev', 'metric', 'slo', 'power', 'note', 'search', 'count', 'field', 'switch', 'card', 'column 1', 'column 2', 'column 3', 'list', 'chart', 'chart plot', 'footer'].every((k) => x.drawn.includes(k))
-        verdict(`still at ${at_} every setting of the band and the bar, the note, the search row, the table's columns, the list, the chart and its footer keep their boxes to 0 px over every task, metric, Devices option, shape and GPU, a search, and the runs arriving; one not used is not drawn, and its place is what is measured`, x.bad.length === 0 && every && x.states > 100 && ['table', 'chart', 'empty', 'loading'].every((k) => (x.results[k] ?? 0) > 0) && ['rngd', 'slo', 'power', 'search'].every((k) => x.kept.includes(k)), { ...x, bad: x.bad.length ? x.bad : [] })
+        const every = ['task', 'scen', 'rngd', 'hw', 'ver', 'dev', 'metric', 'slo', 'power', 'note', 'bar', 'search', 'count', 'field', 'switch', 'card', 'column 1', 'column 2', 'column 3', 'list', 'chart', 'chart plot', 'footer'].every((k) => x.drawn.includes(k))
+        verdict(`still at ${at_} every setting of the band and the bar, the note, the search row, the table's columns, the list, the chart and its footer keep their boxes to 0 px over every metric, Devices option, shape and GPU of each task, a typed server power figure, a search, and the runs arriving; one not used is not drawn, and its place is what is measured`, x.bad.length === 0 && every && x.states > 100 && ['table', 'chart', 'empty', 'loading'].every((k) => (x.results[k] ?? 0) > 0) && ['rngd', 'slo', 'power', 'search'].every((k) => x.kept.includes(k)), { ...x, bad: x.bad.length ? x.bad : [] })
+        verdict(`still at ${at_} from one task to another only Shape's width differs, with where Compare's selects start and, where the band has another number of rows, how far down everything under it starts, all by one step; every other place and size is the same to 0 px`, x.tasks.length >= 4 && x.apart.length === 0, { tasks: x.tasks, apart: x.apart })
+        verdict(`still at ${at_} on Text, Scenario and Compare are on one row in every state`, JSON.stringify(x.tasks.find((t) => t.task === 'text')?.bandRows) === '[1]', x.tasks.find((t) => t.task === 'text'))
         verdict(`still at ${at_} the bar is one row in every state, and nothing on it or on the band runs past the page`, x.rows === x.states && x.room >= 24, { states: x.states, rows: x.rows, room: x.room })
       })
+    }
+
+    if (parts.includes('still')) {
+      // Between the narrow page and 1280 the bar can take two rows: at each width it has one height, whatever the metric
+      // brings on it and whatever figure is typed, so the result under it doesn't move (Codex on task 4, U1, U4 and C5).
+      const look = async (/** @type {number} */ width) => {
+        const page = await open('#summary', width, 720)
+        /** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+        const first = {}
+        /** @type {{ state: string, moved: string[], missing: string[] }[]} */
+        const bad = []
+        const bars = new Set()
+        const powers = new Set()
+        // The faces typed figures cut short.
+        const cut = []
+        let states = 0
+        const to = async (/** @type {string} */ query, own = true) => {
+          await page.evaluate((h) => { location.replace(h) }, `#summary?${query}`)
+          await page.waitForFunction(NEW_READY, null, { timeout: 20000 })
+          await page.waitForTimeout(60)
+          const p = await page.evaluate(places)
+          states++
+          bars.add(p.boxes['bar']?.h)
+          powers.add(p.boxes['power']?.w)
+          const moved = own ? Object.entries(p.boxes).flatMap(([k, b]) => {
+            const was = (first[k] ??= b)
+            return /** @type {const} */ (['x', 'y', 'w', 'h']).filter((side) => Math.abs(was[side] - b[side]) > 0.01).map((side) => `${k} ${side} ${was[side]} → ${b[side]}`)
+          }) : []
+          if (moved.length || p.missing.length || p.scrolled) bad.push({ state: query, moved, missing: p.missing })
+        }
+        await to('metric=tpkw')
+        const c = (await blob(page)).controls
+        for (const { value: metric } of c.metric.options) for (const { value: dev } of c.compare[2].options) await to(`metric=${metric}&dev=${dev}`)
+        for (const typed of TYPED) {
+          await to(typed)
+          if (await page.locator('.power-control-face').evaluate((e) => e.scrollWidth > e.clientWidth)) cut.push(typed)
+        }
+        await to('metric=tpkw&gpu=hw%3AH100-80GB-HBM3')
+        // Another task's band can be taller, so of these only the bar is compared: a pooling metric, and no result.
+        await to('task=embedding', false)
+        await to('task=embedding&scen=256%2F0%234', false)
+        await page.close()
+        return { width, bars: [...bars], powers: [...powers], cut, states, bad: bad.slice(0, 3), more: Math.max(0, bad.length - 3) }
+      }
+      // 1265: a window of 1280 whose scroll bar takes 15 px.
+      const widths = [960, 1000, 1040, 1080, 1120, 1160, 1200, 1240, 1265, 1280]
+      /** @type {Awaited<ReturnType<typeof look>>[]} */
+      const seen = []
+      for (let i = 0; i < widths.length; i += 3) seen.push(...(await Promise.all(widths.slice(i, i + 3).map(look))))
+      verdict('still at ten widths from 960 to 1280 the bar has one height, one row from 1265, and all on it and under it one place, over every metric, Devices option and typed server power figure, the ordinary ones said whole; the bar too with a pooling metric and with no result', seen.length === widths.length && seen.every((x) => x.states > 20 && x.bars.length === 1 && x.powers.length === 1 && !x.bad.length && (x.width < 1265 || x.bars[0] === 36) && x.cut.every((q) => q === TYPED.at(-1))), seen)
+    }
+
+    if (parts.includes('perbatch')) {
+      // The row picked stays in the list's view, whole with its ring, when the rows' order or the list's height changes with
+      // the pick the same; the page itself doesn't move (Codex on task 4, U2).
+      const page = await open('#summary?metric=ttft&show=all', 1280, 720)
+      // By the address: the driver's press would scroll the page to the row first.
+      const pick = await page.locator('[data-shown-row]').last().getAttribute('data-shown-row')
+      await page.evaluate((p) => { location.replace(`#summary?metric=ttft&show=all&pick=${encodeURIComponent(p ?? '')}`) }, pick)
+      await settle(page)
+      /** @type {{ step: string, ok: boolean, saw: unknown }[]} */
+      const seen = []
+      const read = async (/** @type {string} */ step) => {
+        await page.waitForTimeout(150)
+        const saw = await page.evaluate(() => {
+          const row = document.querySelector('.model-picker [aria-pressed="true"]')
+          const [r, b] = [row?.getBoundingClientRect(), row?.closest('.model-picker')?.getBoundingClientRect()]
+          return { picked: row?.getAttribute('data-shown-row') ?? null, at: [...document.querySelectorAll('[data-shown-row]')].indexOf(row ?? document.body), row: r && [r.top, r.bottom], box: b && [b.top, b.bottom], whole: !!r && !!b && r.top - 3 >= b.top - 0.5 && r.bottom + 3 <= b.bottom + 0.5, page: scrollY + (document.querySelector('[data-region="main"]')?.scrollTop ?? 0) }
+        })
+        seen.push({ step, ok: saw.whole && saw.picked === pick && saw.page === 0, saw })
+      }
+      await read('the last row picked')
+      const { metric } = (await blob(page)).controls
+      for (const m of [...metric.options.filter((/** @type {any} */ o) => !['tpkw', 'rack', 'users'].includes(o.value)), metric.options.find((/** @type {any} */ o) => o.value === 'ttft')]) {
+        await choose(page, 'Metric', m.label)
+        await settle(page)
+        await read(`metric ${m.value}`)
+      }
+      for (const h of [560, 720, 480]) {
+        await page.setViewportSize({ width: 1280, height: h })
+        await read(`the window ${h} px tall`)
+      }
+      await page.close()
+      verdict('perbatch the row picked stays in the list\'s view, whole with its ring, through every metric\'s order and a shorter window, and the page doesn\'t move', seen.length > 7 && new Set(seen.map((x) => /** @type {any} */ (x.saw).at)).size > 1 && seen.every((x) => x.ok), seen)
+    }
+
+    if (parts.includes('narrow')) {
+      // On a phone the list is one select: Down in the search goes to it (Codex on task 4, U7).
+      const page = await open('#summary?metric=tps&q=qwen', 375, 800)
+      await page.locator('[data-control="q"]').focus()
+      await page.keyboard.press('ArrowDown')
+      const to = await page.evaluate(() => document.activeElement?.getAttribute('data-control') ?? document.activeElement?.tagName)
+      await page.close()
+      verdict('narrow at 375 px Down in the search goes to the model select', to === 'pick', to)
     }
 
     // ---- empty (Codex on task 3, #5 and #6) -----------------------------------------------------------------------

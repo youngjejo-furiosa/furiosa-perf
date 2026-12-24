@@ -94,3 +94,9 @@
   flex: none;
   min-block-size: 4.75rem;
 }
+/* Below 1280 the longest sentence takes one more line. */
+@media (width < 80rem) {
+  .batch-bars-fill > .batch-bars-foot {
+    min-block-size: 5.75rem;
+  }
+}

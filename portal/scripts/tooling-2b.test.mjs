@@ -321,8 +321,8 @@ describe('record-rename --prove prints one named verdict, so a record-map plant 
 describe("round review #5 explorer-parity noteFollowsRuns: the note's runs and power sentences against the runs drawn", () => {
   const names = { hardwareLabel: (/** @type {string} */ hw) => (hw.includes('RNGD') ? 'RNGD' : hw.includes('RTX') ? 'RTX PRO 6000' : hw.replace(/-/g, ' ')), family: (/** @type {string} */ hw) => (hw.includes('RNGD') ? 'rngd' : hw.includes('RTX') ? 'rtx' : hw.includes('H100') ? 'h100' : 'other') }
   const runs = [{ hw: 'RNGD', n: 4, layout: '', ver: '2026.4.0' }, { hw: 'RTX-PRO-6000', n: 2, layout: '', ver: '0.12.0' }]
-  const OLD = 's3, 1024/1024 ISL/OSL. RTX PRO 6000 ×2 · vLLM 0.12.0. Per-device throughput scaled to 8-card server power: RTX PRO 6000 6.5 kW.'
-  const NEW = 's3, 1024/1024 ISL/OSL. RNGD ×4 · furiosa-llm 2026.4.0, RTX PRO 6000 ×2 · vLLM 0.12.0. Per-device throughput scaled to 8-card server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.'
+  const OLD = 's3, 1024/1024 ISL/OSL. RTX PRO 6000 ×2 · vLLM 0.12.0. Per-device throughput scaled to 8-card server power, RTX PRO 6000: 6.5 kW.'
+  const NEW = 's3, 1024/1024 ISL/OSL. RNGD ×4 · furiosa-llm 2026.4.0, RTX PRO 6000 ×2 · vLLM 0.12.0. Per-device throughput scaled to 8-card server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW.'
   const follows = async (/** @type {string} */ is, /** @type {Record<string, string>} */ fields = { RNGD: '3' }) => {
     /** @type {any} */
     const ep = await import(pathToFileURL(join(SCRIPTS, 'explorer-parity.mjs')).href)
@@ -338,9 +338,9 @@ describe("round review #5 explorer-parity noteFollowsRuns: the note's runs and p
     expect(await follows(NEW.replace('vLLM 0.12.0', 'vLLM 0.11.0'))).toBe(false)
   }, T)
   it('a power sentence that is not the families drawn fails (garbage; a family missing; another figure)', async () => {
-    expect(await follows(NEW.replace('RNGD 3 kW, RTX PRO 6000 6.5 kW', 'garbage'))).toBe(false)
-    expect(await follows(NEW.replace('RNGD 3 kW, ', ''))).toBe(false)
-    expect(await follows(NEW.replace('RNGD 3 kW', 'RNGD 4 kW'))).toBe(false)
+    expect(await follows(NEW.replace('RNGD: 3 kW, RTX PRO 6000: 6.5 kW', 'garbage'))).toBe(false)
+    expect(await follows(NEW.replace('RNGD: 3 kW, ', ''))).toBe(false)
+    expect(await follows(NEW.replace('RNGD: 3 kW', 'RNGD: 4 kW'))).toBe(false)
   }, T)
 })
 

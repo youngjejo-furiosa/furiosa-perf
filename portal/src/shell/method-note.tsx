@@ -31,6 +31,18 @@ const NAME = 'How this is calculated'
 // A pointer that can rest: a mouse or a pen. A touch has no hover; its tap is a press.
 const rests = (event: PointerEvent) => event.pointerType === 'mouse' || event.pointerType === 'pen'
 
+// The place of a note with nothing to say (RNGD vs GPU with no result): what its bar holds keeps its rows.
+export function MethodNoteRoom(): React.JSX.Element {
+  return (
+    <div aria-hidden="true" className="method-note method-note-none" data-not-drawn="note">
+      <span className="method-note-trigger">
+        <Info size={16} weight="light" />
+        {NAME}
+      </span>
+    </div>
+  )
+}
+
 export function MethodNote({ children, align = 'start' }: MethodNoteProps): React.JSX.Element {
   const [state, setState] = useState<NoteState>('closed')
   const now = useRef<NoteState>('closed')

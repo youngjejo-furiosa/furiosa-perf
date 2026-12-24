@@ -26,6 +26,20 @@
 .power-control-room {
   visibility: hidden;
 }
+/* The room sets the width: figures longer than it end in an ellipsis. */
+.power-control-face {
+  inline-size: 0;
+  min-inline-size: 100%;
+}
+/* Not used: only its place is kept, on a page wide enough to have a bar. */
+.power-control-none {
+  visibility: hidden;
+}
+@media (width < 60rem) {
+  .power-control-none {
+    display: none;
+  }
+}
 /* The select's arrow, which turns over while the panel is open. */
 .power-control-caret {
   display: inline-flex;

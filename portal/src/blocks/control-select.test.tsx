@@ -51,6 +51,13 @@ describe('ControlSelect', () => {
     expect(h).toMatch(new RegExp(`<button [^>]*data-control="kind"[^>]*id="${id}"`))
     expect(h).toMatch(/role="listbox"[^>]*aria-label="Kind"|aria-label="Kind"[^>]*role="listbox"/)
   })
+  it('a longer spoken name, where the control has one, on the trigger and the list; the label drawn stays short (Codex on task 4, U8)', () => {
+    const h = renderToStaticMarkup(<ControlSelect control={{ ...KIND, said: 'Kind (of run)' }} onChange={() => {}} />)
+    expect(h).toMatch(/<label [^>]*>Kind<\/label>/)
+    expect(h).toMatch(/<button [^>]*aria-label="Kind \(of run\)"/)
+    expect(h).toMatch(/role="listbox"[^>]*aria-label="Kind \(of run\)"|aria-label="Kind \(of run\)"[^>]*role="listbox"/)
+    expect(renderToStaticMarkup(<ControlSelect control={KIND} onChange={() => {}} />)).not.toMatch(/<button [^>]*aria-label=/)
+  })
   it('one option per choice, in order, the value shown selected; an option whose value is \'\' is an option like the rest', () => {
     const h = renderToStaticMarkup(<ControlSelect control={KIND} onChange={() => {}} />)
     expect(options(h)).toEqual([

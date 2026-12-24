@@ -25,12 +25,12 @@ describe('the title and caption (summary.js:131-138)', () => {
   it('the default: TPS per kW at SLO, with both server powers and the bound line', () => {
     const w = words(RTX)
     expect(w.title).toBe('Throughput per kW, every user at ≥ 20 tok/s')
-    expect(w.caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.${MATCH} ≥ = lower bound.`)
+    expect(w.caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW.${MATCH} ≥ = lower bound.`)
   })
   it('a changed server power and SLO', () => {
     const w = words(RTX, { kw_rngd: '4', kw_rtx: '7.5', slo: '15' })
     expect(w.title).toBe('Throughput per kW, every user at ≥ 15 tok/s')
-    expect(w.caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 4 kW, RTX PRO 6000 7.5 kW.${MATCH} ≥ = lower bound.`)
+    expect(w.caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power, RNGD: 4 kW, RTX PRO 6000: 7.5 kW.${MATCH} ≥ = lower bound.`)
   })
   it('Users per rack names the rack power in its title', () => {
     expect(words(RTX, { metric: 'rack', rack: '13' }).title).toBe('Users per 13 kW rack, every user at ≥ 20 tok/s')
@@ -47,12 +47,28 @@ describe('the title and caption (summary.js:131-138)', () => {
   })
   it('MI300X: no server power of its own, so only RNGD\'s; with kw_other, its own, by its name (D98, D100 (8))', () => {
     const mi = site([model('m', 'RNGD', 8), model('m', 'MI300X', 8)])
-    expect(words(mi).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW.${MATCH} ≥ = lower bound.`)
-    expect(words(mi, { kw_other: '7' }).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW, MI300X 7 kW.${MATCH} ≥ = lower bound.`)
+    expect(words(mi).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power, RNGD: 3 kW.${MATCH} ≥ = lower bound.`)
+    expect(words(mi, { kw_other: '7' }).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power, RNGD: 3 kW, MI300X: 7 kW.${MATCH} ≥ = lower bound.`)
   })
-  it('an H100: its family\'s name, as the old page wrote it', () => {
+  it('an H100: the hardware\'s own name, as the power panel has it (Codex on task 4, L2; the old page wrote its family\'s)', () => {
     const h = site([model('m', 'RNGD', 8), model('m', 'H100-80GB-HBM3', 8)])
-    expect(words(h).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW, H100 10.2 kW.${MATCH} ≥ = lower bound.`)
+    expect(words(h).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power, RNGD: 3 kW, H100 80GB HBM3: 10.2 kW.${MATCH} ≥ = lower bound.`)
+  })
+  it('an RTX card with no figure of its own: named in the caption, and the method says whose figure it takes, unless one was typed (Codex on task 4, L2)', () => {
+    const r = site([model('m', 'RNGD', 8), model('m', 'RTX-4090', 8)])
+    const line = 'RTX 4090 has no server power figure of its own, so it takes the one of RTX PRO 6000.'
+    expect(words(r).caption).toContain(' 8-card server power, RNGD: 3 kW, RTX 4090: 6.5 kW.')
+    expect(words(r).method).toContain(line)
+    expect(words(r, { kw_rtx: '2' }).caption).toContain('RTX 4090: 2 kW.')
+    for (const w of [words(r, { kw_rtx: '2' }), words(r, { metric: 'tps' }), words(RTX), words(site([model('m', 'RNGD', 8), model('m', 'H100-80GB-HBM3', 8)]))]) expect(w.method.join(' ')).not.toContain('of its own')
+  })
+  it('Best per side where the GPU has no server power: which count that side is at, and why (Codex on task 4, L5)', () => {
+    const mi = site([model('m', 'RNGD', 8), model('m', 'MI300X', 8), model('m', 'MI300X', 4)])
+    const at = (settings: Record<string, string>) => words(mi, { metric: 'tps', dev: 'best', ...settings }).caption
+    expect(at({})).toBe('Text, 1024 input and 1024 output tokens. RNGD at its best device count by TPS per kW at 20 tok/s per user; MI300X at its smallest measured count, since it has no server power figure. The same for every metric.')
+    expect(at({ kw_other: '7' })).toBe('Text, 1024 input and 1024 output tokens. Each side at its best device count by TPS per kW at 20 tok/s per user, the same for every metric.')
+    const s = resolveSummary(madeIndex(mi), {}, readSummary({ metric: 'tps', dev: 'best' }), {})
+    expect(rank(s, loadedOf(mi))?.rows[0]?.gpu.n).toBe(4)
   })
   it('Embedding and Rerank: the shape in words, a full stop', () => {
     const at = { task: 'rerank', shapes: ['512/0#10'] }
@@ -83,9 +99,9 @@ describe('the scenario sentence and the lines over it (layout plan, task 4)', ()
     return row && chartNotes(x, row, undefined)
   }
   it('a count the GPU lacks is said under "Same as RNGD" alone; the GPU by its own name', () => {
-    expect(notes(RTX, { metric: 'tps' })).toEqual({ missing: 'RTX PRO 6000 has no ×8 run for this model; ×2 is shown.', none: undefined })
+    expect(notes(RTX, { metric: 'tps' })).toEqual({ missing: 'RTX PRO 6000 has no ×8 run for this model with these settings; ×2 is shown.', none: undefined })
     expect(notes(RTX, { metric: 'tps', dev: 'best' })?.missing).toBeUndefined()
-    expect(notes(site([model('m', 'RNGD', 8), model('m', 'RTX-4090', 4)]), { metric: 'tps' })?.missing).toBe('RTX 4090 has no ×8 run for this model; ×4 is shown.')
+    expect(notes(site([model('m', 'RNGD', 8), model('m', 'RTX-4090', 4)]), { metric: 'tps' })?.missing).toBe('RTX 4090 has no ×8 run for this model with these settings; ×4 is shown.')
   })
   it('a model with no multiple: why, once', () => {
     const s = { runs: [model('m', 'RNGD', 2), model('m', 'RTX-PRO-6000', 2)], files: { 'RNGD-2-m-': madeFile([{ conc: 1, out: 100, tpot: 0 }]), 'RTX-PRO-6000-2-m-': madeFile([{ conc: 1, out: 100 }]) } }

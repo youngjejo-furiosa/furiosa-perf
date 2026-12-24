@@ -528,18 +528,18 @@ await run(async () => {
             line: words([...(panel?.querySelectorAll('[data-slot="field-description"]') ?? [])].map((e) => e.textContent).join(' ')),
           }
         })
-      const RNGD_RTX = 'RNGD 3 kW, RTX PRO 6000 6.5 kW'
+      const RNGD_RTX = 'RNGD: 3 kW, RTX PRO 6000: 6.5 kW'
       const byLink = (/** @type {string} */ name) => readLinks(undefined, { slice: 3 }).find((x) => x.name === name)?.new ?? ''
       /** @type {Record<string, unknown>} */
       const seen = {}
       let ok = true
       for (const [hash, face, rows, line] of /** @type {const} */ ([
         ['#explorer', RNGD_RTX, 'RNGD|RTX PRO 6000', ''],
-        ['#explorer?rackview=show&y=ttft50&rack=20', `${RNGD_RTX}, rack 20 kW`, 'RNGD|RTX PRO 6000|Rack power', ''],
-        ['#explorer?y=ttft50&table=tps_kw&kw_rngd=4.25', 'RNGD 4.25 kW, RTX PRO 6000 6.5 kW', 'RNGD|RTX PRO 6000', ''],
-        ['#explorer?view=releases', 'RNGD 3 kW', 'RNGD', ''],
+        ['#explorer?rackview=show&y=ttft50&rack=20', `${RNGD_RTX}, rack: 20 kW`, 'RNGD|RTX PRO 6000|Rack power', ''],
+        ['#explorer?y=ttft50&table=tps_kw&kw_rngd=4.25', 'RNGD: 4.25 kW, RTX PRO 6000: 6.5 kW', 'RNGD|RTX PRO 6000', ''],
+        ['#explorer?view=releases', 'RNGD: 3 kW', 'RNGD', ''],
         // Runs ticked of four hardware: the two placeholder figures, and the line that says so.
-        [byLink('six runs across four hardware, vs H200'), 'RNGD 3 kW, RTX PRO 6000 6.5 kW, H100 10.2 kW, H200 10.2 kW', 'RNGD|RTX PRO 6000|H100|H200', PLACEHOLDER_LINE],
+        [byLink('six runs across four hardware, vs H200'), 'RNGD: 3 kW, RTX PRO 6000: 6.5 kW, H100: 10.2 kW, H200: 10.2 kW', 'RNGD|RTX PRO 6000|H100|H200', PLACEHOLDER_LINE],
         ['#explorer?y=ttft50&counts=best', null, '', ''],
         ['#explorer?y=ttft50&kw_rngd=4&rack=20', null, '', ''],
         ['#explorer?y=power&scale=8card', null, '', ''],
@@ -549,7 +549,7 @@ await run(async () => {
         const q = await query(page)
         await page.close()
         seen[hash] = { ...m, q }
-        ok &&= m.face === face && m.said === (face === null ? null : `Server power: ${face}`) && m.rows.join('|') === rows && m.line === line && [...new URLSearchParams(hash.split('?')[1])].every(([k, v]) => q[k] === v)
+        ok &&= m.face === face && m.said === (face === null ? null : `Server power, ${face}`) && m.rows.join('|') === rows && m.line === line && [...new URLSearchParams(hash.split('?')[1])].every(([k, v]) => q[k] === v)
       }
       verdict('power Server power lists the hardware drawn and says their figures, the rack only while its chart is on and the placeholder line only with an H100 or H200; drawn for the Batches metric too; not for Best per side alone or a metric that uses no power, whose figures stay in the address', ok, seen)
 
@@ -782,7 +782,7 @@ await run(async () => {
         /** @type {Record<string, unknown>} */
         const seen = {}
         let ok = true
-        for (const [y, next] of /** @type {const} */ ([['tps_kw', /^Server power: /], ['out', /^Export$/]])) {
+        for (const [y, next] of /** @type {const} */ ([['tps_kw', /^Server power, /], ['out', /^Export$/]])) {
           const page = await open(`#explorer?y=${y}`)
           await page.getByRole('radiogroup', { name: 'Y scale', exact: true }).getByRole('radio', { name: 'Linear', exact: true }).focus()
           await page.keyboard.press('Tab')
@@ -1467,7 +1467,7 @@ await run(async () => {
       await page.close()
       // In this order, each with a ring.
       // The rack chart is on, so Server power is drawn on a custom Y too.
-      const want = [/^combobox Text-only run/, /^combobox Metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^switch Rack chart$/, /^button Server power: /, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
+      const want = [/^combobox Text-only run/, /^combobox Metric/, /^radio (X axis: )?TPS \/ User$/, /^radio (Y scale: )?Linear$/, /^switch Rack chart$/, /^button Server power, /, /^button Export$/, /^input Name$/, /^input Formula/, /^input a for RNGD ×4$/, /^input a for RTX PRO 6000 ×4$/,
         // The Batches bar (B2 task 8, L15; Codex #21): the table follows the custom Y, so no chip is pressed and the
         // first chip takes the group's stop; "More" names the custom metric; then "Export CSV" at the bar's end.
         /^radio Batches metric: TPS per kW$/, /^button (Batches metric: )?Tokens per dollar$/, /^button Export CSV$/]

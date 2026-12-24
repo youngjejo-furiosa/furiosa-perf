@@ -80,11 +80,21 @@ describe('widths and empty selects (Codex on the plan, #15 and #16)', () => {
     for (const l of LINKS) {
       const s = resolveSummary(INDEX, l.featured, readSummary(l.settings), l.settings)
       for (const c of setupGroups(s).flatMap((g) => g.controls)) {
-        expect(c.widest, `${l.name} ${c.key}`).toBe(selectRoom(INDEX)[c.key])
+        expect(c.widest, `${l.name} ${c.key}`).toBe(c.key === 'scen' ? selectRoom(INDEX).scen[s.task as string] : selectRoom(INDEX)[c.key])
         for (const o of c.options) expect(c.widest, `${l.name} ${c.key}`).toContain(o.label)
       }
       for (const m of s.metrics) expect(s.room.metric).toContain(m.label)
     }
+  })
+  it('Shape\'s room is every shape of the task that is open, whatever else is chosen, and no other task\'s', () => {
+    const room = (settings: Record<string, string>) => control(resolveSummary(INDEX, SITE_FEATURED, readSummary(settings), settings), 'scen')?.widest
+    const labels = (settings: Record<string, string>) => control(resolveSummary(INDEX, SITE_FEATURED, readSummary(settings), settings), 'scen')?.options.map((o) => o.label)
+    for (const task of ['text', 'image-text', 'embedding', 'rerank']) {
+      expect(room({ task }), task).toEqual(labels({ task }))
+      for (const more of [{ gpu: 'hw:H200' }, { gpu: 'hw:MI300X' }, { dev: '8' }, { dev: 'best' }, { metric: 'e2el' }, { rngd: 'RNGD|furiosa-llm|2026.3.0' }] as Record<string, string>[]) expect(room({ task, ...more }), task).toBe(room({ task }))
+    }
+    expect(room({ task: 'text' })?.filter((x) => /image|request/.test(x))).toEqual([])
+    expect(room({ task: 'image-text' })?.some((x) => /image/.test(x))).toBe(true)
   })
   it('one option is a select like any other; none leaves it with nothing to draw', () => {
     const one = at([run('RNGD', '1'), run('H200', '1')])

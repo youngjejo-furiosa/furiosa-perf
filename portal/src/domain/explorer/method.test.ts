@@ -82,8 +82,8 @@ describe('methodLines: the old folded description, held to the old code on every
         const lines = methodLines(inputOf(sample, l.settings, o))
         const want = inPortalWords(o.folded as string)
         if (l.name.startsWith(NAMES_OTHER)) {
-          expect(want).toContain('8-card server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')
-          expect(lines.join(' ')).toBe(want.replace('RTX PRO 6000 6.5 kW.', 'RTX PRO 6000 6.5 kW, MI300X 4 kW.'))
+          expect(want).toContain('8-card server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW.')
+          expect(lines.join(' ')).toBe(want.replace('RTX PRO 6000: 6.5 kW.', 'RTX PRO 6000: 6.5 kW, MI300X: 4 kW.'))
         } else expect(lines.join(' '), l.name).toBe(want)
         compared++
       }
@@ -106,7 +106,7 @@ describe('methodLines: sentence by sentence', () => {
     const lines = methodLines(await pairInput())
     expect(lines[0]).toBe('gemma-4-31B-it-FP8-block, 1024/1024 ISL/OSL.')
     expect(lines[1]).toMatch(/^RNGD ×4 tp2-dp2, furiosa-llm 2026\.4\.0; .*; RTX PRO 6000 ×2, vLLM 0\.12\.0\.$/)
-    expect(lines[2]).toBe('Per-device throughput scaled to 8-card server power: RNGD 3 kW, H100 10.2 kW, H200 10.2 kW, RTX PRO 6000 6.5 kW.')
+    expect(lines[2]).toBe('Per-device throughput scaled to 8-card server power, RNGD: 3 kW, H100: 10.2 kW, H200: 10.2 kW, RTX PRO 6000: 6.5 kW.')
     expect(lines).toHaveLength(3)
   })
   it('no server power sentence where Y does not divide by it', async () => {
@@ -140,6 +140,9 @@ describe('inPortalWords: the renamings, and nothing else', () => {
     expect(inPortalWords(old)).toBe(`m, 1024/1024 ISL/OSL. H100 80GB HBM3 ×2, vLLM 0.11.0, RTX PRO 6000 ×2, vLLM 0.12.0. ${SCALED_SENTENCE} ${rackNote(25).join(' ')}`)
   })
   it('text it has no renaming for is left as it is', () => {
-    expect(inPortalWords('Per-device throughput scaled to 8-card server power: RNGD 3 kW.')).toBe('Per-device throughput scaled to 8-card server power: RNGD 3 kW.')
+    expect(inPortalWords('m, 1024/1024 ISL/OSL.')).toBe('m, 1024/1024 ISL/OSL.')
+  })
+  it('each server power figure is parted from its name, which can end in a number (Codex on task 4, L7)', () => {
+    expect(inPortalWords('Per-device throughput scaled to 8-card server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.')).toBe('Per-device throughput scaled to 8-card server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW.')
   })
 })

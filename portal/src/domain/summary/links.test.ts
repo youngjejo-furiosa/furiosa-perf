@@ -33,7 +33,7 @@ const HELD: readonly RegExp[] = [
 ]
 const held = (fact: string) => HELD.some((h) => h.test(fact))
 // The listed differences that were only ever about held facts: required there by the source-data checks' exact text.
-const HELD_REASONS: ReadonlySet<string> = new Set([REASONS.space, REASONS.dash, REASONS.hints, REASONS.kwOther, REASONS.lower, REASONS.series, REASONS.label, REASONS.method, REASONS.scenario, REASONS.best])
+const HELD_REASONS: ReadonlySet<string> = new Set([REASONS.space, REASONS.dash, REASONS.hints, REASONS.kwOther, REASONS.lower, REASONS.series, REASONS.label, REASONS.method, REASONS.scenario, REASONS.best, REASONS.servers, REASONS.noPower, REASONS.borrowed])
 const unexpected = (found: readonly RankDifference[]) => found.filter((f) => !held(f.fact) && (!f.accepted || !LISTED.has(f.accepted)))
 // D90, D100 (5), Codex #9: the old page at a dev=best address on Embedding or Rerank applied Best per side while its
 // control read "Same as RNGD"; the new page applies Same as RNGD, and equals the old page at dev=match, the link's pair.

@@ -207,23 +207,23 @@ describe('ExplorerView', () => {
     const main = html.slice(html.indexOf('side-page-main'))
     return main.slice(main.indexOf('role="toolbar"'), main.indexOf('data-slot="card-header"'))
   }
-  const said = (bar: string) => /aria-label="(Server power: [^"]*)"/.exec(bar)?.[1]
+  const said = (bar: string) => /aria-label="(Server power, [^"]*)"/.exec(bar)?.[1]
   it('Server power: the hardware drawn with the address\'s figures; the rack while its chart is on', () => {
-    expect(said(barOf({ kw_rngd: '4', kw_h100: '9', rack: '20' }))).toBe('Server power: RNGD 4\u202FkW, RTX PRO 6000 6.5\u202FkW')
+    expect(said(barOf({ kw_rngd: '4', kw_h100: '9', rack: '20' }))).toBe('Server power, RNGD: 4\u202FkW, RTX PRO 6000: 6.5\u202FkW')
     const bar = barOf({ kw_rngd: '4', rack: '20', rackview: 'show' })
-    expect(said(bar)).toBe('Server power: RNGD 4\u202FkW, RTX PRO 6000 6.5\u202FkW, rack 20\u202FkW')
+    expect(said(bar)).toBe('Server power, RNGD: 4\u202FkW, RTX PRO 6000: 6.5\u202FkW, rack: 20\u202FkW')
     const panel = bar.slice(bar.indexOf('data-slot="popover-content"'))
     expect([...panel.matchAll(/<label [^>]*>([^<]+)<\/label>/g)].map((m) => m[1])).toEqual(['RNGD', 'RTX PRO 6000', 'Rack power'])
     expect(panel).not.toContain('placeholder')
   })
   it('Server power is drawn only where the metric, the Batches metric or the rack chart uses it; Best per side and a custom Y do not', () => {
-    for (const settings of [{}, { y: 'ttft50', table: 'tps_kw' }, { y: 'ttft50', rackview: 'show' }, { counts: 'best' }] as Record<string, string>[]) expect(said(barOf(settings)), JSON.stringify(settings)).toMatch(/^Server power: RNGD 3\u202FkW/)
+    for (const settings of [{}, { y: 'ttft50', table: 'tps_kw' }, { y: 'ttft50', rackview: 'show' }, { counts: 'best' }] as Record<string, string>[]) expect(said(barOf(settings)), JSON.stringify(settings)).toMatch(/^Server power, RNGD: 3\u202FkW/)
     for (const settings of [{ y: 'ttft50' }, { y: 'power', scale: '8card' }, { y: 'custom' }, { y: 'ttft50', counts: 'best' }, { y: 'out', kw_rngd: '9', rack: '20' }] as Record<string, string>[]) {
       expect(barOf(settings), JSON.stringify(settings)).not.toMatch(/Server power|Rack power/)
     }
   })
   it('Across releases lists RNGD alone; Pick runs… with nothing ticked draws no Server power', () => {
-    expect(said(barOf({ view: 'releases' }))).toBe('Server power: RNGD 3\u202FkW')
+    expect(said(barOf({ view: 'releases' }))).toBe('Server power, RNGD: 3\u202FkW')
     expect(barOf({ view: 'runs', on: '' })).not.toContain('Server power')
   })
 
@@ -1720,7 +1720,7 @@ describe('a number and its unit are joined on the page (B2 task 6)', () => {
     const conc = page({ kw_rngd: '10.2', x: 'conc' })
     expect(gaps(conc)).toEqual([])
     expect(drawnHtml(conc, 'compared')).toContain('at 20\u202Ftok/s per user')
-    expect(shown(html)).toContain('server power: RNGD 10.2\u202FkW, RTX PRO 6000 6.5\u202FkW')
+    expect(shown(html)).toContain('server power, RNGD: 10.2\u202FkW, RTX PRO 6000: 6.5\u202FkW')
     expect(shown(html)).toMatch(/SLO 20\u202Ftok\/s per user: RNGD ×4/)
   })
   it('the rack chart’s heading and lines, and line 3’s rack power', () => {

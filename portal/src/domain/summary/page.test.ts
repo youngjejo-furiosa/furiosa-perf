@@ -6,7 +6,7 @@ import { readSummary, resolveSummary } from './state'
 import { HARDWARE, INDEX, LINKS, SITE_FEATURED, sampleFile, settingsOf } from './summary.testing'
 import { rank } from './rank'
 import { panelWords } from './words'
-import { barPower, pageFacts, perBatchBody, pickerRows, pickPatch, rankedBarRows, selectPatch, summaryControls } from './page'
+import { barPower, pageFacts, perBatchBody, pickerRows, pickPatch, POWER_ROOM, rankedBarRows, selectPatch, summaryControls } from './page'
 import { batchLine, labelsInFull } from '../batch-chart'
 import { numberPatch } from '../controls'
 import { powerCard } from '../server-power'
@@ -73,11 +73,12 @@ describe('a setting that does nothing is not drawn (layout plan, A3; Codex on th
     const at = (settings: Record<string, string>) => barPower(resolve(settings), settings)
     const [rtx, h100, rack] = [at({ gpu: 'hw:RTX-PRO-6000' }), at({ gpu: 'hw:H100-80GB-HBM3' }), at({ metric: 'rack' })]
     const plain = (t: string | undefined) => t?.replaceAll(NARROW_NBSP, ' ')
-    expect([plain(rtx?.face), plain(rtx?.said), rtx?.fields.map((f) => f.name)]).toEqual(['RNGD 3 kW, GPU 6.5 kW', 'Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', ['RNGD', 'RTX PRO 6000']])
+    expect([plain(rtx?.face), plain(rtx?.said), rtx?.fields.map((f) => f.name)]).toEqual(['RNGD 3 kW, GPU 6.5 kW', 'Server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW', ['RNGD', 'RTX PRO 6000']])
     expect([plain(h100?.face), h100?.fields.map((f) => f.name)]).toEqual(['RNGD 3 kW, GPU 10.2 kW', ['RNGD', 'H100 80GB HBM3']])
     expect(plain(rack?.face)).toBe('RNGD 3 kW, GPU 6.5 kW, rack 15 kW')
-    expect(plain(rtx?.widest)).toBe('RNGD 3 kW, GPU 10.2 kW, rack 15 kW')
-    expect(new Set([rtx?.widest, h100?.widest, rack?.widest]).size).toBe(1)
+    const typed = at({ metric: 'rack', kw_rngd: '3.25', kw_rtx: '10.25', rack: '13.5' })
+    expect(plain(typed?.face)).toBe('RNGD 3.25 kW, GPU 10.25 kW, rack 13.5 kW')
+    expect(new Set([rtx, h100, rack, typed].map((c) => c?.widest))).toEqual(new Set([POWER_ROOM]))
   })
 })
 
@@ -185,7 +186,7 @@ describe('the facts blob (D105): what the page shows, for parity and the checks'
     expect(row && Object.keys(row)).toEqual(['model', 'rngd', 'gpu', 'ratio', 'bound', 'multiple', 'dimmed', 'bars'])
     // The default link is on Featured, with no search.
     expect(s.show).toBe('featured')
-    expect(facts.list).toEqual({ q: '', count: `${ranking?.rows.length} of ${ranking?.ranked.filter((x) => x.ratio !== null).length} models`, inAll: null, empty: null })
+    expect(facts.list).toEqual({ q: '', count: `${ranking?.rows.length} of ${ranking?.ranked.length} models`, inAll: null, empty: null })
     expect(row?.rngd).toEqual({ run: ranking?.rows[0]?.rngd.run.id, n: ranking?.rows[0]?.rngd.n, v: ranking?.rows[0]?.rngd.v, ge: ranking?.rows[0]?.rngd.ge })
     expect(row?.ratio).toBe(ranking?.rows[0]?.ratio)
   })

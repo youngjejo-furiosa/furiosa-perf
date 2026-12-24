@@ -37,6 +37,16 @@
   flex: none;
 }
 
+/* Not drawn: only its place is kept, on a page wide enough to have a bar. */
+.method-note-none {
+  visibility: hidden;
+}
+@media (width < 60rem) {
+  .method-note-none {
+    display: none;
+  }
+}
+
 /* The panel: at most 60 characters wide, and never wider than the window less 32 px (F13). */
 .method-note-panel {
   max-inline-size: min(60ch, calc(100vw - 2 * var(--ui-space-4)));

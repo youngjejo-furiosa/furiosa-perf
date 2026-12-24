@@ -197,12 +197,12 @@ describe('rank on made-up sites: the same rows as the old page\'s code', () => {
     expect(tail.ranking.scale.maxRatio).toBeCloseTo(3.25, 12)
     expect(tail.ranking.scale.gpuLen).toBeCloseTo(85 / 3.25, 12)
   })
-  it('a model with no multiple is listed and found, not counted as ranked, and does not touch the scale (Codex #7)', () => {
+  it('a model with no multiple is listed, found and said to be unranked, and does not touch the scale (Codex #7)', () => {
     const slow = madeFile([{ conc: 1, out: 10 }, { conc: 8, out: 40 }])
     const pair = (m: string) => [model(m, 'RNGD', 2), model(m, 'RTX-PRO-6000', 2)]
     const files = { 'RNGD-2-a-none': slow, 'RTX-PRO-6000-2-a-none': two(100, 400), 'RNGD-2-z': two(100, 400), 'RTX-PRO-6000-2-z': two(100, 400) }
     const site: MadeSite = { runs: [...pair('a-none'), ...pair('z')], files }
-    expect(newRows(site, {}).list.count).toBe('1 model, 1 unranked')
+    expect(newRows(site, {}).list.count).toBe('2 models, 1 unranked')
     const found = newRows(site, { q: 'none' })
     expect(found.rows.map((r) => [r.model, r.multiple])).toEqual([['a-none', '—']])
     expect(found.list).toEqual({ count: '1 model matches, unranked', inAll: undefined, empty: undefined })

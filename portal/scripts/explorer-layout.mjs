@@ -385,7 +385,7 @@ await run(async () => {
         inColumn.map((s) => `${s.what}${s.ring ? '' : ' (NO RING)'}`).join(' | '))
       // Then the chart bar, in order, each with a ring (the chips' names are their pressed chip's words; the rack chart's
       // switch is named by its label, F27, Codex #7; Server power by its words and the figures in use).
-      const barWant = ['combobox Metric', 'radio TPS / User', 'radio Linear', 'switch Rack chart', 'button Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', 'button Export']
+      const barWant = ['combobox Metric', 'radio TPS / User', 'radio Linear', 'switch Rack chart', 'button Server power, RNGD: 3 kW, RTX PRO 6000: 6.5 kW', 'button Export']
       const outside = stops.filter((s) => !s.inColumn && !s.region)
       const mainStop = stops.filter((s) => !s.inColumn && s.region)
       verdict('after the column (and the main area itself, a stop with its ring while it overflows), Tab reaches the chart bar: Metric, X axis, Y scale, Rack chart, Server power, Export, in order, each with a visible ring',

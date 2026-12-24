@@ -11,7 +11,7 @@
 // shared names (D87, D100 (1)) are applied to the old text before comparing, silently, as task 4 does.
 import type { Featured, LoadedRun, RunSummary, SiteIndex } from '../../data/types'
 import type { RawSettings } from '../../settings/types'
-import { family, hardwareLabel, backendLabel } from '../platforms'
+import { family, hardwareLabel, backendLabel, isRtxPro6000 } from '../platforms'
 import { SERVER_KW } from '../server-power'
 import { batchBars, modelTiles } from './batches'
 import { renamedOld, type ComparedFact } from './pick-facts.testing'
@@ -206,6 +206,9 @@ export const REASONS = {
   legend: 'D100 (3), (4), D96: the legend is the two series; the "× = A vs B" item goes and "lower is better" moves to the caption',
   label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 (2.30×)")',
   scale: 'A18 (layout plan, task 3): the bars are scaled over every model ranked, not over the rows shown, so none changes length as a reader searches or goes from Featured to All',
+  servers: 'Codex on layout task 4, L2 and L7: the caption names the GPU compared, not its power family, and a ":" parts each name from its figure',
+  noPower: 'Codex on layout task 4, L5: "Best per side" says which count a GPU with no server power figure is at, and why',
+  borrowed: 'Codex on layout task 4, L2: "How this is calculated" says whose server power figure a card with none of its own takes',
   scenario: 'layout plan, task 4: the scenario is a sentence that says what the numbers are',
   best: 'layout plan, task 4 (Codex on the plan, #3): "Best per side" names the SLO that chose the counts',
   empty: 'Codex on layout task 3, #6: the line over an empty list says which two sides no model, or no featured model, has a result for, and at what count and SLO; the old lines blamed RNGD, or the whole task',
@@ -405,9 +408,12 @@ export function comparePanelWords(
   let caption = o?.caption
   const reasons: string[] = []
   const c = old.context
-  if (caption !== undefined && c.serverPower && c.gpuHardware && !Object.hasOwn(SERVER_KW, family(c.gpuHardware)) && c.gpuPower !== null && c.servers) {
-    caption = caption.replace(c.servers, c.servers.replace(/\.$/, `, ${hardwareLabel(c.gpuHardware)} ${c.gpuPower} kW.`))
-    reasons.push(REASONS.kwOther)
+  if (caption !== undefined && c.serverPower && c.servers) {
+    const rngd = /RNGD ([\d.]+) kW/.exec(c.servers)?.[1]
+    const gpu = c.gpuHardware && c.gpuPower !== null ? `, ${hardwareLabel(c.gpuHardware)}: ${c.gpuPower} kW` : ''
+    caption = caption.replace(c.servers, ` 8-card server power, RNGD: ${rngd} kW${gpu}.`)
+    reasons.push(REASONS.servers)
+    if (gpu && c.gpuHardware && !Object.hasOwn(SERVER_KW, family(c.gpuHardware))) reasons.push(REASONS.kwOther)
   }
   if (caption !== undefined && !c.higher) {
     caption += ' Lower is better.'
@@ -422,12 +428,20 @@ export function comparePanelWords(
       caption = caption.replace('at the SLO, the same', `at ${slo}, the same`)
       reasons.push(REASONS.best)
     }
+    const best = / Each side at its (best device count by TPS per kW at [\d.]+ tok\/s per user), the same for every metric\./
+    if (c.gpuHardware && c.gpuPower === null && best.test(caption)) {
+      caption = caption.replace(best, ` RNGD at its $1; ${hardwareLabel(c.gpuHardware)} at its smallest measured count, since it has no server power figure. The same for every metric.`)
+      reasons.push(REASONS.noPower)
+    }
   }
   fact('the caption', o && rn(o.caption), n?.caption, reasons.length ? { to: caption && rn(caption), reason: reasons.join('; ') } : undefined)
   const how = o?.method[0]
   fact('"How this is calculated": the old how-line', how, n?.method[0], how !== undefined && correctedHow(how) !== how ? { to: correctedHow(how), reason: REASONS.method } : undefined)
   const hints = oldHintLines(c.point ? [] : old.rows)
-  fact('"How this is calculated": the hover hints said once', [], n?.method.slice(1), hints.length ? { to: hints.map(rn), reason: REASONS.hints } : undefined)
+  const borrows = c.serverPower && c.gpuHardware && family(c.gpuHardware) === 'rtx' && !isRtxPro6000(c.gpuHardware) && c.gpuPower === SERVER_KW.rtx
+  const said = [...(borrows ? [`${hardwareLabel(c.gpuHardware as string)} has no server power figure of its own, so it takes the one of RTX PRO 6000.`] : []), ...hints.map(rn)]
+  const why = [...(borrows ? [REASONS.borrowed] : []), ...(hints.length ? [REASONS.hints] : [])]
+  fact('"How this is calculated": the hover hints said once', [], n?.method.slice(1), said.length ? { to: said, reason: why.join('; ') } : undefined)
   if (key) fact('the key: RNGD and the GPU compared', o?.key.map(rn), n?.key)
   return done()
 }

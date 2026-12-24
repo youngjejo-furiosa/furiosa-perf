@@ -42,7 +42,6 @@ import { panelWords } from './words'
 const TASK_NAME: Readonly<Record<string, string>> = { text: 'Text', 'image-text': 'Image + text', embedding: 'Embedding', rerank: 'Rerank' }
 // Each family's 8-card server, its address key and default in kW (common.js:122-128, 148); no default for others.
 const FAMILY = familyOf
-const FAMILY_SERVER_NAME: Readonly<Record<string, string>> = { rngd: 'RNGD', rtx: 'RTX PRO 6000', h100: 'H100', h200: 'H200' }
 const DEVICES: Readonly<Record<string, string>> = {
   match: " Both sides at RNGD's device count (the GPU at its nearest measured count where it lacks it, marked).",
   best: ' Each side at its best device count by TPS per kW at SLO tok/s per user, the same for every metric.',
@@ -141,7 +140,7 @@ function sideCounts(c: Case): Map<string, { rngd?: number; gpu?: number }> {
 }
 // The models the page should list for a search, and the line under it. A list applies to a generation task alone: the RNGD
 // version's own, else the default. Only `all` lists every model; every other `show`, an old Top N included, the featured
-// ones, or every one with no list. A model with no multiple is listed and found but not counted as ranked.
+// ones, or every one with no list. The line counts the rows shown, of every row All shows, then those of them with no multiple.
 const SEARCHES = ['', 's5-', 'QWEN', 'no such model'] as const
 function listedFor(c: Case, ranked: readonly { model: string; ranks: boolean }[], q: string): { models: string[]; line: string; more: number | null } {
   const pooling = c.s.task === 'embedding' || c.s.task === 'rerank'
@@ -151,22 +150,22 @@ function listedFor(c: Case, ranked: readonly { model: string; ranks: boolean }[]
   const hit = ranked.filter((x) => x.model.toLowerCase().indexOf(q.toLowerCase()) >= 0)
   const shown = watched ? hit.filter((x) => file.includes(x.model)) : hit
   const plural = (n: number, one: string) => (n === 1 ? one : `${one}s`)
-  const n = shown.filter((x) => x.ranks).length
-  const without = shown.length - n
-  const all = ranked.filter((x) => x.ranks).length
-  const pool = watched ? ranked.filter((x) => x.ranks && file.includes(x.model)).length : all
+  const n = shown.length
+  const without = shown.filter((x) => !x.ranks).length
+  const all = ranked.length
+  const pool = watched ? ranked.filter((x) => file.includes(x.model)).length : all
   const beyond = hit.length - shown.length
   const more = watched && beyond > 0 && (q !== '' || shown.length === 0) ? beyond : null
   let line: string
   if (ranked.length === 0) return { models: [], line: '', more: null }
-  if (shown.length === 0) line = q === '' ? (all ? `0 of ${all} ${plural(all, 'model')}` : `0 of ${ranked.length} ${plural(ranked.length, 'model')}, none ranked`) : more ? 'No featured model matches' : 'No model matches'
+  if (shown.length === 0) line = q === '' ? `0 of ${all} ${plural(all, 'model')}${ranked.some((x) => x.ranks) ? '' : ', none ranked'}` : more ? 'No featured model matches' : 'No model matches'
   else {
     const verb = (k: number) => (q === '' ? '' : k === 1 ? ' matches' : ' match')
-    if (n === 0) line = `${without} ${q !== '' && watched ? 'featured' : plural(without, 'model')}${verb(without)}, ${without === 1 ? 'unranked' : 'none ranked'}`
+    if (without === n && q !== '') line = `${without} ${watched ? 'featured' : plural(without, 'model')}${verb(without)}, ${without === 1 ? 'unranked' : 'none ranked'}`
     else {
       if (q === '') line = watched ? `${n} of ${all} ${plural(all, 'model')}` : `${all} ${plural(all, 'model')}`
       else line = watched ? `${n} of ${pool} featured` : `${n} of ${all} ${plural(all, 'model')}`
-      line += without ? `, ${without} unranked` : verb(n)
+      line += without === n ? `, ${n === 1 ? 'unranked' : 'none ranked'}` : without ? `, ${without} unranked` : verb(n)
     }
   }
   return { models: shown.map((x) => x.model), line, more }
@@ -310,8 +309,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       const id = s.metric.id
       const gpu = s.gpuHardware
       const gpuKw = gpu === undefined ? undefined : c.serverKw(gpu)
-      const gpuServer = gpu === undefined ? '' : FAMILY(gpu) === 'other' ? hardwareName(gpu) : (FAMILY_SERVER_NAME[FAMILY(gpu)] as string)
-      const servers = POWER_METRICS.has(id) ? ` 8-card server power: RNGD ${c.serverKw('RNGD')} kW${gpuKw === undefined ? '' : `, ${gpuServer} ${gpuKw} kW`}.` : ''
+      const servers = POWER_METRICS.has(id) ? ` 8-card server power, RNGD: ${c.serverKw('RNGD')} kW${gpuKw === undefined ? '' : `, ${hardwareName(gpu as string)}: ${gpuKw} kW`}.` : ''
       const dev = s.dev.applied
       const want =
         `${TASK_NAME[s.task]}, ${scenarioSaid(s.shape, s.task)}${servers}${devicesSaid(dev, c.slo)}` +
@@ -332,13 +330,16 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
         : ''
       const bound = SLO_METRICS.has(id) ? ` ≥: still at or above ${c.slo} tok/s per user at the largest batch measured.` : ''
       const hints: string[] = []
+      // An RTX card other than the RTX PRO 6000 takes that card's default figure.
+      const gpu = s.gpuHardware
+      const borrowed = POWER_METRICS.has(id) && gpu !== undefined && FAMILY(gpu) === 'rtx' && !/PRO-6000/.test(gpu) && !c.settings.kw_rtx ? [`${hardwareName(gpu)} has no server power figure of its own, so it takes the one of RTX PRO 6000.`] : []
       if (!c.m.perBatch) {
         const nearest = [...new Set(c.ranking.rows.filter((r) => s.dev.applied === 'match' && r.gpu.run.n !== r.rngd.run.n).map((r) => `GPU ×${r.rngd.run.n} not measured`))]
         const older = [...new Set(c.ranking.rows.filter((r) => s.gpuHw !== undefined && r.gpu.run.ver !== s.gpuNewestOverall).map((r) => `${backendName(r.gpu.run.backend)} ${r.gpu.run.ver}`))]
         if (nearest.length) hints.push(`${nearest.map((t) => `“${t}”`).join(', ')} after a name: ${HINT_NEAREST}.`)
         if (older.length) hints.push(`${older.map((t) => `“${t}”`).join(', ')} after a name: ${HINT_OLDER}.`)
       }
-      same('the method', panelWords(s, c.ranking).method, [how + rankedAt + bound, ...hints])
+      same('the method', panelWords(s, c.ranking).method, [how + rankedAt + bound, ...borrowed, ...hints])
     })
     expect(found).toEqual([])
   })

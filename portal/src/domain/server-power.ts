@@ -118,7 +118,8 @@ export interface PowerControl {
   fields: readonly PowerField[]
   // The rack's figure, while the rack chart uses it.
   rack: number | undefined
-  // The button's words after its name: "RNGD 3 kW, RTX PRO 6000 6.5 kW, rack 15 kW".
+  // The button's words after its name: "RNGD: 3 kW, RTX PRO 6000: 6.5 kW, rack: 15 kW", a ":" between a name that can end
+  // in a number and its figure (Codex on layout task 4, L7).
   face: string
   // The face with the rack in it, whether or not it is used: the button keeps this width, so it holds still when the
   // rack chart is switched.
@@ -136,21 +137,21 @@ export function powerFamilies(hw: readonly string[]): PowerFamily[] {
 }
 
 // A figure as JavaScript writes it, every digit kept (the field shows the same), held to its unit.
-const kwText = (kw: number) => `${kw}${NARROW_NBSP}kW`
+export const kwText = (kw: number) => `${kw}${NARROW_NBSP}kW`
 const PLACEHOLDER_NOTE = `H100 and H200 are placeholder figures (${kwText(SERVER_KW.h100)}, an HGX server) until there is an official one.`
 
 export function powerControl(families: readonly PowerFamily[], rackUsed: boolean, figures: PowerFigures): PowerControl | undefined {
   const fields = figures.server.filter((f) => families.includes(f.family))
   if (!fields.length && !rackUsed) return undefined
-  const servers = fields.map((f) => `${f.name} ${kwText(f.kw)}`)
-  const widest = [...servers, `rack ${kwText(figures.rack)}`].join(', ')
+  const servers = fields.map((f) => `${f.name}: ${kwText(f.kw)}`)
+  const widest = [...servers, `rack: ${kwText(figures.rack)}`].join(', ')
   const face = rackUsed ? widest : servers.join(', ')
   return {
     fields,
     rack: rackUsed ? figures.rack : undefined,
     face,
     widest,
-    said: `Server power: ${face}`,
+    said: `Server power, ${face}`,
     note: fields.some((f) => f.placeholder) ? PLACEHOLDER_NOTE : undefined,
   }
 }

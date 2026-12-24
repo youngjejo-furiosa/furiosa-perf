@@ -220,7 +220,7 @@ const NOTE_WORDS = { inPortalWords: () => { throw new Error('the note\'s renamin
  */
 export function noteFollowsRuns(want, is, runs, names, kwOther, fields = {}) {
   const RUNS = /^(.*? ISL\/OSL\.) (.*?\.)(?= Per-device throughput| Output TPS, Total TPS| Servers per rack|$)/
-  const POWER = /(Per-device throughput scaled to 8-card server power: )([^.]*(?:\.\d[^.]*)*)\./
+  const POWER = /(Per-device throughput scaled to 8-card server power, )([^.]*(?:\.\d[^.]*)*)\./
   const mask = (/** @type {string} */ t) => t.replace(RUNS, '$1').replace(POWER, '$1….')
   if (mask(want) !== mask(is)) return false
   const sentence = RUNS.exec(is)?.[2]
@@ -232,7 +232,7 @@ export function noteFollowsRuns(want, is, runs, names, kwOther, fields = {}) {
     return e.startsWith(`${names.hardwareLabel(r.hw)} ×${r.n}${r.layout ? ` ${r.layout}` : ''} · `) && e.split(' · ').slice(1).some((part) => part.endsWith(` ${r.ver}`))
   })
   if (!named) return false
-  const pairs = (/** @type {string} */ t) => [...(POWER.exec(t)?.[2] ?? '').matchAll(/([^,]+?) ([\d.]+) kW/g)].map((m) => /** @type {[string, string]} */ ([(m[1] ?? '').trim(), m[2] ?? '']))
+  const pairs = (/** @type {string} */ t) => [...(POWER.exec(t)?.[2] ?? '').matchAll(/([^,]+?): ([\d.]+) kW/g)].map((m) => /** @type {[string, string]} */ ([(m[1] ?? '').trim(), m[2] ?? '']))
   const FAMILY = /** @type {Record<string, string>} */ ({ rngd: 'RNGD', rtx: 'RTX PRO 6000', h100: 'H100', h200: 'H200' })
   const old = new Map(pairs(want))
   const hasPower = POWER.test(want)
@@ -250,7 +250,7 @@ export function noteFollowsRuns(want, is, runs, names, kwOther, fields = {}) {
   }
   const said = pairs(is)
   // The whole sentence, so nothing unparsed can pass: "garbage." names no family and fails here.
-  return expected.length > 0 && POWER.exec(is)?.[2] === said.map(([n, v]) => `${n} ${v} kW`).join(', ') && JSON.stringify(said) === JSON.stringify(expected)
+  return expected.length > 0 && POWER.exec(is)?.[2] === said.map(([n, v]) => `${n}: ${v} kW`).join(', ') && JSON.stringify(said) === JSON.stringify(expected)
 }
 
 // ---- the accepted differences ---------------------------------------------------------------------------------
@@ -885,9 +885,9 @@ const target = (/** @type {string} */ href) => {
     kw: Object.fromEntries(all.filter(([k]) => k.startsWith('kw_'))),
   }
 }
-// "RNGD 3 kW, RTX PRO 6000 6.5 kW" anywhere in a text, as name → figure.
+// "RNGD 3 kW, RTX PRO 6000 6.5 kW" anywhere in a text, or with a ":" after each name (Codex on layout task 4, L7), as name → figure.
 const powerPairs = (/** @type {string | null | undefined} */ text) =>
-  Object.fromEntries([...(text ?? '').matchAll(/(RNGD|RTX PRO 6000|H100|H200) ([\d.]+) kW/g)].map((m) => [m[1], m[2]]))
+  Object.fromEntries([...(text ?? '').matchAll(/(RNGD|RTX PRO 6000|H100|H200):? ([\d.]+) kW/g)].map((m) => [m[1], m[2]]))
 const FAMILY_OF_KEY = /** @type {Record<string, string>} */ ({ kw_rngd: 'RNGD', kw_rtx: 'RTX PRO 6000', kw_h100: 'H100', kw_h200: 'H200' })
 // "3 Nov 2026": a stamp's UTC day by the platform's date formatting, not basis.ts's (a stamp with no offset is UTC).
 const ukDay = (/** @type {string | null} */ stamp) => {
@@ -1084,8 +1084,8 @@ function compareExplorer(old, now, ctx) {
       const runsAccepted = found.some((x) => x.fact === 'runs drawn' && (x.accepted === A.oldDefault || x.accepted === A.remeasured))
       const kw = Number(parseAddress(ctx.newHash).settings.kw_other)
       const others = newRuns.map((id) => ctx.index.runs.find((x) => x.id === id)?.hw ?? '').filter((hw) => hw && !/RNGD|RTX|H100|H200/.test(hw))
-      const added = kw > 0 ? [...new Set(others.map((hw) => `, ${hw.replace(/-/g, ' ')} ${kw} kW`))].join('') : ''
-      const withOthers = added ? want.replace(/(Per-device throughput scaled to 8-card server power: [^.]*(?:\.\d[^.]*)*)\./, `$1${added}.`) : want
+      const added = kw > 0 ? [...new Set(others.map((hw) => `, ${hw.replace(/-/g, ' ')}: ${kw} kW`))].join('') : ''
+      const withOthers = added ? want.replace(/(Per-device throughput scaled to 8-card server power, [^.]*(?:\.\d[^.]*)*)\./, `$1${added}.`) : want
       if (added && withOthers === is) accepted = A.noteKwOther
       else if (runsAccepted) {
         // The runs sentence and the server power sentence follow the runs drawn (the accepted differences' own

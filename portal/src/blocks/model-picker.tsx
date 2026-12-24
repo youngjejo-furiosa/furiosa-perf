@@ -2,7 +2,9 @@
 // chart beside it is of the row picked. It replaces the grid of tiles where the page has the new layout.
 //   - One tab stop, the row picked; Up, Down, Home and End pick the row they go to, so a reader compares models without
 //     leaving the list. From the search field, Down comes here and Enter picks the first row (model-search.tsx).
-//   - The list scrolls in its own box and keeps the row picked in view. The page round it never moves.
+//   - The list scrolls in its own box and keeps the row picked in view, whole with its focus ring, when another is picked,
+//     when the order changes under it and when the box gets shorter (Codex on layout task 4, U2 and U6). The page round it
+//     never moves.
 //   - A name too long for its row ends in an ellipsis and is whole in a tooltip, only then; the chart's heading beside it
 //     has it whole too.
 //   - The rows' spoken names part the model from its figure ("gemma-4-31B: 2.31×"), since many a name ends in a number.
@@ -63,17 +65,20 @@ function PickerList({ rows, picked, label, onPick }: ModelPickerProps): React.JS
   const byKey = useRef(false)
   const cut = useCutNames(list, rows)
   const at = rows.findIndex((r) => r.id === picked)
-  // The row picked is in view, whoever picked it; after a key it has the focus.
+  const order = rows.map((r) => r.id).join('\n')
+  // The row picked is in view, whoever picked it and wherever a new order puts it; after a key it has the focus.
   useEffect(() => {
-    const row = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    const view = box.current
-    if (!row || !view) return
-    const [r, b] = [row.getBoundingClientRect(), view.getBoundingClientRect()]
-    if (r.top < b.top) view.scrollTop += r.top - b.top
-    else if (r.bottom > b.bottom) view.scrollTop += r.bottom - b.bottom
-    if (byKey.current) row.focus({ preventScroll: true })
+    showPicked(box.current)
+    if (byKey.current) pickedRow(box.current)?.focus({ preventScroll: true })
     byKey.current = false
-  }, [picked, rows.length])
+  }, [picked, order])
+  useEffect(() => {
+    const view = box.current
+    if (!view) return
+    const watch = new ResizeObserver(() => showPicked(view))
+    watch.observe(view)
+    return () => watch.disconnect()
+  }, [])
   const onKeyDown = (event: KeyboardEvent) => {
     const step = STEP[event.key]
     if (!step || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
@@ -122,10 +127,24 @@ function PickerList({ rows, picked, label, onPick }: ModelPickerProps): React.JS
   )
 }
 
-// The rows whose name doesn't fit.
+const pickedRow = (view: HTMLElement | null) => view?.querySelector<HTMLElement>('[data-shown-row][aria-pressed="true"]')
+
+// Scrolls the list, never the page, by as little as brings the row picked and the room for its ring (the box's scroll
+// padding) inside it.
+function showPicked(view: HTMLElement | null): void {
+  const row = pickedRow(view)
+  if (!view || !row) return
+  const room = Number.parseFloat(getComputedStyle(view).scrollPaddingTop) || 0
+  const [r, b] = [row.getBoundingClientRect(), view.getBoundingClientRect()]
+  if (r.top - room < b.top) view.scrollTop += r.top - room - b.top
+  else if (r.bottom + room > b.bottom) view.scrollTop += r.bottom + room - b.bottom
+}
+
+// The rows whose name doesn't fit: read again when a row, its count or its figure changes, since they share the row's width
+// (Codex on layout task 4, U5).
 function useCutNames(list: React.RefObject<HTMLElement | null>, rows: readonly PickerRow[]): ReadonlySet<string> {
   const [cut, setCut] = useState<ReadonlySet<string>>(new Set())
-  const key = rows.map((r) => r.id).join('\n')
+  const key = rows.map((r) => [r.id, r.count, r.figure?.shown].join('\t')).join('\n')
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
@@ -134,7 +153,8 @@ function useCutNames(list: React.RefObject<HTMLElement | null>, rows: readonly P
         const name = row.querySelector<HTMLElement>('.model-picker-name')
         return name !== null && name.scrollWidth > name.clientWidth + 1
       })
-      setCut(new Set(now.map((row) => row.dataset.shownRow ?? '')))
+      const names = now.map((row) => row.dataset.shownRow ?? '')
+      setCut((was) => (was.size === names.length && names.every((n) => was.has(n)) ? was : new Set(names)))
     }
     read()
     const watch = new ResizeObserver(read)

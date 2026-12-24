@@ -2,10 +2,10 @@
 // calculated", the two-colour key and the empty lines, the old texts word for word (summary.js:130-144,
 // common.js:419-438) with the shared hardware names (D87) and the listed changes (D100 (3), (7), (8)). Pure.
 import { parseShape } from '../../data/shapes'
-import { family, hardwareLabel, platformLabel } from '../platforms'
+import { family, hardwareLabel, isRtxPro6000, platformLabel } from '../platforms'
 import { taskName } from '../scenario'
 import { PER_USER } from '../slo'
-import { FAMILY_NAME, type PowerFamily } from '../server-power'
+import { FAMILY_NAME, SERVER_KW } from '../server-power'
 import type { Ranking, RankedRow, RowNote } from './rank'
 import type { SummaryScenario } from './state'
 
@@ -42,15 +42,21 @@ const HINTS: Readonly<Record<RowNote['kind'], string>> = {
 }
 
 // The server power named in the caption, for a metric that divides by it (summary.js:132): RNGD's, then the GPU's where
-// it has one, named by its power family, or, for hardware of no known family given a power by kw_other, by its own name
-// (D98, D100 (8); the old page left that out).
+// it has one, by its own name, as the power panel says it (Codex on layout task 4, L2; D98 named its power family). A ":"
+// parts each name from its figure, since a name can end in a number (L7).
 function servers(s: SummaryScenario): string {
   if (!s.metric.uses.serverPower) return ''
   const gpu = s.gpuHardware
   const kw = gpu === undefined ? undefined : s.power(gpu)
-  const f = gpu === undefined ? undefined : family(gpu)
-  const name = f === undefined ? '' : f === 'other' ? hardwareLabel(gpu as string) : FAMILY_NAME[f as PowerFamily]
-  return ` 8-card server power: RNGD ${s.power('RNGD')} kW${kw === undefined ? '' : `, ${name} ${kw} kW`}.`
+  return ` 8-card server power, RNGD: ${s.power('RNGD')} kW${kw === undefined ? '' : `, ${hardwareLabel(gpu as string)}: ${kw} kW`}.`
+}
+
+// An RTX card that is not the RTX PRO 6000 has no server power figure of its own and takes that card's, unless one was
+// typed: the method says whose it is, since the caption gives it beside the card's name (Codex on layout task 4, L2).
+function borrowed(s: SummaryScenario): string[] {
+  const gpu = s.gpuHardware
+  if (!s.metric.uses.serverPower || gpu === undefined || family(gpu) !== 'rtx' || isRtxPro6000(gpu) || s.power(gpu) !== SERVER_KW.rtx) return []
+  return [`${hardwareLabel(gpu)} has no server power figure of its own, so it takes the one of ${FAMILY_NAME.rtx}.`]
 }
 
 // The scenario in a sentence, with no label beside it to say what the numbers are: "Text, 1024 input and 1024 output
@@ -67,7 +73,13 @@ export function scenarioSentence(task: string, shape: string): string {
 function devices(s: SummaryScenario): string {
   const dev = s.dev.applied
   if (dev === 'match') return " Both sides at RNGD's device count (the GPU at its nearest measured count where it lacks it, marked)."
-  if (dev === 'best') return ` Each side at its best device count by TPS per kW at ${s.slo} ${PER_USER}, the same for every metric.`
+  if (dev === 'best') {
+    const by = `best device count by TPS per kW at ${s.slo} ${PER_USER}`
+    // A side with no server power can't be scored, so its smallest measured count is taken (state.ts, the old page's rule;
+    // Codex on layout task 4, L5). RNGD always has one.
+    if (s.gpuHardware !== undefined && s.power(s.gpuHardware) === undefined) return ` RNGD at its ${by}; ${hardwareLabel(s.gpuHardware)} at its smallest measured count, since it has no server power figure. The same for every metric.`
+    return ` Each side at its ${by}, the same for every metric.`
+  }
   return ` ×${dev} on both sides.`
 }
 
@@ -85,7 +97,7 @@ function hintLines(rows: readonly RankedRow[]): string[] {
 export function chartNotes(s: SummaryScenario, row: RankedRow, sent: string | undefined): { missing: string | undefined; none: string | undefined } {
   // Throughput leaves the GPU's bars out where the two were sent differently (batches.ts).
   const alone = s.metric.higher && row.mix?.gpuDrawn === false
-  const lacks = s.dev.applied === 'match' && row.gpu.n !== row.rngd.n ? `${hardwareLabel(row.gpu.run.hw)} has no ×${row.rngd.n} run for this model` : undefined
+  const lacks = s.dev.applied === 'match' && row.gpu.n !== row.rngd.n ? `${hardwareLabel(row.gpu.run.hw)} has no ×${row.rngd.n} run for this model with these settings` : undefined
   const missing = lacks && `${lacks}${alone ? '' : `; ×${row.gpu.n} is shown`}.`
   const told = sent !== undefined && (alone || / no multiple\b/.test(sent))
   if (row.ratio !== null || told) return { missing, none: undefined }
@@ -125,7 +137,7 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
     title,
     caption,
     ...(captionRoom === undefined ? {} : { captionRoom }),
-    method: [how + rankedAt + bound, ...hints],
+    method: [how + rankedAt + bound, ...borrowed(s), ...hints],
     key: [s.rngd === undefined ? '' : platformLabel(s.rngd), gpu],
     empty: s.noResults ? NO_RESULTS : ranking?.list.empty === 'none-ranked' ? lacking(s, 'model') : ranking?.list.empty === 'no-featured' ? lacking(s, 'featured model') : undefined,
   }

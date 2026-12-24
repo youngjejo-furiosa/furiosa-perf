@@ -27,7 +27,7 @@ export interface ModelSearchProps {
   view: Pick<ModelListView<unknown>, 'count' | 'inAll'> | undefined
   onSearch(q: string): void
   onShow(value: string): void
-  // Under the count, what the list is ordered by; none by default.
+  // Under the count, what the list is ordered by; '' keeps the line's place and says nothing; no line by default.
   order?: string | undefined
   // Enter with a text typed: the first match. None where rows are not chosen.
   onFirst?: (() => void) | undefined
@@ -35,9 +35,10 @@ export interface ModelSearchProps {
   onEnterList(): void
 }
 
-// Into a list drawn under the search: its pressed tile, else its first row or tile (data-shown-row).
+// Into a list drawn under the search: its pressed row, else its first (data-shown-row); on a narrow page the select that
+// stands for the list (model-picker.tsx).
 export function focusList(panel: HTMLElement | null): void {
-  const row = panel?.querySelector<HTMLElement>('[data-shown-row][aria-pressed="true"]') ?? panel?.querySelector<HTMLElement>('[data-shown-row]')
+  const row = panel?.querySelector<HTMLElement>('[data-shown-row][aria-pressed="true"]') ?? panel?.querySelector<HTMLElement>('[data-shown-row], [data-model-picker="select"] [data-control="pick"]')
   row?.focus()
 }
 

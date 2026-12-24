@@ -7,8 +7,9 @@
 // goes to "Newest per model" where it doesn't.
 //
 // Each select has one width, that of the longest option the site's index can give it (finding 15), so none moves another
-// as the task, the shape or the GPU changes.
-import type { RunSummary, SiteIndex } from '../../data/types'
+// as the shape or the GPU changes. Shape's is the longest of the task that is open (the orchestrator, 24 Dec): "ISL 512,
+// 1 text / request" and "768/1024 with a 1024² image" would nearly double it on Text, and a task change redraws the page.
+import type { SiteIndex } from '../../data/types'
 import type { Patch } from '../../settings/types'
 import type { Choice, SelectControl } from '../controls'
 import { backendLabel, family, famOrder, hardwareLabel, platformKey } from '../platforms'
@@ -23,7 +24,7 @@ export type SetupKey = 'task' | 'scen' | 'rngd' | 'hw' | 'ver' | 'dev'
 export interface SetupSelect extends SelectControl<SetupKey> {
   /** The spoken name, where it says more than the label drawn. */
   said?: string
-  /** Every label the site's index can put in it: its width is the longest's. */
+  /** Every label the site's index can put in it, for Shape in the task that is open: its width is the longest's. */
   widest: readonly string[]
 }
 export interface SetupGroup {
@@ -92,27 +93,26 @@ export function gpuPatch(s: Pick<SummaryScenario, 'gpu' | 'gpuChoices' | 'gpuHar
 
 // ---- widths ----------------------------------------------------------------------------------------------------------
 
-/** Every label the index can put in each select, the metric's on the card's bar included. */
-export type SelectRoom = Readonly<Record<SetupKey | 'metric', readonly string[]>>
+/** Every label the index can put in each select, the metric's on the card's bar included; Shape's by task. */
+export type SelectRoom = Readonly<Record<Exclude<SetupKey, 'scen'> | 'metric', readonly string[]> & { scen: Readonly<Record<string, readonly string[]>> }>
 const rooms = new WeakMap<SiteIndex, SelectRoom>()
 export function selectRoom(index: SiteIndex): SelectRoom {
   const had = rooms.get(index)
   if (had) return had
   const all = [...generationRuns(index), ...poolingRuns(index)]
   const tasks = TASKS.map((t) => t.id).filter((t) => all.some((r) => r.task === t))
-  const each = <T>(read: (task: string, runs: readonly RunSummary[]) => readonly T[]) => tasks.flatMap((t) => read(t, all.filter((r) => r.task === t)))
   const plats = [...new Set(all.map(platformKey))]
   const [rngd, gpus] = [plats.filter((k) => family(partsOf(k).hw) === 'rngd'), plats.filter((k) => family(partsOf(k).hw) !== 'rngd')]
   const hws = [...new Set(gpus.map((k) => partsOf(k).hw))]
   const uniq = (xs: readonly string[]) => [...new Set(xs)]
   const room: SelectRoom = {
     task: tasks.map(taskName),
-    scen: uniq(each((t, runs) => shapeChoices(shapeOptions(runs), t).map((c) => c.label))),
+    scen: Object.fromEntries(tasks.map((t) => [t, shapeChoices(shapeOptions(all.filter((r) => r.task === t)), t).map((c) => c.label)])),
     rngd: uniq(rngd.map((k) => versionLabel(k, FURIOSA, rngd))),
     hw: uniq(hws.sort((a, b) => famOrder(a) - famOrder(b)).map((h) => gpuLabel(h, hws))),
     ver: uniq([NEWEST, ...gpus.map((k) => versionLabel(k, VLLM, gpus.filter((x) => partsOf(x).hw === partsOf(k).hw)))]),
     dev: ['match', 'best', ...uniq(all.map((r) => String(r.n)))].map(devLabel),
-    metric: uniq(each((t) => runMetricsFor(t).map((m) => m.label))),
+    metric: uniq(tasks.flatMap((t) => runMetricsFor(t).map((m) => m.label))),
   }
   rooms.set(index, room)
   return room
@@ -136,7 +136,7 @@ export function setupGroups(s: SummaryScenario): SetupGroup[] {
     said: shapeControlLabel(task),
     value: s.shape ?? '',
     options: shapeChoices(s.shapes, task).map((c) => ({ value: c.key, label: c.label })),
-    widest: s.room.scen,
+    widest: s.room.scen[task] ?? [],
   }
   const furiosa: SetupSelect = { key: 'rngd', label: FURIOSA, value: s.rngd ?? '', options: rngd.map((k) => ({ value: k, label: versionLabel(k, FURIOSA, rngd) })), widest: s.room.rngd }
   const gpu: SetupSelect = { ...hw, widest: s.room.hw }

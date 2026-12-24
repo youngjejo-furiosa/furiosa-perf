@@ -19,7 +19,7 @@ import { InlineNumber } from '../../blocks/inline-number'
 import { LabelledSelect } from '../../blocks/labelled-select'
 import { ModelPicker } from '../../blocks/model-picker'
 import { focusList, ModelSearch, ModelSearchRoom } from '../../blocks/model-search'
-import { PowerControl } from '../../blocks/power-control'
+import { PowerControl, PowerControlRoom } from '../../blocks/power-control'
 import { RankedBars } from '../../blocks/ranked-bars'
 import { EVERY_DIGIT } from '../../blocks/server-power-fields'
 import { SetupBand } from '../../blocks/setup-band'
@@ -37,6 +37,7 @@ import {
   perBatchBody,
   pickerRows,
   pickPatch,
+  POWER_ROOM,
   rankedBarRows,
   selectPatch,
   summaryControls,
@@ -49,7 +50,7 @@ import { readSummary, resolveSummary, type SummaryScenario } from '../../domain/
 import { pairRoom } from '../../domain/summary/sending'
 import { panelWords } from '../../domain/summary/words'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
-import { BandPage, MethodNote, OnePage, PageFailed, PageLoading, Panel, PanelCaption, useRowHold, useWide } from '../../shell'
+import { BandPage, MethodNote, MethodNoteRoom, OnePage, PageFailed, PageLoading, Panel, PanelCaption, useRowHold, useWide } from '../../shell'
 import './summary-page.css'
 
 export const TITLE = 'RNGD vs GPU'
@@ -123,7 +124,9 @@ export function SummaryView({
       centred
       end={
         // Nothing is compared with no RNGD platform at the shape: no method and no footer, only the line.
-        s.noResults ? undefined : (
+        s.noResults ? (
+          <MethodNoteRoom />
+        ) : (
           <MethodNote align="end">
             {words.method.map((line, i) => (
               <span key={i}>{joinUnits(line)}</span>
@@ -144,7 +147,7 @@ export function SummaryView({
         at={at}
         onValueChange={(v, typedAt) => onNumber('slo', v, typedAt)}
       />
-      {power && <PowerControl control={power} at={at} onPower={onPower} onRack={(kw, typedAt) => onNumber('rack', kw, typedAt)} />}
+      {power ? <PowerControl control={power} at={at} onPower={onPower} onRack={(kw, typedAt) => onNumber('rack', kw, typedAt)} /> : <PowerControlRoom widest={POWER_ROOM} />}
     </ViewBar>
   )
   // The search and the switch (layout plan, task 3), at one place in the page's tree whatever is under them, so typing
@@ -157,7 +160,8 @@ export function SummaryView({
       q={s.q}
       show={controls.show}
       view={ranking?.list}
-      order="Ranked by RNGD's multiple"
+      // Not said where no row shown has a multiple (Codex on layout task 4, L4); its line keeps its place.
+      order={ranking && !ranking.rows.some((r) => r.ratio !== null) ? '' : "Ranked by RNGD's multiple"}
       onSearch={(q) => {
         hold()
         onSearch(q)

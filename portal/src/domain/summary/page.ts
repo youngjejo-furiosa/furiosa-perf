@@ -19,7 +19,7 @@ import { showChoices } from '../show'
 import { taskName } from '../scenario'
 import { SLO_LABEL } from '../slo'
 import { family, hardwareLabel } from '../platforms'
-import { powerCard, powerControl, powerFigures, type PowerCard, type PowerControl } from '../server-power'
+import { kwText, powerCard, powerControl, powerFigures, type PowerCard, type PowerControl } from '../server-power'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { LoadedRun } from '../../data/types'
 import { batchBars, modelTiles, type BatchBars, type BatchGroup, type ModelTile } from './batches'
@@ -80,22 +80,19 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
 
 // Server power on the bar: "RNGD 3 kW, GPU 6.5 kW, rack 15 kW". The GPU is named on the band beside it, so the button
 // says "GPU"; its spoken name and its panel's field give the hardware's name, by the data's own word for it and not its
-// power family's (Codex on the plan, #17: an RTX 4090 takes the RTX PRO 6000's figure). One width, with the rack and with
-// the longest figure of any GPU.
+// power family's (Codex on the plan, #17: an RTX 4090 takes the RTX PRO 6000's figure). One width, for the rack and for any
+// ordinary figure a reader types, as wide as these are (Codex on layout task 4, U4), which the button keeps where it isn't
+// drawn (U1). Longer ones end in an ellipsis: any wider, and the bar takes a second row in a window of 1280 whose scroll
+// bar takes 15 px.
+export const POWER_ROOM = [['RNGD', 3.25], ['GPU', 10.25], ['rack', 13.5]].map(([name, kw]) => `${name} ${kwText(Number(kw))}`).join(', ')
 export function barPower(s: SummaryScenario, settings: RawSettings): PowerControl | undefined {
   const figures = powerFigures(settings)
   const own = family(s.gpuHardware ?? '')
   const named = (name: string) => ({ ...figures, server: figures.server.map((f) => (f.family === own ? { ...f, name } : f)) })
   const full = powerControl(s.powerFamilies, s.metric.uses.rack, named(hardwareLabel(s.gpuHardware ?? '')))
   if (!full) return undefined
-  const rooms = figures.server
-    .filter((f) => f.family !== 'rngd')
-    .map((f) => powerControl(['rngd', f.family], true, { ...figures, server: figures.server.map((x) => (x.family === f.family ? { ...x, name: 'GPU' } : x)) })?.widest ?? '')
-  return {
-    ...full,
-    face: powerControl(s.powerFamilies, s.metric.uses.rack, named('GPU'))?.face ?? '',
-    widest: rooms.sort((a, b) => b.length - a.length)[0] ?? full.widest,
-  }
+  const short = full.fields.map((f) => `${f.family === 'rngd' ? 'RNGD' : 'GPU'} ${kwText(f.kw)}`)
+  return { ...full, face: [...short, ...(full.rack === undefined ? [] : [`rack ${kwText(full.rack)}`])].join(', '), widest: POWER_ROOM }
 }
 
 // A select or the Task chips (D83): the key and the value every time, the default included, so a link says what was

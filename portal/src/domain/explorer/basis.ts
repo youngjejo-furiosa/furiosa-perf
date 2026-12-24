@@ -445,8 +445,9 @@ function facts(i: BasisInput): BasisPart[] {
 
 // The server power of each family drawn, in run order, each family once: "RNGD 3 kW, RTX PRO 6000 6.5 kW"; undefined
 // when no run drawn has one. A hardware of no known family with a power (kw_other) by its own name (Codex 16).
-// Numbers as JavaScript writes them, as Server power shows them (common.js:159).
-function powerList(i: BasisInput): string | undefined {
+// Numbers as JavaScript writes them, as Server power shows them (common.js:159). `parted`: what is between a name and its
+// figure; line 3 goes into the exports, which keep a space.
+function powerList(i: BasisInput, parted = ' '): string | undefined {
   const kw = new Map<string, number>()
   for (const r of i.runs) {
     const v = i.ctx.serverPower(r.hw)
@@ -454,7 +455,7 @@ function powerList(i: BasisInput): string | undefined {
     if (v === undefined) continue
     kw.set(f === 'other' ? hardwareLabel(r.hw) : FAMILY_NAME[f], v)
   }
-  return kw.size ? [...kw].map(([name, v]) => `${name} ${v} kW`).join(', ') : undefined
+  return kw.size ? [...kw].map(([name, v]) => `${name}${parted}${v} kW`).join(', ') : undefined
 }
 
 // "How this is calculated" on Explorer (feedback round 1 task 6, F14; question 10): the old page's folded description,
@@ -463,7 +464,7 @@ function powerList(i: BasisInput): string | undefined {
 // - the runs drawn, in chart order, each as the old list named it: hardware and count (and layout), backend and
 //   version, a changed server option, and on Image + text its image tokens: "RNGD ×4, furiosa-llm 2026.4.0, 280
 //   image tokens; RTX PRO 6000 ×2, vLLM 0.12.0.";
-// - where Y divides by the server power: "Per-device throughput scaled to 8-card server power: RNGD 3 kW, …" (as line
+// - where Y divides by the server power: "Per-device throughput scaled to 8-card server power, RNGD: 3 kW, …" (as line
 //   3 names the families, kw_other's hardware too; left out where no run drawn has a power);
 // - where Scale is on: the scaling sentence line 2 says (SCALED_SENTENCE);
 // - while the rack chart is on: the rack column's three sentences (rackNote).
@@ -479,8 +480,8 @@ export function methodLines(i: BasisInput): string[] {
       .join(ITEM_SEPARATOR)
   }
   if (i.runs.length) out.push(`${i.runs.map(name).join(NAME_SEPARATOR)}.`)
-  const kw = i.y.dependsOn.serverPower ? powerList(i) : undefined
-  if (kw) out.push(`Per-device throughput scaled to 8-card server power: ${kw}.`)
+  const kw = i.y.dependsOn.serverPower ? powerList(i, ': ') : undefined
+  if (kw) out.push(`Per-device throughput scaled to 8-card server power, ${kw}.`)
   if (i.ctx.scale === '8card' && i.y.dependsOn.deviceCount) out.push(SCALED_SENTENCE)
   if (i.rack) out.push(...rackNote(i.slo))
   return out

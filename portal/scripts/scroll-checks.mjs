@@ -1036,7 +1036,7 @@ await run(async () => {
         return el.textContent?.trim().slice(0, 30) || el.getAttribute('aria-label')
       })
       const start = await snap(page)
-      /** @type {{ at: string, doc: number, main: number, col: number | null, whole: boolean }[]} */
+      /** @type {{ at: string, inColumn: boolean, doc: number, main: number, col: number | null, whole: boolean }[]} */
       const steps = []
       const read = () =>
         page.evaluate(() => {
@@ -1149,8 +1149,16 @@ await run(async () => {
       }
       const docPeak = Math.max(...steps.map((x) => Math.abs(x.doc - start.doc)))
       const inColumn = steps.filter((x, i) => i < steps.length - 1)
-      verdict(`tab ${label}: Tab through the ${side} never moves the document`, docPeak <= 1, steps.map((x) => `${x.at} doc ${x.doc}`).join(' | '))
-      verdict(`tab ${label}: each focused control in the ${side} is whole inside its region, with its ring`, inColumn.every((x) => x.whole), inColumn.filter((x) => !x.whole).map((x) => x.at))
+      // The controls the settings hold, by what is drawn: each must have been a step, so a walk that visits none fails
+      // (Codex on task 4, C11).
+      const controls = await page.evaluate((side) => {
+        const box = side === 'band' ? document.querySelector('[data-setup]') : /** @type {any} */ (window).__regions().columnBox
+        return [...box.querySelectorAll('[role="combobox"]')].filter((e) => e.getClientRects().length > 0 && !e.closest('[aria-hidden="true"]')).map((e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 28))
+      }, side)
+      const expectedStops = side === 'band' ? ['Task', 'Shape (ISL / OSL)', 'furiosa-llm', 'GPU', 'vLLM', 'Devices'] : controls
+      const visited = controls.length > 0 && JSON.stringify(controls) === JSON.stringify(expectedStops) && expectedStops.every((c) => inColumn.some((x) => x.at === c)) && !steps.at(-1)?.inColumn
+      verdict(`tab ${label}: Tab through the ${side} never moves the document`, docPeak <= 1 && visited, visited ? steps.map((x) => `${x.at} doc ${x.doc}`).join(' | ') : { controls, expectedStops, visited: inColumn.map((x) => x.at) })
+      verdict(`tab ${label}: each focused control in the ${side} is whole inside its region, with its ring`, visited && inColumn.every((x) => x.whole), visited ? inColumn.filter((x) => !x.whole).map((x) => x.at) : { controls, expectedStops, visited: inColumn.map((x) => x.at) })
       // A region focused as a whole (the column's first stop, or the main area after the column, while each overflows)
       // shows its ring inside itself, whole in the window and clear of the bar (Codex #13): the kit's ring outside the
       // area would fall off the window's edge and under the bar.
