@@ -75,6 +75,7 @@ export const REASONS = {
   chart: 'D142, D149 (10): the per-batch chart draws the newest release first (the brand series, the older ones grey, the legend as the key), and the method note says the multiple is in each batch\'s label, where the old one said "above each batch" (portal-orch\'s call, 15 Dec; Releases task 9)',
   models: 'F17 (feedback round 1 task 8; the designer, 15 Dec): two questions, two controls: "Models" as chips (Featured, All) with a featured list, and "Show" (Top 10, Top 20, Top 50, All models) only while Models is All; the old page had one Show select whose "Featured models" sat among the counts. The values written are the old ones',
   step: 'F17 (feedback round 1 task 8): no step button under Featured, since "Show all 13 · 8 more" led from the hand-picked list to another list; where Featured hides every ranked row, the line keeps one button, "Show all models", writing show=all (Codex #14). Under Top N the step is as before',
+  tableA: 'Table A (layout plan task 6; the user, 24 Dec): a release\'s head is its version and "Sep 2026", its flags in one line above the table; no rule beside a worse step; a change is read against ±2% as written, to two decimals, where the old page read it unrounded; Total\'s range is written with "to"',
   line: 'F18 (feedback round 1 task 8; question 4): while Models is Featured the panel\'s description counts what Featured holds in rows, a model at each device count, "5 featured rows of 13 ranked." (Codex #16); the old page said nothing of it',
 }
 // Feedback round 1 task 8: the facts F17 and F18 add, and the two step facts they rename (the record's map lists each).
@@ -100,6 +101,7 @@ export const DIFFERENCES = [
   { id: 'F11 always open', reason: REASONS.open, decided: 'F11; the designer\'s answer to question 3, 15 Dec; feedback round 1 task 3 (the closed line\'s "kW" was D149 (11)\'s)' },
   { id: 'F17 Models and Show', reason: REASONS.models, decided: 'F17; question 5 (Show not drawn under Featured), taken by portal-orch; feedback round 1 task 8' },
   { id: 'F17 no step under Featured', reason: REASONS.step, decided: 'F17; plan review Codex #14 (the empty line keeps "Show all models"); feedback round 1 task 8' },
+  { id: 'Table A', reason: REASONS.tableA, decided: 'the user, 24 Dec; model-controls-build-plan.md, Table A' },
   { id: 'F18 the Featured line', reason: REASONS.line, decided: 'F18; question 4, taken by portal-orch; plan review Codex #16 (rows); feedback round 1 task 8' },
 ]
 
@@ -289,10 +291,20 @@ export const COVERAGE_FACTS = Object.values(FACT.coverage)
 export const BODY_COUNT = /** @type {const} */ ({ main: { table: 56, arrows: 5, 'per-batch': 23 }, six: { table: 14, arrows: 5, 'per-batch': 12 } })
 const OLD_PER_BATCH_PHRASE = 'the multiple above each batch is'
 const NEW_PER_BATCH_PHRASE = "the multiple in each batch's label is"
-// The band (D134) and how a step reads (D135), this comparator's own copy: the class from the old unrounded step,
-// held straight against the band's edges.
+// The band (D134) and how a step reads (D135), this comparator's own copy: the class from the old step as written, to two
+// decimals (24 Dec). Every metric the table draws is higher-is-better.
 const BAND = { low: 0.98, high: 1.02 }
-const classOf = (/** @type {number} */ k) => (k > BAND.high ? 'up' : k < BAND.low ? 'down' : 'inside')
+const classOf = (/** @type {number} */ step) => {
+  const k = Number(step.toFixed(2))
+  return k > BAND.high ? 'up' : k < BAND.low ? 'down' : 'inside'
+}
+/** Total's range as the new page writes it. @param {string} span */
+const rangeOf = (span) => span.replace(' → ', ' to ')
+/** A release's month as the new page writes it: "2026-07" is "Jul 2026". @param {string} month */
+const monthOf = (month) => {
+  const [year, m] = month.split('-')
+  return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]} ${year}`
+}
 const GLYPH = /** @type {Record<string, string>} */ ({ up: '▲', down: '▼', inside: '' })
 const WORD = /** @type {Record<string, string>} */ ({ up: 'better than', down: 'worse than', inside: 'about the same as' })
 // Where a per-batch metric reads a run with no batch both releases measured (run-metrics.ts' `read`, copied).
@@ -384,7 +396,7 @@ export function compareTable(old, now, fact) {
         value: [o.run ? [r12(o.v), !!o.ge] : null, bc ? [r12(bc.v), !!bc.ge] : null],
         text: [o.text ?? '—', dc?.value ?? null],
         step: [step ? [r12(step.value), step.previous] : null, bc?.step ? [r12(bc.step.k), bc.step.previous] : null],
-        drawn: [step ? { text: step.text, change: cls, glyph: GLYPH[cls ?? 'inside'], rule: cls === 'down' } : null, dc?.step ? { text: dc.step.text, change: dc.step.change, glyph: dc.step.glyph, rule: dc.regression } : null],
+        drawn: [step ? { text: step.text, change: cls, glyph: GLYPH[cls ?? 'inside'] } : null, dc?.step ? { text: dc.step.text, change: dc.step.change, glyph: dc.step.glyph } : null],
         said: [step ? `${step.text}, ${WORD[cls ?? 'inside']} ${name(step.previous)}` : null, dc?.step?.said ?? null],
       }
     })
@@ -394,7 +406,7 @@ export function compareTable(old, now, fact) {
       count: [r.nText, d.count ?? null],
       cells,
       total: [[r12(r.total.value), r.total.first, r.total.last], b.total ? [r12(b.total.k), b.total.first, b.total.last] : null],
-      totalDrawn: [{ change: tcls, glyph: GLYPH[tcls], text: r.total.text, span: r.total.span }, d.total ? { change: d.total.change, glyph: d.total.glyph, text: d.total.text, span: d.total.span } : null],
+      totalDrawn: [{ change: tcls, glyph: GLYPH[tcls], text: r.total.text, span: rangeOf(r.total.span) }, d.total ? { change: d.total.change, glyph: d.total.glyph, text: d.total.text, span: d.total.span } : null],
     }
   })
   /** @param {(r: any) => [unknown, unknown]} pick */
@@ -414,7 +426,7 @@ export function compareTable(old, now, fact) {
   const steps = cellPair('step')
   n.steps += steps[0].flat().filter(Boolean).length
   fact("the table: each step's unrounded multiple and the previous release it is taken against (12 significant digits)", ...steps)
-  fact("the table: each step as drawn: its text, its class from the old unrounded step against 0.98 and 1.02, its glyph and its rule", ...cellPair('drawn'))
+  fact("the table: each step as drawn: its text, its class from the old step as written against 0.98 and 1.02, and its glyph", ...cellPair('drawn'))
   fact("the table: each step's spoken words, naming the previous release that measured the row", ...cellPair('said'))
   fact('the table: Total, unrounded, with its first and last release (12 significant digits)', ...pair((r) => r.total))
   fact('the table: Total as drawn: its class, glyph, text and span', ...pair((r) => r.totalDrawn))
@@ -422,8 +434,14 @@ export function compareTable(old, now, fact) {
   const headOf = (/** @type {any} */ h, /** @type {string} */ name) => ({ seen: [name, h.month, ...(h.addedLabels?.length ? [h.addedLabels.join(' ')] : [])].join(' '), said: h.version })
   const oldHeads = heads.map((h) => headOf(h, h.text))
   n.heads += oldHeads.length
-  const unmarked = heads.map((h) => headOf(h, h.short))
-  fact('the table: the heads: name, month and flags added; said as the full release', oldHeads, dHeads.map((h) => ({ seen: h.seen, said: h.said })), JSON.stringify(unmarked) !== JSON.stringify(oldHeads) ? { to: unmarked, reason: REASONS.sortGlyph } : undefined)
+  const lined = heads.map((h) => ({ seen: `${h.short} ${monthOf(h.month)}`, said: h.version }))
+  fact('the table: the heads: name, month and flags added; said as the full release', oldHeads, dHeads.map((h) => ({ seen: h.seen, said: h.said })), { to: lined, reason: REASONS.tableA })
+  // The flags, out of the heads: one line, each flag with the releases that turned it on, in the releases' order.
+  /** @type {Map<string, string[]>} */
+  const flags = new Map()
+  for (const h of heads) for (const f of h.addedLabels ?? []) flags.set(f.replace(/^\+/, ''), [...(flags.get(f.replace(/^\+/, '')) ?? []), h.short])
+  const said = (/** @type {string[]} */ xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0])
+  fact('the table: the flags added, on one line', flags.size ? `Flags turned on: ${[...flags].map(([f, xs]) => `${f} in ${said(xs)}`).join(', ')}` : '', drawn?.flags ?? '')
   // The counts row (D137): each release's ▲ and ▼ over every row before Show, each step against its own previous
   // release, counted here from the old rows.
   const ranked = /** @type {any[]} */ (old.ranked ?? [])
@@ -461,7 +479,7 @@ export function compareArrows(old, now, fact) {
     return {
       said: [saidRow(r), d?.said ?? null],
       total: [[r12(r.total.value), r.total.first, r.total.last], b?.total ? [r12(b.total.k), b.total.first, b.total.last] : null],
-      totalDrawn: [{ change: tcls, glyph: GLYPH[tcls], text: r.total.text, span: r.total.span }, d?.total ? { change: d.total.change, glyph: d.total.glyph, text: d.total.text, span: d.total.span } : null],
+      totalDrawn: [{ change: tcls, glyph: GLYPH[tcls], text: r.total.text, span: rangeOf(r.total.span) }, d?.total ? { change: d.total.change, glyph: d.total.glyph, text: d.total.text, span: d.total.span } : null],
       ticks: [ticks, a ? a.ticks.map((/** @type {any} */ x) => [x.version, r12(x.k)]) : null],
     }
   })

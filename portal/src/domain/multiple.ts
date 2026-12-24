@@ -19,7 +19,12 @@ const MARK: Readonly<Record<Exclude<Bound, undefined>, string>> = { 'at-least': 
 // rounds away (common.js:332-335, summary.js:119-121). A bound only comes from the SLO metrics, where higher is better;
 // with "faster" or "slower" the mark would be written before the word's figure all the same, as the old page would.
 export function comparisonMultipleText(k: number, higher: boolean, bound?: Bound): string {
-  const mark = bound ? MARK[bound] : ''
-  if (higher || Math.abs(k - 1) < 0.005) return `${mark}${k.toFixed(2)}×`
-  return k >= 1 ? `${mark}${k.toFixed(2)}× faster` : `${mark}${(1 / k).toFixed(2)}× slower`
+  const { figure, word } = writtenMultiple(k, higher)
+  return `${bound ? MARK[bound] : ''}${figure}×${word ? ` ${word}` : ''}`
+}
+
+// The figure as written, and the word after it, if any. Releases reads its ±2% limit on this figure (releases/band.ts).
+export function writtenMultiple(k: number, higher: boolean): { figure: string; word: 'faster' | 'slower' | undefined } {
+  if (higher || Math.abs(k - 1) < 0.005) return { figure: k.toFixed(2), word: undefined }
+  return k >= 1 ? { figure: k.toFixed(2), word: 'faster' } : { figure: (1 / k).toFixed(2), word: 'slower' }
 }

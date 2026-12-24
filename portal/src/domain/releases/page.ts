@@ -98,6 +98,9 @@ export interface ReleasesFacts {
   controls: ReleasesControls
   words: ReleaseWords | undefined
   heads: readonly ReleaseHead[]
+  /** The first release to the last, and each flag with the releases that turned it on. */
+  span: string
+  flags: ReleaseGrid['flags']
   /** The order the rows follow, and the keys before and after Show and the search; null column where no column is sorted. */
   order: { sort: ReleaseSort; column: 'total' | null; before: readonly string[]; after: readonly string[] } | null
   /** Every row ranked, before Show and the search; null until the grid is worked out. */
@@ -105,7 +108,7 @@ export interface ReleasesFacts {
   /** The search and the line under it (model-list.ts); null until the grid is worked out. */
   list: ListFacts | null
   /** Over the rows listed, and over every row (`all`). */
-  counts: readonly { version: string; up: number; down: number; compared: number; all: { up: number; down: number; compared: number } }[]
+  counts: readonly { version: string; up: number; down: number; compared: number; tip: string; all: { up: number; down: number; compared: number } }[]
   /** The rows listed: per release the run, the unrounded value, its bound and text, and the step with the release it
    *  is against, its class, glyph, text and words; Total with its first and last release. */
   rows: readonly {
@@ -156,10 +159,12 @@ export function pageFacts(
     controls: releasesControls(s, settings),
     words: at.words,
     heads: grid?.heads ?? [],
+    span: grid?.span ?? '',
+    flags: grid?.flags ?? [],
     order: grid ? { sort: grid.order.sort, column: grid.order.column ?? null, before: grid.ranked.map((r) => r.key), after: grid.rows.map((r) => r.key) } : null,
     total: grid ? grid.ranked.length : null,
     list: grid ? listFacts(s.q, grid.list) : null,
-    counts: (grid?.counts ?? []).map(({ version, up, down, compared, all }) => ({ version, up, down, compared, all })),
+    counts: (grid?.counts ?? []).map(({ version, up, down, compared, tip, all }) => ({ version, up, down, compared, tip, all })),
     rows: (grid?.rows ?? []).map((r) => ({
       key: r.key,
       model: r.model,

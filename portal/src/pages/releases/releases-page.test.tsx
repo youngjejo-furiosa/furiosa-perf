@@ -104,14 +104,14 @@ describe('ReleasesView: the band, and one card', () => {
   })
   it('the caption\'s key and the method note: every ▲ and ▼ is drawn as its own glyph, ▲ up and ▼ down, the words around them plain (Releases task 10; the designer\'s rule of 21 Dec)', () => {
     // The glyph spans the cells use (ChangeGlyph), so the key takes the same colours as the marks it explains.
-    const glyphs = (h: string) => [...h.matchAll(/<span class="change-mark-glyph" data-glyph="(up|down)">([▲▼])<\/span>/g)].map((m) => `${m[1]} ${m[2]}`)
+    const glyphs = (h: string) => [...h.matchAll(/<span class="change-(up|down)"><span class="change-mark-glyph" data-glyph="\1">([▲▼])<\/span><\/span>/g)].map((m) => `${m[1]} ${m[2]}`)
     // Glyphs not inside a glyph span: what is left once the spans are taken out.
     const bare = (h: string) => (h.replace(/<span class="change-mark-glyph" data-glyph="(up|down)">[▲▼]<\/span>/g, '').match(/[▲▼]/g) ?? []).length
     expect(glyphs(caption(html))).toEqual(['up ▲', 'down ▼'])
     expect(bare(caption(html))).toBe(0)
     const note = /<div class="method-note-body"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
     expect(note).not.toBe('')
-    expect(glyphs(note)).toEqual(['up ▲', 'down ▼', 'up ▲', 'down ▼', 'up ▲', 'down ▼'])
+    expect(glyphs(note)).toEqual(['up ▲', 'down ▼', 'up ▲', 'down ▼'])
     expect(bare(note)).toBe(0)
     // The words read as before: the glyph spans change what is drawn, not what is said or compared.
     expect(captionLines(html)).toEqual(words.caption.map((l) => text(joinUnits(l))))

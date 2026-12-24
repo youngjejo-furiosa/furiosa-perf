@@ -115,9 +115,11 @@ function newDefault() {
   }
   const table = {
     heads: [
-      { version: '2026.2.0', seen: '2.0 2026-07', said: '2026.2.0' },
-      { version: '2026.4.0', seen: '4.0 2026-11 +npu-sampling', said: '2026.4.0' },
+      { version: '2026.2.0', seen: '2.0 Jul 2026', said: '2026.2.0' },
+      { version: '2026.4.0', seen: '4.0 Nov 2026', said: '2026.4.0' },
     ],
+    span: '2.0 to 4.0',
+    flags: 'Flags turned on: npu-sampling in 4.0',
     counts: ['', '1 0'],
     rows: [
       {
@@ -125,10 +127,10 @@ function newDefault() {
         said: 'm, RNGD ×4',
         count: '×4',
         cells: [
-          { version: '2026.2.0', value: '100', step: null, regression: false },
-          { version: '2026.4.0', value: '150', step: { change: 'up', glyph: '▲', text: '1.50×', said: '1.50×, better than 2.0' }, regression: false },
+          { version: '2026.2.0', value: '100', step: null, first: true },
+          { version: '2026.4.0', value: '150', step: { change: 'up', glyph: '▲', text: '1.50×', said: '1.50×, better than 2.0' }, first: false },
         ],
-        total: { change: 'up', glyph: '▲', text: '1.50×', said: '1.50×, better than 2.0', span: '2.0 → 4.0' },
+        total: { change: 'up', glyph: '▲', text: '1.50×', said: '1.50×, better than 2.0', span: '2.0 to 4.0' },
         releases: null,
       },
     ],
@@ -165,7 +167,7 @@ describe('compareReleasesPage', () => {
     const r = run(oldDefault(), newDefault())
     expect(unexpected(r)).toEqual([])
     expect(r.counted).toBeGreaterThan(30)
-    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'F11 always open', 'F17 Models and Show', 'F17 no step under Featured', 'F18 the Featured line'].sort())
+    expect(acceptedIds(r)).toEqual(['D149 (11) names', 'D149 (12) B2', 'D149 (13) sentences', 'D149 (4) view', 'F11 always open', 'F17 Models and Show', 'F17 no step under Featured', 'F18 the Featured line', 'Table A'].sort())
   })
   // Feedback round 1 task 8: the old page's way fails, and so does any other change to the three.
   for (const [name, change] of /** @type {[string, (n: any) => void][]} */ ([
@@ -356,10 +358,11 @@ describe('the body against the old page (Releases task 10)', () => {
     ['a cell filled by another run', "the table: each cell's run, by exact id (a dash where the row lacks the release)", (n) => { n.blob.rows[0].cells[1].run = 'r-4.0-first' }],
     ['a value off in its last digits', "the table: each cell's unrounded value and its bound flag (12 significant digits)", (n) => { n.blob.rows[0].cells[1].v = 150.0001 }],
     ['a step taken against the column before', "the table: each step's unrounded multiple and the previous release it is taken against (12 significant digits)", (n) => { n.blob.rows[0].cells[1].step.previous = '2026.3.0' }],
-    ['a step drawn inside the band (the band\'s edge moved)', 'the table: each step as drawn: its text, its class from the old unrounded step against 0.98 and 1.02, its glyph and its rule', (n) => { n.panel.result.table.rows[0].cells[1].step = { change: 'inside', glyph: '', text: '1.50×', said: '1.50×, about the same as 2.0' } }],
+    ['a step drawn inside the band (the band\'s edge moved)', 'the table: each step as drawn: its text, its class from the old step as written against 0.98 and 1.02, and its glyph', (n) => { n.panel.result.table.rows[0].cells[1].step = { change: 'inside', glyph: '', text: '1.50×', said: '1.50×, about the same as 2.0' } }],
     ['the spoken words naming another release', "the table: each step's spoken words, naming the previous release that measured the row", (n) => { n.panel.result.table.rows[0].cells[1].step.said = '1.50×, better than 3.0' }],
     ['Total against the column before the newest', 'the table: Total, unrounded, with its first and last release (12 significant digits)', (n) => { n.blob.rows[0].total = { k: 1.2, first: '2026.3.0', last: '2026.4.0' } }],
-    ['a head\'s flag missing', 'the table: the heads: name, month and flags added; said as the full release', (n) => { n.panel.result.table.heads[1].seen = '4.0 2026-11' }],
+    ['a flag missing from the line', 'the table: the flags added, on one line', (n) => { n.panel.result.table.flags = '' }],
+    ['a head as the old page drew it', 'the table: the heads: name, month and flags added; said as the full release', (n) => { n.panel.result.table.heads[1].seen = '4.0 2026-11 +npu-sampling' }],
     ['the counts made from the rows shown', "the table: each release's ▲ and ▼ counts, counted here from the old rows before Show", (n) => { n.panel.result.table.counts = ['', '0 0'] }],
     ['two rows swapped', 'the table: the rows before Show, in order (by key)', (n) => { n.blob.order.before = ['x|4', 'm|4'] }],
     ['a row said without its count', 'the table: each row header, said with its count', (n) => { n.panel.result.table.rows[0].said = 'm' }],

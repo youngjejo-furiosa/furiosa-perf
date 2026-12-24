@@ -10,11 +10,39 @@
 import { NumberField, type NumberFieldProps } from '@furiosa-ai/ui-kit/components'
 import { useRef } from 'react'
 
-// Text as the kit's field takes it, near enough to know the figure shown: "6.5 kW" and "1,000" are 6.5 and 1000.
-const figureOf = (text: string): number => {
-  const digits = text.replace(/[^\d.eE-]/g, '')
-  return digits === '' ? Number.NaN : Number(digits)
+// Text as the kit's field reads it: the language's own decimal and group marks ("6,5" in German, "1,000" in English), a lone
+// group mark not before three digits taken for a decimal one ("2,0" in English is 2), a unit dropped. NaN where it is no
+// figure. ui-kit-gap: NumberField doesn't say when what was typed is the figure shown, nor export its parser
+// (`createParser`); the tests hold this to the installed kit's.
+export function figureOf(text: string, locale?: string, options?: Intl.NumberFormatOptions): number {
+  const parts = new Intl.NumberFormat(locale, { ...options, useGrouping: true }).formatToParts(-11111.1)
+  const group = parts.find((p) => p.type === 'group')?.value
+  const decimal = parts.find((p) => p.type === 'decimal')?.value ?? '.'
+  const plain = (part: string) => {
+    const pieces = group ? part.split(group) : [part]
+    const lone = pieces.length === 2 && !/\s/.test(group as string) && !part.includes(decimal) && !/^\d{3}(?!\d)/.test(pieces[1] as string)
+    return pieces
+      .join(lone ? decimal : '')
+      .replace(/\s/g, '')
+      .replaceAll(decimal, '.')
+      .replace(/[^0-9.-]/g, '')
+  }
+  const raw = text.trim().replace(/\u2212/g, '-')
+  // An "e" between digits is an exponent; two of them, or anything but digits after one, is no figure.
+  const at = [...raw.matchAll(/\d[^\da-zA-Z]*[eE](?:[^\da-zA-Z]*[eE])*(?=[^\da-zA-Z]*\d)/g)].map((m) => m.index + 1)
+  if (at.length > 1) return Number.NaN
+  let figure = plain(raw)
+  if (at.length) {
+    const exponent = /^[eE]([+-]?)(\d+)(.*)$/s.exec(raw.slice(at[0]))
+    if (!exponent || /[0-9.-]/.test(plain(exponent[3] as string))) return Number.NaN
+    figure = `${plain(raw.slice(0, at[0]))}e${exponent[1] === '-' ? '-' : ''}${exponent[2]}`
+  }
+  return /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/.test(figure) && Number.isFinite(Number(figure)) ? Number(figure) : Number.NaN
 }
+
+// Whether what was typed is the figure shown, typed again: a figure given, which the kit doesn't report.
+export const typedAgain = (text: string, value: number | null, typedAt: string | undefined, locale?: string, options?: Intl.NumberFormatOptions): typedAt is string =>
+  typedAt !== undefined && value !== null && figureOf(text, locale, options) === value
 
 export interface TypedNumberFieldProps extends Omit<NumberFieldProps, 'onValueChange'> {
   // The address the field is drawn on (the store's, written out).
@@ -32,7 +60,7 @@ export function TypedNumberField({ at, value, onValueChange, onInput, onKeyDown,
   const typedAt = useRef<string | undefined>(undefined)
   const same = (input: HTMLInputElement) => {
     const typed = typedAt.current
-    if (typed === undefined || value === null || figureOf(input.value) !== value) return
+    if (!typedAgain(input.value, value, typed, props.locale, props.formatOptions)) return
     typedAt.current = undefined
     onValueChange(value, typed)
   }

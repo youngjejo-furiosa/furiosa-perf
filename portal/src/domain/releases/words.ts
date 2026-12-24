@@ -1,7 +1,7 @@
 // The Releases panel's words (slice 6 D144): the title, the caption's two lines, the lines of "How this is calculated",
 // the table's order in words and the empty line. The old texts word for word (releases.js:111-119, common.js:419-438),
 // with the shared task names, `dev` read as a number (D131), and the sentences each body adds after the old ones: the
-// band and the counts row for the table, what the marks are for the arrows, what a multiple compares for per-batch. Pure.
+// cell, the band and the counts row for the table, what the marks are for the arrows, what a multiple compares for per-batch. Pure.
 import { shapePhrase } from '../../data/shapes'
 import { taskName } from '../scenario'
 import { CHANGE_BAND } from './band'
@@ -26,6 +26,7 @@ export interface ReleaseWords {
 export const BOUNDS_COMPARED = 'A figure between two ≥ values compares the two lower bounds.'
 
 const percent = (band: number) => `±${Number((band * 100).toFixed(2))}%`
+const edges = (band: number) => `${(1 - band).toFixed(2)}× to ${(1 + band).toFixed(2)}×`
 
 export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined, perBatch: ReleasePerBatch | undefined): ReleaseWords {
   const m = s.metric
@@ -76,6 +77,8 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
           'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
           'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
           `The light strip is ${band} around 1×, a convention, not a measured noise level. ` +
+          // The class is read on the figure as written, the place on the multiple itself (arrows.ts).
+          `A row is muted by its Total as written, to two decimals, from ${edges(CHANGE_BAND)}, so a muted arrow may end just past the strip. ` +
           'Rows are ordered by Total, highest first.',
       ],
     }
@@ -84,11 +87,11 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
     ...base,
     caption: [one, ...(shown ? [`▲ better, ▼ worse than the previous release with a result for the model.${releases}`] : [])],
     method: [
-      `${how} Each cell is the value on that release; the small figure is the multiple over the previous release with a result for the model (${m.higher ? 'higher' : 'lower'} is better). ` +
-        `Total = first result → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).${bound}`,
-      `A figure within ${band} of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ` +
+      `${how} In each cell, the figure with × is the change over the previous release with a result for the model (${m.higher ? 'higher' : 'lower'} is better), and the smaller one is the value on that release. ` +
+        `A model's first release with a result has its value alone. Total = first result → latest. “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling).${bound}`,
+      `A change is read as written, to two decimals: within ${band} of 1× (${edges(CHANGE_BAND)}) it is muted; past that it is marked ▲ (better) or ▼ (worse) and coloured. ` +
         `The ${band.slice(1)} is a convention, not a measured noise level. ` +
-        '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over the rows shown.',
+        'The first row counts the ▲ and ▼ of each release over the rows shown.',
     ],
   }
 }

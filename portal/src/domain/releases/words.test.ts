@@ -31,8 +31,20 @@ describe('the sentences each body adds (D144)', () => {
         'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
         'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
         'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
+        'A row is muted by its Total as written, to two decimals, from 0.98× to 1.02×, so a muted arrow may end just past the strip. ' +
         'Rows are ordered by Total, highest first.',
     )
+  })
+  it('the table: the change leads and the value is the small one, the flags have a line of their own, the limit is read on the figure as written, and no sentence names what is no longer drawn (Table A)', () => {
+    const method = wordsOf(byName('default')).words.method
+    expect(method).toHaveLength(2)
+    expect(method[0]).toContain(' In each cell, the figure with × is the change over the previous release with a result for the model (higher is better), and the smaller one is the value on that release. ')
+    expect(method[0]).toContain(' “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling).')
+    expect(method[1]).toBe(
+      'A change is read as written, to two decimals: within ±2% of 1× (0.98× to 1.02×) it is muted; past that it is marked ▲ (better) or ▼ (worse) and coloured. ' +
+        'The 2% is a convention, not a measured noise level. The first row counts the ▲ and ▼ of each release over the rows shown.',
+    )
+    expect(method.join(' ')).not.toMatch(/small figure is the multiple|header marks|rule beside|Models better/)
   })
   it('per-batch: what each batch\'s multiple compares, and the figure on each row of the list, turned over where lower is better (Codex on the plan, #18)', () => {
     expect(wordsOf(byName('metric tps')).words.method[1]).toBe(
@@ -85,12 +97,12 @@ describe('no shape, and while run files load', () => {
     const words = releaseWords(s, undefined, undefined)
     expect(words.title).toBe((l.facts.words as { title: string }).title)
     expect(words.caption).toEqual([(l.facts.words as { caption: string }).caption])
-    // The old sentence but for "at or above" (Releases task 11, code review #5) and "with a result" (Codex on layout task 5).
-    const how = (l.facts.words as { how: string }).how
-      .replace('≥: still above ', '≥: still at or above ')
-      .replace('the previous release that measured the model (', 'the previous release with a result for the model (')
-      .replace('Total = first measured → latest.', 'Total = first result → latest.')
-    expect(words.method[0]).toBe(`${how} ${BOUNDS_COMPARED}`)
+    // The old page's own metric sentence and its "≥" one ("at or above": Releases task 11, code review #5); the sentences
+    // between are the table's (Table A; source.test.ts has them word for word).
+    const [metric, bound] = (l.facts.words as { how: string }).how.replace('≥: still above ', '≥: still at or above ').split(/ Each cell is .*?--enable-overlap-scheduling\)\./)
+    expect(metric).not.toBe('')
+    expect(words.method[0]?.startsWith(`${metric} In each cell, `)).toBe(true)
+    expect(words.method[0]?.endsWith(`${bound} ${BOUNDS_COMPARED}`)).toBe(true)
     expect(words.empty).toBeUndefined()
   })
 })
@@ -115,7 +127,8 @@ describe('the release a row starts at, or is read against, is one with a result'
     expect(words.method[0]).toContain(' Total = first result → latest.')
     const table = at(settings).words
     expect(table.caption[1]).toMatch(/^▲ better, ▼ worse than the previous release with a result for the model\. /)
-    expect(table.method[0]).toContain('the multiple over the previous release with a result for the model (higher is better). Total = first result → latest.')
+    expect(table.method[0]).toContain('the change over the previous release with a result for the model (higher is better), ')
+    expect(table.method[0]).toContain(' Total = first result → latest. ')
   })
   it('no sentence of any address says that a release measured the model', () => {
     for (const l of DRAWN) expect(JSON.stringify(wordsOf(l).words), l.name).not.toMatch(/release that measured|first measured/)

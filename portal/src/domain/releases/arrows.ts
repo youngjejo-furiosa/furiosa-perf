@@ -5,7 +5,7 @@
 // Codex #8). A row's marks are its values over its first measured release, oriented so above 1 is better; bounds play
 // no part, as for the steps (D133). Pure.
 import { comparisonMultipleText } from '../multiple'
-import { CHANGE_BAND, changeOf, type Change } from './band'
+import { CHANGE_BAND, type Change } from './band'
 import type { ReleaseGrid, ReleaseRow } from './grid'
 
 /** A release between the first and the newest: its multiple over the first, its place, and how it reads ("1.53×"). */
@@ -25,7 +25,10 @@ export interface ArrowRow {
   head: number
   /** Which way the head points: the way Total moved, none at exactly 1× (equal endpoints). */
   direction: 'right' | 'left' | 'none'
-  /** Total's class: the text colour past the band, muted inside it (D141). */
+  /**
+   * Total's own class (grid.ts): the text colour past the band, muted inside it (D141). It is read on the figure as written, and
+   * the place on the multiple itself, so a muted arrow's head may sit just past the strip.
+   */
   change: Change
   /** The releases between, oldest first. A tick may sit past the head, where a release dipped or rose and came back. */
   ticks: readonly ArrowTick[]
@@ -96,7 +99,7 @@ export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'ranked' | 'heads'>, 
       one: at(1),
       head: at(total),
       direction: total > 1 ? 'right' : total < 1 ? 'left' : 'none',
-      change: changeOf(total, band),
+      change: r.total.change,
       ticks: later.slice(0, -1),
       said: `Each release over ${name(r.measured[0] as string)}: ${later.map((m) => `${m.short} is ${m.text}`).join(', ')}.`,
     }

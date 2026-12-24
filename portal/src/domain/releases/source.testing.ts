@@ -185,7 +185,7 @@ export function sourceOf(set: SetName, settings: RawSettings): Expected {
             ? `${here.length} of ${[...rows.values()].filter((r) => watch.includes(r.model)).length} featured ${verb}`
             : `${here.length} of ${said(rows.size, 'row')} ${verb}`
   const countRows = (list: readonly Row[]) => versions.map((v) => {
-    const marks = list.flatMap((r) => (r.steps.has(v) ? [bandOf((r.steps.get(v) as { k: number }).k)] : []))
+    const marks = list.flatMap((r) => (r.steps.has(v) ? [bandOf((r.steps.get(v) as { k: number }).k, m.higher)] : []))
     return { version: v, up: marks.filter((x) => x === 'up').length, down: marks.filter((x) => x === 'down').length, compared: marks.length }
   })
   return { task, dev, shape, metric, m, slo, rackKw, kw, view, versions, name, heads, rows, dropped, values, listed: new Set(here.map((r) => r.key)), line, more, counts: countRows(here), countsAll: countRows([...rows.values()]), points }

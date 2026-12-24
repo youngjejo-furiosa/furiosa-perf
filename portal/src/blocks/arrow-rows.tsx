@@ -30,7 +30,7 @@ export const ARROW_HEAD = { right: '-8,-5 0,0 -8,5', left: '8,-5 0,0 8,5' } as c
 const HEAD_LENGTH = '8px'
 
 export interface ArrowRowsProps {
-  grid: Pick<ReleaseGrid, 'rows' | 'order'>
+  grid: Pick<ReleaseGrid, 'rows' | 'order' | 'span'>
   arrows: Arrows
   // The table's name (the panel's title), and its scroll box's while it is wider than the panel (a tab stop then).
   label: string
@@ -92,7 +92,7 @@ export function ArrowRows({ grid, arrows, label, scrollLabel }: ArrowRowsProps):
               </span>
               <span className="hidden-text">{AXIS_HEAD}</span>
             </TableHead>
-            <TotalHead sorted={grid.order.column === 'total'} />
+            <TotalHead sorted={grid.order.column === 'total'} span={grid.span} />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -108,7 +108,7 @@ export function ArrowRows({ grid, arrows, label, scrollLabel }: ArrowRowsProps):
                 </Tooltip>
                 <span className="hidden-text">{arrow.said}</span>
               </TableCell>
-              <TotalCell total={row.total} />
+              <TotalCell total={row.total} span={grid.span} />
             </TableRow>
           ))}
         </TableBody>

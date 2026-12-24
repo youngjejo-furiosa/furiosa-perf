@@ -37,12 +37,16 @@ export function multipleWords(k: number, higher: boolean, mark = ''): string {
   return k > 1 || k === 1 ? `${mark}${k.toFixed(2)}× faster` : `${mark}${(1 / k).toFixed(2)}× slower`
 }
 
-/** The ±2% band (D134): above 1.02 better, below 0.98 worse, the edges included inside. */
+/**
+ * The ±2% limit, on the figure as written (the user, 24 Dec): a figure of 0.98 to 1.02 is about the same; past that, better
+ * above and worse below, and "slower" is worse.
+ */
 export type Mark = 'up' | 'down' | 'inside'
-// Read at 12 significant digits, so a step equal to an edge in exact arithmetic is on it (Releases task 11, code review #2).
-export function bandOf(step: number): Mark {
-  const k = Number(step.toPrecision(12))
-  return k > 1.02 ? 'up' : k < 0.98 ? 'down' : 'inside'
+export function bandOf(step: number, higher: boolean): Mark {
+  const [figure, word] = multipleWords(step, higher).split('× ')
+  const cents = Math.round(Number.parseFloat(figure as string) * 100)
+  if (cents >= 98 && cents <= 102) return 'inside'
+  return word === 'slower' || cents < 98 ? 'down' : 'up'
 }
 export const GLYPH_OF: Readonly<Record<Mark, string>> = { up: '▲', down: '▼', inside: '' }
 export const SAID_OF: Readonly<Record<Mark, string>> = { up: 'better than', down: 'worse than', inside: 'about the same as' }

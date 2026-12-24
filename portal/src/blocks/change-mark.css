@@ -1,7 +1,29 @@
-/* ChangeMark (change-mark.tsx; slice 6 D135, D136). Tokens only, and no rule aims at a kit class.
- * ui-kit-gap: a change mark for a table cell (kit ask K60): the colour of a step by its class. Past the band, better or
- * worse, the multiple keeps the text colour; inside it, the whole mark is muted (and has no glyph). No fill: a worse
- * step's cell carries its own rule (change-grid.css). The mark places its spoken words against itself. */
+/* ChangeMark (change-mark.tsx; slice 6 D135, D136; Table A, 24 Dec). Tokens only, and no rule aims at a kit class. */
+
+/* The one place that sets the colours of better and worse, for both themes: the changes, the counts, Total's triangle,
+ * the arrows view's and the ▲ ▼ in words. Green is better and orange worse (the user, 24 Dec); no red, the brand's and
+ * RNGD's colour, and no blue.
+ * ui-kit-gap: a green and an orange for figures that read on the light card (kit ask K112). Dark has them in the kit's
+ * status marks. In light those are too pale for text, so two chart colours are on loan, 4.60 on the card and 4.27 on a
+ * hovered row (accepted, the user, 24 Dec). When the kit has the pair, these four lines are the change. */
+:root {
+  --change-better: var(--ui-color-success-mark);
+  --change-worse: var(--ui-color-danger-mark);
+}
+.light,
+[data-theme="light"] {
+  --change-better: var(--ui-color-chart-2-second);
+  --change-worse: var(--ui-color-chart-5-second);
+}
+.change-up {
+  color: var(--change-better);
+}
+.change-down {
+  color: var(--change-worse);
+}
+
+/* Past the band what isn't coloured is in the text colour; inside it the figure is muted, with no triangle. The mark places
+ * its spoken words against itself. */
 .change-mark {
   position: relative;
   color: var(--ui-color-foreground);
@@ -11,13 +33,30 @@
   color: var(--ui-color-foreground-muted);
 }
 
-/* The glyph alone takes a colour (Releases task 9b; the designer, 21 Dec: "the triangular arrows can have colors to
- * raise scannability"): the kit's status mark roles, its colours for a small solid shape that marks a state (the
- * StatusDot's), ▲ better in success and ▼ worse in danger, for every metric. In dark, danger's mark is the kit's orange
- * (orange-300), not the brand red the RNGD series are drawn in. */
+/* The triangle: one shape on the line of the text, whatever font is round it; its character stays in the text, out of
+ * sight. The space after it is a whole mono one, which is wide, so the figure is drawn a little closer. */
+.change-mark-glyph {
+  display: inline-block;
+  inline-size: 0.625em;
+  block-size: 0.5625em;
+  overflow: hidden;
+  text-indent: 2em;
+  white-space: nowrap;
+  background-color: currentColor;
+}
+.change-mark .change-mark-glyph,
+.change-grid-counts .change-mark-glyph {
+  margin-inline-end: -0.25em;
+}
 .change-mark-glyph[data-glyph="up"] {
-  color: var(--ui-color-success-mark);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 .change-mark-glyph[data-glyph="down"] {
-  color: var(--ui-color-danger-mark);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+@media (forced-colors: active) {
+  .change-mark-glyph {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
 }

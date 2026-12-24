@@ -9,8 +9,16 @@
   inline-size: 100%;
 }
 
-/* The track takes about half the row; the Model column keeps its 192 px least (change-grid.css). The cell places its
- * spoken words against itself. */
+/* The track takes about half the row; the Model column keeps at least 192 px, so a long name goes on under itself rather
+ * than crushing the column (D139). The cell places its spoken words against itself. */
+.arrow-rows .change-grid-model {
+  min-inline-size: var(--ui-space-48);
+}
+/* The axis labels stand close over the tracks they measure, on the heads' last line. */
+.arrow-rows-axis-head {
+  padding-block-end: var(--ui-space-2);
+  vertical-align: bottom;
+}
 .arrow-rows-track-cell {
   position: relative;
   inline-size: 50%;

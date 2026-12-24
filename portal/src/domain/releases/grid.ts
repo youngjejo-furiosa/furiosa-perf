@@ -15,8 +15,8 @@ import { cmpVer } from '../versions'
 import { changeOf, glyphOf, wordOf, type Change } from './band'
 import type { ReleaseSort, ReleasesScenario } from './state'
 
-// A multiple of one release over another, oriented so above 1 is better: unrounded, its class in the band, the glyph
-// that marks it (▲ better, ▼ worse, none inside, for every metric), its text ("1.13×", "1.12× faster") and what a screen
+// A multiple of one release over another, oriented so above 1 is better: unrounded, its class in the band (read on the
+// figure as written, band.ts), the glyph that marks it (▲ better, ▼ worse, none inside, for every metric), its text ("1.13×", "1.12× faster") and what a screen
 // reader says ("1.13×, better than 5.0b1"). Bounds play no part (D133).
 export interface Multiple {
   k: number
@@ -41,7 +41,7 @@ export interface ReleaseCell {
   /** None on the row's first measured release. */
   step?: ReleaseStep
 }
-/** Total: the last measured release over the first (D136), with "4.0 → 5.0b5" under it. */
+/** Total: the last measured release over the first (D136), and its range, "4.0 to 5.0b5". */
 export interface ReleaseTotal extends Multiple {
   first: string
   last: string
@@ -65,22 +65,38 @@ export interface ReleaseHead {
   short: string
   /** The month of the release's earliest valued run: "2026-07". */
   month: string
+  /** The same in words, "Jul 2026": under "5.0b0", "2026-07" read as more of the version. */
+  when: string
   /** The server flags the release turned on against the column before it: "+overlap" (releases.js:89-91). */
   added: readonly string[]
 }
-/** The counts row, "Models better ▲ / worse ▼ than the previous release" (D137; Releases task 9b): the steps of a release's column over the rows listed, the marks a reader can count (layout plan, task 3). */
+/** The counts row (D137): the steps of a release's column over the rows listed, the marks a reader can count (layout plan, task 3). */
 export interface ReleaseCount {
   version: string
   up: number
   down: number
   compared: number
-  /** "5.0b3: 7 better, 2 worse, of 12 compared"; empty where no step was compared. */
+  /**
+   * The tooltip: "Featured: 5 better, 0 worse. All 13 rows: 11 better, 1 worse."; one sentence where every row is listed; empty
+   * where no row has a step.
+   */
+  tip: string
+  /** The same after the release's name; "5.0b3: nothing compared" where no row has a step; empty for the first release. */
   said: string
   /** The same over every row ranked, whatever Show and the search hide. */
   all: { up: number; down: number; compared: number }
 }
+/** A server flag and the releases that turned it on: "npu-sampling", "5.0b0 and 5.0b5". */
+export interface ReleaseFlag {
+  flag: string
+  releases: string
+}
 export interface ReleaseGrid {
   heads: readonly ReleaseHead[]
+  /** The first release to the last, "4.0 to 5.0b5": the range of every Total that doesn't write its own. */
+  span: string
+  /** Each flag a head added, once, in the order first turned on. */
+  flags: readonly ReleaseFlag[]
   /** Every row with two or more measured releases, in order, before Show and the search. */
   ranked: readonly ReleaseRow[]
   /** The rows listed. */
@@ -116,6 +132,22 @@ export function lacking(s: Pick<ReleasesScenario, 'dev' | 'metric' | 'slo'>, who
   return `With these settings, no ${who} has a result on two or more releases${at.length ? ` at ${at.join(' and ')}` : ''}.`
 }
 
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+// "2026-07" as "Jul 2026"; a month it can't read as it is.
+function monthWords(month: string): string {
+  const [year, m] = month.split('-')
+  const word = MONTHS[Number(m) - 1]
+  return word ? `${word} ${year}` : month
+}
+
+const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+function flagsOf(heads: readonly ReleaseHead[]): ReleaseFlag[] {
+  const by = new Map<string, string[]>()
+  for (const h of heads) for (const f of h.added) by.set(f.slice(1), [...(by.get(f.slice(1)) ?? []), h.short])
+  return [...by].map(([flag, on]) => ({ flag, releases: listWords(on) }))
+}
+
 // Why nothing is ranked. With a rack too small for one server every value is zero, whatever was measured, so the line says
 // that and both figures (Codex on layout task 5); else what no model has.
 function unranked(s: ReleasesScenario): string {
@@ -125,7 +157,7 @@ function unranked(s: ReleasesScenario): string {
 }
 
 export function multipleOf(k: number, higher: boolean, against: string, name: (v: string) => string): Multiple {
-  const change = changeOf(k)
+  const change = changeOf(k, higher)
   const text = comparisonMultipleText(k, higher)
   return { k, change, glyph: glyphOf(change), text, said: `${text}, ${wordOf(change)} ${name(against)}` }
 }
@@ -149,7 +181,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
   const ctx = { slo: s.slo, rackKw: s.rackKw, power: s.power }
   const values = new Map<string, RunValue | null>()
   const sorted = (column: 'total' | undefined, words: string) => ({ sort: s.sort.applied, column, words })
-  const base = { heads: [], ranked: [], rows: [], list: { count: '', inAll: undefined, empty: 'none-ranked' as const }, dropped: [], counts: [], values }
+  const base = { heads: [], span: '', flags: [], ranked: [], rows: [], list: { count: '', inAll: undefined, empty: 'none-ranked' as const }, dropped: [], counts: [], values }
   if (shape === undefined) return { ...base, order: sorted(undefined, ''), empty: NO_RESULTS }
 
   // One row per model and count, one column per release (releases.js:42-55). A run with no value above zero leaves its
@@ -189,6 +221,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
   // Short names, unless the columns span two calendar years (D138).
   const years = new Set(vers.map((v) => /^(\d{4})\./.exec(v)?.[1]))
   const name = years.size > 1 ? (v: string) => v : shortRelease
+  const spanOf = (first: string, last: string) => `${name(first)} to ${name(last)}`
 
   // The newer release over the older, oriented so above 1 is better: on a per-batch metric the geometric mean over the
   // batches both measured, read at each batch's last OK record, else the two values (releases.js:58-61).
@@ -223,7 +256,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     }
     const first = measured[0] as string
     const last = measured[measured.length - 1] as string
-    const total = { ...multipleOf(better(row, first, last), M.higher, first, name), first, last, span: `${name(first)} → ${name(last)}` }
+    const total = { ...multipleOf(better(row, first, last), M.higher, first, name), first, last, span: spanOf(first, last) }
     ranked.push({ key, model: row.model, n: row.n, said: `${row.model}, RNGD ×${row.n}`, measured, cells, total, steps })
   }
 
@@ -245,7 +278,8 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
   const heads: ReleaseHead[] = vers.map((v, j) => {
     const before = j ? (flags.get(vers[j - 1] as string) ?? new Set<string>()) : new Set<string>()
     const added = [...(flags.get(v) ?? [])].sort().filter((f) => !before.has(f)).map((f) => `+${FLAG_LABEL[f] ?? f}`)
-    return { version: v, short: name(v), month: (dates.get(v) ?? '').slice(0, 7), added }
+    const month = (dates.get(v) ?? '').slice(0, 7)
+    return { version: v, short: name(v), month, when: monthWords(month), added }
   })
 
   // The counts row (D137): every step of each column over the rows listed, and over every row.
@@ -253,9 +287,13 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     const marks = list.map((r) => r.cells.get(v)?.step?.change).filter((c): c is Change => c !== undefined)
     return { up: marks.filter((c) => c === 'up').length, down: marks.filter((c) => c === 'down').length, compared: marks.length }
   }
-  const counts: ReleaseCount[] = vers.map((v) => {
-    const { up, down, compared } = marksIn(rows, v)
-    return { version: v, up, down, compared, said: compared ? `${name(v)}: ${up} better, ${down} worse, of ${compared} compared` : '', all: marksIn(rankedRows, v) }
+  const countWords = (who: string, n: { up: number; down: number; compared: number }) => `${who}: ${n.compared ? `${n.up} better, ${n.down} worse` : 'none compared'}.`
+  const counts: ReleaseCount[] = vers.map((v, i) => {
+    const listed = marksIn(rows, v)
+    const all = marksIn(rankedRows, v)
+    const every = countWords(rankedRows.length === 1 ? 'The one row' : `All ${rankedRows.length} rows`, all)
+    const tip = !all.compared ? '' : rows.length === rankedRows.length ? every : `${countWords(s.q ? 'Rows shown' : 'Featured', listed)} ${every}`
+    return { version: v, ...listed, tip, said: tip ? `${name(v)}. ${tip}` : i ? `${name(v)}: nothing compared` : '', all }
   })
 
   const words =
@@ -266,6 +304,8 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
         : 'Rows are ordered by Total, highest first.'
   return {
     heads,
+    span: latest === undefined ? '' : spanOf(vers[0] as string, latest),
+    flags: flagsOf(heads),
     ranked: rankedRows,
     rows,
     list,

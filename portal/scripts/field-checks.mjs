@@ -92,14 +92,15 @@ export async function typedChecks({ browser, base, name, ready, verdict, errors 
     await page.waitForTimeout(200)
   }
   /** A field reached, what is done in it, and what the address then holds of its key.
-   *  @param {{ query: string, label: string, key: string, power?: boolean, typed: 'as shown' | 'x' | null, leave: 'Enter' | 'Tab' | 'a click away' | 'Back' }} c */
+   *  @param {{ query: string, label: string, key: string, power?: boolean, typed: 'as shown' | 'x' | '2,0' | null, leave: 'Enter' | 'Tab' | 'a click away' | 'Back' | 'Back, then Enter' }} c */
   const one = async ({ query, label, key, power = false, typed, leave }) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     page.on('pageerror', (e) => errors.push(e.message))
     await page.goto(`${base}#${name}${query}`)
     await settle(page)
     const start = await page.evaluate(() => location.hash)
-    if (leave === 'Back') {
+    const back = leave.startsWith('Back')
+    if (back) {
       await page.evaluate(() => (location.hash += `${location.hash.includes('?') ? '&' : '?'}show=all`))
       await settle(page)
     }
@@ -111,11 +112,12 @@ export async function typedChecks({ browser, base, name, ready, verdict, errors 
       await page.keyboard.press('ControlOrMeta+a')
       await page.keyboard.type(typed === 'as shown' ? shown : typed)
     }
-    if (leave === 'Back') {
+    if (back) {
       await page.evaluate(() => history.back())
       await page.waitForFunction((x) => location.hash === x, start, { timeout: 5000 }).catch(() => {})
       await settle(page)
     }
+    if (leave === 'Back, then Enter') await field.press('Enter')
     if (leave === 'Enter' || leave === 'Tab') await page.keyboard.press(leave)
     await settle(page)
     // After Enter the field still has focus: leaving it later writes nothing more.
@@ -144,6 +146,8 @@ export async function typedChecks({ browser, base, name, ready, verdict, errors 
     for (const leave of /** @type {const} */ (['Enter', 'Tab', 'a click away'])) written.push(await one({ ...f, typed: 'as shown', leave }))
     not.push(await one({ ...f, typed: null, leave: 'Tab' }), await one({ ...f, typed: null, leave: 'a click away' }), await one({ ...f, typed: 'x', leave: 'Enter' }), await one({ ...f, typed: 'x', leave: 'a click away' }), await one({ ...f, typed: 'as shown', leave: 'Back' }))
   }
+  // "2,0" is 20 with a mark in it, the figure shown: typed before a Back, it is as old as the page it was typed on.
+  not.push(await one({ query: '', label: 'SLO', key: 'slo', typed: '2,0', leave: 'Back, then Enter' }))
   verdict(`typed ${said} a figure typed that equals the one shown is written, by Enter, Tab or a click away${name === 'summary' ? ', and a borrowed server power is then no longer called borrowed' : ''}`, written.every((x) => x.value === x.shown && !x.borrowed), written)
   verdict(`typed ${said} a field only passed through, left with no number in it, or left after a Back writes nothing`, not.every((x) => x.hash === x.start && x.value === null && x.borrowed === x.query.includes('4090')), not)
 

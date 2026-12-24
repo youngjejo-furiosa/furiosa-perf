@@ -104,7 +104,7 @@ export const KIT_SLOTS = {
   'select-value': ['scripts/explorer-export.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/parity.mjs'],
   separator: ['scripts/explorer-options.mjs'],
   spinner: ['scripts/data-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/releases-page.mjs'],
-  'table-container': ['scripts/browser-checks.mjs', 'scripts/explorer-pooling.mjs', 'scripts/pooling-shots.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-checks.mjs', 'src/pages/explorer/batches-panel.tsx'],
+  'table-container': ['scripts/browser-checks.mjs', 'scripts/change-grid-checks.mjs', 'scripts/explorer-pooling.mjs', 'scripts/pooling-shots.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-checks.mjs', 'src/blocks/fixed-columns.ts', 'src/pages/explorer/batches-panel.tsx'],
   toast: ['scripts/data-checks.mjs', 'scripts/data-parity.mjs', 'scripts/data-shots.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-parity.mjs', 'scripts/scroll-checks.mjs'],
   'toast-description': ['scripts/explorer-export.mjs'],
   'toast-title': ['scripts/data-checks.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-s4-shots.mjs'],

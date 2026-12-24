@@ -232,7 +232,7 @@ describe('rows and values (releases.js:44-55, D132)', () => {
       { id: 'b3', model: 'b', ver: '2026.4.0', v: 90 },
     ]))
     const a = grid.ranked.find((r) => r.key === 'a|4')
-    expect([a?.total.first, a?.total.last, a?.total.k, a?.total.span]).toEqual(['2026.2.0', '2026.3.0', 1.2, '2.0 → 3.0'])
+    expect([a?.total.first, a?.total.last, a?.total.k, a?.total.span]).toEqual(['2026.2.0', '2026.3.0', 1.2, '2.0 to 3.0'])
     expect(a?.cells.has('2026.4.0')).toBe(false)
   })
   it('a row measured on one release only is dropped', () => {
@@ -343,11 +343,18 @@ describe('the counts row (D137)', () => {
       { up: 1, down: 1, compared: 2 },
       { up: 0, down: 1, compared: 2 },
     ]
+    const every = `All ${grid.ranked.length} rows`
+    const tips = ['', `Featured: 1 better, 0 worse. ${every}: 1 better, 1 worse.`, `Featured: 0 better, 1 worse. ${every}: 0 better, 1 worse.`]
     expect(grid.counts).toEqual([
-      { version: '2026.2.0', up: 0, down: 0, compared: 0, said: '', all: all[0] },
-      { version: '2026.3.0', up: 1, down: 0, compared: 1, said: '3.0: 1 better, 0 worse, of 1 compared', all: all[1] },
-      { version: '2026.4.0', up: 0, down: 1, compared: 1, said: '4.0: 0 better, 1 worse, of 1 compared', all: all[2] },
+      { version: '2026.2.0', up: 0, down: 0, compared: 0, tip: '', said: '', all: all[0] },
+      { version: '2026.3.0', up: 1, down: 0, compared: 1, tip: tips[1], said: `3.0. ${tips[1]}`, all: all[1] },
+      { version: '2026.4.0', up: 0, down: 1, compared: 1, tip: tips[2], said: `4.0. ${tips[2]}`, all: all[2] },
     ])
+    // "All n rows" is every row ranked, not the rows compared on that release (Codex on the plan, #19).
+    expect(grid.ranked.length).toBeGreaterThan(all[1]?.compared as number)
+    // Under All, the one sentence; a search says what it shows, and "none compared" where it shows no step.
+    expect(gridOn(s, { show: 'all' }).grid.counts.map((c) => c.tip)).toEqual(['', `${every}: 1 better, 1 worse.`, `${every}: 0 better, 1 worse.`])
+    expect(draw(s, { show: 'all', q: 'C' }, made(true)).grid.counts.map((c) => c.tip)).toEqual(['', `Rows shown: 0 better, 1 worse. ${every}: 1 better, 1 worse.`, `Rows shown: none compared. ${every}: 0 better, 1 worse.`])
     // Under All the two are the same; a search counts what it finds.
     expect(gridOn(s, { show: 'all' }).grid.counts.map(({ up, down, compared }) => ({ up, down, compared }))).toEqual(all)
     const c = draw(s, { show: 'all', q: 'C' }, made(true)).grid
@@ -377,7 +384,7 @@ describe('lower is better (D135; plan review Codex #3): ▲ is better and ▼ wo
     expect(step('rises|4')?.k).toBeCloseTo(10 / 12, 12)
   })
   it('Total likewise, and the order puts the better first', () => {
-    expect(total('falls|4')).toMatchObject({ change: 'up', glyph: '▲', text: '1.20× faster', span: '2.0 → 3.0' })
+    expect(total('falls|4')).toMatchObject({ change: 'up', glyph: '▲', text: '1.20× faster', span: '2.0 to 3.0' })
     expect(total('rises|4')).toMatchObject({ change: 'down', glyph: '▼', text: '1.20× slower' })
     expect(grid.ranked.map((r) => r.model)).toEqual(['falls', 'rises'])
   })
@@ -403,6 +410,41 @@ describe('text, bounds and the said words (D135, D136)', () => {
   })
 })
 
+describe('Table A: the class is read on the figure as written; the range and the flags are said once', () => {
+  it('245 to 250 and 214 to 218 both read 1.02×, muted, up and down; 1.03× is better and 0.97× worse; the order still follows the unrounded multiple', () => {
+    const pair = (model: string, a: number, b: number): Cell[] => [{ id: `${model}1`, model, ver: '2026.2.0', v: a }, { id: `${model}2`, model, ver: '2026.3.0', v: b }]
+    const s = siteOf([...pair('d', 214, 218), ...pair('c', 245, 250), ...pair('b', 218, 214), ...pair('a', 250, 245), ...pair('e', 100, 103), ...pair('f', 100, 97)])
+    const { grid } = draw(s, { show: 'all' }, made(true))
+    const read = (m: string) => {
+      const r = grid.ranked.find((x) => x.model === m)
+      const step = r?.cells.get('2026.3.0')?.step
+      return [step?.text, step?.change, r?.total.change]
+    }
+    expect(['c', 'd', 'a', 'b', 'e', 'f'].map(read)).toEqual([['1.02×', 'inside', 'inside'], ['1.02×', 'inside', 'inside'], ['0.98×', 'inside', 'inside'], ['0.98×', 'inside', 'inside'], ['1.03×', 'up', 'up'], ['0.97×', 'down', 'down']])
+    expect([grid.counts[1]?.up, grid.counts[1]?.down, grid.counts[1]?.compared]).toEqual([1, 1, 6])
+    expect(grid.ranked.map((r) => r.model)).toEqual(['e', 'c', 'd', 'b', 'a', 'f'])
+  })
+  it('the common range is the first release to the last; a row\'s own differs where it starts later or ends sooner', () => {
+    const s = siteOf([
+      { id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }, { id: 'a3', model: 'a', ver: '2026.4.0', v: 110 },
+      { id: 'b2', model: 'b', ver: '2026.3.0', v: 100 }, { id: 'b3', model: 'b', ver: '2026.4.0', v: 105 },
+    ])
+    const { grid } = draw(s, { show: 'all' }, made(true))
+    expect(grid.span).toBe('2.0 to 4.0')
+    expect(grid.ranked.map((r) => [r.model, r.total.span])).toEqual([['a', '2.0 to 4.0'], ['b', '3.0 to 4.0']])
+  })
+  it('the flags: each once, in the order first turned on, with every release that turned it on; the months in words', () => {
+    const cell = (ver: string, v: number, flags: string[], date: string): Cell => ({ id: ver, model: 'a', ver, v, extra: { flags, date } })
+    const on = ['enable-overlap-scheduling']
+    const both = [...on, 'experimental-enable-npu-sampling']
+    const s = siteOf([cell('2026.2.0', 1, on, '2026-09-03'), cell('2026.3.0', 2, both, '2026-10-03'), cell('2026.4.0', 3, on, '2026-11-03'), cell('2026.5.0', 4, both, '2026-12-03')])
+    const { grid } = draw(s, { show: 'all' }, made(true))
+    expect(grid.flags).toEqual([{ flag: 'overlap', releases: '2.0' }, { flag: 'npu-sampling', releases: '3.0 and 5.0' }])
+    expect(grid.heads.map((h) => h.when)).toEqual(['Sep 2026', 'Oct 2026', 'Nov 2026', 'Dec 2026'])
+    expect(draw(siteOf([cell('2026.2.0', 1, [], '2026-09-03'), cell('2026.3.0', 2, [], '2026-10-03')]), { show: 'all' }, made(true)).grid.flags).toEqual([])
+  })
+})
+
 describe('heads (D138) and the order\'s description (Codex #17)', () => {
   const s = siteOf([
     { id: 'a1', model: 'a', ver: '2026.4.0', v: 100, extra: { date: '2026-11-03T03:00:00+00:00' } },
@@ -420,7 +462,7 @@ describe('heads (D138) and the order\'s description (Codex #17)', () => {
     // D149 (6): the old heads read "4.0" and "1.0".
     const { grid } = gridOn(y, {}, made(true), { heads: true })
     expect(grid.heads.map((h) => h.short)).toEqual(['2026.4.0', '2027.1.0'])
-    expect(grid.ranked[0]?.total.span).toBe('2026.4.0 → 2027.1.0')
+    expect(grid.ranked[0]?.total.span).toBe('2026.4.0 to 2027.1.0')
     expect(grid.ranked[0]?.cells.get('2027.1.0')?.step?.said).toBe('1.20×, better than 2026.4.0')
   })
   it('the column the order follows: Total under Total; none under Latest release (its values are not in order) or Biggest change; the words say the key', () => {

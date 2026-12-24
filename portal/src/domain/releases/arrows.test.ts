@@ -4,6 +4,8 @@
 // the old page's values as task 1's reader captured them), in the old page's order, never from what arrowRows gives the
 // renderer (Codex #9).
 import { describe, expect, it } from 'vitest'
+import { comparisonMultipleText } from '../multiple'
+import { changeOf, glyphOf } from './band'
 import { arrowPairs, arrowRows, trackPlace, type Arrows } from './arrows'
 import { oraclePlaces, type OraclePlaces, type OracleRow } from './arrow-oracle.testing'
 import type { ReleaseCell, ReleaseHead, ReleaseRow } from './grid'
@@ -28,10 +30,10 @@ function rowOf(key: string, values: readonly [string, number][], higher = true):
     said: `${key}, RNGD ×4`,
     measured: values.map(([v]) => v),
     cells,
-    total: { k, change: 'inside', glyph: '', text: `${k.toFixed(2)}×`, said: '', first: first[0], last: last[0], span: `${short(first[0])} → ${short(last[0])}` },
+    total: { k, change: changeOf(k, higher), glyph: glyphOf(changeOf(k, higher)), text: comparisonMultipleText(k, higher), said: '', first: first[0], last: last[0], span: `${short(first[0])} to ${short(last[0])}` },
   }
 }
-const headsOf = (versions: readonly string[]): ReleaseHead[] => versions.map((v) => ({ version: v, short: short(v), month: '', added: [] }))
+const headsOf = (versions: readonly string[]): ReleaseHead[] => versions.map((v) => ({ version: v, short: short(v), month: '', when: '', added: [] }))
 const V = ['2026.2.0', '2026.3.0', '2026.4.0', '2026.5.0']
 const draw = (rows: ReleaseRow[], higher = true): Arrows => arrowRows({ rows, ranked: rows, heads: headsOf(V) }, higher)
 
@@ -120,6 +122,14 @@ describe('a row (D141): the dot at 1×, the head at Total, a tick per release be
     ])
     expect(a.rows.map((r) => r.change)).toEqual(['inside', 'up', 'down'])
   })
+  it('the class is the row\'s own Total\'s, read on the figure as written: 1.0204× reads 1.02×, muted, though its head is just past the strip', () => {
+    const a = draw([rowOf('edge|4', [['2026.2.0', 245], ['2026.3.0', 250]]), rowOf('past|4', [['2026.2.0', 100], ['2026.3.0', 103]])])
+    expect(a.rows.map((r) => r.change)).toEqual(['inside', 'up'])
+    expect(a.rows[0]?.head).toBeGreaterThan(a.axis.band.to)
+    const slower = draw([rowOf('slow|4', [['2026.2.0', 100], ['2026.3.0', 102.4]], false)], false)
+    expect(slower.rows[0]?.change).toBe('inside')
+    expect(slower.rows[0]?.head).toBeLessThan(slower.axis.band.from)
+  })
   it('the rows keep the order given (the grid\'s, by Total in this view; Codex #8)', () => {
     const rows = [rowOf('b|4', [['2026.2.0', 100], ['2026.3.0', 90]]), rowOf('a|4', [['2026.2.0', 100], ['2026.3.0', 200]])]
     expect(draw(rows).rows.map((r) => r.key)).toEqual(['b|4', 'a|4'])
@@ -159,7 +169,7 @@ describe('the releases between, as text (Codex #18): a description per row, ever
   })
   it('names follow the heads: in full where the columns span two years', () => {
     const rows = [rowOf('y|4', [['2026.4.0', 100], ['2027.1.0', 120]])]
-    const a = arrowRows({ rows, ranked: rows, heads: [{ version: '2026.4.0', short: '2026.4.0', month: '', added: [] }, { version: '2027.1.0', short: '2027.1.0', month: '', added: [] }] }, true)
+    const a = arrowRows({ rows, ranked: rows, heads: [{ version: '2026.4.0', short: '2026.4.0', month: '', when: '', added: [] }, { version: '2027.1.0', short: '2027.1.0', month: '', when: '', added: [] }] }, true)
     expect(a.rows[0]?.said).toBe('Each release over 2026.4.0: 2027.1.0 is 1.20×.')
   })
 })

@@ -86,7 +86,8 @@ describe('ArrowRows: the heads (D141)', () => {
   const head = cellsOf(rowsOf(html)[0]?.inner ?? '')
   it('Model, RNGD, the track and Total; Total marked sorted, descending (the arrows are ranked by it)', () => {
     expect(head.map((c) => c.tag)).toEqual(['th', 'th', 'th', 'th'])
-    expect([text(head[0]?.inner ?? ''), text(head[1]?.inner ?? ''), text(head[3]?.inner ?? '')]).toEqual(['Model', 'RNGD', 'Total'])
+    expect([text(head[0]?.inner ?? ''), text(head[1]?.inner ?? ''), text(head[3]?.inner ?? '')]).toEqual(['Model', 'RNGD', `Total ${v.grid.span}`])
+    expect(v.grid.span).toBe('2.0 to 5.0')
     expect(head[3]?.attrs).toContain('aria-sort="descending"')
     expect(head.filter((c) => c.attrs.includes('aria-sort'))).toHaveLength(1)
   })
@@ -122,14 +123,15 @@ describe('ArrowRows: a row, joined to its arrow by key (Codex #14)', () => {
       expect(said(th?.inner ?? '')).toBe(`${r.model}, RNGD ×4`)
     }
   })
-  it('the count, then the track, then Total as the table draws it (the row figure, the span under it)', () => {
+  it('the count, then the track, then Total as the table draws it: its triangle alone coloured, its own range under it where it differs from the head\'s', () => {
     for (const [i, r] of v.grid.rows.entries()) {
       const cells = cellsOf(body[i]?.inner ?? '')
       expect(text(cells[1]?.inner ?? '')).toBe('×4')
       expect(cells[2]?.attrs).toContain(' arrow-rows-track-cell"')
       const total = cells[3]?.inner ?? ''
-      expect(total).toContain(`<span class="change-mark row-figure" data-change="${r.total.change}">`)
-      expect(said(total)).toBe(`${r.total.said} ${r.total.span}`)
+      expect(total).toContain(`<span class="change-mark change-grid-lead" data-change="${r.total.change}">`)
+      expect(total).not.toMatch(/aria-hidden="true" class="change-(up|down)"/)
+      expect(said(total)).toBe(r.total.span === v.grid.span ? r.total.said : `${r.total.said} ${r.total.span}`)
     }
   })
 })

@@ -17,6 +17,7 @@ import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '.
 import { ArrowRows } from '../../blocks/arrow-rows'
 import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ChangeGrid } from '../../blocks/change-grid'
+import type { TablePlace } from '../../blocks/fixed-columns'
 import { withGlyphs } from '../../blocks/change-mark'
 import { InlineNumber } from '../../blocks/inline-number'
 import { LabelledSelect } from '../../blocks/labelled-select'
@@ -82,6 +83,8 @@ export function ReleasesView({
   at = '',
 }: ReleasesViewProps): React.JSX.Element {
   const panel = useRef<HTMLDivElement>(null)
+  // Where the reader left the table's releases, kept while a search, a metric or loading takes the table away.
+  const place = useRef<TablePlace>({ left: undefined })
   // A narrow page scrolls, so its chart keeps its own height.
   const wide = useWide()
   const s = state.state === 'ready' ? state.value : undefined
@@ -211,7 +214,7 @@ export function ReleasesView({
     </>
   ) : (
     <div data-releases-result={body}>
-      {arrows ? <ArrowRows grid={grid} arrows={arrows} label={words.title} scrollLabel={ARROWS_SCROLL} /> : <ChangeGrid grid={grid} label={words.title} scrollLabel={TABLE_SCROLL} />}
+      {arrows ? <ArrowRows grid={grid} arrows={arrows} label={words.title} scrollLabel={ARROWS_SCROLL} /> : <ChangeGrid grid={grid} room={s.room} place={place} label={words.title} scrollLabel={TABLE_SCROLL} />}
       {foot}
     </div>
   )

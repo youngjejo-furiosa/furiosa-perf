@@ -202,7 +202,8 @@ describe('the facts blob holds what the domain worked out, as plain data', () =>
       expect(facts.order).toEqual({ sort: grid.order.sort, column: grid.order.column ?? null, before: grid.ranked.map((r) => r.key), after: grid.rows.map((r) => r.key) })
       expect(facts.total).toBe(grid.ranked.length)
       expect(facts.list).toEqual({ q: '', count: grid.list.count, inAll: grid.list.inAll ?? null, empty: grid.list.empty ?? null })
-      expect(facts.counts).toEqual(grid.counts.map(({ version, up, down, compared, all }) => ({ version, up, down, compared, all })))
+      expect(facts.counts).toEqual(grid.counts.map(({ version, up, down, compared, tip, all }) => ({ version, up, down, compared, tip, all })))
+      expect([facts.span, facts.flags]).toEqual([grid.span, grid.flags])
       expect(facts.heads).toEqual(grid.heads)
       // Per row shown: key, model, count; per release the run, the unrounded value, its bound, the step with the release
       // it is against and its class; Total with first and last.

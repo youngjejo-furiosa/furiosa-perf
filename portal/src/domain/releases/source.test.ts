@@ -30,17 +30,18 @@ const TASK_NAME: Readonly<Record<string, string>> = { text: 'Text', 'image-text'
 const BATCH_AXIS = 'Batch (concurrency)'
 // The notes' fixed sentences (D144; Releases tasks 7-9).
 const TABLE_HOW = (higher: boolean) =>
-  ` Each cell is the value on that release; the small figure is the multiple over the previous release with a result for the model (${higher ? 'higher' : 'lower'} is better). ` +
-  'Total = first result → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).'
+  ` In each cell, the figure with × is the change over the previous release with a result for the model (${higher ? 'higher' : 'lower'} is better), and the smaller one is the value on that release. ` +
+  "A model's first release with a result has its value alone. Total = first result → latest. “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling)."
 const TABLE_KEY =
-  'A figure within ±2% of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ' +
+  'A change is read as written, to two decimals: within ±2% of 1× (0.98× to 1.02×) it is muted; past that it is marked ▲ (better) or ▼ (worse) and coloured. ' +
   'The 2% is a convention, not a measured noise level. ' +
-  '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over the rows shown.'
+  'The first row counts the ▲ and ▼ of each release over the rows shown.'
 const ARROWS_KEY =
   'Each arrow runs from a dot at 1×, the model\'s first release with a result, to its head at Total, its last over its first; ' +
   'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
   'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
   'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
+  'A row is muted by its Total as written, to two decimals, from 0.98× to 1.02×, so a muted arrow may end just past the strip. ' +
   'Rows are ordered by Total, highest first.'
 // A multiple above 1× is better, so for a metric where lower is better it is turned over.
 const OVER = (higher: boolean) => (higher ? 'newest release over its oldest' : 'oldest release over its newest')
@@ -50,6 +51,15 @@ const PER_BATCH_ROWS = (higher: boolean, at: string) =>
 // "at or above" (Releases task 11, code review #5): a users metric is a bound when its largest batch meets the SLO exactly
 // (rack.ts usersAtSlo), where the old words said "still above".
 const boundWords = (slo: number) => ` ≥: still at or above ${slo} tok/s per user at the largest batch measured. A figure between two ≥ values compares the two lower bounds.`
+// A count's tooltip: over the rows listed, then over every row; the second alone where every row is listed (Table A).
+const countWords = (c: Case, listed: { version: string; up: number; down: number; compared: number }, every: { up: number; down: number; compared: number }): [string, string] => {
+  const { rows, versions, name, listed: keys } = c.x
+  if (!every.compared) return ['', versions.indexOf(listed.version) === 0 ? '' : `${name(listed.version)}: nothing compared`]
+  const line = (who: string, n: { up: number; down: number; compared: number }) => `${who}: ${n.compared ? `${n.up} better, ${n.down} worse` : 'none compared'}.`
+  const all = line(rows.size === 1 ? 'The one row' : `All ${rows.size} rows`, every)
+  const tip = keys.size === rows.size ? all : `${line(Object.hasOwn(c.settings, 'q') && c.settings.q ? 'Rows shown' : 'Featured', listed)} ${all}`
+  return [tip, `${name(listed.version)}. ${tip}`]
+}
 // The arrows' axis: 1× and the largest round multiple within reach each way (1.1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100…),
 // written with two decimals above 1× and two figures below; the reach is at least 1/0.9.
 const ROUND = [1.1, 1.25, 1.5, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000]
@@ -170,11 +180,11 @@ describe('Releases against the source data: every reference address of both sets
           const g = got?.cells.get(v)?.step
           near(`${want.key} ${v}: step`, g?.k, step.k)
           same(`${want.key} ${v}: taken against`, g?.previous, step.previous)
-          const mark = bandOf(step.k)
+          const mark = bandOf(step.k, higher)
           same(`${want.key} ${v}: written, class and glyph`, [g?.text, g?.change, g?.glyph], [multipleWords(step.k, higher), mark, GLYPH_OF[mark]])
         }
         near(`${want.key}: Total`, got?.total.k, want.total.k)
-        const mark = bandOf(want.total.k)
+        const mark = bandOf(want.total.k, higher)
         same(`${want.key}: Total's first and last release, written, class and glyph`, [got?.total.first, got?.total.last, got?.total.text, got?.total.change, got?.total.glyph], [
           want.total.first,
           want.total.last,
@@ -193,15 +203,16 @@ describe('Releases against the source data: every reference address of both sets
       for (const want of c.x.rows.values()) {
         const got = rowOf(c, want.key)
         same(`${want.key}: said`, got?.said, `${want.model}, RNGD ×${want.n}`)
-        for (const [v, step] of want.steps) same(`${want.key} ${v}: the step said`, got?.cells.get(v)?.step?.said, `${multipleWords(step.k, m.higher)}, ${SAID_OF[bandOf(step.k)]} ${name(step.previous)}`)
+        for (const [v, step] of want.steps) same(`${want.key} ${v}: the step said`, got?.cells.get(v)?.step?.said, `${multipleWords(step.k, m.higher)}, ${SAID_OF[bandOf(step.k, m.higher)]} ${name(step.previous)}`)
         same(`${want.key}: Total said and its span`, [got?.total.said, got?.total.span], [
-          `${multipleWords(want.total.k, m.higher)}, ${SAID_OF[bandOf(want.total.k)]} ${name(want.total.first)}`,
-          `${name(want.total.first)} → ${name(want.total.last)}`,
+          `${multipleWords(want.total.k, m.higher)}, ${SAID_OF[bandOf(want.total.k, m.higher)]} ${name(want.total.first)}`,
+          `${name(want.total.first)} to ${name(want.total.last)}`,
         ])
       }
       for (const want of c.x.counts) {
         const got = c.grid.counts.find((x) => x.version === want.version)
-        same(`${want.version}: the count said`, got?.said, want.compared ? `${name(want.version)}: ${want.up} better, ${want.down} worse, of ${want.compared} compared` : '')
+        const every = c.x.countsAll.find((x) => x.version === want.version) as typeof want
+        same(`${want.version}: the count's tooltip, and it said with its release`, [got?.tip, got?.said], countWords(c, want, every))
       }
     })
     expect(found).toEqual([])
@@ -332,7 +343,7 @@ describe('Releases against the source data: every reference address of both sets
       for (const t of body?.rows ?? []) {
         const row = x.rows.get(t.id) as Row
         const figure = multipleWords(row.total.k, x.m.higher)
-        same(`${t.id}: model, count, figure and spoken name`, [t.model, t.count, t.figure.shown, t.figure.dimmed, t.said], [row.model, `×${row.n}`, figure, bandOf(row.total.k) === 'inside', `${row.model}, RNGD ×${row.n}: ${figure}`])
+        same(`${t.id}: model, count, figure and spoken name`, [t.model, t.count, t.figure.shown, t.figure.dimmed, t.said], [row.model, `×${row.n}`, figure, bandOf(row.total.k, x.m.higher) === 'inside', `${row.model}, RNGD ×${row.n}: ${figure}`])
         near(`${t.id}: Total`, t.total, row.total.k)
       }
       const pick = pickOf(c) as string
@@ -400,7 +411,7 @@ describe('the source-data checks cover the cases', () => {
     expect(ARROW_CASES.length).toBeGreaterThan(40)
   })
   it('steps of all three classes; a step against a release that is not the column before; a Total whose first release is not the oldest column', () => {
-    for (const mark of ['up', 'down', 'inside']) expect(steps.some((x) => bandOf(x.s.k) === mark), mark).toBe(true)
+    for (const mark of ['up', 'down', 'inside']) expect(steps.some((x) => bandOf(x.s.k, x.c.x.m.higher) === mark), mark).toBe(true)
     expect(steps.some(({ c, v, s }) => c.x.versions[c.x.versions.indexOf(v) - 1] !== s.previous)).toBe(true)
     expect(CASES.some((c) => [...c.x.rows.values()].some((r) => r.total.first !== c.x.versions[0]))).toBe(true)
   })

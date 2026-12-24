@@ -21,7 +21,7 @@
 /**
  * @typedef {{
  *   kind: string | null, rows: string[], text: string,
- *   table: { heads: { version: string | null, seen: string, said: string }[], counts: (string | null)[], rows: { key: string | null, said: string, count: string, cells: { version: string | null, value: string, step: DrawnMark, regression: boolean }[], total: { change?: string | null, glyph?: string, text?: string, said?: string, span: string } | null, releases: string | null }[] } | null,
+ *   table: { span: string, flags: string, heads: { version: string | null, seen: string, said: string }[], counts: (string | null)[], rows: { key: string | null, said: string, count: string, cells: { version: string | null, value: string, step: DrawnMark, first: boolean }[], total: { change?: string | null, glyph?: string, text?: string, said?: string, span: string } | null, releases: string | null }[] } | null,
  *   tiles?: { id: string | null, title: string, line: string, figure: string | null, pressed: boolean }[],
  * }} DrawnResult
  */
@@ -175,8 +175,17 @@ export function drawnReleases() {
                 }
               : null
           const table = r.querySelector('table')
+          /** A release's cell (Table A, 24 Dec): the change leads and the value is under it; a row's first release has its
+           *  value alone, and "—" is no result. @param {Element} d */
+          const cellOf = (d) => {
+            const value = d.querySelector('.change-grid-value') ?? d.querySelector('.change-grid-first')
+            return { version: d.getAttribute('data-release'), value: value ? seen(value) : t(d), step: mark(d.querySelector('.change-mark')), first: !!d.querySelector('.change-grid-first') }
+          }
+          const headSpan = t(table?.querySelector('thead [data-column="total"] .change-grid-sub'))
           const drawnTable = table
             ? {
+                span: headSpan,
+                flags: t(r.querySelector('[data-flags]')),
                 heads: [...table.querySelectorAll('thead th[data-release]')].map((h) => ({ version: h.getAttribute('data-release'), seen: [...h.querySelectorAll('.change-grid-line')].map((l) => t(l)).join(' '), said: said(h) })),
                 counts: [...table.querySelectorAll('[data-counts]')].map((d) => d.getAttribute('data-counts')),
                 rows: [...table.querySelectorAll('tbody tr[data-row]')].map((tr) => {
@@ -185,13 +194,9 @@ export function drawnReleases() {
                     key: tr.getAttribute('data-row'),
                     said: said(tr.querySelector('th[scope="row"]')),
                     count: t(tr.querySelector('td.change-grid-count')),
-                    cells: [...tr.querySelectorAll('td[data-release]')].map((d) => ({
-                      version: d.getAttribute('data-release'),
-                      value: d.querySelector('.change-grid-line') ? seen(d.querySelector('.change-grid-line')) : t(d),
-                      step: mark(d.querySelector('.change-mark')),
-                      regression: d.hasAttribute('data-regression'),
-                    })),
-                    total: total ? { ...mark(total.querySelector('.change-mark')), span: t(total.querySelector('.change-grid-sub')) } : null,
+                    cells: [...tr.querySelectorAll('td[data-release]')].map(cellOf),
+                    // Its range: its own, or the head's where it writes none.
+                    total: total ? { ...mark(total.querySelector('.change-mark')), span: t(total.querySelector('.change-grid-sub')) || headSpan } : null,
                     // The arrows: the row's releases said as text (Codex #18).
                     releases: tr.querySelector('.arrow-rows-track-cell') ? said(tr.querySelector('.arrow-rows-track-cell')) : null,
                   }

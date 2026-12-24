@@ -33,18 +33,22 @@ export const releaseRuns = (index: SiteIndex) => generationRuns(index).filter((r
 const GENERATION: readonly TaskId[] = ['text', 'image-text']
 export const releaseTasks = (runs: ReturnType<typeof releaseRuns>): TaskId[] => TASKS.map((t) => t.id).filter((t) => GENERATION.includes(t) && runs.some((r) => r.task === t))
 
-/** Every label the index can put in each select, the metric's on the card's bar included; Shape's by task. */
-export type ReleaseRoom = Readonly<Record<'task' | 'dev' | 'metric', readonly string[]> & { scen: Readonly<Record<string, readonly string[]>> }>
+/** Every label the index can put in each select, the metric's on the card's bar included; Shape's by task; and every model and
+ *  count it can put in the table, for its columns' widths (blocks/change-grid.tsx). */
+export type ReleaseRoom = Readonly<Record<'task' | 'dev' | 'metric', readonly string[]> & { scen: Readonly<Record<string, readonly string[]>>; models: readonly string[]; counts: readonly number[] }>
 const rooms = new WeakMap<SiteIndex, ReleaseRoom>()
 export function releaseRoom(index: SiteIndex): ReleaseRoom {
   const had = rooms.get(index)
   if (had) return had
   const runs = releaseRuns(index)
   const tasks = releaseTasks(runs)
+  const counts = [...new Set(runs.map((r) => r.n))].sort((a, b) => a - b)
   const room: ReleaseRoom = {
+    models: [...new Set(runs.map((r) => r.model))],
+    counts,
     task: tasks.map(taskName),
     scen: Object.fromEntries(tasks.map((t) => [t, shapeChoices(shapeOptions(runs.filter((r) => r.task === t)), t).map((c) => c.label)])),
-    dev: devChoices([...new Set(runs.map((r) => r.n))].sort((a, b) => a - b)).map((c) => c.label),
+    dev: devChoices(counts).map((c) => c.label),
     metric: [...new Set(tasks.flatMap((t) => runMetricsFor(t).map((m) => m.label)))],
   }
   rooms.set(index, room)

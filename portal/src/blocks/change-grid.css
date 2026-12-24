@@ -1,5 +1,6 @@
-/* ChangeGrid (change-grid.tsx; slice 6 D135-D139). Tokens only, and no rule aims at a kit class (ui-*): each rule is on
- * a class of this file, put on a kit part with className. The table stays at the kit's default size. */
+/* ChangeGrid (change-grid.tsx; slice 6 D135-D139; Table A, 24 Dec). Tokens only, and no rule aims at a kit class (ui-*):
+ * each rule is on a class of this file, put on a kit part with className. The arrows view (arrow-rows.tsx) draws its
+ * heads, row headers, counts and Totals with the same classes; the widths and the fixed columns are the table's own. */
 
 /* The box the table and its order's words sit in: the words are placed against it, out of sight. */
 .change-grid-box {
@@ -7,33 +8,56 @@
   inline-size: 100%;
 }
 
-/* The Model column takes what the others leave, and keeps at least 192 px, so a long name wraps rather than crushing
- * the column (D139). The count column is narrow. */
-.change-grid-model-head,
-.change-grid-model {
-  min-inline-size: var(--ui-space-48);
+/* A row has one height whether it holds two lines or one, so rows and views line up. */
+.change-grid,
+.arrow-rows {
+  --ui-table-row-size: 3.25rem;
 }
+.change-grid-counts-row {
+  --ui-table-row-size: 2.25rem;
+}
+
+/* The heads' first lines share one line: Model, RNGD and Total with the versions. The kit sets heads in capitals; a release
+ * name ("5.0b3"), a month and a range keep their own case (ui-kit-gap, kit ask K63). */
+.change-grid-head {
+  padding-block: var(--ui-space-1) var(--ui-space-2);
+  vertical-align: baseline;
+}
+.change-grid-label {
+  font: var(--ui-text-meta);
+  text-transform: uppercase;
+  color: var(--ui-color-foreground-subtle);
+}
+.change-grid-release,
+.change-grid-sub {
+  text-transform: none;
+}
+.change-grid-version {
+  font: var(--ui-text-subhead);
+  font-weight: var(--ui-font-weight-medium);
+  line-height: 1.25rem;
+  color: var(--ui-color-foreground);
+}
+.change-grid-line {
+  display: block;
+}
+
 .change-grid-model,
 .change-grid-cell,
 .change-grid-total,
 .change-grid-release {
   position: relative;
 }
-
-/* A release's head (ui-kit-gap, kit ask K63): the kit sets heads in capitals; a release name ("5.0b3") and a flag
- * ("+overlap") keep their own case. Its lines stack: the name, the month, the flags. */
-.change-grid-release {
-  text-transform: none;
+/* A long name goes on under itself; two lines fit in a row's height. */
+.change-grid-model.row-title {
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
 }
-.change-grid-line {
-  display: block;
+/* The count, as the old page drew it: quieter than the values. */
+.change-grid-count {
+  color: var(--ui-color-foreground-muted);
+  white-space: nowrap;
 }
-/* D139: where six releases do not fit at 1440, the release columns give way first. A flag ("+enable-chunked-prefill")
- * is the widest thing in its column; it may break after a hyphen, so its column is as wide as its figures. */
-.change-grid-flags {
-  white-space: normal;
-}
-
 /* Figures line up by their last digit, in every release column and Total, heads included. */
 .change-grid-release,
 .change-grid-cell,
@@ -42,37 +66,212 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
-/* The count, as the old page drew it: quieter than the values. */
-.change-grid-count {
-  color: var(--ui-color-foreground-muted);
-  white-space: nowrap;
+/* Clear space between Total and the last release. */
+.change-grid-total {
+  padding-inline-start: var(--ui-space-6);
 }
 
-/* A step under its value, and Total's span: small, in the kit's meta role (F29: only the figure a row is ranked by is
- * large). The span, the month and the dash for a release the row lacks are in the subtle colour (D135, D136). */
-.change-grid-step,
-.change-grid-counts {
+/* ui-kit-gap: a mono type role above 12 px (kit ask K80): the change and Total at 16 px, a first release's value at 14. */
+.change-grid-lead,
+.change-grid-first,
+.change-grid-value {
   font: var(--ui-text-meta);
+}
+.change-grid-lead {
+  font-size: var(--ui-font-size-md);
+}
+.change-grid-first {
+  font-size: var(--ui-font-size-sm);
+}
+.change-grid-first,
+.change-grid-value,
+.change-grid-sub {
+  color: var(--ui-color-foreground-muted);
 }
 .change-grid-sub {
-  font: var(--ui-text-meta);
-  color: var(--ui-color-foreground-subtle);
+  font: var(--ui-text-caption);
 }
 .change-grid-missing {
   color: var(--ui-color-foreground-subtle);
 }
-/* A zero count is muted (D137), its glyph too: nothing moved, so it takes no status colour (Releases task 9b). The other
- * count keeps the text colour, its glyph the status colour (change-mark.css). */
+
+/* A count is a tab stop for its tooltip; the tooltip's words wrap, the count's don't. */
+.change-grid-counts {
+  font: var(--ui-text-meta);
+  white-space: nowrap;
+  /* Room for the focus ring round the figures, which stay in line with the column. */
+  padding-inline: var(--ui-space-1);
+  margin-inline: calc(-1 * var(--ui-space-1));
+  border-radius: var(--ui-radius-inner);
+}
+.change-grid-counts > * + * {
+  margin-inline-start: var(--ui-space-1);
+}
+.change-grid-counts:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--ui-shadow-focus-ring);
+}
+.change-grid-tip {
+  white-space: normal;
+}
+/* A zero count is muted (D137), its triangle too: nothing moved. */
 .change-grid-zero {
   color: var(--ui-color-foreground-muted);
 }
-.change-grid-zero .change-mark-glyph {
-  color: inherit;
+
+/* The flags: level with "Ranked by" at the table's top right, out of the flow, so a page with none is the same height. */
+.change-grid-place {
+  position: relative;
+}
+.change-grid-flags {
+  position: absolute;
+  inset-block-end: calc(100% + var(--ui-space-4));
+  inset-inline-end: 0;
+  max-inline-size: calc(100% - 20rem);
+  margin: 0;
+  font: var(--ui-text-caption);
+  line-height: 1.5rem;
+  color: var(--ui-color-foreground-muted);
+  text-align: end;
+}
+.change-grid-flag {
+  color: var(--ui-color-foreground);
+  white-space: nowrap;
 }
 
-/* ui-kit-gap: the regression rule (kit ask K60): a worse step's cell gets a 2 px rule at its start edge, in the text
- * colour. A mark, not a divider: it is on the cells that carry data-regression only, never on Total (D136). */
-.change-grid-cell[data-regression] {
-  box-shadow: inset 2px 0 0 var(--ui-color-foreground);
+/* The widths fixed-columns.ts works out, in px; until it has, the least each may be. */
+.change-grid {
+  table-layout: fixed;
+}
+.change-grid .change-grid-model {
+  inline-size: var(--change-grid-model, 13rem);
+}
+.change-grid .change-grid-count {
+  inline-size: var(--change-grid-count, 4rem);
+}
+.change-grid .change-grid-release {
+  inline-size: var(--change-grid-release, 6.5rem);
+  scroll-snap-align: start;
+}
+/* The box rests with a release clear of the fixed columns. This is on the releases and not the box's scroll-padding: that
+ * would hold for a fixed cell too, and focus on a row's name would scroll the releases. */
+.change-grid .change-grid-release {
+  scroll-margin-inline: calc(var(--change-grid-model, 13rem) + var(--change-grid-count, 4rem)) var(--change-grid-total, 8rem);
+}
+.change-grid-box[data-narrow] :is(.change-grid-release, .change-grid-count) {
+  scroll-margin-inline-start: var(--change-grid-model);
+}
+.change-grid .change-grid-total {
+  inline-size: var(--change-grid-total, 8rem);
+}
+.change-grid-copies {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+.change-grid-copies > span {
+  display: grid;
+  inline-size: max-content;
+}
+
+/* The fixed columns: Model and RNGD at the start and Total at the end, on the card's own surface, a hovered row's wash over
+ * it. While releases are hidden under one, a line on its edge and a fade say so. */
+.change-grid .change-grid-model,
+.change-grid .change-grid-count,
+.change-grid .change-grid-total {
+  position: sticky;
+  z-index: 1;
+  background-color: var(--ui-chart-surface);
+}
+.change-grid .change-grid-model {
+  inset-inline-start: 0;
+}
+.change-grid .change-grid-count {
+  inset-inline-start: var(--change-grid-model, 13rem);
+}
+.change-grid .change-grid-total {
+  inset-inline-end: 0;
+}
+.change-grid tbody > tr:hover > .change-grid-model,
+.change-grid tbody > tr:hover > .change-grid-count,
+.change-grid tbody > tr:hover > .change-grid-total {
+  background-image: linear-gradient(var(--ui-color-hover-wash), var(--ui-color-hover-wash));
+}
+.change-grid-box[data-earlier]:not([data-narrow]) .change-grid-count,
+.change-grid-box[data-earlier][data-narrow] .change-grid-model {
+  box-shadow: inset -1px 0 0 var(--ui-color-line-strong);
+}
+.change-grid-box[data-later] .change-grid-total {
+  box-shadow: inset 1px 0 0 var(--ui-color-line-strong);
+}
+/* Where two releases don't fit between them, RNGD goes with the releases. */
+.change-grid-box[data-narrow] .change-grid-count {
+  position: static;
+  text-align: end;
+  scroll-snap-align: start;
+}
+
+.change-grid-fade {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  /* No wider than a cell's end padding: a figure is never drawn half faded. */
+  inline-size: var(--ui-space-3);
+  pointer-events: none;
+}
+.change-grid-fade.change-grid-earlier {
+  inset-inline-start: calc(var(--change-grid-model) + var(--change-grid-count));
+  background: linear-gradient(to right, var(--ui-chart-surface), transparent);
+}
+.change-grid-box[data-narrow] .change-grid-fade.change-grid-earlier {
+  inset-inline-start: var(--change-grid-model);
+}
+.change-grid-fade.change-grid-later {
+  inset-inline-end: var(--change-grid-total);
+  background: linear-gradient(to left, var(--ui-chart-surface), transparent);
+}
+/* ‹ at the end of Model's head and › at the start of Total's, so neither covers a release. */
+.change-grid-step {
+  position: absolute;
+  inset-block-start: 0;
+  z-index: 3;
+  background-color: var(--ui-chart-surface);
+}
+.change-grid-step.change-grid-earlier {
+  inset-inline-start: calc(var(--change-grid-model) - 1.5rem - var(--ui-space-1));
+}
+.change-grid-step.change-grid-later {
+  inset-inline-end: calc(var(--change-grid-total) - 1.5rem - var(--ui-space-1));
+}
+.change-grid-box:not([data-earlier]) > .change-grid-earlier,
+.change-grid-box:not([data-later]) > .change-grid-later {
+  display: none;
+}
+
+/* On a narrow page the flags go under the table, though still said before it: their line's height changes with the
+ * releases, and over the table it would move it. */
+@media (width < 60rem) {
+  .change-grid-place {
+    display: flex;
+    flex-direction: column;
+  }
+  .change-grid-flags {
+    position: static;
+    order: 1;
+    max-inline-size: none;
+    margin-block-start: var(--ui-space-3);
+    line-height: inherit;
+    text-align: start;
+  }
+  /* So that one release fits whole between the fixed columns on a phone. */
+  .change-grid-release,
+  .change-grid-cell {
+    padding-inline-start: var(--ui-space-1);
+  }
+  .change-grid-total {
+    padding-inline-start: var(--ui-space-2);
+  }
 }
