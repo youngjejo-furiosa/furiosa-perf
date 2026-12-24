@@ -24,7 +24,7 @@
 //   --base <url>      a site already served there, rather than .local/site-new on 5184 (the new site's fixed port)
 //   --delta <n>, --pixels <n>   another PNG tolerance (the default is the lib's PNG_TOLERANCE)
 //
-// Default <dir>: .local/parity/explorer-exports-layout2. Run `npm run build` and `npm run site` first.
+// Default <dir>: .local/parity/explorer-exports-layout2b. Run `npm run build` and `npm run site` first.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'

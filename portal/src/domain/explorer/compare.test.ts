@@ -298,14 +298,14 @@ describe('resolveCompare: counts picked by hand (D21)', () => {
     const both = resolveCompare(of(GEMMA), { counts: 'hand', rn: 16, gn: 4 })
     expect(picked(both)).toEqual([8, 2])
     expect(both.rows.map((r) => r.asked)).toEqual([16, 4])
-    // A count not in the address at all is the default, with no note and nothing asked.
-    const half = resolveCompare(of(GEMMA), { counts: 'hand', rn: 8 })
-    expect(picked(half)).toEqual([8, 2])
-    expect(half.rows[1].note).toBeUndefined()
-    expect(half.rows[1].asked).toBeUndefined()
-    // Both asked, RTX PRO 6000 at the closest to RNGD's: the line Same count has there, and still no swap.
-    const closest = resolveCompare(of(GEMMA), { counts: 'hand', rn: 8, gn: 2 }).rows[1]
-    expect([closest.note, closest.asked]).toEqual(['The closest to ×8 is ×2', undefined])
+    // A count not in the address at all is the default, and no swap. RTX PRO 6000 drawn at the closest to RNGD's: the line
+    // Same count has there, whether the address names both counts, one or neither.
+    for (const asked of [{ rn: 8 }, { rn: 8, gn: 2 }]) {
+      const m = resolveCompare(of(GEMMA), { counts: 'hand', ...asked })
+      expect(picked(m)).toEqual([8, 2])
+      expect([m.rows[1].note, m.rows[1].asked]).toEqual(['The closest to ×8 is ×2', undefined])
+    }
+    for (const asked of [{}, { gn: 2 }]) expect(resolveCompare(of(GEMMA), { counts: 'hand', ...asked }).rows[1].note).toBe('The closest to ×4 is ×2')
     expect(resolveCompare(of(GEMMA), { counts: 'hand', rn: 8, gn: 1 }).rows[1].note).toBeUndefined()
     // Under Same count nothing was asked by hand: the closest RTX count is the shortcut's rule, not a swap.
     expect(resolveCompare(of(GEMMA), {}).rows.map((r) => r.asked)).toEqual([undefined, undefined])
@@ -483,14 +483,44 @@ describe('a count picked by hand', () => {
     const [r, g] = best.rows
     expect(countPatch(best, 'rngd', String(r.picked))).toEqual({ counts: 'hand', rn: r.picked, gn: g.picked })
   })
-  it('pressing the count shown changes nothing drawn: the same pair, and the same lines under the rows', () => {
-    for (const model of [GEMMA, 'explorer-closest', 'explorer-same-count', 'explorer-older-count']) {
-      const before = resolveCompare(of(model), {})
-      const patch = countPatch(before, 'rngd', String(before.rows[0].picked)) as { rn: number; gn: number | null }
-      const after = resolveCompare(of(model), { counts: 'hand', rn: patch.rn, gn: patch.gn ?? undefined })
-      expect([after.rngd?.id, after.rtx?.id], model).toEqual([before.rngd?.id, before.rtx?.id])
-      expect(after.rows, model).toEqual(before.rows)
+  // Every way the address can ask for counts it has, with every pair of counts, on both sides.
+  it('pressing the count shown changes nothing drawn, on either side: the same pair, and the same lines under the rows', () => {
+    let [written, nothing] = [0, 0]
+    for (const model of [GEMMA, BL, 'explorer-closest', 'explorer-same-count', 'explorer-older-count', 'no-client-command']) {
+      const c = of(model)
+      const has = (runs: readonly RunSummary[]) => [undefined, ...new Set(runs.map((r) => r.n))]
+      const asks: ExplorerAsked[] = [{}, { counts: 'best' }, ...has(c.rngd).flatMap((rn) => has(c.rtx).map((gn) => ({ counts: 'hand' as const, rn, gn })))]
+      const scores = [scoreFrom(BL_SCORES), () => 1, (r: RunSummary) => r.n, (r: RunSummary) => -r.n]
+      for (const asked of asks)
+        for (const score of asked.counts === 'best' ? scores : [undefined]) {
+          const before = resolveCompare(c, asked, score)
+          for (const row of before.rows) {
+            if (row.picked === undefined) continue
+            const patch = countPatch(before, row.side, String(row.picked)) as { rn: number | null; gn: number | null } | undefined
+            const after = patch ? resolveCompare(c, { counts: 'hand', rn: patch.rn ?? undefined, gn: patch.gn ?? undefined }) : before
+            const at = JSON.stringify([model, asked, row.side])
+            expect([after.rngd?.id, after.rtx?.id], at).toEqual([before.rngd?.id, before.rtx?.id])
+            expect(after.rows, at).toEqual(before.rows)
+            if (patch) written++
+            else nothing++
+          }
+        }
     }
+    expect(written).toBeGreaterThan(40)
+    expect(nothing).toBeGreaterThan(20)
+  })
+  it('Best per side drawing a run with its own layout: the count shown, pressed, writes nothing, as the plain run at that count would be drawn', () => {
+    const best = resolveCompare(of(BL), { counts: 'best' }, scoreFrom(BL_SCORES))
+    expect([best.rngd?.id, best.rtx?.id]).toEqual([B.r4tp, B.g1])
+    // Either row: both counts are written, so RTX PRO 6000's would change the RNGD run too.
+    expect(countPatch(best, 'rngd', '4')).toBeUndefined()
+    expect(countPatch(best, 'rtx', '1')).toBeUndefined()
+    // Another count is a pick as ever.
+    expect(countPatch(best, 'rngd', '8')).toEqual({ counts: 'hand', rn: 8, gn: 1 })
+    // Where the plain run wins, so is the count shown.
+    const plain = resolveCompare(of(BL), { counts: 'best' }, scoreFrom({ ...BL_SCORES, [B.r4tp]: 0 }))
+    expect(plain.rngd?.layout).toBeFalsy()
+    expect(countPatch(plain, 'rngd', String(plain.rngd?.n))).toEqual({ counts: 'hand', rn: plain.rngd?.n, gn: 1 })
   })
   it('it stays when the model changes: explorer-closest at ×2, then explorer-same-count still at ×2, not its own default', () => {
     const closest = resolveCompare(of('explorer-closest'), {})

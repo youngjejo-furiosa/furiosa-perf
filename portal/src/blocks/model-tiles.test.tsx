@@ -29,6 +29,14 @@ describe('ModelTiles', () => {
       expect(b[2]).toContain(`>${TILES[i]?.line}<`)
     }
   })
+  it('read aloud, a tile with a figure parts it from the line, which can end in a release or a version', () => {
+    const [a, b] = [
+      { id: 'q|4', title: 'qwen', line: 'RNGD ×4, releases 3.0, 4.0', figure: { shown: '1.18×', dimmed: false }, pressed: false },
+      { id: 'q|8', title: 'qwen', line: 'RNGD ×8, release 4.0', pressed: false },
+    ] as const
+    const out = renderToStaticMarkup(<ModelTiles tiles={[a, b]} label="Models" onPick={() => {}} />)
+    expect([...out.matchAll(/<button\b([^>]*)>/g)].map((x) => /aria-label="([^"]*)"/.exec(x[1] ?? '')?.[1])).toEqual(['qwen RNGD ×4, releases 3.0, 4.0: 1.18×', undefined])
+  })
   it('the picked tile is selected and pressed; the others are not pressed (Codex #23)', () => {
     expect(buttons.map((b) => /aria-pressed="(true|false)"/.exec(b[1] ?? '')?.[1])).toEqual(['false', 'true'])
     expect(buttons.map((b) => /data-selected="true"/.test(b[1] ?? ''))).toEqual([false, true])

@@ -49,7 +49,7 @@ export interface ReleaseBatchGroup extends BatchChartGroup {
   /** Oriented so above 1 is the newest better; none unless both readings are above zero. */
   ratio: number | null
   multiple: string | undefined
-  /** The batch as text (Codex #10): "b8: 4.0 160, 3.0 230; 4.0 over 3.0 0.70×." */
+  /** The batch as text (Codex #10): "b8: 4.0: 160; 3.0: 230. 4.0 over 3.0: 0.70×." */
   said: string
 }
 export interface ReleaseBatches extends BatchChartInput {
@@ -94,7 +94,7 @@ export function releaseBatches(s: ReleasesScenario, row: ReleaseRow, loaded: Rea
       const ratio = a !== null && b !== null && a > 0 && b > 0 ? (m.higher ? a / b : b / a) : null
       const multiple = ratio === null ? undefined : comparisonMultipleText(ratio, m.higher)
       const texts = g.values.map((v) => (v === null ? null : formatNumber(v)))
-      const each = texts.map((t, i) => `${name(versions[i] as string)} ${t ?? 'no value'}`).join(', ')
+      const each = texts.map((t, i) => `${name(versions[i] as string)}: ${t ?? 'no value'}`).join('; ')
       return {
         conc: g.conc,
         label: `b${g.conc}${multiple ? ` (${multiple})` : ''}`,
@@ -102,7 +102,7 @@ export function releaseBatches(s: ReleasesScenario, row: ReleaseRow, loaded: Rea
         texts,
         ratio,
         multiple,
-        said: `b${g.conc}: ${each}${multiple ? `; ${name(newest)} over ${name(oldest)} ${multiple}` : ''}.`,
+        said: `b${g.conc}: ${each}.${multiple ? ` ${name(newest)} over ${name(oldest)}: ${multiple}.` : ''}`,
       }
     })
   return {

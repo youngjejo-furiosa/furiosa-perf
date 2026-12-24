@@ -9,7 +9,7 @@
 //     the shaft. Its marks take Total's class: the text colour past the band, muted inside it; no red (D141).
 //   - The axis labels sit in the track's column head, each at its place; 1× is always labelled.
 //   - For assistive technology the track is hidden and each row's releases are said as text ("Each release over 4.0:
-//     5.0b0 1.53×, …", ArrowRow.said; Codex #18), through the shared hidden-text class. For a sighted reader the kit
+//     5.0b0 is 1.53×, …", ArrowRow.said; Codex #18), through the shared hidden-text class. For a sighted reader the kit
 //     Tooltip on the track shows the same words on hover; no new tab stop (plan Q2, decided 21 Dec).
 // Every word, number and place comes from the domain (grid.ts, arrows.ts); this block works nothing out.
 // ui-kit-gap: an arrow or range row with ticks and a band on a shared axis (kit ask K61): the kit has no arrow or range

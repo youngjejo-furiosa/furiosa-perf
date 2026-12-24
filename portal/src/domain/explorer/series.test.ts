@@ -7,7 +7,8 @@ import { imageTokenMap, textOnlyRuns } from './image-text'
 import { customMetric, readCustomY } from '../custom-y'
 import { findMetric, scaleOf, type AxisId, type MetricContext, type MetricDef } from '../metrics'
 import { serverPower } from '../server-power'
-import { multipleAtSlo, type Multiple } from '../slo'
+import { formatNumber } from '../format'
+import { multipleAtSlo, valueAt, type Multiple } from '../slo'
 import {
   buildSeries,
   chartCallout,
@@ -369,15 +370,41 @@ describe('chartSaid: the chart’s name for a screen reader, where the kit would
     // The multiple the chart shows, by the short names.
     const other = { ...s[1]!, identity: { brand: false, shade: 1 } as (typeof s)[number]['identity'], shortName: 'H200 ×1, 0.12.0' }
     expect(chartSaid([s[0]!, other], { ...none, callout: { at: 20, against: other.id, ratio: { 20: 2.04 } }, hideRatio: false }, { ...o, onChart: true })).toMatch(
-      / At 20 TPS per user: 2\.0×, RNGD ×4 over H200 ×1, 0\.12\.0\.$/,
+      / RNGD ×4 over H200 ×1, 0\.12\.0: 2\.0×\.$/,
     )
   })
-  it('undefined where the kit’s own words can be told apart, and with nothing drawn', () => {
+  // The kit writes "RNGD ×4 2,708, RTX PRO 6000 ×2 1,376": a name's count runs into its value.
+  it('at the SLO, each line’s value after ":"; with a multiple on the chart, its two lines; with the guide alone, every line', () => {
     const l = link('the default pair')
     const s = seriesOf(l)
-    expect(chartSaid(s, { ...none, callout: { at: 20, against: s[1]!.id, ratio: { 20: 2 } }, hideRatio: false }, { ...o, onChart: true })).toBeUndefined()
+    const at = (k: number) => formatNumber(valueAt(s[k]!.curve, 20) as number)
+    const pair = chartSaid(s, { ...none, callout: { at: 20, against: s[1]!.id, ratio: { 20: 2.04 } }, hideRatio: false }, { ...o, onChart: true })
+    expect(pair).toBe(
+      `TPS per kW by TPS / User. Lines: RNGD ×4, 2026.4.0; RTX PRO 6000 ×2, 0.12.0. Points are Batch b1 to b256. At 20 TPS per user: RNGD ×4: ${at(0)}; RTX PRO 6000 ×2: ${at(1)}. RNGD ×4 over RTX PRO 6000 ×2: 2.0×.`,
+    )
+    const short = { ...s[1]!, curve: s[1]!.curve.filter((p) => p.x > 20) }
+    expect(chartSaid([s[0]!, short], none, o)).toMatch(new RegExp(` At 20 TPS per user: RNGD ×4: ${at(0)}; RTX PRO 6000 ×2: not measured\\.$`))
+    // No guide on the chart, or none a curve reaches: nothing at the SLO.
+    expect(chartSaid(s, { ...none, callout: undefined }, o)).toMatch(/ to b256\.$/)
+    expect(chartSaid(s, { ...none, callout: { at: 500 } }, { ...o, slo: 500 })).toMatch(/ to b256\.$/)
+  })
+  it('undefined with nothing drawn: the kit then names no line, and says why', () => {
+    const s = seriesOf(link('the default pair'))
     expect(chartSaid([], none, o)).toBeUndefined()
     expect(chartSaid(s.map((x) => ({ ...x, curve: [] })), none, o)).toBeUndefined()
+    expect(chartSaid(s.map((x) => ({ ...x, curve: x.curve.map((p) => ({ ...p, y: 0 })) })), none, { ...o, yScale: 'log' })).toBeUndefined()
+  })
+  // 4 − n is zero for RNGD ×4: on a log scale its curve is not drawn, on a linear one it is.
+  it('only the lines drawn, and the batches of the points drawn: a log scale leaves out zero and less', () => {
+    const at = (y: number, conc: number) => ({ x: conc, y, conc })
+    const [a, b, c] = seriesOfRuns([fake('RNGD', 4, '2026.4.0'), fake('RNGD', 8, '2026.4.0'), fake('H200', 1, '0.12.0')]) as [ExplorerSeries, ExplorerSeries, ExplorerSeries]
+    const s = [{ ...a, curve: [at(0, 1), at(0, 512)] }, { ...b, curve: [at(-1, 2), at(3, 4), at(2, 64)] }, { ...c, curve: [at(3, 8), at(Infinity, 256)] }]
+    const log = { ...o, yScale: 'log' as const }
+    const none = { callout: undefined, hideRatio: true, better: 'higher' as const }
+    expect(chartSaid(s, none, log)).toBe('TPS per kW by TPS / User. TPS per kW is on a log scale. Lines: RNGD ×8, 2026.4.0; H200 ×1, 0.12.0. Points are Batch b4 to b64. 4 points not shown: not a finite number, or zero or less on a log axis.')
+    expect(chartSaid(s, none, o)).toBe('TPS per kW by TPS / User. Lines: RNGD ×4, 2026.4.0; RNGD ×8, 2026.4.0; H200 ×1, 0.12.0. Points are Batch b1 to b512. 1 point not shown: not a finite number.')
+    // One line left, and none: the kit's words would name every run.
+    expect(chartSaid(s.slice(0, 2), none, log)).toBe('TPS per kW by TPS / User. TPS per kW is on a log scale. Line: RNGD ×8, 2026.4.0. Points are Batch b4 to b64. 3 points not shown: not a finite number, or zero or less on a log axis.')
   })
 })
 

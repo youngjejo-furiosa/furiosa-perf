@@ -29,7 +29,7 @@ export interface ArrowRow {
   change: Change
   /** The releases between, oldest first. A tick may sit past the head, where a release dipped or rose and came back. */
   ticks: readonly ArrowTick[]
-  /** The row's releases as text (Codex #18): "Each release over 4.0: 5.0b0 1.53×, 5.0b1 1.10×." */
+  /** The row's releases as text (Codex #18): "Each release over 4.0: 5.0b0 is 1.53×, 5.0b1 is 1.10×." */
   said: string
 }
 export interface ArrowAxis {
@@ -97,7 +97,7 @@ export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'heads'>, higher: boo
       direction: total > 1 ? 'right' : total < 1 ? 'left' : 'none',
       change: changeOf(total, band),
       ticks: later.slice(0, -1),
-      said: `Each release over ${name(r.measured[0] as string)}: ${later.map((m) => `${m.short} ${m.text}`).join(', ')}.`,
+      said: `Each release over ${name(r.measured[0] as string)}: ${later.map((m) => `${m.short} is ${m.text}`).join(', ')}.`,
     }
   })
   return { axis, rows }

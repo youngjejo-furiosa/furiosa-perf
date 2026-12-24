@@ -422,14 +422,13 @@ function facts(i: BasisInput): BasisPart[] {
   const missing = releases?.count === undefined || i.runs.length < 2 ? undefined : missingText(releases.count, releases.missing)
   if (missing) out.push(missing)
   // Image + text (D67): what the server prepended for the image, for each run drawn that recorded it, so a forwarded
-  // chart says it; a changed image setting changes it. A run with no counter is not named. Where a name holds a
-  // comma ("RNGD ×4, max_soft_tokens=560"), a colon parts each from its count and ";" one run from the next.
+  // chart says it; a changed image setting changes it. A run with no counter is not named. A name can end in a number or
+  // hold a comma ("RNGD ×4, max_soft_tokens=560"): a colon parts each from its count and ";" one run from the next.
   const tokens = i.runs.flatMap((r) => {
     const v = i.imageTokens?.get(r.id)
-    return v === undefined ? [] : [{ name: named(r), v }]
+    return v === undefined ? [] : [`${named(r)}: ${v}`]
   })
-  const apart = tokens.some((t) => t.name.includes(','))
-  if (tokens.length) out.push(`Image tokens per request: ${tokens.map((t) => `${t.name}${apart ? ':' : ''} ${t.v}`).join(apart ? NAME_SEPARATOR : ', ')}`)
+  if (tokens.length) out.push(`Image tokens per request: ${tokens.join(NAME_SEPARATOR)}`)
   // A custom Y (D64, D70): what it is, so a forwarded chart says what its Y means.
   if (i.custom) out.push(...customText(i.custom.custom, i.custom.rows))
   // The server power, where the metric divides by it or the rack chart reads it (D70). A hardware of no known family
@@ -488,14 +487,13 @@ export function methodLines(i: BasisInput): string[] {
 }
 
 // "Formula: y = out / n * 8 / a", then one sentence per parameter with each row's value as the address holds it,
-// "Parameter a: RNGD ×4 3, RTX PRO 6000 ×2 6.5", "empty" where a row has none (the runs it leaves out). A formula that
-// does not read: the old
-// message after it.
+// "Parameter a: RNGD ×4 = 3, RTX PRO 6000 ×2 = 6.5", "RTX PRO 6000 ×2 has no value" where a row has none (the runs it
+// leaves out). A formula that does not read: the old message after it.
 function customText(custom: CustomY, rows: readonly ParameterRow[]): string[] {
   const formula = `Formula: y = ${custom.formula}`
   if (custom.error !== undefined) return [formula, `Not valid: ${custom.error}`]
   const params = custom.params.map((param, k) => {
-    const values = rows.map((r) => `${r.label} ${r.cells[k]?.text || 'empty'}`)
+    const values = rows.map((r) => `${r.label} ${r.cells[k]?.text ? `= ${r.cells[k].text}` : 'has no value'}`)
     return `Parameter ${param}: ${values.join(', ')}`
   })
   return [formula, ...(rows.length ? params : [])]

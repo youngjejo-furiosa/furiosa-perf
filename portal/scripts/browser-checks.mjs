@@ -46,7 +46,8 @@
 //               column has no start padding and starts on its panel title's left edge, on seven pages
 //   no-dots     (layout plan task 2) no "·" in any text seen or read aloud, on the six pages' states and in Embedding and
 //               Rerank: each page as it opens, then with each of its lists, its server power fields and its method note
-//               open, and with the pointer on its chart; the drawer, the formula panel and the rack chart among them
+//               open, and with the pointer on each chart that draws something, whose read-out must be seen; the drawer, the
+//               formula panel and the rack chart among them
 //   explorer-narrow  at 375 px, eight Explorer states (a row selected on four; Pick runs… with its list and a stale
 //               ID's warning) are no wider than the window
 //   The checks of tasks 5 to 9, each its own script run against this site (--base), so `npm run checks` holds them all:
@@ -1216,6 +1217,11 @@ await run(async () => {
     /** @type {Record<string, string[]>} */
     const found = {}
     let opened = 0
+    // Charts with something drawn, each with its read-out seen under the pointer; and those without, which fail the check:
+    // a read-out never opened is never read. The kit's reading by keys holds no words of the portal's, so it isn't opened.
+    let readOuts = 0
+    /** @type {string[]} */
+    const unread = []
     for (const [name, hash, ready] of states) {
       const page = await fresh()
       await page.goto(base + hash)
@@ -1229,9 +1235,21 @@ await run(async () => {
         for (const d of await page.evaluate(dotsInPage)) dots.add(d)
       }
       await read()
-      // The pointer on each chart: its read-out.
-      for (const chart of await page.locator('main [data-slot="pareto-chart"] svg, main [data-slot="bar-chart"] svg').all()) {
-        await chart.hover({ timeout: 3000 }).catch(() => {})
+      // The pointer on each chart that draws a line or a bar: its read-out. A drawer covers the page and its charts.
+      for (const chart of name === 'the run drawer' ? [] : await page.locator('main :is([data-slot="pareto-chart"], [data-slot="bar-chart"]):has(.ui-pareto-chart-curve, .ui-bar-chart-bar)').all()) {
+        // At the middle of the first line or bar drawn, since the kit reads only where something is drawn; its read-out is a
+        // card, or a strip in a narrow chart.
+        const failed = await chart
+          .evaluate((host) => {
+            const mark = host.querySelector('.ui-pareto-chart-curve, .ui-bar-chart-bar')?.getBoundingClientRect() ?? new DOMRect()
+            const svg = host.querySelector(':scope > svg')?.getBoundingClientRect() ?? new DOMRect()
+            return { x: mark.x + mark.width / 2 - svg.x, y: mark.y + mark.height / 2 - svg.y }
+          })
+          .then((position) => chart.locator('> svg').hover({ position, timeout: 3000 }))
+          .then(() => chart.locator(':is([data-slot$="-chart-card"], [data-slot$="-chart-strip"]):visible').first().waitFor({ timeout: 3000 }))
+          .then(() => undefined, (/** @type {Error} */ e) => String(e.message).split('\n')[0])
+        if (failed === undefined) readOuts++
+        else unread.push(`${name}, ${await chart.getAttribute('data-slot')}: ${failed}`)
         await read()
       }
       // Each list, the server power fields, the method note and the Export menu, one at a time. A drawer covers the page.
@@ -1248,7 +1266,7 @@ await run(async () => {
       if (dots.size) found[name] = [...dots]
       await page.context().close()
     }
-    verdict('no-dots no "·" in any text, spoken name, tooltip or field on the six pages, Embedding and Rerank among them, as each opens, under the pointer and with each of its lists, menus and notes open', Object.keys(found).length === 0 && opened >= 60, Object.keys(found).length ? Object.fromEntries(Object.entries(found).map(([k, v]) => [k, { dots: v.length, first: v.slice(0, 4) }])) : { states: states.length, opened })
+    verdict('no-dots no "·" in any text, spoken name, tooltip or field on the six pages, Embedding and Rerank among them, as each opens, under the pointer and with each of its lists, menus and notes open', Object.keys(found).length === 0 && opened >= 60 && unread.length === 0 && readOuts >= 22, { ...Object.fromEntries(Object.entries(found).map(([k, v]) => [k, { dots: v.length, first: v.slice(0, 4) }])), states: states.length, opened, readOuts, unread })
   }
 
   if (wanted('explorer-narrow')) {

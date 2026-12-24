@@ -92,8 +92,8 @@ const GATE = [
   { name: '3-across-releases-three', hash: '#explorer?view=releases', musts: ['Server power:'], view: 'releases' },
   { name: '4-pick-runs-four-reference', hash: `#explorer?${PICKS}&view=runs&on=${P4.map(encodeURIComponent).join('~')}&vs=${encodeURIComponent(P4[3] ?? '')}`, musts: ['Server power:'] },
   { name: '5-rack-chart', hash: '#explorer?rackview=show&rack=13', musts: ['Rack power: 13 kW.', 'Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.', 'Users per rack at 20 tok/s per user', '13 kW rack'] },
-  { name: '6-custom-formula', hash: CUSTOM, musts: ['Tokens per dollar', 'Formula: y = out * a.', 'Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1.'] },
-  { name: '7-image-text', hash: '#explorer?task=image-text&model=s4-image', musts: ['768/1024 with a 512² image', 'Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276.', 'Paler lines:', 'text only'] },
+  { name: '6-custom-formula', hash: CUSTOM, musts: ['Tokens per dollar', 'Formula: y = out * a.', 'Parameter a: RNGD ×4 = 2, RTX PRO 6000 ×2 = 1.'] },
+  { name: '7-image-text', hash: '#explorer?task=image-text&model=s4-image', musts: ['768/1024 with a 512² image', 'Image tokens per request: RNGD ×4: 280; RTX PRO 6000 ×4: 276.', 'Paler lines:', 'text only'] },
   { name: '8-output-tps-per-8-card', hash: '#explorer?y=out&scale=8card', musts: ['per 8-card server', 'Output TPS, Total TPS and Power are scaled to an 8-card server (× 8 ÷ devices).'] },
 ]
 
@@ -680,7 +680,7 @@ await run(async () => {
       if (inStage) landed.push(await focused(page))
     }
     const tree = await page.locator('body').ariaSnapshot()
-    const named = (tree.match(/img "Tokens per second \(TPS\) per kW\./g) ?? []).length
+    const named = (tree.match(/img "Tokens per second \(TPS\) per kW by /g) ?? []).length
     const stillThere = (await page.locator('[data-export-stage]').count()) === 1
     verdict('inert Codex 17: while a picture is made the copy off the screen is inert, hidden and off the screen; 60 Tabs never land in it; the chart is named once in the accessibility tree', stage.inert && stage.hidden === 'true' && stage.offScreen && landed.length === 0 && named === 1 && stillThere, { ...stage, landed, named, stillThere })
     for (const h of held.splice(0)) h()

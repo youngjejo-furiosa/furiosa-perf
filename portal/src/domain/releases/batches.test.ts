@@ -123,13 +123,13 @@ describe('the chart (D142; Codex #10, #11)', () => {
   it('every batch as text (Codex #10): each release\'s value, then the multiple, for a narrow chart that drops its readings', () => {
     const { body } = bodyOf(byName('pick a multiple on one batch'))
     expect(body?.bars.groups.map((g) => g.said)).toEqual([
-      'b1: 4.0 no value, 3.0 45.',
-      'b2: 4.0 no value, 3.0 89.',
-      'b4: 4.0 no value, 3.0 162.',
-      'b8: 4.0 160, 3.0 230; 4.0 over 3.0 0.70×.',
-      'b16: 4.0 no value, 3.0 325.',
-      'b32: 4.0 no value, 3.0 460.',
-      'b64: 4.0 no value, 3.0 650.',
+      'b1: 4.0: no value; 3.0: 45.',
+      'b2: 4.0: no value; 3.0: 89.',
+      'b4: 4.0: no value; 3.0: 162.',
+      'b8: 4.0: 160; 3.0: 230. 4.0 over 3.0: 0.70×.',
+      'b16: 4.0: no value; 3.0: 325.',
+      'b32: 4.0: no value; 3.0: 460.',
+      'b64: 4.0: no value; 3.0: 650.',
     ])
   })
   it('a lower-is-better metric: "faster" in the multiple, the value axis named by the metric', () => {

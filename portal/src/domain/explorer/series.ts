@@ -6,7 +6,7 @@ import type { Point, RunSummary } from '../../data/types'
 import type { AxisId, MetricContext, MetricDef, Scale } from '../metrics'
 import { backendLabel, family, hardwareLabel } from '../platforms'
 import { ITEM_SEPARATOR } from '../separator'
-import { curveOf, multipleText, type CurvePoint, type Multiple } from '../slo'
+import { curveOf, multipleText, valueAt, type CurvePoint, type Multiple } from '../slo'
 import { formatNumber } from '../format'
 import { cmpVer } from '../versions'
 import type { TextOnly } from './image-text'
@@ -382,6 +382,12 @@ export function viewCallout(
   return chartCallout(series, x, y, slo, multiple, { ...(against === undefined ? {} : { against }), guideOnly: view === 'releases', hideRatioAlone: view === 'runs', rack })
 }
 
+// The points of a curve the chart draws: the pinned kit leaves out any that is not a finite number and, on a log axis,
+// every value of zero or less (utils/pareto-chart-layout.js). A curve with none has no line.
+export function drawnPoints(curve: readonly CurvePoint[], yScale: YScale): CurvePoint[] {
+  return curve.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && (yScale !== 'log' || p.y > 0))
+}
+
 // Whether the chart shows the multiple's number (B2 L11; the plan's Codex review #6): the kit writes it wherever it is
 // handed a run to read against with the portal's ratio and the ratio is not hidden, and both curves still reach the
 // SLO as the kit draws them. It leaves a short arrow out and keeps the number (SLO 76 and 81.4), so the arrow does not
@@ -395,38 +401,45 @@ export function figureOnChart(c: ChartCallout, slo: number, drawn: { series: rea
   const ratio = against === undefined ? undefined : c.callout?.ratio?.[slo]
   if (c.hideRatio || ratio === undefined) return false
   const reaches = (s: ExplorerSeries | undefined): boolean => {
-    const xs = (s?.curve ?? [])
-      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && (drawn.yScale !== 'log' || p.y > 0))
-      .map((p) => p.x)
+    const xs = drawnPoints(s?.curve ?? [], drawn.yScale).map((p) => p.x)
     return xs.length > 0 && Math.min(...xs) <= slo && slo <= Math.max(...xs)
   }
   return reaches(drawn.series.find((s) => s.identity.brand)) && reaches(drawn.series.find((s) => s.id === against))
 }
 
-// The chart's name for a screen reader, where the kit would run names together: it lists the lines' names, or at the SLO
-// their short names, with a comma between two, and a name can hold commas ("RNGD ×4, 2026.4.0"). Then the same facts in
-// the kit's order: the axes, the lines with ";" between two, the batches, and the multiple the chart shows. Undefined
-// where the kit's own words can be told apart, as on the default pair ("At 20 TPS per user: RNGD ×4 …, RTX PRO 6000 ×2
-// …"), and where nothing is drawn. `onChart`: whether the chart shows the multiple's number (figureOnChart).
-// ui-kit-gap: a separator for the names ParetoChart says. Its keyboard read-out still joins them with commas.
+// The chart's name for a screen reader. The kit's own runs names together: a comma stands between two, and a name can hold
+// commas ("RNGD ×4, 2026.4.0"); a space stands between a name and its value, and a name can end in a number ("RNGD ×4
+// 2,708"). So the portal says the same facts, a ":" before each value and ";" between two lines: the axes, the lines
+// drawn, the batches of the points drawn, how many points are not (in the words the kit writes on the chart), and, where
+// the chart marks the SLO, the values there: of the two lines the multiple on the chart compares, then the multiple, or
+// of every line. Undefined with nothing drawn: the kit then names no line, and says why. `onChart`: whether the chart
+// shows the multiple's number (figureOnChart).
+// ui-kit-gap: the words ParetoChart says (K109). Its keyboard read-out still joins names and values its own way.
 export function chartSaid(
   series: readonly ExplorerSeries[],
   c: ChartCallout,
   o: { x: string; y: string; slo: number; yScale: YScale; onChart: boolean },
 ): string | undefined {
-  const brand = series.find((s) => s.identity.brand)
-  const other = series.find((s) => s.id === c.callout?.against)
-  const pair = o.onChart && brand && other ? [brand, other] : undefined
-  const listed = pair ? pair.map((s) => s.shortName) : series.map((s) => s.name)
-  const batches = series.flatMap((s) => s.curve.map((p) => p.conc))
-  if (!batches.length || !listed.some((n) => n.includes(','))) return undefined
+  const lines = series.map((s) => ({ ...s, curve: drawnPoints(s.curve, o.yScale) })).filter((s) => s.curve.length > 0)
+  if (!lines.length) return undefined
+  const batches = lines.flatMap((s) => s.curve.map((p) => p.conc))
+  const left = series.reduce((n, s) => n + s.curve.length, 0) - batches.length
+  const brand = lines.find((s) => s.identity.brand)
+  const other = lines.find((s) => s.id === c.callout?.against)
   const ratio = c.callout?.ratio?.[o.slo]
+  const pair = o.onChart && brand && other && ratio !== undefined ? { lines: [brand, other], ratio } : undefined
+  const guideAlone = c.callout !== undefined && c.callout.against === undefined
+  const atSlo = (pair?.lines ?? (guideAlone ? lines : [])).map((s) => ({ name: s.shortName, v: valueAt(s.curve, o.slo) }))
   return [
     `${o.y} by ${o.x}.`,
     ...(o.yScale === 'log' ? [`${o.y} is on a log scale.`] : []),
-    `Lines: ${series.map((s) => s.name).join(NAME_SEPARATOR)}.`,
+    `${lines.length > 1 ? 'Lines' : 'Line'}: ${lines.map((s) => s.name).join(NAME_SEPARATOR)}.`,
     `Points are Batch b${Math.min(...batches)} to b${Math.max(...batches)}.`,
-    ...(pair && ratio !== undefined ? [`At ${formatNumber(o.slo)} TPS per user: ${multipleText(ratio)}, ${pair.map((s) => s.shortName).join(' over ')}.`] : []),
+    ...(left ? [`${left} ${left === 1 ? 'point' : 'points'} not shown: not a finite number${o.yScale === 'log' ? ', or zero or less on a log axis' : ''}.`] : []),
+    ...(pair || atSlo.some((x) => x.v !== null)
+      ? [`At ${formatNumber(o.slo)} TPS per user: ${atSlo.map((x) => `${x.name}: ${x.v === null ? 'not measured' : formatNumber(x.v)}`).join(NAME_SEPARATOR)}.`]
+      : []),
+    ...(pair ? [`${pair.lines.map((s) => s.shortName).join(' over ')}: ${multipleText(pair.ratio)}.`] : []),
   ].join(' ')
 }
 

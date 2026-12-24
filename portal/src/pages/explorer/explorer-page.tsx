@@ -1140,11 +1140,14 @@ export function drawerFocusTarget(runId: string, root: ParentNode = document): H
 // swaps nothing, so it says nothing.
 //
 // The selected batch (`b`) and the open drawer (`drawer`) are in the address too (slice 3), but neither changes what
-// is compared, so the key that decides "another address" leaves them out: selecting a row keeps the note.
+// is compared, so the key that decides "another address" leaves them out: selecting a row keeps the note. A count the
+// address leaves out is read as the one drawn, so pressing the count shown, which writes it, keeps the note too.
 const NOT_FOR_SWAP_NOTE: ReadonlySet<string> = new Set(['b', 'drawer'])
-export function swapNoteKey(settings: RawSettings): string {
+export function swapNoteKey(settings: RawSettings, compare?: CompareModel): string {
+  const [rn, gn] = compare?.shortcut === 'hand' ? compare.rows.map((r) => r.picked) : []
+  const drawn = { ...(rn === undefined ? {} : { rn: String(rn) }), ...(gn === undefined ? {} : { gn: String(gn) }) }
   return JSON.stringify(
-    Object.entries(settings)
+    Object.entries({ ...drawn, ...settings })
       .filter(([k]) => !NOT_FOR_SWAP_NOTE.has(k))
       .sort(([a], [b]) => a.localeCompare(b)),
   )
@@ -1155,7 +1158,7 @@ function useSwapNote(
   compare: CompareModel | undefined,
   set: (patch: Patch, options?: { history?: HistoryMode }) => void,
 ): Swaps | undefined {
-  const key = swapNoteKey(settings)
+  const key = swapNoteKey(settings, compare)
   const patch = compare ? swapPatch(compare) : undefined
   const swaps = compare ? swapsOf(compare) : {}
   const [kept, setKept] = useState<{ swaps: Swaps; key?: string }>()

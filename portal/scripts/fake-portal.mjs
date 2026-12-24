@@ -63,7 +63,7 @@ export function fakePortal(scenario = {}) {
   put('.local/site-six-old/data/index.json', '{}')
   for (const r of RECORDS) put(`.local/parity/${r}.txt`, `${r}: the saved facts\n`)
   put('.local/checks/verdicts.txt', SAVED_VERDICTS.join('\n') + '\n')
-  const base = '.local/parity/explorer-exports-layout2'
+  const base = '.local/parity/explorer-exports-layout2b'
   for (const f of EXPORT_FILES) put(`${base}/${f}`, `bytes of ${f}\n`)
   // The exports' plan (tooling task 2, Codex #12 of tooling 1b): its own count and list, written apart from the baseline.
   put('tests/exports-plan.txt', `// the fake portal's export plan\ncount ${EXPORT_FILES.length}\n${EXPORT_FILES.join('\n')}\n`)

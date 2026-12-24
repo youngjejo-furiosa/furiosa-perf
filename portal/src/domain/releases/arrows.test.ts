@@ -137,22 +137,22 @@ describe('a row (D141): the dot at 1×, the head at Total, a tick per release be
 describe('the releases between, as text (Codex #18): a description per row, every release named with its multiple', () => {
   it('names each release that measured the row, oldest first, with its multiple over the first; a release the row lacks is not named', () => {
     const a = draw([rowOf('gap|4', [['2026.2.0', 100], ['2026.4.0', 150], ['2026.5.0', 120]])])
-    expect(a.rows[0]?.said).toBe('Each release over 2.0: 4.0 1.50×, 5.0 1.20×.')
+    expect(a.rows[0]?.said).toBe('Each release over 2.0: 4.0 is 1.50×, 5.0 is 1.20×.')
     expect(a.rows[0]?.said).not.toContain('3.0')
   })
   it('a dip that recovered: Total says 1.00×, the description says the dip', () => {
     const a = draw([rowOf('trip|4', [['2026.2.0', 100], ['2026.3.0', 50], ['2026.4.0', 100]])])
-    expect(a.rows[0]?.said).toBe('Each release over 2.0: 3.0 0.50×, 4.0 1.00×.')
+    expect(a.rows[0]?.said).toBe('Each release over 2.0: 3.0 is 0.50×, 4.0 is 1.00×.')
   })
   it('repeated values are each named', () => {
     const a = draw([rowOf('same|4', [['2026.2.0', 100], ['2026.3.0', 120], ['2026.4.0', 120]])])
-    expect(a.rows[0]?.said).toBe('Each release over 2.0: 3.0 1.20×, 4.0 1.20×.')
+    expect(a.rows[0]?.said).toBe('Each release over 2.0: 3.0 is 1.20×, 4.0 is 1.20×.')
     expect(a.rows[0]?.ticks.map((t) => t.text)).toEqual(['1.20×'])
   })
   it('names follow the heads: in full where the columns span two years', () => {
     const rows = [rowOf('y|4', [['2026.4.0', 100], ['2027.1.0', 120]])]
     const a = arrowRows({ rows, heads: [{ version: '2026.4.0', short: '2026.4.0', month: '', added: [] }, { version: '2027.1.0', short: '2027.1.0', month: '', added: [] }] }, true)
-    expect(a.rows[0]?.said).toBe('Each release over 2026.4.0: 2027.1.0 1.20×.')
+    expect(a.rows[0]?.said).toBe('Each release over 2026.4.0: 2027.1.0 is 1.20×.')
   })
 })
 

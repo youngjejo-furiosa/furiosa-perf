@@ -26,7 +26,9 @@ import { inflateSync } from 'node:zlib'
 // the "·" between facts went (layout plan task 2; explorer-exports-layout2), which changes words alone in the 59 files
 // of Text and Image + text (the text lines, the CSV heads, the names) and none of Embedding's and Rerank's 16. In cases 06
 // and 15 the shorter names now fit beside their lines, so the kit writes them there and draws no legend.
-export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-layout2')
+// And again when a value after a name got a mark between them (explorer-exports-layout2b): "RNGD ×4 = 2", "RNGD ×4: 280;".
+// Only a custom formula's parameters and the image tokens per request change, in the 13 files of cases 06, 07, 10 and 11.
+export const EXPORTS_BASELINE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), '.local', 'parity', 'explorer-exports-layout2b')
 
 // ---- the plan (tooling task 2; the Codex review of tooling task 1b, #12) -------------------------------------------
 // The count of files a full comparison reaches, and their names, written by hand in tests/exports-plan.txt, apart from

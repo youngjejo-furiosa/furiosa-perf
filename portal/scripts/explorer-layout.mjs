@@ -51,6 +51,8 @@
 //   picks     (layout plan, task 1) picking what is already shown is a pick: the shape shown, picked, stays over a change
 //             of model; the device count shown, pressed, is written with both counts, with no Back step and nothing on
 //             the page moving, a second press writes nothing, and it stays over a change of model
+//             (under Best per side it writes nothing where that would draw another run, and no line under the rows
+//             appears or goes with a press, with one count in the address or a count swapped)
 //   disabled  a count chip the side lacks cannot be chosen by pointer or keyboard (the arrows skip it), and Chrome's
 //             accessibility tree gives its row the reason as its description
 //   power     a server power typed here replaces the address with kw_<family>, shows in its field, and is in
@@ -1198,7 +1200,8 @@ await run(async () => {
     }
 
     // ---- picks (layout plan, task 1) ------------------------------------------------------------------------------
-    // The user's rule: what a reader picks always wins, and picking what is already shown is a pick.
+    // The user's rule: what a reader picks always wins, and picking what is already shown is a pick. It never changes what
+    // is drawn.
     if (parts.includes('picks')) try {
       const chooseModel = async (/** @type {Page} */ page, /** @type {string} */ id) => {
         const input = page.getByRole('combobox', { name: 'Model' })
@@ -1232,7 +1235,7 @@ await run(async () => {
 
       // Device count (the user's rule): RTX PRO 6000 ×2 is drawn; pressed, it is a pick.
       const count = await open('#explorer?model=explorer-closest', 1440, 1800)
-      const boxes = () => count.evaluate(() => [...document.querySelectorAll('.side-page *')]
+      const boxes = (/** @type {Page} */ on = count) => on.evaluate(() => [...document.querySelectorAll('.side-page *')]
         .filter((e) => !(e instanceof SVGElement)).map((e) => { const b = e.getBoundingClientRect(); return `${e.tagName} ${b.left.toFixed(2)} ${b.top.toFixed(2)} ${b.width.toFixed(2)} ${b.height.toFixed(2)}` }))
       const before = { ...(await at(count)), counts: await pressedCounts(count), boxes: await boxes() }
       const two = count.getByRole('radiogroup', { name: 'RTX PRO 6000', exact: true }).getByRole('radio', { name: '×2', exact: true })
@@ -1255,6 +1258,40 @@ await run(async () => {
           before.boxes.length > 100 && before.boxes.length === pressed.boxes.length && moved.length === 0 && pressed.counts.rtx === '×2' && pressed.counts.rngd === before.counts.rngd &&
           again.hash === pressed.hash && again.length === before.length && again.counts.rtx === '×2' && stays.rtx === '×2' && free.rtx !== '×2',
         { before: before.counts, pressed: { hash: pressed.hash, counts: pressed.counts }, boxes: before.boxes.length, moved: moved.slice(0, 5), again: again.hash, stays, free })
+
+      // The count shown, pressed, on either row: the same runs drawn, the same lines under the rows, no box moved.
+      /** @param {string} hash @param {string} side @param {(p: Page) => Promise<unknown>} [ready] */
+      const pressShown = async (hash, side, ready) => {
+        const p = await open(hash, 1440, 1800)
+        await ready?.(p)
+        const look = async () => ({
+          hash: (await at(p)).hash, length: (await at(p)).length, counts: await pressedCounts(p), boxes: await boxes(p),
+          runs: await p.evaluate(() => JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}').series?.map((/** @type {any} */ s) => s.run)),
+          column: await p.locator('.side-page-column').innerText(),
+        })
+        const was = await look()
+        await p.getByRole('radiogroup', { name: side, exact: true }).locator('[aria-checked="true"]').click()
+        await p.waitForTimeout(500)
+        const now = await look()
+        await p.close()
+        const still = was.runs?.length === 2 && JSON.stringify(now.runs) === JSON.stringify(was.runs) && now.column === was.column && was.boxes.length > 100 && JSON.stringify(now.boxes) === JSON.stringify(was.boxes) && now.length === was.length
+        return { side, still, was, now }
+      }
+      const saw = (/** @type {Awaited<ReturnType<typeof pressShown>>[]} */ xs) => xs.map(({ side, still, was, now }) => ({ side, still, from: was.hash, to: now.hash, counts: [was.counts, now.counts], runs: [was.runs, now.runs] }))
+      const scored = (/** @type {Page} */ p) => p.waitForFunction(() => [...document.querySelectorAll('.compare-group-settings [data-slot="toggle-group"]')].slice(1).every((g) => g.querySelector('[aria-checked="true"]')), null, { timeout: 5000 })
+      const best = [await pressShown('#explorer?model=explorer-best-layout&counts=best', 'RNGD', scored), await pressShown('#explorer?model=explorer-best-layout&counts=best', 'RTX PRO 6000', scored)]
+      verdict('picks under Best per side, where a run with its own layout is drawn, the count shown, pressed on either row, writes nothing: the same two runs stay drawn and nothing moves',
+        best.every((x) => x.still && x.now.hash === x.was.hash && x.was.runs.some((/** @type {string} */ r) => r.startsWith('RNGD_4-tp2-dp2_'))), saw(best))
+      const G = 'gemma-4-31B-it-FP8-block'
+      const swapped = (/** @type {string} */ to) => (/** @type {Page} */ p) => waitHash(p, to).then(() => p.waitForTimeout(300))
+      const half = [
+        { ...(await pressShown(`#explorer?model=${G}&counts=hand&rn=8`, 'RTX PRO 6000')), line: 'The closest to ×8 is ×2' },
+        { ...(await pressShown(`#explorer?model=${G}&counts=hand&gn=2`, 'RNGD')), line: 'The closest to ×4 is ×2' },
+        { ...(await pressShown(`#explorer?model=${G}&counts=hand&rn=16`, 'RTX PRO 6000', swapped('rn=8'))), line: 'No run at ×16; ×8 is shown' },
+        { ...(await pressShown(`#explorer?model=${G}&counts=hand&gn=4`, 'RNGD', swapped('gn=2'))), line: 'No run at ×4; ×2 is shown' },
+      ]
+      verdict('picks with one count in the address, the count shown on the other row, pressed, writes both and moves nothing: the line on the closest count, or on the count swapped, is there before and after, on either side',
+        half.every((x) => x.still && x.was.column.includes(x.line) && /rn=\d/.test(x.now.hash) && /gn=\d/.test(x.now.hash) && x.now.hash !== x.was.hash), half.map((x) => ({ line: x.line, there: x.was.column.includes(x.line), ...saw([x])[0] })))
     } catch (e) {
       verdict('picks', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }

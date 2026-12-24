@@ -95,8 +95,8 @@ describe('BatchBarsChart, any number of series', () => {
   const html = renderToStaticMarkup(<BatchBarsChart bars={THREE} line={batchLine(g3)} />)
   it('every series is drawn and named, in the order given', () => {
     const label = /<svg [^>]*aria-label="([^"]*)"/.exec(html)?.[1] ?? ''
-    expect(label).toContain('b1 (1.20×): furiosa-llm 2026.5.0b5 12, furiosa-llm 2026.5.0b0 11, furiosa-llm 2026.4.0 10.')
-    expect(label).toContain('b16: furiosa-llm 2026.5.0b5 30, furiosa-llm 2026.5.0b0 no value, furiosa-llm 2026.4.0 28.')
+    expect(label).toContain('b1 (1.20×): furiosa-llm 2026.5.0b5: 12; furiosa-llm 2026.5.0b0: 11; furiosa-llm 2026.4.0: 10.')
+    expect(label).toContain('b16: furiosa-llm 2026.5.0b5: 30; furiosa-llm 2026.5.0b0: no value; furiosa-llm 2026.4.0: 28.')
   })
   it('the heading is the input\'s', () => {
     expect(text(html)).toContain('s6-six RNGD ×8, 2026.4.0 → 2026.5.0b5')

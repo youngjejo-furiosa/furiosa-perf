@@ -654,6 +654,20 @@ describe('Batches of the pair (plan task 9)', () => {
     for (const other of others)
       expect(swapNoteKey({ ...written, ...other })).not.toBe(swapNoteKey(written))
   })
+  it('the swap note stays when the count shown is pressed: the address then names both counts, as drawn', () => {
+    const key = (settings: Record<string, string>) => {
+      const s = scenario(settings)
+      if (s.state !== 'ready') throw new Error('not ready')
+      return swapNoteKey(settings, extras(s, settings).compare)
+    }
+    const G = { model: 'gemma-4-31B-it-FP8-block', counts: 'hand' }
+    // ×16 asked on RNGD alone, rewritten to ×8; then ×2, shown on RTX PRO 6000, is pressed. And the other way round.
+    expect(key({ ...G, rn: '8' })).toBe(key({ ...G, rn: '8', gn: '2' }))
+    expect(key({ ...G, gn: '2' })).toBe(key({ ...G, rn: '4', gn: '2' }))
+    // Another count is another address.
+    expect(key({ ...G, rn: '8' })).not.toBe(key({ ...G, rn: '8', gn: '1' }))
+    expect(key({ ...G, rn: '8' })).not.toBe(key({ ...G, rn: '4', gn: '2' }))
+  })
   it('a swapped count is said in line 2 and in the column; after the rewrite, from the swaps the page keeps; "copy all metrics" carries it (13 Dec)', () => {
     const asked = { model: 'gemma-4-31B-it-FP8-block', counts: 'hand', rn: '16', gn: '2' }
     const written = { ...asked, rn: '8' }
@@ -974,7 +988,7 @@ describe('Custom Y on the page (slice 4 task 7; D63-D65)', () => {
   it('the axis title and line 3 say what Y is: its name, the formula and its parameters (D64, D70)', () => {
     const settings = { y: 'custom', fname: 'Tokens per dollar', fy: 'out * a', 'p.a.RNGD.4': '2', 'p.a.RTX-PRO-6000.2': '1' }
     const html = draw(scenario(settings), LOADED, settings)
-    expect(html).toMatch(/data-basis="3"[^>]*>[^<]*Formula: y = out \* a\. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1\./)
+    expect(html).toMatch(/data-basis="3"[^>]*>[^<]*Formula: y = out \* a\. Parameter a: RNGD ×4 = 2, RTX PRO 6000 ×2 = 1\./)
     expect(html).toContain('on “Tokens per dollar”')
   })
   it('the Batches "More" menu offers the custom metric by its name while Y is custom (Codex 6)', () => {
@@ -1646,7 +1660,7 @@ describe('Image + text on the page (task 9)', () => {
 
   it('line 3 names each run\'s image tokens, and the blob holds them', () => {
     const { html, l } = imageView("s4-image's default")
-    expect(line3(html)).toMatch(/\. Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276\. /)
+    expect(line3(html)).toMatch(/\. Image tokens per request: RNGD ×4: 280; RTX PRO 6000 ×4: 276\. /)
     expect(blob(html).imageTokens).toEqual(Object.fromEntries(l.imageTokens.filter((t) => t.value !== null && l.shown.includes(t.run)).map((t) => [t.run, t.value])))
   })
 
@@ -1655,7 +1669,7 @@ describe('Image + text on the page (task 9)', () => {
     const heads = [...html.slice(html.indexOf('>Batches</h2>')).matchAll(/<th\b[^>]*data-run="([^"]+)"/g)].map((m) => m[1])
     expect(heads).toEqual(l.shown)
     const copied = shownCopyText(s, loads.shown, loads.compare, imageLoaded(), I_INDEX.generated, ctx)(32).split('\n')
-    expect(copied[2]).toMatch(/Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
+    expect(copied[2]).toMatch(/Image tokens per request: RNGD ×4: 280; RTX PRO 6000 ×4: 276/)
     expect(copied.join('\n')).not.toMatch(/text only/)
   })
 })

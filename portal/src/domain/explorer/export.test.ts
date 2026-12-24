@@ -612,7 +612,7 @@ describe("the slice's gate on the file: what was compared, on which release and 
     const rows = parameterRows(runs, custom)
     const shown: ShownRuns = { view: 'vs', runs, lead: runs[0], against: runs[1], reference: undefined, toLoad: [], textOnly: [], pending: false }
     const multiple = shownMultiple(shown, drawn, y, 20, ctx)
-    const params = runs.map((r) => `${hardwareLabel(r.hw)} ×${r.n} ${l.settings[`p.a.${r.hw}.${r.n}`]}`)
+    const params = runs.map((r) => `${hardwareLabel(r.hw)} ×${r.n} = ${l.settings[`p.a.${r.hw}.${r.n}`]}`)
     gate({
       name: 'custom',
       input: { model: runs[0]?.model, task: 'text', shape: l.shape, y, slo: 20, runs, compare: { view: 'vs', multiple, absent: [] }, generated: INDEX.generated, ctx, custom: { custom, rows } },
@@ -637,7 +637,7 @@ describe("the slice's gate on the file: what was compared, on which release and 
       name: 'image',
       input: { model: l.model, task: 'image-text', shape: l.shape, y: s.y, slo: s.slo, runs, compare: { view: 'vs', multiple, absent: [] }, generated: I_INDEX.generated, ctx, imageTokens: tokens },
       notes: [note, colourNote(series)],
-      musts: ['768/1024 with a 512² image', 'Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276', note as string],
+      musts: ['768/1024 with a 512² image', 'Image tokens per request: RNGD ×4: 280; RTX PRO 6000 ×4: 276', note as string],
     })
   })
 

@@ -45,12 +45,11 @@ export function labelsInFull(drawn: readonly { x: string; text: string }[], labe
   return joined.length === labels.length && joined.every((t, i) => t === labels[i])
 }
 
-// What the chart says aloud, where the kit would run names together: it joins each series' name and value with a comma,
-// and a name can hold commas ("RNGD ×4, furiosa-llm 2026.4.0"). Then every name is parted from its value by ":" and from
-// the next by ";": "b64 (2.30×): RNGD ×4, furiosa-llm 2026.4.0: 500; RTX PRO 6000 ×2, vLLM 0.12.0: 217." Undefined where
-// no name holds one (Releases' versions): the kit's own words.
-export function batchesSaid(bars: Pick<BatchChartInput, 'series' | 'valueTitle' | 'categoryTitle'>, format: (v: number) => string): { chart: string; reading(category: string, rows: readonly { name: string; value: string | null }[]): string } | undefined {
-  if (!bars.series.some((s) => s.name.includes(','))) return undefined
+// What the chart says aloud. The kit's own words run names together: only a space stands between a name and its value, a
+// comma between two series, and a name ends in a version and can hold commas ("RNGD ×4, furiosa-llm 2026.4.0"). So every
+// name is parted from its value by ":" and from the next by ";": "b64 (2.30×): RNGD ×4, furiosa-llm 2026.4.0: 500; RTX PRO
+// 6000 ×2, vLLM 0.12.0: 217."
+export function batchesSaid(bars: Pick<BatchChartInput, 'series' | 'valueTitle' | 'categoryTitle'>, format: (v: number) => string): { chart: string; reading(category: string, rows: readonly { name: string; value: string | null }[]): string } {
   const reading = (category: string, rows: readonly { name: string; value: string | null }[]) => `${category}: ${rows.map((r) => `${r.name}: ${r.value ?? 'no value'}`).join('; ')}.`
   const categories = [...new Set(bars.series.flatMap((s) => s.points.map((p) => String(p[0]))))]
   const valueOf = (s: BarChartSeries, c: string) => {

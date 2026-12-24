@@ -352,17 +352,17 @@ describe('buildBasis: a custom Y (D64, D70; slice 4 task 6)', () => {
   })
   it('line 3: the formula, then each parameter with every row’s value, numbers as the address holds them', () => {
     expect(lines({ custom: { custom, rows } })[2]).toBe(
-      'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Formula: y = out * a. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1.',
+      'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Formula: y = out * a. Parameter a: RNGD ×4 = 2, RTX PRO 6000 ×2 = 1.',
     )
     const def = readCustomY({ 'p.a.RNGD.4': '3', 'p.a.RTX-PRO-6000.2': '6.5' })
     expect(lines({ y: customMetric(def), custom: { custom: def, rows: parameterRows(PAIR.shown.map(run), def) } })[2]).toMatch(
-      /\. Formula: y = out \/ n \* 8 \/ a\. Parameter a: RNGD ×4 3, RTX PRO 6000 ×2 6\.5\.$/,
+      /\. Formula: y = out \/ n \* 8 \/ a\. Parameter a: RNGD ×4 = 3, RTX PRO 6000 ×2 = 6\.5\.$/,
     )
   })
   it('an empty parameter says so; scientific notation is kept as written; two parameters each have their part', () => {
     const c = readCustomY({ fy: 'out * a / b', 'p.a.RNGD.4': '1e-3', 'p.b.RTX-PRO-6000.2': '1e3' })
     expect(lines({ y: customMetric(c), custom: { custom: c, rows: parameterRows(PAIR.shown.map(run), c) } })[2]).toMatch(
-      /\. Formula: y = out \* a \/ b\. Parameter a: RNGD ×4 1e-3, RTX PRO 6000 ×2 empty\. Parameter b: RNGD ×4 empty, RTX PRO 6000 ×2 1e3\.$/,
+      /\. Formula: y = out \* a \/ b\. Parameter a: RNGD ×4 = 1e-3, RTX PRO 6000 ×2 has no value\. Parameter b: RNGD ×4 has no value, RTX PRO 6000 ×2 = 1e3\.$/,
     )
   })
   it('a formula with no parameter: the formula alone; a broken one: the formula and the old message', () => {
@@ -373,7 +373,7 @@ describe('buildBasis: a custom Y (D64, D70; slice 4 task 6)', () => {
   })
   it('the formula comes before the server power and the rack power', () => {
     expect(lines({ custom: { custom, rows }, rack: { rackKw: 15 } })[2]).toMatch(
-      /\. Formula: y = out \* a\. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1\. Server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW. Rack power: 15 kW\.$/,
+      /\. Formula: y = out \* a\. Parameter a: RNGD ×4 = 2, RTX PRO 6000 ×2 = 1\. Server power: RNGD 3 kW, RTX PRO 6000 6\.5 kW. Rack power: 15 kW\.$/,
     )
   })
   it('the custom metric divides by no server power: none named with the rack chart off', () => {
@@ -706,26 +706,24 @@ describe('line 3 on Image + text: the image tokens per request (D67)', () => {
     return basisText(buildBasis(input))
   }
 
-  it('each run drawn with its figure, named as the line names runs, after "data as of" and before the server power', () => {
+  it('each run drawn with its figure, a colon before it and ";" between two runs, named as the line names runs, after "data as of" and before the server power', () => {
     expect(imageLines("s4-image's default")[2]).toBe(
-      'Runs measured 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.',
+      'Runs measured 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Image tokens per request: RNGD ×4: 280; RTX PRO 6000 ×4: 276. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.',
     )
-    expect(imageLines('the larger image (1024²)')[2]).toMatch(/\. Image tokens per request: RNGD ×4 1000, RTX PRO 6000 ×4 1101\. /)
+    expect(imageLines('the larger image (1024²)')[2]).toMatch(/\. Image tokens per request: RNGD ×4: 1000; RTX PRO 6000 ×4: 1101\. /)
   })
 
-  it('two runs of one server told apart by their changed option (Codex 2); where a name carries one, a colon stands before each figure and ";" between two runs', () => {
+  it('two runs of one server told apart by their changed option (Codex 2)', () => {
     expect(imageLines("gemma's plain run and its max_soft_tokens=560 run")[2]).toMatch(
       /\. Image tokens per request: RNGD ×4: 280; RNGD ×4, max_soft_tokens=560: 560; RTX PRO 6000 ×1: 280\. /,
     )
     expect(imageLines('the changed image-token budget (max_soft_tokens=1120) ticked with its plain run: one Text run, two shapes (Codex 2)')[2]).toMatch(
       /\. Image tokens per request: RNGD ×4: 280; RNGD ×4, max_soft_tokens=1120: 1120; RTX PRO 6000 ×4: 276\. /,
     )
-    // Where no name carries one: "name figure", commas between.
-    expect(imageLines("s4-image's default")[2]).not.toMatch(/: \d/)
   })
 
   it('a run with no prompt-token counter is not named; with no figure at all, no part', () => {
-    expect(imageLines('H100 ×1 recorded no prompt-token counter')[2]).toMatch(/\. Image tokens per request: RNGD ×4 280\. Server power/)
+    expect(imageLines('H100 ×1 recorded no prompt-token counter')[2]).toMatch(/\. Image tokens per request: RNGD ×4: 280\. Server power/)
     expect(imageLines('H100 ×1 recorded no prompt-token counter', { imageTokens: new Map() })[2]).not.toMatch(/image tokens/i)
     expect(imageLines("s4-image's default", { imageTokens: undefined })[2]).not.toMatch(/image tokens/i)
   })
@@ -739,7 +737,7 @@ describe('line 3 on Image + text: the image tokens per request (D67)', () => {
         expect(line, l.name).toMatch(new RegExp(` ${v}[,;.]`))
       }
     }
-    expect(imageLines('overlay=off')[2]).toMatch(/Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276/)
+    expect(imageLines('overlay=off')[2]).toMatch(/Image tokens per request: RNGD ×4: 280; RTX PRO 6000 ×4: 276/)
   })
 
   it('before a custom Y\'s formula and the rack power, as D70 orders them', () => {
@@ -824,7 +822,7 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
     )
     expect(caption(b)).toEqual([
       'RNGD ×4, furiosa-llm 2026.4.0 vs RTX PRO 6000 ×4, vLLM 0.12.0',
-      'Runs measured 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Image tokens per request: RNGD ×4 280, RTX PRO 6000 ×4 276. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.',
+      'Runs measured 24 Nov and 25 Nov 2026. Data as of 13 Dec 2026. Image tokens per request: RNGD ×4: 280; RTX PRO 6000 ×4: 276. Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.',
     ])
   })
   it('a custom formula: the runs; line two the formula and its parameters; a parameter missing: why there is no multiple', () => {
@@ -832,7 +830,7 @@ describe('buildBasis: the caption under the chart (B2 L11)', () => {
     const custom = readCustomY(settings)
     const y = customMetric(custom)
     const b = onChart(inputOf(PAIR, { y, multiple: multipleOf(PAIR, y), custom: { custom, rows: parameterRows(PAIR.shown.map(run), custom) } }), true)
-    expect(caption(b)).toEqual([`${RNGD} vs ${RTX}`, 'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Formula: y = out * a. Parameter a: RNGD ×4 2, RTX PRO 6000 ×2 1.'])
+    expect(caption(b)).toEqual([`${RNGD} vs ${RTX}`, 'Runs measured 3 Nov and 10 Nov 2026. Data as of 11 Dec 2026. Formula: y = out * a. Parameter a: RNGD ×4 = 2, RTX PRO 6000 ×2 = 1.'])
     const gap = readCustomY({ fy: 'out * a', 'p.a.RNGD.4': '2' })
     const gy = customMetric(gap)
     const missing = onChart(inputOf(PAIR, { y: gy, multiple: multipleOf(PAIR, gy), custom: { custom: gap, rows: parameterRows(PAIR.shown.map(run), gap) } }), false)

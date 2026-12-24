@@ -21,7 +21,7 @@ export const KIT_DIST = join(PORTAL, 'node_modules', '@furiosa-ai', 'ui-kit', 'd
 export const KIT_CLASSES = {
   'ui-bar-chart-axis': ['scripts/explorer-pooling.mjs'],
   'ui-bar-chart-axis-title': ['scripts/summary-page.mjs'],
-  'ui-bar-chart-bar': ['scripts/explorer-export.mjs', 'scripts/explorer-options.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx', 'src/export/copy-drawing.ts'],
+  'ui-bar-chart-bar': ['scripts/browser-checks.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-options.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx', 'src/export/copy-drawing.ts'],
   'ui-bar-chart-label': ['scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs', 'src/blocks/batch-bars.tsx'],
   'ui-bar-chart-legend': ['scripts/explorer-pooling.mjs', 'scripts/releases-checks.mjs', 'scripts/summary-page.mjs'],
   'ui-bar-chart-svg': ['src/export/copy-drawing.ts', 'src/pages/explorer/use-export.tsx'],
@@ -44,7 +44,7 @@ export const KIT_CLASSES = {
   'ui-pareto-chart-card-row': ['scripts/explorer-chart.mjs'],
   'ui-pareto-chart-card-rows': ['scripts/explorer-chart.mjs'],
   'ui-pareto-chart-card-title': ['scripts/explorer-chart.mjs', 'scripts/explorer-pooling.mjs'],
-  'ui-pareto-chart-curve': ['scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-image.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-views.mjs', 'src/export/copy-drawing.ts', 'src/pages/explorer/limit-line.tsx'],
+  'ui-pareto-chart-curve': ['scripts/browser-checks.mjs', 'scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-image.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-views.mjs', 'src/export/copy-drawing.ts', 'src/pages/explorer/limit-line.tsx'],
   'ui-pareto-chart-empty': ['scripts/explorer-parity.mjs', 'scripts/kit-probes.mjs'],
   'ui-pareto-chart-guide': ['scripts/explorer-chart.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-views.mjs'],
   'ui-pareto-chart-legend': ['scripts/explorer-pooling.mjs'],

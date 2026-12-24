@@ -195,7 +195,7 @@ describe('ArrowRows: the releases as text (Codex #18; Q2: the kit Tooltip on hov
       expect(cell).toMatch(/^<span data-slot="tooltip" aria-hidden="true"/)
       expect(text(/<span[^>]*role="tooltip"[^>]*>([^<]*)<\/span>/.exec(cell)?.[1] ?? '')).toBe(a.said)
     }
-    expect(v.arrows.rows.find((a) => a.key === 'excursion|4')?.said).toBe('Each release over 2.0: 3.0 1.53×, 4.0 1.10×.')
+    expect(v.arrows.rows.find((a) => a.key === 'excursion|4')?.said).toBe('Each release over 2.0: 3.0 is 1.53×, 4.0 is 1.10×.')
   })
   it('no tab stop: nothing in the arrows takes focus but the row headers, by script (tabIndex -1)', () => {
     expect(html).not.toMatch(/tabindex="(?!-1)/)

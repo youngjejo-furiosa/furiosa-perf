@@ -109,7 +109,8 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
               category={{ title: bars.categoryTitle, order: labels }}
               value={{ title: bars.valueTitle }}
               formatValue={formatNumber}
-              {...(said ? { 'aria-label': said.chart, labels: { announce: (r: BarChartReading) => said.reading(String(r.x), r.rows) } } : {})}
+              aria-label={said.chart}
+              labels={{ announce: (r: BarChartReading) => said.reading(String(r.x), r.rows) }}
               height={alone && height}
             />
           </div>

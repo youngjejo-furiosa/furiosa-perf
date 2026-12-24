@@ -301,7 +301,7 @@ describe('Releases against the source data: every reference address of both sets
         const between = over.slice(1, -1)
         same(`${a.key}: the ticks, each release with its name and multiple written`, a.ticks.map((t) => [t.version, t.short, t.text]), between.map((b) => [b.version, x.name(b.version), multipleWords(b.k, x.m.higher)]))
         for (const [i, b] of between.entries()) near(`${a.key} ${b.version}: the tick's multiple`, a.ticks[i]?.k, b.k)
-        same(`${a.key}: said`, a.said, `Each release over ${x.name(row.total.first)}: ${over.slice(1).map((o) => `${x.name(o.version)} ${multipleWords(o.k, x.m.higher)}`).join(', ')}.`)
+        same(`${a.key}: said`, a.said, `Each release over ${x.name(row.total.first)}: ${over.slice(1).map((o) => `${x.name(o.version)} is ${multipleWords(o.k, x.m.higher)}`).join(', ')}.`)
       }
       near('the reach', arrows.axis.reach, reach)
       const step = ROUND.filter((k) => k <= reach).pop() as number
@@ -365,7 +365,7 @@ describe('Releases against the source data: every reference address of both sets
         same(
           `${row.key} b${g.conc}: said`,
           got?.said,
-          `b${g.conc}: ${texts.map((t, j) => `${x.name(versions[j] as string)} ${t ?? 'no value'}`).join(', ')}${multiple ? `; ${x.name(versions[0] as string)} over ${x.name(versions[versions.length - 1] as string)} ${multiple}` : ''}.`,
+          `b${g.conc}: ${texts.map((t, j) => `${x.name(versions[j] as string)}: ${t ?? 'no value'}`).join('; ')}.${multiple ? ` ${x.name(versions[0] as string)} over ${x.name(versions[versions.length - 1] as string)}: ${multiple}.` : ''}`,
         )
       }
       same(`${row.key}: the empty line`, b?.empty, groups.length ? undefined : 'No measured batches.')

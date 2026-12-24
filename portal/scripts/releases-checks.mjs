@@ -1913,7 +1913,7 @@ await run(async () => {
           // multiple over the first, from the old values; the kit Tooltip the same words; the track hidden.
           if (r.header.seen !== want.model || r.header.said !== `${want.model}, RNGD ×${want.n}` || r.header.key !== want.key || r.header.tab !== -1 || !r.header.rowTitle || r.count !== `×${want.n}`) headers.push(`${name} ${r.key}: "${r.header.seen}" said "${r.header.said}", count "${r.count}"`)
           const base0 = want.values[want.measured[0]]
-          const desc = `Each release over ${short(want.measured[0])}: ${want.measured.slice(1).map((/** @type {string} */ v) => `${short(v)} ${comparisonMultipleText(higher ? want.values[v] / base0 : base0 / want.values[v], higher)}`).join(', ')}.`
+          const desc = `Each release over ${short(want.measured[0])}: ${want.measured.slice(1).map((/** @type {string} */ v) => `${short(v)} is ${comparisonMultipleText(higher ? want.values[v] / base0 : base0 / want.values[v], higher)}`).join(', ')}.`
           if (r.hidden !== 'true' || r.said !== desc || r.bubble !== desc) words.push(`${name} ${r.key}: said "${r.said}", shown "${r.bubble}", hidden ${r.hidden}; want "${desc}"`)
           // Colour: every mark in Total's class colour, worked out from the old Total.
           classes[changeOf(want.total.value)] += 1
@@ -2073,8 +2073,8 @@ await run(async () => {
           const label = `b${g.conc}${g.multiple ? ` (${g.multiple})` : ''}`
           return {
             label,
-            said: `${label}: ${series.map((s, i) => `${s.version} ${texts[i] ?? 'no value'}`).join(', ')}.`,
-            line: `b${g.conc}: ${series.map((s, i) => `${s.name} ${texts[i] ?? 'no value'}`).join(', ')}${g.multiple ? `; ${newest.name} over ${oldest.name} ${g.multiple}` : ''}.`,
+            said: `${label}: ${series.map((s, i) => `${s.version}: ${texts[i] ?? 'no value'}`).join('; ')}.`,
+            line: `b${g.conc}: ${series.map((s, i) => `${s.name}: ${texts[i] ?? 'no value'}`).join('; ')}.${g.multiple ? ` ${newest.name} over ${oldest.name}: ${g.multiple}.` : ''}`,
             newest: texts[0] !== null,
           }
         })
