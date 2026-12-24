@@ -5,16 +5,20 @@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@furiosa-ai/ui-kit/components'
 import { useRef, useState } from 'react'
 import type { SelectControl } from '../domain/controls'
+import { useFocusHandedOn } from './focus-kept'
 import './order-menu.css'
 
 export interface OrderMenuProps {
   control: Pick<SelectControl, 'key' | 'label' | 'value' | 'options'>
   onChange(value: string): void
+  // The menu goes while focus is on its button or in its list: where focus goes instead.
+  onFocusLost?: (() => void) | undefined
 }
 
-export function OrderMenu({ control: c, onChange }: OrderMenuProps): React.JSX.Element {
+export function OrderMenu({ control: c, onChange, onFocusLost }: OrderMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const line = useRef<HTMLSpanElement>(null)
+  useFocusHandedOn(line, onFocusLost)
   const shown = c.options.find((o) => o.value === c.value)?.label ?? c.value
   return (
     <span className="order-menu" ref={line}>

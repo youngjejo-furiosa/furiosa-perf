@@ -11,6 +11,7 @@ import { X } from '@phosphor-icons/react/dist/ssr/X'
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { SelectControl } from '../domain/controls'
 import type { ModelListView } from '../domain/model-list'
+import { useFocusHandedOn } from './focus-kept'
 import { OptionSwitch } from './option-switch'
 import './model-search.css'
 
@@ -35,6 +36,8 @@ export interface ModelSearchProps {
   onFirst?: (() => void) | undefined
   // Down: into the list.
   onEnterList(): void
+  // The search goes while focus is in it: where focus goes instead (focusBeside).
+  onFocusLost?: (() => void) | undefined
 }
 
 // Into a list drawn under the search: its pressed row, else its first (data-shown-row); on a narrow page the select that
@@ -44,13 +47,22 @@ export function focusList(panel: HTMLElement | null): void {
   row?.focus()
 }
 
+// Where focus goes when the control that had it is gone: the search field where it is drawn, else the bar's Metric, the
+// nearest control before it, which the bar always draws.
+export function focusBeside(panel: HTMLElement | null): void {
+  const control = panel?.querySelector<HTMLElement>('[data-model-search] [data-control="q"]') ?? panel?.querySelector<HTMLElement>('[role="toolbar"] [data-control="metric"]')
+  control?.focus({ preventScroll: true })
+}
+
 const composing = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
 
-export function ModelSearch({ q, show, view, order, onSearch, onShow, onFirst, onEnterList }: ModelSearchProps): React.JSX.Element {
+export function ModelSearch({ q, show, view, order, onSearch, onShow, onFirst, onEnterList, onFocusLost }: ModelSearchProps): React.JSX.Element {
   const field = useRef<HTMLInputElement>(null)
+  const whole = useRef<HTMLDivElement>(null)
+  useFocusHandedOn(whole, onFocusLost)
   const toField = () => field.current?.focus({ preventScroll: true })
   return (
-    <div className="model-search" data-model-search="">
+    <div className="model-search" data-model-search="" ref={whole}>
       <div className="model-search-row">
         <InputGroup className="model-search-field">
           <InputGroupAddon>

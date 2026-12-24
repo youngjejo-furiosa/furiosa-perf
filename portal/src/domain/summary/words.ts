@@ -6,6 +6,7 @@ import { family, hardwareLabel, isRtxPro6000, platformLabel } from '../platforms
 import { taskName } from '../scenario'
 import { PER_USER } from '../slo'
 import { FAMILY_NAME } from '../server-power'
+import { holdsServer } from '../rack'
 import type { Ranking, RankedRow, RowNote } from './rank'
 import type { SummaryScenario } from './state'
 
@@ -21,6 +22,9 @@ export interface PanelWords {
   /** Why nothing is listed: no RNGD results, or no (featured) model with a result on both sides (`lacking`); none where
    *  the search finds nothing, which the line under it says. */
   empty: string | undefined
+  /** Users per rack, where the rack is too small for a side's server: which side, with the figures. Its rows read 0 and
+   *  no model has a multiple. */
+  noFit: string | undefined
 }
 
 // Another shape of the task may have some, so the shape is named (the old page said "for this task").
@@ -49,6 +53,21 @@ function servers(s: SummaryScenario): string {
   const gpu = s.gpuHardware
   const kw = gpu === undefined ? undefined : s.power(gpu)
   return ` 8-card server power, RNGD: ${s.power('RNGD')} kW${kw === undefined ? '' : `, ${hardwareLabel(gpu as string)}: ${kw} kW`}.`
+}
+
+// A side whose server draws more than the rack has: 0 users on every row, whatever was measured, and no multiple (Codex on
+// layout task 5). A GPU with no server power figure has no users per rack at all, so it isn't said not to fit.
+function noFit(s: SummaryScenario): string | undefined {
+  if (!s.metric.uses.rack || s.noResults) return undefined
+  const sides = ['RNGD', ...(s.gpuHardware === undefined ? [] : [s.gpuHardware])].flatMap((hw) => {
+    const kw = s.power(hw)
+    return kw === undefined ? [] : [{ name: hardwareLabel(hw), kw, fits: holdsServer(s.rackKw, kw) }]
+  })
+  const out = sides.filter((x) => !x.fits)
+  const [one, two] = out
+  if (!one) return undefined
+  if (two) return `No server fits in the rack: an 8-card ${one.name} server draws ${one.kw} kW, an 8-card ${two.name} server ${two.kw} kW, and the rack has ${s.rackKw} kW.`
+  return `No ${one.name} server fits in the rack: an 8-card server draws ${one.kw} kW and the rack has ${s.rackKw} kW.`
 }
 
 // An RTX card that is not the RTX PRO 6000 has no server power figure of its own and takes that card's, unless one was
@@ -140,5 +159,6 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
     method: [how + rankedAt + bound, ...borrowed(s), ...hints],
     key: [s.rngd === undefined ? '' : platformLabel(s.rngd), gpu],
     empty: s.noResults ? NO_RESULTS : ranking?.list.empty === 'none-ranked' ? lacking(s, 'model') : ranking?.list.empty === 'no-featured' ? lacking(s, 'featured model') : undefined,
+    noFit: noFit(s),
   }
 }

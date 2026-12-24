@@ -30,15 +30,15 @@ const TASK_NAME: Readonly<Record<string, string>> = { text: 'Text', 'image-text'
 const BATCH_AXIS = 'Batch (concurrency)'
 // The notes' fixed sentences (D144; Releases tasks 7-9).
 const TABLE_HOW = (higher: boolean) =>
-  ` Each cell is the value on that release; the small figure is the multiple over the previous release that measured the model (${higher ? 'higher' : 'lower'} is better). ` +
-  'Total = first measured → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).'
+  ` Each cell is the value on that release; the small figure is the multiple over the previous release with a result for the model (${higher ? 'higher' : 'lower'} is better). ` +
+  'Total = first result → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).'
 const TABLE_KEY =
   'A figure within ±2% of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ' +
   'The 2% is a convention, not a measured noise level. ' +
   '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over the rows shown.'
 const ARROWS_KEY =
-  'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
-  'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
+  'Each arrow runs from a dot at 1×, the model\'s first release with a result, to its head at Total, its last over its first; ' +
+  'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
   'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
   'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
   'Rows are ordered by Total, highest first.'
@@ -265,7 +265,7 @@ describe('Releases against the source data: every reference address of both sets
         const pick = pickOf(c)
         const row = pick === undefined ? undefined : x.rows.get(pick)
         if (row) two = [`Each batch's multiple is the model's ${OVER(x.m.higher)}.${x.m.higher ? '' : ' Lower is better.'}`]
-      } else if (shown) two = [x.view === 'arrows' ? `Each arrow runs from the first release that measured the model to the newest.${releases}` : `▲ better, ▼ worse than the previous release that measured the model.${releases}`]
+      } else if (shown) two = [x.view === 'arrows' ? `Each arrow runs from the model's first release with a result to its last.${releases}` : `▲ better, ▼ worse than the previous release with a result for the model.${releases}`]
       same('the caption', words.caption, [one, ...two])
     })
     expect(found).toEqual([])
@@ -282,7 +282,7 @@ describe('Releases against the source data: every reference address of both sets
         x.view === 'per-batch'
           ? [`${how}${PER_BATCH_HOW}${bound}`, PER_BATCH_ROWS(x.m.higher, x.m.readAt as string)]
           : x.view === 'arrows'
-            ? [`${how} Total = first measured → latest.${bound}`, ARROWS_KEY]
+            ? [`${how} Total = first result → latest.${bound}`, ARROWS_KEY]
             : [`${how}${TABLE_HOW(x.m.higher)}${bound}`, TABLE_KEY]
       same('the method', words.method, want)
     })

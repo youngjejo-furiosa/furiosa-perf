@@ -129,7 +129,8 @@ const GENERATION: readonly RunMetric[] = [
     uses: { slo: true, rack: true, serverPower: true },
     value(points, run, ctx) {
       const x = usersPerRack(points, run, ctx.slo, ctx.rackKw, ctx.power)
-      return x ? { v: finite(x.v), ge: x.ge } : null
+      // No server fits: no users, not "at least 0" of them (Codex on layout task 5; the old page kept the ≥).
+      return x ? { v: finite(x.v), ge: x.ge && x.servers > 0 } : null
     },
     words: (slo, rackKw) => ({
       title: `Users per ${rackKw} kW rack, ${atSlo(slo)}`,

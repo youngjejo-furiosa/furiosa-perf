@@ -54,6 +54,9 @@ export function serversPerRack(rackKw: number, kw: number): number {
   return Math.floor(rackKw / kw + 1e-9)
 }
 
+// Whether one whole server fits: with none, every users-per-rack figure is zero, whatever the models did.
+export const holdsServer = (rackKw: number, kw: number): boolean => serversPerRack(rackKw, kw) >= 1
+
 export interface PerRack extends AtSlo {
   servers: number
   perServer: number

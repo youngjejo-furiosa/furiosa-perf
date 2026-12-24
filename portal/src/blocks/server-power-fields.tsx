@@ -23,6 +23,8 @@ export interface PowerRowProps {
   // exported picture's ids follow that sequence, and stay byte-equal).
   id: string
   label: string
+  // What − and + change, in their names: "Increase RNGD server power".
+  what: string
   kw: number
   // The address the row is drawn on; a typed figure goes with the address it was typed on (TypedNumberField), so a
   // late blur after a Back cannot write it onto the entry Back reached (follow-up, 14 Dec).
@@ -36,14 +38,16 @@ export interface PowerRowProps {
 // One row: the label, the number field, and "kW" after it. ui-kit-gap: the kit's NumberField has no unit of its own
 // (its formatOptions take only the units ECMA-402 sanctions, and a kilowatt is not one), so the unit is a span after
 // the field, in the place the field-rows pattern gives a read-out, and it describes the field (kit ask K70).
-export function PowerRow({ id, label, kw, at, describedBy, onChange }: PowerRowProps): React.JSX.Element {
+export function PowerRow({ id, label, what, kw, at, describedBy, onChange }: PowerRowProps): React.JSX.Element {
   const unitId = `${id}-unit`
   return (
     <Field orientation="horizontal">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <TypedNumberField
         aria-describedby={describedBy ? `${unitId} ${describedBy}` : unitId}
+        decrementLabel={`Decrease ${what}`}
         id={id}
+        incrementLabel={`Increase ${what}`}
         min={0}
         formatOptions={EVERY_DIGIT}
         step={0.1}
@@ -89,6 +93,7 @@ export function ServerPowerFields({ figures, at, onChange, after, line }: Server
               key={f.family}
               id={`${id}-${f.family}`}
               label={f.name}
+              what={`${f.name} server power`}
               kw={f.kw}
               at={at}
               describedBy={words === null ? undefined : lineId}

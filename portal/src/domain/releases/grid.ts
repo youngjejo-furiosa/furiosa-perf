@@ -9,6 +9,7 @@ import { formatNumber } from '../format'
 import { comparisonMultipleText } from '../multiple'
 import { batchRatio, type RunValue } from '../run-metrics'
 import { modelList, type ModelListView } from '../model-list'
+import { holdsServer } from '../rack'
 import { PER_USER } from '../slo'
 import { cmpVer } from '../versions'
 import { changeOf, glyphOf, wordOf, type Change } from './band'
@@ -113,6 +114,14 @@ export const NO_RESULTS = 'No RNGD results.'
 export function lacking(s: Pick<ReleasesScenario, 'dev' | 'metric' | 'slo'>, who: 'RNGD model' | 'featured model'): string {
   const at = [...(s.dev.applied === 'all' ? [] : [`×${s.dev.applied}`]), ...(s.metric.uses.slo ? [`${s.slo} ${PER_USER}`] : [])]
   return `With these settings, no ${who} has a result on two or more releases${at.length ? ` at ${at.join(' and ')}` : ''}.`
+}
+
+// Why nothing is ranked. With a rack too small for one server every value is zero, whatever was measured, so the line says
+// that and both figures (Codex on layout task 5); else what no model has.
+function unranked(s: ReleasesScenario): string {
+  const kw = s.power('RNGD') as number
+  if (s.metric.uses.rack && !holdsServer(s.rackKw, kw)) return `No RNGD server fits in the rack: an 8-card server draws ${kw} kW and the rack has ${s.rackKw} kW.`
+  return lacking(s, 'RNGD model')
 }
 
 export function multipleOf(k: number, higher: boolean, against: string, name: (v: string) => string): Multiple {
@@ -264,7 +273,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     counts,
     order: sorted(sort === 'total' ? 'total' : undefined, words),
     // A search that finds nothing says so in its own line.
-    ...(list.empty === 'none-ranked' ? { empty: lacking(s, 'RNGD model') } : list.empty === 'no-featured' ? { empty: lacking(s, 'featured model') } : {}),
+    ...(list.empty === 'none-ranked' ? { empty: unranked(s) } : list.empty === 'no-featured' ? { empty: lacking(s, 'featured model') } : {}),
     values,
   }
 }

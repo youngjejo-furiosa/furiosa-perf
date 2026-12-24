@@ -21,7 +21,7 @@ import { withGlyphs } from '../../blocks/change-mark'
 import { InlineNumber } from '../../blocks/inline-number'
 import { LabelledSelect } from '../../blocks/labelled-select'
 import { ModelPicker } from '../../blocks/model-picker'
-import { focusList, ModelSearch, ModelSearchRoom } from '../../blocks/model-search'
+import { focusBeside, focusList, ModelSearch, ModelSearchRoom } from '../../blocks/model-search'
 import { OptionSwitch, OptionSwitchRoom } from '../../blocks/option-switch'
 import { OrderMenu } from '../../blocks/order-menu'
 import { PowerControl, PowerControlRoom } from '../../blocks/power-control'
@@ -152,7 +152,7 @@ export function ReleasesView({
       q={s.q}
       show={controls.show}
       view={grid?.list}
-      order={runs.state === 'failed' || (grid && !grid.rows.length) ? '' : controls.sort ? <OrderMenu control={controls.sort} onChange={(v) => onSelect('sort', v)} /> : ARROWS_ORDER}
+      order={runs.state === 'failed' || (grid && !grid.rows.length) ? '' : controls.sort ? <OrderMenu control={controls.sort} onChange={(v) => onSelect('sort', v)} onFocusLost={() => focusBeside(panel.current)} /> : ARROWS_ORDER}
       onSearch={(q) => {
         hold()
         onSearch(q)
@@ -163,6 +163,7 @@ export function ReleasesView({
       }}
       onFirst={perBatch && first && (() => onPick(perBatch, first.id))}
       onEnterList={() => focusList(panel.current)}
+      onFocusLost={() => focusBeside(panel.current)}
     />
   )
   const foot = !s.noResults && words.caption.length > 0 && (

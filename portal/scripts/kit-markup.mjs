@@ -95,7 +95,7 @@ export const KIT_SLOTS = {
   'metadata-list': ['scripts/explorer-parity.mjs', 'scripts/parity.mjs'],
   'metadata-list-item': ['scripts/explorer-parity.mjs', 'scripts/parity.mjs'],
   navbar: ['scripts/explorer-drawer.mjs', 'scripts/harness.mjs', 'scripts/measure.mjs', 'scripts/scroll-checks.mjs'],
-  'number-field': ['scripts/browser-checks.mjs', 'scripts/summary-checks.mjs'],
+  'number-field': ['scripts/browser-checks.mjs', 'scripts/field-checks.mjs', 'scripts/summary-checks.mjs'],
   'pareto-chart': ['scripts/browser-checks.mjs', 'scripts/explorer-batches.mjs', 'scripts/explorer-chart.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-image.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-parity.mjs', 'scripts/explorer-pooling.mjs', 'scripts/explorer-resolved.mjs', 'scripts/explorer-s4-shots.mjs', 'scripts/explorer-views.mjs', 'scripts/export-baseline.mjs', 'scripts/kit-probes.mjs', 'scripts/layout-probe.mjs', 'scripts/measure.mjs', 'scripts/pooling-shots.mjs', 'scripts/shots.mjs'],
   'scroll-area': ['scripts/harness.mjs', 'scripts/scroll-checks.mjs'],
   'scroll-area-viewport': ['scripts/explorer-batches.mjs', 'scripts/explorer-layout.mjs', 'scripts/explorer-pooling.mjs', 'scripts/harness.mjs', 'scripts/layout-probe.mjs', 'scripts/measure.mjs', 'scripts/scroll-checks.mjs', 'src/blocks/chip-row.tsx', 'src/shell/regions.tsx'],

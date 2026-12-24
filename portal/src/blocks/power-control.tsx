@@ -66,7 +66,7 @@ export function PowerControl({ control: c, at, onPower, onRack }: PowerControlPr
           at={at}
           line={c.note ?? null}
           onChange={onPower}
-          after={c.rack !== undefined && <PowerRow id={`${id}-rack`} label="Rack power" kw={c.rack} at={at} onChange={onRack} />}
+          after={c.rack !== undefined && <PowerRow id={`${id}-rack`} label="Rack power" what="rack power" kw={c.rack} at={at} onChange={onRack} />}
         />
       </PopoverContent>
     </Popover>

@@ -921,13 +921,15 @@ describe('CHANGES: Compare, Chart, Server power (D17; decision 8, Codex 17)', ()
   it('server power replaces the address, as kw_<family>; emptied, the key goes', () => {
     expect(CHANGES.power('rngd', 4, {})).toEqual({ patch: { kw_rngd: 4 }, history: 'replace' })
     expect(CHANGES.power('rtx', null, { kw_rtx: '7' })).toEqual({ patch: { kw_rtx: null }, history: 'replace' })
-    expect(CHANGES.power('rngd', 3, {})).toBeUndefined()
+    expect(CHANGES.power('rngd', 3, {})).toEqual({ patch: { kw_rngd: 3 }, history: 'replace' })
+    expect(CHANGES.power('rngd', 3, { kw_rngd: '3' })).toBeUndefined()
   })
-  it('rack power replaces the address, as rack; zero or less, or emptied, the key goes; the figure shown writes nothing (D62)', () => {
+  it('rack power replaces the address, as rack; zero or less, or emptied, the key goes; the figure the address already holds writes nothing (D62), the default does', () => {
     expect(CHANGES.rack(20, {})).toEqual({ patch: { rack: 20 }, history: 'replace' })
     expect(CHANGES.rack(null, { rack: '20' })).toEqual({ patch: { rack: null }, history: 'replace' })
     expect(CHANGES.rack(0, { rack: '20' })).toEqual({ patch: { rack: null }, history: 'replace' })
-    expect(CHANGES.rack(15, {})).toBeUndefined()
+    expect(CHANGES.rack(15, {})).toEqual({ patch: { rack: 15 }, history: 'replace' })
+    expect(CHANGES.rack(15, { rack: '15' })).toBeUndefined()
   })
 })
 

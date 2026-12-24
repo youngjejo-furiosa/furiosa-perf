@@ -274,7 +274,7 @@ describe('what the rows are ranked by, under the count (layout plan, task 5; A8)
     expect(facts(html).controls.sort).toBeUndefined()
     expect(facts(html).order.sort).toBe('total')
     expect(chips(barOf(html))).toEqual([['Table', 'off'], ['Arrows', 'on']])
-    expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the first release/)
+    expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the model(&#x27;|')s first release with a result/)
   })
   it('said while the runs load; not where no row is shown or a run failed, when its line is kept', () => {
     expect(order(draw({}, LOADING)).said).toBe('Ranked by Total')

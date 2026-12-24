@@ -18,7 +18,7 @@ import { HeldLine } from '../../blocks/held-line'
 import { InlineNumber } from '../../blocks/inline-number'
 import { LabelledSelect } from '../../blocks/labelled-select'
 import { ModelPicker } from '../../blocks/model-picker'
-import { focusList, ModelSearch, ModelSearchRoom } from '../../blocks/model-search'
+import { focusBeside, focusList, ModelSearch, ModelSearchRoom } from '../../blocks/model-search'
 import { PowerControl, PowerControlRoom } from '../../blocks/power-control'
 import { RankedBars } from '../../blocks/ranked-bars'
 import { EVERY_DIGIT } from '../../blocks/server-power-fields'
@@ -173,12 +173,14 @@ export function SummaryView({
       }}
       onFirst={perBatch && first && (() => onPick(perBatch, first.model))}
       onEnterList={() => focusList(panel.current)}
+      onFocusLost={() => focusBeside(panel.current)}
     />
   )
   const foot = !s.noResults && words.caption !== '' && (
     <div className="summary-foot">
       <PanelCaption data-summary-caption="">
         {[
+          words.noFit !== undefined && joinUnits(words.noFit),
           perBatch?.notes.missing,
           sentRoom !== undefined && (
             <HeldLine key="sent" note="sent" room={sentRoom} roomHere={perBatch?.notes.sent ?? ''}>

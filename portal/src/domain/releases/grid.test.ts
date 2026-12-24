@@ -469,6 +469,23 @@ describe('the empty line is true of the source data (Codex on layout task 3, #6)
   })
 })
 
+// Codex on layout task 5: with a rack that holds no whole server every value is zero, whatever the models did.
+describe('a rack too small for one server', () => {
+  const emptyAt = (address: string) => {
+    const settings = settingsOf(address)
+    const s = resolveReleases(SETS.main.index, SETS.main.featured, readReleases(settings), settings)
+    return releaseGrid(s, loadedFor('main', s.toLoad)).empty
+  }
+  it('says that no server fits, with both figures, the typed ones too; a rack that holds one says nothing', () => {
+    expect(emptyAt('#releases?metric=rack&rack=2')).toBe('No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 2 kW.')
+    expect(emptyAt('#releases?metric=rack&rack=6.5&kw_rngd=7.25&view=arrows')).toBe('No RNGD server fits in the rack: an 8-card server draws 7.25 kW and the rack has 6.5 kW.')
+    expect(emptyAt('#releases?metric=rack&rack=3')).toBeUndefined()
+    expect(emptyAt('#releases?rack=2')).toBeUndefined()
+    // It holds one, and the SLO is what leaves nothing.
+    expect(emptyAt('#releases?metric=rack&rack=3&slo=1000')).toBe('With these settings, no RNGD model has a result on two or more releases at 1000 tok/s per user.')
+  })
+})
+
 describe('D147\'s other made-up cases', () => {
   const two = (model: string, a: number, b: number, extra: Partial<RunSummary> = {}): Cell[] => [
     { id: `${model}-1`, model, ver: '2026.2.0', v: a, extra },
@@ -533,13 +550,16 @@ describe('every made-up site above against the old page\'s own code (releases.js
 // above every curve; Rack power below one server) named the newest release of an empty list and threw. It draws the
 // empty line, as Total does there.
 describe('code review #1: Latest release with no value at all', () => {
-  for (const address of ['#releases?sort=latest&slo=9999', '#releases?metric=rack&rack=1&sort=latest']) {
+  for (const [address, empty] of [
+    ['#releases?sort=latest&slo=9999', 'With these settings, no RNGD model has a result on two or more releases at 9999 tok/s per user.'],
+    ['#releases?metric=rack&rack=1&sort=latest', 'No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 1 kW.'],
+  ] as const) {
     it(`six: ${address} draws the empty line, not a crash`, () => {
       const settings = settingsOf(address)
       const s = resolveReleases(SETS.six.index, SETS.six.featured, readReleases(settings), settings)
       const grid = releaseGrid(s, loadedFor('six', s.toLoad))
       expect(grid.ranked).toEqual([])
-      expect(grid.empty).toBe(`With these settings, no RNGD model has a result on two or more releases at ${s.slo} tok/s per user.`)
+      expect(grid.empty).toBe(empty)
     })
   }
 })

@@ -72,8 +72,10 @@ describe('what a server power field writes (common.js:466)', () => {
   it('an emptied field or a value not above zero removes the key, so the default shows', () => {
     for (const v of [null, 0, -2, Number.NaN]) expect(powerPatch({ kw_h100: '9' }, 'h100', v)).toEqual({ kw_h100: null })
   })
-  it('the figure already shown writes nothing', () => {
-    expect(powerPatch({}, 'rngd', 3)).toBeUndefined()
+  it('the figure the address already holds writes nothing; the default, typed, is written', () => {
+    // The default typed is a figure given (Codex on layout task 5): it is written, and so no longer the default.
+    expect(powerPatch({}, 'rngd', 3)).toEqual({ kw_rngd: 3 })
+    expect(powerPatch({ kw_rtx: 'x' }, 'rtx', 6.5)).toEqual({ kw_rtx: 6.5 })
     expect(powerPatch({ kw_rngd: '4' }, 'rngd', 4)).toBeUndefined()
     expect(powerPatch({}, 'rngd', null)).toBeUndefined()
   })
@@ -89,8 +91,8 @@ describe('what the rack power field writes (D62; common.js:464-467)', () => {
     // A key the old rule already reads as 15 (not a number) goes too.
     expect(rackPatch({ rack: 'abc' }, null)).toEqual({ rack: null })
   })
-  it('the figure already shown writes nothing', () => {
-    expect(rackPatch({}, 15)).toBeUndefined()
+  it('the figure the address already holds writes nothing; the default, typed, is written', () => {
+    expect(rackPatch({}, 15)).toEqual({ rack: 15 })
     expect(rackPatch({ rack: '20' }, 20)).toBeUndefined()
     expect(rackPatch({}, null)).toBeUndefined()
   })

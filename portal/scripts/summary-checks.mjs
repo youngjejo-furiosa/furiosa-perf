@@ -52,7 +52,10 @@
 //             for TPOT, TTFT and both E2EL; at 1440 every label drawn in full and no per-batch line; at 375 the labels
 //             thinned and the line listing every batch; a chart of one batch
 //   still     nothing moves (0 px) whatever is chosen, at 1440×900 and 1280×720; the bar is one row (layout plan, task 4)
-//   empty     with nothing ranked: no search and no switch, their place kept, and a line that is true by the site's index
+//   empty     with nothing ranked: no search and no switch, their place kept, and a line that is true by the site's index;
+//             a rack too small for a side's server says which side doesn't fit
+//   focus     focus held by a control that goes when the run files land is handed to one still there: field-checks.mjs
+//   typed     a figure typed that equals the one shown is written; every + and − says what it changes: field-checks.mjs
 //
 //   node scripts/summary-checks.mjs                       every check, on the dev server
 //   node scripts/summary-checks.mjs --base <url>          against an app already served there
@@ -60,11 +63,12 @@
 import { explorerApp, launch, noteChecks, openNote, printVerdict, run, unitGaps } from './harness.mjs'
 import { openSummary, readSummaryLinks, SUMMARY_LINK_COUNT } from './summary-old.mjs'
 import { searchChecks } from './search-checks.mjs'
+import { focusChecks, typedChecks } from './field-checks.mjs'
 import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'opens', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'search', 'names', 'rows', 'perbatch', 'still', 'empty']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'opens', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'search', 'names', 'rows', 'perbatch', 'still', 'empty', 'focus', 'typed']
 // The ranked table's head row, as the kit draws it at its default size, by window width (measured on kit 0.1.0,
 // 17 Dec; at 375 a head wraps): `rows` holds that the room added to the body rows (K19) never reaches the head.
 const RANKED_HEAD = /** @type {Record<number, number>} */ ({ 1440: 36, 375: 39.69 })
@@ -344,6 +348,10 @@ await run(async () => {
       )
       await page.close()
     }
+
+    // ---- focus, typed (field-checks.mjs) ------------------------------------------------------------------------
+    if (parts.includes('focus')) await focusChecks({ browser, base: app.base, name: 'summary', ready: NEW_READY, verdict, errors })
+    if (parts.includes('typed')) await typedChecks({ browser, base: app.base, name: 'summary', ready: NEW_READY, verdict, errors })
 
     // ---- retyped -----------------------------------------------------------------------------------------------
     if (parts.includes('retyped')) {
@@ -1709,6 +1717,25 @@ await run(async () => {
       const rngd8 = of((r) => family(r.hw) === 'rngd' && r.n === 8)
       const gpu8 = of((r) => family(r.hw) === 'rtx' && r.n === 8)
       const both = [...rngd8].filter((m) => gpu8.has(m))
+      // Users per rack where a side's server draws more than the rack has: its rows read 0, none has a multiple, and the
+      // first line under the rows says which side doesn't fit, with the figures. Where both fit, no such line.
+      const NONE_FIT = {
+        '#summary?metric=rack&rack=5': 'No RTX PRO 6000 server fits in the rack: an 8-card server draws 6.5 kW and the rack has 5 kW.',
+        '#summary?metric=rack&rack=7&kw_rngd=8': 'No RNGD server fits in the rack: an 8-card server draws 8 kW and the rack has 7 kW.',
+        '#summary?metric=rack&rack=2': 'No server fits in the rack: an 8-card RNGD server draws 3 kW, an 8-card RTX PRO 6000 server 6.5 kW, and the rack has 2 kW.',
+        '#summary?metric=rack&rack=6.5': null,
+        '#summary?rack=2': null,
+      }
+      const fits = []
+      for (const [hash, want] of Object.entries(NONE_FIT)) {
+        const p = await open(hash)
+        const drawn_ = await p.evaluate(() => ({ foot: document.querySelector('[data-summary-caption]')?.innerHTML.replace(/<[^>]+>/g, '|').replace(/\u202f/g, ' ').split('|').filter((x) => x.trim() !== '') ?? [], main: document.querySelector('main')?.textContent ?? '' }))
+        const shown = (await blob(p)).rows.length
+        await p.close()
+        const first = drawn_.foot.find((/** @type {string} */ x) => /fits in the rack/.test(x)) ?? null
+        fits.push({ hash, first, rows: shown, atLeastNone: /≥0(?![\d.])/.test(drawn_.main), ok: first === want && (want === null || drawn_.foot[0] === want) && shown > 0 && !/≥0(?![\d.])/.test(drawn_.main) })
+      }
+      verdict('empty a rack too small for one server: the first line under the rows names the side that does not fit, or both, with the figures; none where both fit or on another metric; its users read 0, never "≥0"', fits.every((x) => x.ok), fits)
       const saw = { eight, other, shape, top, models: { rngd: rngd.size, 'RNGD ×8': rngd8.size, 'RTX PRO 6000 ×8': gpu8.size, both: both.length } }
       verdict('empty with nothing ranked (#summary?dev=8, a GPU with no shared model, a shape with no RNGD run) the search, the switch and the count are not drawn, and their place is kept: what is under them starts where it does with a ranking', [eight, other, shape].every((x) => x.search === 0 && x.kept === 1 && x.top === top && x.row?.y === drawn.boxes['search']?.y && x.row?.h === drawn.boxes['search']?.h), saw)
       verdict('empty the line says what is missing and is true: at #summary?dev=8 RNGD has results here, but no model has one on both sides at ×8', eight.line === 'With these settings, no model has a result for both RNGD and RTX PRO 6000 at ×8 and 20 tok/s per user.' && rngd.size > 0 && rngd8.size > 0 && both.length === 0 && /^With these settings, no model has a result for both RNGD and MI300X at 20 tok\/s per user\.$/.test(other.line ?? '') && shape.line === 'No RNGD results for this task and shape.', saw)

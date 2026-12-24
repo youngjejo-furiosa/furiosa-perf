@@ -76,7 +76,7 @@ export function ModelScenarioGroup({ scenario: s, pool, use, onTask, onModel, on
           // No clamp to 1: as on the old page (explorer.js:260), a typed figure above zero is kept, and 0 or below is
           // passed on so the page drops the key and the default shows. The kit's min would clamp it. Every digit is
           // shown, as the old input showed the value in use (common.js:284-285).
-          <NumberWithUnit label={SLO_LABEL} min={0} step={1} formatOptions={EVERY_DIGIT} value={s.slo} at={at} onValueChange={onSlo} />
+          <NumberWithUnit label={SLO_LABEL} decrementLabel="Decrease SLO" incrementLabel="Increase SLO" min={0} step={1} formatOptions={EVERY_DIGIT} value={s.slo} at={at} onValueChange={onSlo} />
         )}
       </Grid>
     </>

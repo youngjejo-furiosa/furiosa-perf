@@ -64,19 +64,20 @@ export function powerFigures(settings: RawSettings): PowerFigures {
 }
 
 // What a server power field writes (common.js:466): a value above zero, else the key goes and the default shows. The
-// figure already shown writes nothing.
+// figure the address already holds writes nothing; the default, typed, is a figure given, so it is written (Codex on layout
+// task 5).
 export function powerPatch(settings: RawSettings, f: PowerFamily, kw: number | null): Patch | undefined {
   const key = `kw_${f}`
   const valid = kw !== null && kw > 0
-  if (valid ? kw === familyPower(settings, f) : !Object.hasOwn(settings, key)) return undefined
+  if (valid ? kw === Number(settings[key]) : !Object.hasOwn(settings, key)) return undefined
   return { [key]: valid ? kw : null }
 }
 
 // What the rack power field writes (D62), as a server power field (common.js:464-467): a value above zero, else the
-// key goes and 15 kW shows. The figure already shown writes nothing.
+// key goes and 15 kW shows.
 export function rackPatch(settings: RawSettings, kw: number | null): Patch | undefined {
   const valid = kw !== null && kw > 0
-  if (valid ? kw === rackPower(settings) : !Object.hasOwn(settings, 'rack')) return undefined
+  if (valid ? kw === Number(settings.rack) : !Object.hasOwn(settings, 'rack')) return undefined
   return { rack: valid ? kw : null }
 }
 

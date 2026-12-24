@@ -29,7 +29,7 @@ export function InlineNumber({ label, unit, value, name, ...field }: InlineNumbe
       <label className="inline-number-words" htmlFor={id}>
         {label}
       </label>
-      <TypedNumberField {...field} aria-describedby={`${id}-unit`} className="inline-number-field" data-control={name} id={id} value={value} />
+      <TypedNumberField {...field} aria-describedby={`${id}-unit`} className="inline-number-field" data-control={name} decrementLabel={`Decrease ${label}`} id={id} incrementLabel={`Increase ${label}`} value={value} />
       <span className="inline-number-words" id={`${id}-unit`}>
         {unit}
       </span>

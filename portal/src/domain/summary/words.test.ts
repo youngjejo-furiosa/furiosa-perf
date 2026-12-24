@@ -179,3 +179,26 @@ describe('the key and the empty lines (summary.js:53, :141-144)', () => {
     expect(words(site([model('m', 'RTX-PRO-6000', 2)])).empty).toBe('No RNGD results for this task and shape.')
   })
 })
+
+// Codex on layout task 5: a side whose server draws more than the rack has reads 0 users on every row, and no model has a
+// multiple. The page says which side doesn't fit, and why.
+describe('a rack too small for one server', () => {
+  const at = (settings: Record<string, string>, s = RTX) => words(s, { metric: 'rack', ...settings }).noFit
+  it('names the side that does not fit, or both, with the figures; nothing where both fit, or on another metric', () => {
+    expect(at({ rack: '5' })).toBe('No RTX PRO 6000 server fits in the rack: an 8-card server draws 6.5 kW and the rack has 5 kW.')
+    expect(at({ rack: '7', kw_rngd: '8' })).toBe('No RNGD server fits in the rack: an 8-card server draws 8 kW and the rack has 7 kW.')
+    expect(at({ rack: '2' })).toBe('No server fits in the rack: an 8-card RNGD server draws 3 kW, an 8-card RTX PRO 6000 server 6.5 kW, and the rack has 2 kW.')
+    expect(at({ rack: '6.5' })).toBeUndefined()
+    expect(at({ rack: '2', metric: 'users' })).toBeUndefined()
+  })
+  it('a GPU with no server power figure is not said not to fit', () => {
+    const mi = site([model('m', 'RNGD', 8), model('m', 'MI300X', 8)])
+    expect(at({ rack: '5' }, mi)).toBeUndefined()
+    expect(at({ rack: '2' }, mi)).toBe('No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 2 kW.')
+  })
+  it('the users of a side that does not fit are 0, not "at least 0"', () => {
+    const settings = { metric: 'rack', rack: '5' }
+    const x = resolveSummary(madeIndex(RTX), {}, readSummary(settings), settings)
+    expect(rank(x, loadedOf(RTX))?.rows.map((r) => [r.rngd.ge, r.gpu.v, r.gpu.ge, r.values.gpu, r.multiple])).toEqual([[true, 0, false, '0 ×2', '—']])
+  })
+})

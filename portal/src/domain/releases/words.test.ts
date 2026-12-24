@@ -27,8 +27,8 @@ describe('the sentences each body adds (D144)', () => {
   })
   it('the arrows: the dot, the head, the ticks, the scale, the strip and the order, said once', () => {
     expect(wordsOf(byName('six: arrows {arrows}')).words.method[1]).toBe(
-      'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
-        'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
+      'Each arrow runs from a dot at 1×, the model\'s first release with a result, to its head at Total, its last over its first; ' +
+        'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
         'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
         'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
         'Rows are ordered by Total, highest first.',
@@ -50,8 +50,10 @@ describe('the sentences each body adds (D144)', () => {
       expect(wordsOf(l).words.caption[1]).toBe(line)
       const s = wordsOf(l).s
       const loaded = loadedFor(l.set, s.toLoad)
-      const g = releasePerBatch(s, releaseGrid(s, loaded), loaded)?.bars.groups.find((x) => x.ratio !== null)
+      const g = releasePerBatch(s, releaseGrid(s, loaded), loaded)?.bars.groups.find((x) => x.ratio !== null && x.values[0] !== x.values.at(-1))
       const [newest, oldest] = [g?.values[0] as number, g?.values.at(-1) as number]
+      // The two ends differ, or either way round would read 1.
+      expect(newest).not.toBe(oldest)
       expect(g?.ratio).toBeCloseTo(/newest release over/.test(line) ? newest / oldest : oldest / newest, 12)
     }
   })
@@ -83,8 +85,39 @@ describe('no shape, and while run files load', () => {
     const words = releaseWords(s, undefined, undefined)
     expect(words.title).toBe((l.facts.words as { title: string }).title)
     expect(words.caption).toEqual([(l.facts.words as { caption: string }).caption])
-    // The old sentence but for "at or above" (Releases task 11, code review #5).
-    expect(words.method[0]).toBe(`${(l.facts.words as { how: string }).how.replace('≥: still above ', '≥: still at or above ')} ${BOUNDS_COMPARED}`)
+    // The old sentence but for "at or above" (Releases task 11, code review #5) and "with a result" (Codex on layout task 5).
+    const how = (l.facts.words as { how: string }).how
+      .replace('≥: still above ', '≥: still at or above ')
+      .replace('the previous release that measured the model (', 'the previous release with a result for the model (')
+      .replace('Total = first measured → latest.', 'Total = first result → latest.')
+    expect(words.method[0]).toBe(`${how} ${BOUNDS_COMPARED}`)
     expect(words.empty).toBeUndefined()
+  })
+})
+
+// Codex on layout task 5: at an SLO a release can measure a model and have no result, so no sentence may say that the
+// first or the previous release is the one that measured it.
+describe('the release a row starts at, or is read against, is one with a result', () => {
+  const at = (settings: Record<string, string>) => {
+    const s = resolveReleases(SETS.main.index, SETS.main.featured, readReleases(settings), settings)
+    const loaded = loadedFor('main', s.toLoad)
+    const grid = releaseGrid(s, loaded)
+    return { s, loaded, grid, words: releaseWords(s, grid, undefined) }
+  }
+  it('slo=60: solar is measured on 2.0, with no result there; its row starts at 3.0, and both views say "with a result"', () => {
+    const settings = { slo: '60', q: 'solar' }
+    const { s, loaded, grid, words } = at({ ...settings, view: 'arrows' })
+    const row = grid.rows[0]
+    expect([grid.rows.length, row?.total.first, row?.total.last]).toEqual([1, '2026.3.0', '2026.4.0'])
+    const older = s.runs.filter((r) => r.model === row?.model && r.n === row.n && r.ver === '2026.2.0')
+    expect(older.some((r) => (loaded.get(r.id)?.points ?? []).some((p) => p.ok))).toBe(true)
+    expect(words.caption[1]).toMatch(/^Each arrow runs from the model's first release with a result to its last\. /)
+    expect(words.method[0]).toContain(' Total = first result → latest.')
+    const table = at(settings).words
+    expect(table.caption[1]).toMatch(/^▲ better, ▼ worse than the previous release with a result for the model\. /)
+    expect(table.method[0]).toContain('the multiple over the previous release with a result for the model (higher is better). Total = first result → latest.')
+  })
+  it('no sentence of any address says that a release measured the model', () => {
+    for (const l of DRAWN) expect(JSON.stringify(wordsOf(l).words), l.name).not.toMatch(/release that measured|first measured/)
   })
 })

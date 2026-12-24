@@ -3,32 +3,63 @@
 // also across a Back (as Codex 18 found for the formula's fields), so a late blur would write the typed value onto the
 // entry Back reached. The address of the last keystroke goes with the value, and the page writes it only there. A
 // step by the field's buttons is not typed: no address goes with it, and it is written as it is.
+//
+// A figure typed that equals the one shown is a figure given (Codex on layout task 5): the reader's own 6.5, not the default
+// or another card's. The kit reports only a change, so that one is reported here, when the kit commits it: on Enter, and
+// when the field is left.
 import { NumberField, type NumberFieldProps } from '@furiosa-ai/ui-kit/components'
 import { useRef } from 'react'
+
+// Text as the kit's field takes it, near enough to know the figure shown: "6.5 kW" and "1,000" are 6.5 and 1000.
+const figureOf = (text: string): number => {
+  const digits = text.replace(/[^\d.eE-]/g, '')
+  return digits === '' ? Number.NaN : Number(digits)
+}
 
 export interface TypedNumberFieldProps extends Omit<NumberFieldProps, 'onValueChange'> {
   // The address the field is drawn on (the store's, written out).
   at: string | undefined
-  // null: the field was emptied. typedAt: the address of the last keystroke, when the value was typed.
+  value: number | null
+  // null: the field was emptied. typedAt: the address of the last keystroke, when the value was typed; the value may then
+  // be the one shown.
   onValueChange(value: number | null, typedAt?: string): void
 }
 
-// The keystroke is heard through the kit's own `onChange` (the input's, on each keystroke or paste; a step by the
-// buttons sets the value without one), so no wrapper comes between the field and its row: a horizontal Field sizes its
+// The keystroke is heard through the input's own `onInput` (on each keystroke or paste; a step by the buttons sets the
+// value without one; `onChange` says nothing where "3" is typed over "3"), so no wrapper comes between the field and its row: a horizontal Field sizes its
 // control as its own child.
-export function TypedNumberField({ at, onValueChange, onChange, onBlur, ...props }: TypedNumberFieldProps): React.JSX.Element {
+export function TypedNumberField({ at, value, onValueChange, onInput, onKeyDown, onBlur, ...props }: TypedNumberFieldProps): React.JSX.Element {
   const typedAt = useRef<string | undefined>(undefined)
+  const same = (input: HTMLInputElement) => {
+    const typed = typedAt.current
+    if (typed === undefined || value === null || figureOf(input.value) !== value) return
+    typedAt.current = undefined
+    onValueChange(value, typed)
+  }
   return (
     <NumberField
       {...props}
-      onChange={(event) => {
-        typedAt.current = at
-        onChange?.(event)
+      value={value}
+      // The kit commits on Enter after this, and on leaving before `onBlur`; a figure it does report leaves none pending.
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return
+        same(event.currentTarget)
+        // Text that is no figure is dropped by the kit and the figure shown comes back: once Enter is done nothing typed is
+        // pending, so leaving the field later doesn't take that figure for a typed one.
+        queueMicrotask(() => {
+          typedAt.current = undefined
+        })
       }}
-      // The kit commits what was typed when the field is left, then calls this. A figure retyped as it already was
-      // commits without `onValueChange`, so the typed address would stay and drop a later step by the buttons on
-      // another address (slice 5 task 10, Codex code review 1). Once left, nothing typed is pending.
+      onInput={(event) => {
+        typedAt.current = at
+        onInput?.(event)
+      }}
+      // The kit commits what was typed when the field is left, then calls this. Text that is no figure commits without
+      // `onValueChange`, so the typed address would stay and drop a later step by the buttons on another address (slice 5
+      // task 10, Codex code review 1). Once left, nothing typed is pending.
       onBlur={(event) => {
+        same(event.currentTarget)
         typedAt.current = undefined
         onBlur?.(event)
       }}

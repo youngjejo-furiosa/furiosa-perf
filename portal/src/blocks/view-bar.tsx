@@ -188,10 +188,12 @@ export interface ViewBarNumberProps {
 // label above it, every digit shown as typed.
 export function ViewBarNumber({ label, value, step, placeholder, at, onValueChange, marker }: ViewBarNumberProps): React.JSX.Element {
   const id = useId()
+  // Its name without the unit: "Increase E2EL limit".
+  const what = label.replace(/ \([^)]*\)$/, '')
   return (
     <Field className="view-bar-item">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <TypedNumberField className="view-bar-number" data-control={marker} formatOptions={EVERY_DIGIT} id={id} min={0} step={step} placeholder={placeholder} value={value} at={at} onValueChange={onValueChange} />
+      <TypedNumberField className="view-bar-number" data-control={marker} decrementLabel={`Decrease ${what}`} formatOptions={EVERY_DIGIT} id={id} incrementLabel={`Increase ${what}`} min={0} step={step} placeholder={placeholder} value={value} at={at} onValueChange={onValueChange} />
     </Field>
   )
 }

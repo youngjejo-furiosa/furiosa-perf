@@ -59,7 +59,7 @@ describe('ServerPowerFields (F11)', () => {
   })
   it('rows given after the server rows join the same set, before the line; a line given is said in place of the usual one, and null says none', () => {
     const html = renderToStaticMarkup(
-      <ServerPowerFields figures={FIGURES} onChange={() => {}} after={<PowerRow id="rack" label="Rack power" kw={15} onChange={() => {}} />} />,
+      <ServerPowerFields figures={FIGURES} onChange={() => {}} after={<PowerRow id="rack" label="Rack power" what="rack power" kw={15} onChange={() => {}} />} />,
     )
     expect(rows(html).map((x) => [x.label, x.value, x.after])).toEqual([
       ['RNGD', '3', 'kW'],

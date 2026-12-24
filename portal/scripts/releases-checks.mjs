@@ -49,7 +49,9 @@
 //             lines under it, the list, the chart and its footer keep their boxes to 0 px over every task, metric, view,
 //             ranking, device count and shape, a search, a pick and the runs arriving; the bar has one height at every width
 //   empty     Codex on layout task 3, #5 and #6: with nothing ranked the search and the switch aren't drawn and their place is
-//             kept; the line under them is true of the site's own files
+//             kept; the line under them is true of the site's own files; a rack too small for a server says so
+//   focus     focus held by a control that goes when the run files land is handed to one still there: field-checks.mjs
+//   typed     a figure typed that equals the one shown is written; every + and − says what it changes: field-checks.mjs
 //   table     Releases task 7, step C: the table as drawn against the grid in the blob (heads, the counts row first,
 //             each row's header said with its count, every value, step, class and glyph, Total and its span), a rule
 //             beside every ▼ step and nowhere else, each mark's colour its class's, no red and no fill, the type of
@@ -100,11 +102,12 @@ import { readReleasesLinks, RELEASES_LINK_COUNT } from './releases-old.mjs'
 import { drawnReleases, NEW_READY } from './releases-page.mjs'
 import { readBatches } from './summary-page.mjs'
 import { searchChecks } from './search-checks.mjs'
+import { focusChecks, typedChecks } from './field-checks.mjs'
 import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'search', 'still', 'empty', 'table', 'arrows', 'perbatch']
+const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'search', 'still', 'empty', 'focus', 'typed', 'table', 'arrows', 'perbatch']
 // The six set's pass (--set six): its own parts, on its own site.
 const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch', 'search', 'still']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
@@ -368,6 +371,9 @@ await run(async () => {
       // A pick in the menu closes it and gives the focus back to its button, by pointer and by keyboard.
       /** @type {unknown[]} */
       const picks = []
+      // The rows as drawn: each pick must put them in another order.
+      const rowsDrawn = () => page.locator('[data-releases-result] [data-shown-row]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-shown-row')).join())
+      let rows = await rowsDrawn()
       for (const how of ['pointer', 'keyboard']) {
         const button = page.locator('[data-control="sort"]')
         if (how === 'pointer') await rankBy(page, 'Latest release')
@@ -379,12 +385,12 @@ await run(async () => {
           await page.keyboard.press('Enter')
         }
         await settle(page)
-        picks.push({ how, sort: valueIn((await at(page)).hash, 'sort'), closed: (await page.getByRole('menu').count()) === 0, focused: await button.evaluate((e) => e === document.activeElement), said: await button.getAttribute('aria-label'), order: (await blob(page)).order.sort })
+        picks.push({ how, sort: valueIn((await at(page)).hash, 'sort'), closed: (await page.getByRole('menu').count()) === 0, focused: await button.evaluate((e) => e === document.activeElement), said: await button.getAttribute('aria-label'), order: (await blob(page)).order.sort, moved: rows !== (rows = await rowsDrawn()) })
         // Left open, it is in the way of the next pick: one pick is then all there is, and the verdict is red.
         if (!(/** @type {{ closed: boolean }} */ (picks.at(-1))).closed) break
       }
       await page.close()
-      verdict('selects a pick in "Ranked by" orders the rows, closes the menu and gives the focus back to its button, by pointer and by keyboard', JSON.stringify(picks) === JSON.stringify([{ how: 'pointer', sort: 'latest', closed: true, focused: true, said: 'Ranked by Latest release', order: 'latest' }, { how: 'keyboard', sort: 'abs', closed: true, focused: true, said: 'Ranked by Biggest change (±)', order: 'abs' }]), picks)
+      verdict('selects a pick in "Ranked by" orders the rows, closes the menu and gives the focus back to its button, by pointer and by keyboard', JSON.stringify(picks) === JSON.stringify([{ how: 'pointer', sort: 'latest', closed: true, focused: true, said: 'Ranked by Latest release', order: 'latest', moved: true }, { how: 'keyboard', sort: 'abs', closed: true, focused: true, said: 'Ranked by Biggest change (±)', order: 'abs', moved: true }]), picks)
     }
 
     // ---- address ------------------------------------------------------------------------------------------------
@@ -412,8 +418,11 @@ await run(async () => {
         await settle(page)
         const again = await at(page)
         // Only the control's key changed: every other key keeps its value.
-        const others = [...new URLSearchParams(before.hash.split('?').slice(1).join('?'))].filter(([k]) => k !== pair.slice(0, pair.indexOf('=')))
-        const wrote = holds(now.hash, pair) && others.every(([k, v]) => valueIn(now.hash, k) === v)
+        const key = pair.slice(0, pair.indexOf('='))
+        const others = [...new URLSearchParams(before.hash.split('?').slice(1).join('?'))].filter(([k]) => k !== key)
+        // Its own key, the keys there before as they were, and no other.
+        const keys = [...new URLSearchParams(now.hash.split('?').slice(1).join('?')).keys()]
+        const wrote = holds(now.hash, pair) && others.every(([k, v]) => valueIn(now.hash, k) === v) && keys.length === others.length + 1
         steps.push({ step: name, hash: now.hash, added: now.length - start.length, wrote, reloaded: again.hash === now.hash && kept(await blob(page)) === was })
       }
       await step('Featured, already shown', 'show=featured', () => chip(page, 'Featured'))
@@ -443,6 +452,10 @@ await run(async () => {
       )
       await page.close()
     }
+
+    // ---- focus, typed (field-checks.mjs) ------------------------------------------------------------------------
+    if (parts.includes('focus')) await focusChecks({ browser, base: app.base, name: 'releases', ready: NEW_READY, verdict, errors })
+    if (parts.includes('typed')) await typedChecks({ browser, base: app.base, name: 'releases', ready: NEW_READY, verdict, errors })
 
     // ---- old links ----------------------------------------------------------------------------------------------
     if (parts.includes('oldlinks')) {
@@ -1484,7 +1497,7 @@ await run(async () => {
       const fast = await read('#releases?slo=1000')
       const strict = await read('#releases?slo=200')
       // Whether each line is true is worked out from the site's own files: per model and count, the releases measured here,
-      // and those with a batch at the speed asked (each user's tok/s is 1000 over TPOT).
+      // and those with a batch at the speed asked (each user's tok/s is the output throughput over the users at once, as the page reads it).
       const index = await (await fetch(`${app.base}data/index.json`)).json()
       const { family } = await app.load('/src/domain/platforms.ts')
       const list = new Set((await (await fetch(`${app.base}featured.json`)).json()).default)
@@ -1493,13 +1506,13 @@ await run(async () => {
       for (const r of index.runs.filter((/** @type {any} */ r) => r.kind === 'baseline' && r.task === 'text' && family(r.hw) === 'rngd' && r.shapes.includes(eight.shape))) {
         const file = await (await fetch(`${app.base}data/runs/${r.id}.json`)).json()
         const col = (/** @type {string} */ name) => file.cols.indexOf(name)
-        const points = /** @type {any[][]} */ (file.rows).filter((p) => `${p[col('Input Tokens')]}/${p[col('Output Tokens')]}` === eight.shape && p[col('ok')]).map((p) => ({ tpot: p[col('Median TPOT(ms)')] }))
+        const points = /** @type {any[][]} */ (file.rows).filter((p) => `${p[col('Input Tokens')]}/${p[col('Output Tokens')]}` === eight.shape && p[col('ok')]).map((p) => p[col('Output Throughput(tok/s)')] / p[col('Concurrent')])
         const key = `${r.model}|${r.n}`
         const row = rows.get(key) ?? { model: r.model, n: r.n, all: new Set(), at200: new Set(), at1000: new Set() }
         rows.set(key, row)
         if (points.length) row.all.add(r.ver)
-        if (points.some((p) => 1000 / p.tpot >= 200)) row.at200.add(r.ver)
-        if (points.some((p) => 1000 / p.tpot >= 1000)) row.at1000.add(r.ver)
+        if (points.some((perUser) => perUser >= 200)) row.at200.add(r.ver)
+        if (points.some((perUser) => perUser >= 1000)) row.at1000.add(r.ver)
       }
       const some = [...rows.values()]
       const facts = {
@@ -1508,6 +1521,9 @@ await run(async () => {
         'featured, on two at 200': some.filter((x) => list.has(x.model) && x.at200.size > 1).length, 'any, on two at 1000': some.filter((x) => x.at1000.size > 1).length,
       }
       const saw = { eight, fast, strict, facts }
+      // A rack that holds no whole server: every value is zero, and the models have nothing to do with it.
+      const rack = [await read('#releases?metric=rack&rack=2'), await read('#releases?metric=rack&rack=2&view=arrows'), await read('#releases?metric=rack&rack=4&kw_rngd=4.5')].map((x) => x.line)
+      verdict('empty a rack too small for one RNGD server: the line says that none fits, with both figures', JSON.stringify(rack) === JSON.stringify(['No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 2 kW.', 'No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 2 kW.', 'No RNGD server fits in the rack: an 8-card server draws 4.5 kW and the rack has 4 kW.']), rack)
       verdict('empty with nothing ranked (#releases?dev=8, an SLO no run meets) the search, the switch, the count and "Ranked by" are not drawn, and their place is kept: what is under them starts where it does with a ranking', [eight, fast].every((x) => x.search === 0 && x.kept === 1 && x.same), saw)
       verdict('empty the line says what is missing and is true: at ×8 no model is on two releases; at an SLO of 200 featured models are on two releases, and none has a result on two at that speed, so the line says "result", never "measured"', eight.line === 'With these settings, no RNGD model has a result on two or more releases at ×8 and 20 tok/s per user.' && fast.line === 'With these settings, no RNGD model has a result on two or more releases at 1000 tok/s per user.' && strict.line === 'With these settings, no featured model has a result on two or more releases at 200 tok/s per user.' && facts.rows > 0 && facts['at ×8, on two releases'] === 0 && facts['featured, on two releases'] > 0 && facts['featured, on two at 200'] === 0 && facts['any, on two at 1000'] === 0, saw)
     }

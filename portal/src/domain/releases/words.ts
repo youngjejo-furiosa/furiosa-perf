@@ -64,15 +64,16 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
     }
   }
 
+  // "With a result": at an SLO a release can measure a model and have none (Codex on layout task 5).
   const band = percent(CHANGE_BAND)
   if (s.view.applied === 'arrows') {
     return {
       ...base,
-      caption: [one, ...(shown ? [`Each arrow runs from the first release that measured the model to the newest.${releases}`] : [])],
+      caption: [one, ...(shown ? [`Each arrow runs from the model's first release with a result to its last.${releases}`] : [])],
       method: [
-        `${how} Total = first measured → latest.${bound}`,
-        'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
-          'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
+        `${how} Total = first result → latest.${bound}`,
+        'Each arrow runs from a dot at 1×, the model\'s first release with a result, to its head at Total, its last over its first; ' +
+          'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
           'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
           `The light strip is ${band} around 1×, a convention, not a measured noise level. ` +
           'Rows are ordered by Total, highest first.',
@@ -81,10 +82,10 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
   }
   return {
     ...base,
-    caption: [one, ...(shown ? [`▲ better, ▼ worse than the previous release that measured the model.${releases}`] : [])],
+    caption: [one, ...(shown ? [`▲ better, ▼ worse than the previous release with a result for the model.${releases}`] : [])],
     method: [
-      `${how} Each cell is the value on that release; the small figure is the multiple over the previous release that measured the model (${m.higher ? 'higher' : 'lower'} is better). ` +
-        `Total = first measured → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).${bound}`,
+      `${how} Each cell is the value on that release; the small figure is the multiple over the previous release with a result for the model (${m.higher ? 'higher' : 'lower'} is better). ` +
+        `Total = first result → latest. The header marks server flags a release turned on (e.g. +overlap = --enable-overlap-scheduling).${bound}`,
       `A figure within ${band} of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ` +
         `The ${band.slice(1)} is a convention, not a measured noise level. ` +
         '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over the rows shown.',
