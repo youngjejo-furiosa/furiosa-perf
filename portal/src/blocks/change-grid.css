@@ -213,6 +213,17 @@
   text-align: end;
   scroll-snap-align: start;
 }
+/* Where one release doesn't either, Total goes with them too. */
+.change-grid-box[data-total-moves] .change-grid-total {
+  position: static;
+  box-shadow: none;
+}
+.change-grid-box[data-total-moves] thead .change-grid-total {
+  scroll-snap-align: start;
+}
+.change-grid-box[data-total-moves] :is(.change-grid-release, .change-grid-count, .change-grid-total) {
+  scroll-margin-inline: var(--change-grid-model) 0;
+}
 
 .change-grid-fade {
   position: absolute;
@@ -233,6 +244,9 @@
   inset-inline-end: var(--change-grid-total);
   background: linear-gradient(to left, var(--ui-chart-surface), transparent);
 }
+.change-grid-box[data-total-moves] .change-grid-fade.change-grid-later {
+  inset-inline-end: 0;
+}
 /* ‹ at the end of Model's head and › at the start of Total's, so neither covers a release. */
 .change-grid-step {
   position: absolute;
@@ -245,6 +259,10 @@
 }
 .change-grid-step.change-grid-later {
   inset-inline-end: calc(var(--change-grid-total) - 1.5rem - var(--ui-space-1));
+}
+/* Beside ‹, at the start of the release in view, which has room for it. */
+.change-grid-box[data-total-moves] > .change-grid-step.change-grid-later {
+  inset-inline: var(--change-grid-model) auto;
 }
 .change-grid-box:not([data-earlier]) > .change-grid-earlier,
 .change-grid-box:not([data-later]) > .change-grid-later {

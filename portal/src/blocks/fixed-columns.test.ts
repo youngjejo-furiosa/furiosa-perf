@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { columnsFor, type ColumnRoom } from './fixed-columns'
+import { columnsFor, leftOf, onAt, type ColumnRoom, type Columns } from './fixed-columns'
 
 // The widths of Releases' table (layout plan, task 6; kit ask K62). What moves with the scroll and what stays is checked in
 // the browser (releases-checks `fixed`); this holds the widths themselves.
@@ -40,11 +40,68 @@ describe('columnsFor', () => {
     const c = at({ client: 277, total: 105 })
     expect(c.narrow).toBe(true)
     expect(c.count).toBe(c.release)
-    expect(c.model).toBeGreaterThanOrEqual(88)
-    expect(c.model + c.release + c.total).toBeGreaterThanOrEqual(277)
+    expect(c.release).toBeGreaterThanOrEqual(88)
+    expect(c.model + c.release + c.total).toBe(277)
+  })
+  it('phones of 375 and wider: Model 88 px or more, one release and Total whole beside it, as they were', () => {
+    // The two sets' own needs, read in the browser: six releases and four.
+    expect(at({ client: 277, total: 103, release: 86 })).toEqual({ narrow: true, totalMoves: false, model: 88, count: 86, release: 86, total: 103 })
+    expect(at({ client: 277, total: 96, release: 80 })).toMatchObject({ totalMoves: false, model: 93, release: 88 })
+    expect(at({ client: 382, total: 103, release: 86 })).toMatchObject({ totalMoves: false, model: 112, release: 167 })
+  })
+  it('360: Model gives way, so a release is whole and Total stays; a figure a little longer on another metric moves nothing', () => {
+    for (const release of [80, 86, 88]) expect(at({ client: 262, total: 103, release })).toMatchObject({ totalMoves: false, model: 71, release: 88 })
+  })
+  it('where even that has no room, Total scrolls with the releases: one column to a view, each whole, with room for › beside it', () => {
+    for (const client of [247, 222]) for (const need of [{ total: 103, release: 86 }, { total: 147, release: 98 }]) {
+      const c = at({ client, ...need })
+      expect(c.totalMoves, JSON.stringify({ client, ...need })).toBe(true)
+      expect([c.count, c.total]).toEqual([c.release, c.release])
+      expect(c.model).toBeGreaterThanOrEqual(71)
+      expect(c.model + c.release).toBe(client)
+      expect(c.release).toBeGreaterThanOrEqual(Math.max(need.total, need.release + 24))
+    }
+    expect(at({ client: 222, total: 103, release: 80 })).toEqual(at({ client: 222, total: 103, release: 88 }))
+  })
+  it('a release is never wider than what the fixed columns leave, at every phone width and need', () => {
+    for (let client = 222; client <= 560; client++) for (const total of [96, 103, 125, 147]) for (const release of [80, 86, 98, 110]) {
+      const c = at({ client, total, release })
+      if (!c.narrow) continue
+      expect(c.release <= client - c.model - (c.totalMoves ? 0 : c.total) && c.release >= release && c.model >= 71, JSON.stringify({ client, total, release, c })).toBe(true)
+    }
   })
   it('one marker for the stand-in', () => {
     const files = ['fixed-columns.ts', 'change-grid.tsx', 'change-grid.css']
     expect(files.map((f) => (readFileSync(new URL(`./${f}`, import.meta.url), 'utf8').match(/ui-kit-gap:[^.]*K62/g) ?? []).length)).toEqual([1, 0, 0])
+  })
+})
+
+// The release the reader was on is kept by its name, since every width and the releases themselves may change.
+describe('the place kept', () => {
+  const SIX = ['2026.4.0', '2026.5.0b0', '2026.5.0b1', '2026.5.0b3', '2026.5.0b4', '2026.5.0b5']
+  const phone: Columns = { narrow: true, totalMoves: false, model: 88, count: 86, release: 86, total: 103 }
+  const wider: Columns = { ...phone, model: 112, count: 167, release: 167 }
+  const desk: Columns = { narrow: false, totalMoves: false, model: 250, count: 53, release: 95, total: 121 }
+  it('the first release in view, wherever the columns are now', () => {
+    expect(onAt(4 * 86, phone, SIX)).toBe('2026.5.0b3')
+    expect(leftOf('2026.5.0b3', wider, SIX)).toBe(4 * 167)
+    expect(leftOf('2026.5.0b3', desk, SIX)).toBe(3 * 95)
+    expect(onAt(3 * 95, desk, SIX)).toBe('2026.5.0b3')
+  })
+  it('RNGD, where it scrolls, is a place of its own: the left end', () => {
+    const on = onAt(0, phone, SIX)
+    expect([leftOf(on, wider, SIX), leftOf(on, desk, SIX)]).toEqual([0, 0])
+    expect(onAt(0, desk, SIX)).toBe('2026.4.0')
+    expect(leftOf('2026.4.0', phone, SIX)).toBe(86)
+  })
+  it('the right end stays the right end', () => {
+    for (const c of [phone, wider, desk]) expect(leftOf(undefined, c, SIX)).toBe(Infinity)
+  })
+  it('a release that is gone: the nearest later one, else the right end', () => {
+    const fewer = ['2026.3.0', '2026.4.0', '2026.5.0b1', '2026.5.0b5']
+    expect(leftOf('2026.5.0b0', phone, fewer)).toBe(3 * 86)
+    expect(leftOf('2026.5.0b3', phone, fewer)).toBe(4 * 86)
+    expect(leftOf('2026.5.0', phone, fewer)).toBe(Infinity)
+    expect(leftOf('2026.3.0b3', phone, ['2026.2.0', '2026.3.0'])).toBe(2 * 86)
   })
 })

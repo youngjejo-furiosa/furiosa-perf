@@ -13,7 +13,8 @@
 //   - A row: the Model cell is its header, in the shared row title (F19), flush with the panel title (K52), its name said
 //     with its count ("Qwen, RNGD ×4") and focusable from the model search (data-shown-row, tabIndex -1). A long name goes
 //     on under itself, so none is cut. Then the count, the releases and Total, whose triangle alone is coloured.
-//   - Model, RNGD and Total stay while the releases scroll between them (fixed-columns.ts, K62). ‹ and › step by a release,
+//   - Model, RNGD and Total stay while the releases scroll between them, on a narrow page Model and Total, on the narrowest
+//     phones Model alone (fixed-columns.ts, K62). ‹ and › step by a release,
 //     for the pointer; the scroll box itself takes the keys.
 // Every word and number comes from the grid (domain/releases/grid.ts); this block works nothing out but the widths.
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tooltip } from '@furiosa-ai/ui-kit/components'
@@ -29,7 +30,7 @@ import './row-title.css'
 import './table-flush.css'
 
 // The counts row's label, for a screen reader; what is seen there is named by its tooltips.
-export const COUNTS_SAID = 'Models better and worse than the previous release'
+export const COUNTS_SAID = 'Rows better and worse than the previous release with a result for the model'
 
 // The parts the arrows view draws as the table does (Releases task 8, D141): the Model and RNGD heads, Total's head, a
 // row's header, its count and its Total. One home each, so both views name and draw a row alike.
@@ -175,7 +176,8 @@ function Copies({ grid, room }: Pick<ChangeGridProps, 'grid' | 'room'>): React.J
           </Fragment>
         ))}
         <span>{mark(longest(cells.flatMap((c) => (c.step ? [c.step.text] : []))))}</span>
-        <span className="change-grid-value">{longest(cells.map((c) => c.text))}</span>
+        <span className="change-grid-value">{longest(cells.flatMap((c) => (c.step ? [c.text] : [])))}</span>
+        <span className="change-grid-first">{longest(cells.flatMap((c) => (c.step ? [] : [c.text])))}</span>
         <span className="change-grid-counts">{longest(grid.counts.map((c) => `▲ ${c.all.up} ▼ ${c.all.down}`))}</span>
       </span>
       <span data-copy="total">
@@ -202,8 +204,8 @@ export interface ChangeGridProps {
 export function ChangeGrid({ grid, room, place, label, scrollLabel }: ChangeGridProps): React.JSX.Element {
   const orderId = `${useId()}-order`
   const box = useRef<HTMLDivElement>(null)
-  const here = useRef<TablePlace>({ left: undefined })
-  useFixedColumns(box, place ?? here, grid.heads.length)
+  const here = useRef<TablePlace>({ on: undefined })
+  useFixedColumns(box, place ?? here, grid.heads.map((h) => h.version))
   // A press on a button keeps the focus where it was: at the end of its way the button goes.
   const step = (by: 1 | -1) => ({
     variant: 'outline' as const,

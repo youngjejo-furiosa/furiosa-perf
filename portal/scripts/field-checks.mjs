@@ -6,8 +6,8 @@
 //           control goes: focus is on the search field where it is still drawn, else on Metric, never lost to the page.
 //           Focus anywhere else, or on nothing, stays as it was, and so does focus on a control that stays
 //   typed   a figure typed that equals the one shown is written, by Enter, by Tab and by a click away; a field only passed
-//           through, one left with text that is no number, and one left after a Back write nothing; every + and − says
-//           what it changes
+//           through, one left with text that is no number, and one left after a Back write nothing; nor does an Enter an
+//           input method takes; every + and − says what it changes
 
 /** @typedef {import('playwright-core').Page} Page */
 /** @typedef {(name: string, ok: boolean, saw: unknown) => void} Verdict */
@@ -150,6 +150,29 @@ export async function typedChecks({ browser, base, name, ready, verdict, errors 
   not.push(await one({ query: '', label: 'SLO', key: 'slo', typed: '2,0', leave: 'Back, then Enter' }))
   verdict(`typed ${said} a figure typed that equals the one shown is written, by Enter, Tab or a click away${name === 'summary' ? ', and a borrowed server power is then no longer called borrowed' : ''}`, written.every((x) => x.value === x.shown && !x.borrowed), written)
   verdict(`typed ${said} a field only passed through, left with no number in it, or left after a Back writes nothing`, not.every((x) => x.hash === x.start && x.value === null && x.borrowed === x.query.includes('4090')), not)
+
+  // The figure shown typed again, then an Enter that only ends an input method's word, as each browser sends it.
+  const composed = []
+  for (const by of [{ isComposing: true }, { keyCode: 229 }]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.goto(`${base}#${name}`)
+    await settle(page)
+    const slo = async () => new URLSearchParams((await page.evaluate(() => location.hash)).split('?')[1] ?? '').get('slo')
+    const field = page.getByRole('spinbutton', { name: 'SLO', exact: true })
+    const shown = await field.inputValue()
+    await field.click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type(shown)
+    await field.evaluate((e, x) => { e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...x })) }, by)
+    await settle(page)
+    const after = await slo()
+    await page.keyboard.press('Enter')
+    await settle(page)
+    composed.push({ by, shown, after, then: await slo() })
+    await page.close()
+  }
+  verdict(`typed ${said} an Enter that an input method takes (isComposing, or key code 229) writes nothing, and the next Enter writes the figure typed`, composed.every((x) => x.after === null && x.then === x.shown), composed)
 
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   await page.goto(`${base}#${name}?metric=rack`)

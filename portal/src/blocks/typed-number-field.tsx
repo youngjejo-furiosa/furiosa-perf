@@ -44,6 +44,10 @@ export function figureOf(text: string, locale?: string, options?: Intl.NumberFor
 export const typedAgain = (text: string, value: number | null, typedAt: string | undefined, locale?: string, options?: Intl.NumberFormatOptions): typedAt is string =>
   typedAt !== undefined && value !== null && figureOf(text, locale, options) === value
 
+// Whether a key gives the figure typed: Enter, but not one an input method takes to end a word, as the kit tells it.
+export const givesFigure = (event: Pick<React.KeyboardEvent, 'key' | 'defaultPrevented' | 'nativeEvent'>): boolean =>
+  event.key === 'Enter' && !event.defaultPrevented && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229
+
 export interface TypedNumberFieldProps extends Omit<NumberFieldProps, 'onValueChange'> {
   // The address the field is drawn on (the store's, written out).
   at: string | undefined
@@ -71,7 +75,7 @@ export function TypedNumberField({ at, value, onValueChange, onInput, onKeyDown,
       // The kit commits on Enter after this, and on leaving before `onBlur`; a figure it does report leaves none pending.
       onKeyDown={(event) => {
         onKeyDown?.(event)
-        if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return
+        if (!givesFigure(event)) return
         same(event.currentTarget)
         // Text that is no figure is dropped by the kit and the figure shown comes back: once Enter is done nothing typed is
         // pending, so leaving the field later doesn't take that figure for a typed one.

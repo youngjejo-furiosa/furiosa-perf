@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { figureOf, TypedNumberField, typedAgain, typedHere } from './typed-number-field'
+import { figureOf, givesFigure, TypedNumberField, typedAgain, typedHere } from './typed-number-field'
 
 // A typed figure is written only on the address it was typed on (slice 4 task 13; follow-up, 14 Dec). The browser
 // checks `explorer-options rackdraft,slodraft,powerdraft` type, press Back and leave the field.
@@ -21,6 +21,17 @@ describe('TypedNumberField', () => {
     const html = renderToStaticMarkup(<TypedNumberField id="f" value={3} at="#explorer" onValueChange={() => {}} />)
     expect(html).toMatch(/^<div [^>]*data-slot="number-field"/)
     expect(html).toMatch(/<input [^>]*id="f"[^>]*value="3"/)
+  })
+})
+
+describe('the Enter that gives a figure', () => {
+  it('not one an input method takes, by isComposing or key code 229, as the kit tells it; nor one already handled', () => {
+    const key = (o: object, native: object = {}) => ({ key: 'Enter', defaultPrevented: false, nativeEvent: { isComposing: false, keyCode: 13, ...native }, ...o }) as unknown as React.KeyboardEvent
+    expect(givesFigure(key({}))).toBe(true)
+    expect(givesFigure(key({}, { isComposing: true }))).toBe(false)
+    expect(givesFigure(key({}, { keyCode: 229 }))).toBe(false)
+    expect(givesFigure(key({ defaultPrevented: true }))).toBe(false)
+    expect(givesFigure(key({ key: 'a' }))).toBe(false)
   })
 })
 

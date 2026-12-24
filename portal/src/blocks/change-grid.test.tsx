@@ -186,6 +186,11 @@ describe('Table A: a row\'s own range, the counts and the flags', () => {
     expect(text(listed({ show: 'all' }) ?? '')).toMatch(/123,456/)
     expect(text(listed({ show: 'all' }) ?? '')).toMatch(/a-model.*×4 ×8/)
   })
+  it('a value is measured in the type it is drawn in: a first release\'s at 14 px, the others at 12', () => {
+    const copies = /<div class="change-grid-copies"[\s\S]*?<\/div>/.exec(draw(madeGrid([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 123456 }, { id: 'a2', model: 'a', ver: '2026.3.0', v: 1234 }], true)))?.[0]
+    expect(copies).toContain('<span class="change-grid-first">123,456</span>')
+    expect(copies).toContain('<span class="change-grid-value">1,234</span>')
+  })
 })
 
 describe.each([['Featured', {}], ['All', { show: 'all' }]] as [string, Record<string, string>][])('ChangeGrid on the main set\'s default link (%s)', (list, settings) => {
@@ -224,7 +229,7 @@ describe.each([['Featured', {}], ['All', { show: 'all' }]] as [string, Record<st
     expect(cells[0]?.attrs).toContain('scope="row"')
     expect(text(seen(cells[0]?.inner ?? ''))).toBe('')
     expect(said(cells[0]?.inner ?? '')).toBe(COUNTS_SAID)
-    expect(COUNTS_SAID).toBe('Models better and worse than the previous release')
+    expect(COUNTS_SAID).toBe('Rows better and worse than the previous release with a result for the model')
     expect(text(cells[1]?.inner ?? '')).toBe('')
     expect(text(cells.at(-1)?.inner ?? '')).toBe('')
     let coloured = 0

@@ -7,18 +7,26 @@
 // never from the rows drawn, so Featured, All, a search and another metric leave every column where it is. The releases
 // share what the fixed columns leave as a whole number of columns, so none is cut at rest.
 //
+// On a phone too narrow for a release between them, Model gives way first; where that isn't enough, Total scrolls with the
+// releases and only Model stays.
+//
 // Place. The table opens at its right end, on the newest release, and stays there while its size settles. Once the reader
-// has scrolled, their place is kept, also while the table is away (a search with no result, a metric with a chart, files
-// loading): the page holds it (`TablePlace`). Only the table's own box is ever scrolled.
+// has scrolled, the release they are on is kept, by its name: the columns' widths change with the page, and the releases
+// with the task and the shape. It is kept also while the table is away (a search with no result, a metric with a chart,
+// files loading): the page holds it (`TablePlace`). Only the table's own box is ever scrolled.
 import { useLayoutEffect, type RefObject } from 'react'
+import { cmpVer } from '../domain/versions'
 
-/** Where the reader left the releases: undefined at the right end, where the table opens. */
+/** The release the reader left first in view, or RNGD where that scrolls: undefined at the right end, where the table opens. */
 export interface TablePlace {
-  left: number | undefined
+  on: string | undefined
 }
+const COUNT = 'count'
 
-// In rem: Model's least and most, and on a narrow page; in px: a release column's own width, and its least.
-const MODEL = { least: 13, most: 22, narrowLeast: 5.5, narrow: 7 }
+// In rem: Model's least and most, on a narrow page, and on a phone with no room for that; ›, which Total's head has no
+// place for once it scrolls. In px: a release column's own width, and its least.
+const MODEL = { least: 13, most: 22, narrowLeast: 5.5, narrow: 7, phoneLeast: 4.4 }
+const STEP = 1.5
 const RELEASE = { own: 104, least: 88 }
 
 const boxOf = (wrap: HTMLElement | null) => wrap?.querySelector<HTMLElement>('[data-slot="table-container"]') ?? undefined
@@ -34,7 +42,10 @@ export interface ColumnRoom {
   release: number
 }
 export interface Columns {
+  /** RNGD scrolls with the releases. */
   narrow: boolean
+  /** Total does too. */
+  totalMoves: boolean
   model: number
   count: number
   release: number
@@ -48,36 +59,59 @@ export function columnsFor(r: ColumnRoom): Columns {
   const fixed = r.count + r.total
   // Two releases don't fit between the fixed columns: RNGD scrolls with the releases, one column to a view.
   if (r.client - MODEL.least * r.rem - fixed < 2 * least) {
-    const model = Math.floor(Math.max(MODEL.narrowLeast * r.rem, Math.min(MODEL.narrow * r.rem, r.client - r.total - RELEASE.least)))
-    const release = Math.max(r.release, r.client - model - r.total)
-    return { narrow: true, model, count: release, release, total: r.total }
+    const room = r.client - r.total
+    const named = Math.max(MODEL.narrowLeast * r.rem, Math.min(MODEL.narrow * r.rem, room - least))
+    const model = Math.floor(named + r.release <= room ? named : room - least)
+    if (model >= MODEL.phoneLeast * r.rem) return { narrow: true, totalMoves: false, model, count: room - model, release: room - model, total: r.total }
+    const one = Math.max(r.total, least + STEP * r.rem)
+    const alone = Math.floor(Math.max(MODEL.phoneLeast * r.rem, Math.min(MODEL.narrow * r.rem, r.client - one)))
+    const each = Math.max(one, r.client - alone)
+    return { narrow: true, totalMoves: true, model: alone, count: each, release: each, total: each }
   }
   const names = Math.max(MODEL.least * r.rem, Math.min(r.model, MODEL.most * r.rem, r.client - fixed - r.releases * RELEASE.own))
   const room = r.client - names - fixed
   const seen = Math.min(r.releases, Math.floor(room / least))
   const release = Math.floor(room / seen)
-  return { narrow: false, model: r.client - fixed - seen * release, count: r.count, release, total: r.total }
+  return { narrow: false, totalMoves: false, model: r.client - fixed - seen * release, count: r.count, release, total: r.total }
 }
 
-export function useFixedColumns(wrap: RefObject<HTMLElement | null>, place: RefObject<TablePlace>, releases: number): void {
+/** The release first in view with the box scrolled to `left`, or RNGD where it scrolls. */
+export function onAt(left: number, columns: Columns, versions: readonly string[]): string | undefined {
+  const at = Math.round(left / columns.release) - (columns.narrow ? 1 : 0)
+  return at < 0 ? COUNT : versions[at]
+}
+/** Where the box is scrolled to for a place kept: a release that is gone gives the nearest later one, else the right end. */
+export function leftOf(on: string | undefined, columns: Columns, versions: readonly string[]): number {
+  if (on === undefined) return Infinity
+  if (on === COUNT) return 0
+  const at = versions.findIndex((v) => cmpVer(v, on) >= 0)
+  return at < 0 ? Infinity : (at + (columns.narrow ? 1 : 0)) * columns.release
+}
+
+/** `releases`: the versions drawn, oldest first. */
+export function useFixedColumns(wrap: RefObject<HTMLElement | null>, place: RefObject<TablePlace>, releases: readonly string[]): void {
+  const drawn = releases.join(' ')
   useLayoutEffect(() => {
+    const versions = drawn.split(' ')
     const root = wrap.current
     const box = boxOf(root)
     if (!root || !box) return
     // Where this last put the box: any other place is the reader's.
     let own = 0
+    let columns = columnsFor(roomOf(root, box, versions.length))
     const cue = () => {
       root.toggleAttribute('data-earlier', box.scrollLeft > 1)
       root.toggleAttribute('data-later', box.scrollLeft < box.scrollWidth - box.clientWidth - 1)
     }
     const settle = () => {
-      const columns = columnsFor(roomOf(root, box, releases))
+      columns = columnsFor(roomOf(root, box, versions.length))
       root.toggleAttribute('data-narrow', columns.narrow)
+      root.toggleAttribute('data-total-moves', columns.totalMoves)
       for (const key of ['model', 'count', 'release', 'total'] as const) root.style.setProperty(`--change-grid-${key}`, `${columns[key]}px`)
       // The box rests on a whole release: change-grid.css says where, so the kit's own 3px of scroll-padding goes.
       box.style.scrollPaddingInline = '0px'
       box.style.scrollSnapType = 'x mandatory'
-      box.scrollLeft = place.current.left ?? box.scrollWidth
+      box.scrollLeft = Math.min(leftOf(place.current.on, columns, versions), box.scrollWidth)
       own = box.scrollLeft
       cue()
     }
@@ -85,15 +119,14 @@ export function useFixedColumns(wrap: RefObject<HTMLElement | null>, place: RefO
       cue()
       if (Math.abs(box.scrollLeft - own) <= 1) return
       own = box.scrollLeft
-      place.current.left = root.hasAttribute('data-later') ? own : undefined
+      place.current.on = root.hasAttribute('data-later') ? onAt(own, columns, versions) : undefined
     }
     // A count focused by Tab may be under a fixed column, where the browser takes it for seen: its release is brought clear.
     const onFocus = (e: FocusEvent) => {
       const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-counts]')
       if (!cell) return
-      const columns = columnsFor(roomOf(root, box, releases))
       const first = cell.offsetLeft - columns.model - (columns.narrow ? 0 : columns.count)
-      const last = cell.offsetLeft + cell.offsetWidth - box.clientWidth + columns.total
+      const last = cell.offsetLeft + cell.offsetWidth - box.clientWidth + (columns.totalMoves ? 0 : columns.total)
       box.scrollLeft = Math.max(last, Math.min(first, box.scrollLeft))
     }
     settle()
@@ -108,7 +141,7 @@ export function useFixedColumns(wrap: RefObject<HTMLElement | null>, place: RefO
       box.removeEventListener('scroll', onScroll)
       box.removeEventListener('focusin', onFocus)
     }
-  }, [wrap, place, releases])
+  }, [wrap, place, drawn])
 }
 
 /** One release column earlier (-1) or later (1): the ‹ › buttons, which are for the pointer; the box itself takes the keys. */

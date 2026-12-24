@@ -119,7 +119,7 @@ const SIX_WITNESSES = { twoCounts: 11, sixReleases: 13, sixSeries: 2 }
 // The six set's model at two counts (tests/results-six/make-six-runs.mjs).
 const TWO_COUNTS = 's6-two-counts'
 // The counts row's label, said and not seen (Table A, 24 Dec).
-const COUNTS_SAID = 'Models better and worse than the previous release'
+const COUNTS_SAID = 'Rows better and worse than the previous release with a result for the model'
 // The ±2% limit, on the figure as written (24 Dec): this script's own copy. `slower` says a lower-is-better figure turned over.
 const classOf = (/** @type {number} */ k, higher = true) => {
   const cents = (/** @type {number} */ x) => Math.round(Number(x.toFixed(2)) * 100)
@@ -2098,15 +2098,13 @@ await run(async () => {
             return forbidden.includes(c) || (Number(m[1]) > 120 && Number(m[1]) - Math.max(Number(m[2]), Number(m[3])) > 60)
           }
           const card = document.querySelector('[data-region="main"] [data-slot="card"]')
-          // Worse's orange may be on a worse mark and nowhere else: Total's ▼ and the ones in the method note.
+          // Worse's orange may be on a worse mark and nowhere else: Total's ▼.
           const red = [...(card?.querySelectorAll('*') ?? [])].flatMap((e) => {
             const cs = getComputedStyle(e)
             const worse = !!e.closest('.change-down')
             const edges = ['top', 'right', 'bottom', 'left'].filter((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0).map((side) => cs.getPropertyValue(`border-${side}-color`))
             return [cs.color, cs.backgroundColor, ...edges, cs.fill, cs.stroke, cs.boxShadow].filter((c) => typeof c === 'string' && !(worse && c === markDown) && reddish(c)).map((c) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${c}`)
           })
-          // The ▲ and ▼ in the method note's words.
-          const key = [...document.querySelectorAll('[data-region="main"] [data-slot="card"] .method-note-body .change-mark-glyph')].map((g) => getComputedStyle(g).backgroundColor === (g.textContent === '▲' ? pc.up : pc.down))
           const container = /** @type {HTMLElement | null} */ (table.closest('[data-slot="table-container"]'))
           return {
             drawn: true,
@@ -2119,7 +2117,6 @@ await run(async () => {
             axis: axisBox,
             labels: [...(axis?.querySelectorAll('.arrow-rows-label') ?? [])].map((l) => ({ text: t(l), ...box(l) })),
             rows,
-            key,
             stops: [...table.querySelectorAll('*')].filter((e) => /** @type {HTMLElement} */ (e).tabIndex >= 0).map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`),
             forbidden: forbidden.length,
             red: red.slice(0, 6),
@@ -2288,8 +2285,8 @@ await run(async () => {
         { rows: rowsSeen, classes, off: colours.slice(0, 4) },
       )
       verdict(
-        'arrows Total\'s triangle alone is coloured past the band, green for better and orange for worse, in both themes, and the ▲ and ▼ in the method note as it is; its figure the text colour; inside the band no triangle, muted whole (the class worked out from the old Total)',
-        drawnLinks === want && rowsSeen > 0 && read.every((x) => [x.d, x.light].every((y) => y.key.every(Boolean))) && glyphOff.length === 0 && glyphMet.up > 0 && glyphMet.down > 0 && (set !== 'six' || glyphMet.inside > 0),
+        'arrows Total\'s triangle alone is coloured past the band, green for better and orange for worse, in both themes; its figure the text colour; inside the band no triangle, muted whole (the class worked out from the old Total)',
+        drawnLinks === want && rowsSeen > 0 && glyphOff.length === 0 && glyphMet.up > 0 && glyphMet.down > 0 && (set !== 'six' || glyphMet.inside > 0),
         { rows: rowsSeen, met: glyphMet, off: glyphOff.slice(0, 4) },
       )
       verdict(

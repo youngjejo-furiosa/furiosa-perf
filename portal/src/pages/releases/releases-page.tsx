@@ -83,8 +83,8 @@ export function ReleasesView({
   at = '',
 }: ReleasesViewProps): React.JSX.Element {
   const panel = useRef<HTMLDivElement>(null)
-  // Where the reader left the table's releases, kept while a search, a metric or loading takes the table away.
-  const place = useRef<TablePlace>({ left: undefined })
+  // The release the reader left the table on, kept while a search, a metric or loading takes the table away.
+  const place = useRef<TablePlace>({ on: undefined })
   // A narrow page scrolls, so its chart keeps its own height.
   const wide = useWide()
   const s = state.state === 'ready' ? state.value : undefined
