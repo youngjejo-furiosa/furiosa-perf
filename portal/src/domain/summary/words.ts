@@ -7,7 +7,7 @@ import { taskName } from '../scenario'
 import { PER_USER } from '../slo'
 import { FAMILY_NAME } from '../server-power'
 import { holdsServer } from '../rack'
-import type { Ranking, RankedRow, RowNote } from './rank'
+import { sideCount, type Ranking, type RankedRow, type RowNote } from './rank'
 import type { SummaryScenario } from './state'
 
 export interface PanelWords {
@@ -117,7 +117,7 @@ export function chartNotes(s: SummaryScenario, row: RankedRow, sent: string | un
   // Throughput leaves the GPU's bars out where the two were sent differently (batches.ts).
   const alone = s.metric.higher && row.mix?.gpuDrawn === false
   const lacks = s.dev.applied === 'match' && row.gpu.n !== row.rngd.n ? `${hardwareLabel(row.gpu.run.hw)} has no ×${row.rngd.n} run for this model with these settings` : undefined
-  const missing = lacks && `${lacks}${alone ? '' : `; ×${row.gpu.n} is shown`}.`
+  const missing = lacks && `${lacks}${alone ? '' : `; ${sideCount(row.gpu)} is shown`}.`
   const told = sent !== undefined && (alone || / no multiple\b/.test(sent))
   if (row.ratio !== null || told) return { missing, none: undefined }
   return { missing, none: `No batch has a value above zero on both sides${row.mix ? ' that were sent the same way' : ''}, so there is no multiple.` }

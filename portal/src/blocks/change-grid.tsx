@@ -13,6 +13,8 @@
 //   - A row: the Model cell is its header, in the shared row title (F19), flush with the panel title (K52), its name said
 //     with its count ("Qwen, RNGD ×4") and focusable from the model search (data-shown-row, tabIndex -1). A long name goes
 //     on under itself, so none is cut. Then the count, the releases and Total, whose triangle alone is coloured.
+//   - The count is drawn once, in its column or, on a page too narrow to keep that in place, under the model's name (the
+//     user, 24 Dec), and said once, in the row's header: the column is hidden from a screen reader.
 //   - Model, RNGD and Total stay while the releases scroll between them, on a narrow page Model and Total, on the narrowest
 //     phones Model alone (fixed-columns.ts, K62). ‹ and › step by a release,
 //     for the pointer; the scroll box itself takes the keys.
@@ -21,6 +23,7 @@ import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, 
 import { CaretLeft } from '@phosphor-icons/react/dist/ssr/CaretLeft'
 import { CaretRight } from '@phosphor-icons/react/dist/ssr/CaretRight'
 import { Fragment, useId, useRef, type RefObject } from 'react'
+import { countLabel } from '../domain/layout'
 import type { ReleaseCell, ReleaseCount, ReleaseGrid, ReleaseRow, ReleaseTotal } from '../domain/releases/grid'
 import { ChangeCount, ChangeMark } from './change-mark'
 import { stepReleases, useFixedColumns, type TablePlace } from './fixed-columns'
@@ -41,9 +44,10 @@ export function ModelHead(): React.JSX.Element {
     </TableHead>
   )
 }
-export function CountHead(): React.JSX.Element {
+// `unsaid`: hidden from a screen reader, where the row's header alone says the count.
+export function CountHead({ unsaid }: { unsaid?: boolean }): React.JSX.Element {
   return (
-    <TableHead className="change-grid-head change-grid-count" data-column="count">
+    <TableHead className="change-grid-head change-grid-count" data-column="count" aria-hidden={unsaid}>
       RNGD
     </TableHead>
   )
@@ -62,17 +66,32 @@ export function TotalHead({ sorted, span }: { sorted: boolean; span: string }): 
 }
 // The row's header: the model, said with its count ("Qwen, RNGD ×4"), in the shared row title, flush with the panel
 // title; tabIndex -1 and data-shown-row: Down in the model search sends focus to the first row (focusList).
-export function RowHead({ row }: { row: Pick<ReleaseRow, 'key' | 'model' | 'said'> }): React.JSX.Element {
+// `under`: the count under the name, drawn where the page is narrow (change-grid.css); a layout after it stays whole.
+export function RowHead({ row, under }: { row: Pick<ReleaseRow, 'key' | 'model' | 'said' | 'n' | 'layout'>; under?: boolean }): React.JSX.Element {
   return (
     <TableHead scope="row" className="table-flush row-title change-grid-model" tabIndex={-1} data-shown-row={row.key}>
       <span aria-hidden="true">{row.model}</span>
+      {under && (
+        <span aria-hidden="true" className="change-grid-under">
+          {countLabel(row.n)}
+          {row.layout && (
+            <>
+              {' '}
+              <span className="change-grid-layout">{row.layout}</span>
+            </>
+          )}
+        </span>
+      )}
       <span className="hidden-text">{row.said}</span>
     </TableHead>
   )
 }
-const countText = (n: number) => `×${n}`
-export function CountCell({ n }: { n: number }): React.JSX.Element {
-  return <TableCell className="change-grid-count">{countText(n)}</TableCell>
+export function CountCell({ count, unsaid }: { count: string; unsaid?: boolean }): React.JSX.Element {
+  return (
+    <TableCell className="change-grid-count" aria-hidden={unsaid}>
+      {count}
+    </TableCell>
+  )
 }
 // Total, and its own range where it isn't the head's, at every width: without it a row would claim a range it doesn't have.
 export function TotalCell({ total, span }: { total: ReleaseTotal; span: string }): React.JSX.Element {
@@ -153,7 +172,7 @@ function Flags({ flags }: Pick<ReleaseGrid, 'flags'>): React.JSX.Element {
 // count the index has, the longest figures of every ranked row, listed or not, and a range between any two releases.
 function Copies({ grid, room }: Pick<ChangeGridProps, 'grid' | 'room'>): React.JSX.Element {
   const names = [...new Set([...room.models, ...grid.ranked.map((r) => r.model)])]
-  const counts = [...new Set([...room.counts, ...grid.ranked.map((r) => r.n)].map(countText))]
+  const counts = [...new Set([...room.counts, ...grid.ranked.map((r) => r.count)])]
   const cells = grid.ranked.flatMap((r) => [...r.cells.values()])
   // Figures are in mono, so the longest is the widest. A Total has room for "10.00×" whatever the metric.
   const longest = (xs: readonly string[]) => xs.reduce((a, b) => (b.length > a.length ? b : a), '')
@@ -192,8 +211,8 @@ function Copies({ grid, room }: Pick<ChangeGridProps, 'grid' | 'room'>): React.J
 
 export interface ChangeGridProps {
   grid: Pick<ReleaseGrid, 'heads' | 'rows' | 'ranked' | 'counts' | 'order' | 'span' | 'flags'>
-  // Every model and count the site's index has, for the columns' widths.
-  room: { models: readonly string[]; counts: readonly number[] }
+  // Every model and count, layouts included, the site's index has, for the columns' widths.
+  room: { models: readonly string[]; counts: readonly string[] }
   // Where the reader left the releases, held by the page while the table is away; the right end where it isn't given.
   place?: RefObject<TablePlace>
   // The table's name (the panel's title), and its scroll box's while it is wider than the panel (a tab stop then).
@@ -225,7 +244,7 @@ export function ChangeGrid({ grid, room, place, label, scrollLabel }: ChangeGrid
           <TableHeader>
             <TableRow>
               <ModelHead />
-              <CountHead />
+              <CountHead unsaid />
               {grid.heads.map((h) => (
                 // ui-kit-gap: a Table head that keeps its case (kit ask K63): the release's name and month.
                 <TableHead key={h.version} className="change-grid-head change-grid-release" data-column="release" data-release={h.version}>
@@ -245,7 +264,7 @@ export function ChangeGrid({ grid, room, place, label, scrollLabel }: ChangeGrid
               <TableHead scope="row" className="table-flush change-grid-model">
                 <span className="hidden-text">{COUNTS_SAID}</span>
               </TableHead>
-              <TableCell className="change-grid-count" />
+              <TableCell className="change-grid-count" aria-hidden />
               {grid.heads.map((h, i) => {
                 const c = grid.counts[i]
                 return (
@@ -258,8 +277,8 @@ export function ChangeGrid({ grid, room, place, label, scrollLabel }: ChangeGrid
             </TableRow>
             {grid.rows.map((r) => (
               <TableRow key={r.key} data-row={r.key}>
-                <RowHead row={r} />
-                <CountCell n={r.n} />
+                <RowHead row={r} under />
+                <CountCell count={r.count} unsaid />
                 {grid.heads.map((h) => {
                   const c = r.cells.get(h.version)
                   return (

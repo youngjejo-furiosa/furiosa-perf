@@ -12,7 +12,7 @@ import type { RunMetric } from '../run-metrics'
 import { madeFile, madeIndex, madeRun, type MadeSite } from '../summary/summary.testing'
 import { releaseGrid, shortRelease, type ReleaseGrid } from './grid'
 import type { OldReleases } from '../old-viewer.testing'
-import { LINKS, loadedFor, oldOnFiles, oldOnReference, oldState, SETS, settingsOf, withoutTopN, type OldGrid, type ReleasesLink } from './releases.testing'
+import { LINKS, loadedFor, mixedRows, oldOnFiles, oldOnReference, oldState, SETS, settingsOf, withoutTopN, type OldGrid, type ReleasesLink } from './releases.testing'
 import { readReleases, resolveReleases, type ReleasesScenario } from './state'
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
@@ -22,16 +22,21 @@ const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Mat
 // how many rows were ranked and shown. Each row's model, count, releases, values, bounds, texts, steps, Total,
 // the heads, the counts row and the rows measured once are held to the source data instead (source.test.ts, 21 Dec).
 // A list of what differs, and how many facts were compared.
-function compareGrid(old: OldGrid, now: ReleaseGrid): { counted: number; found: string[] } {
+// The rows of a layout other than the default, which the old page had none of, and the old rows that mixed layouts are
+// left out on both sides (`mixed`): the old pages mix layouts.
+function compareGrid(old: OldGrid, now: ReleaseGrid, mixed: ReadonlySet<string>): { counted: number; found: string[] } {
   const found: string[] = []
   let counted = 0
   const same = (fact: string, a: unknown, b: unknown) => {
     counted++
     if (JSON.stringify(a) !== JSON.stringify(b)) found.push(`${fact}: old ${JSON.stringify(a)}, new ${JSON.stringify(b)}`)
   }
-  same('order before Show', old.order.before, now.ranked.map((r) => r.key))
-  same('order after Show', old.order.after, now.rows.map((r) => r.key))
-  same('total and shown', [old.total, old.shown], [now.ranked.length, now.rows.length])
+  const theirs = (keys: readonly string[]) => keys.filter((k) => !mixed.has(k))
+  const ours = (rows: ReleaseGrid['rows']) => rows.filter((r) => !r.layout && !mixed.has(r.key)).map((r) => r.key)
+  same('order before Show', theirs(old.order.before), ours(now.ranked))
+  same('order after Show', theirs(old.order.after), ours(now.rows))
+  const out = (keys: readonly string[]) => keys.length - theirs(keys).length
+  same('total and shown', [old.total - out(old.order.before), old.shown - out(old.order.after)], [ours(now.ranked).length, ours(now.rows).length])
   return { counted, found }
 }
 
@@ -59,7 +64,7 @@ describe('every reference link of both sets: the grid\'s order and Show equal th
     it(`${link.set}: ${link.name}`, () => {
       const { grid } = gridOf(link)
       const old = withoutTopN(link).facts.grid as OldGrid
-      const { counted, found } = compareGrid(old, grid)
+      const { counted, found } = compareGrid(old, grid, mixedRows(withoutTopN(link)))
       expect(counted).toBeGreaterThan(0)
       expect(found).toEqual([])
       // The empty line: the old one, but where Show's featured list hides every ranked row (D143).
@@ -73,9 +78,14 @@ describe('every reference link of both sets: the grid\'s order and Show equal th
 })
 
 describe('the comparison covers the gate\'s cases', () => {
-  const all = GRID_LINKS.map((l) => ({ link: l, ...gridOf(l), ...compareGrid(withoutTopN(l).facts.grid as OldGrid, gridOf(l).grid) }))
+  const all = GRID_LINKS.map((l) => ({ link: l, ...gridOf(l), ...compareGrid(withoutTopN(l).facts.grid as OldGrid, gridOf(l).grid, mixedRows(withoutTopN(l))) }))
   it('compares a fixed number of facts (a skipped link or fact changes it)', () => {
     expect(all.reduce((n, x) => n + x.counted, 0)).toBe(COUNTED)
+  })
+  it('what the comparison leaves out is one model, whose old row went from tp2-dp2 on 2.0 to the default on 4.0, and its tp2-dp2 row', () => {
+    const mixed = new Set(all.flatMap((x) => [...mixedRows(withoutTopN(x.link))]))
+    const layouts = new Set(all.flatMap((x) => x.grid.ranked.filter((r) => r.layout).map((r) => r.key)))
+    expect([[...mixed], [...layouts]]).toEqual([['s3-releases-layout|4'], ['s3-releases-layout|4|tp2-dp2']])
   })
   it('the featured list hiding every ranked row is seen, and only the empty line differs there', () => {
     expect(all.filter((x) => x.grid.ranked.length > 0 && x.grid.rows.length === 0).map((x) => x.link.name).length).toBeGreaterThan(0)
@@ -240,18 +250,19 @@ describe('rows and values (releases.js:44-55, D132)', () => {
     expect(grid.ranked.map((r) => r.key)).toEqual(['b|4'])
     expect(grid.dropped).toEqual(['a|4'])
   })
-  it('two runs at one model, count and release: the last in index order fills the cell, either way round (D132)', () => {
-    for (const [first, second, want] of [['plain', 'layout', 'layout'], ['layout', 'plain', 'plain']] as const) {
-      const run = (kind: string, v: number): Cell => ({ id: kind, model: 'a', ver: '2026.3.0', v, extra: { layout: kind === 'layout' ? 'tp2-dp2' : '' } })
-      const { grid } = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }, run(first, first === 'plain' ? 110 : 130), run(second, second === 'plain' ? 110 : 130)]))
-      expect(grid.ranked[0]?.cells.get('2026.3.0')?.run).toBe(want)
+  it('two runs of one row on one release: the last in index order fills the cell (D132)', () => {
+    // One setup, sent through two backends: the index keeps both.
+    const run = (id: string, v: number, backend: string): Cell => ({ id, model: 'a', ver: '2026.3.0', v, extra: { backend } })
+    for (const [first, second] of [['furiosa-llm', 'other'], ['other', 'furiosa-llm']] as const) {
+      const { grid } = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }, run('one', 110, first), run('two', 130, second)]))
+      expect(grid.ranked[0]?.cells.get('2026.3.0')?.run).toBe('two')
     }
   })
   it('a release\'s flags are the union over its valued runs, and its date the earliest of them, the losing run included', () => {
     const { grid } = gridOn(siteOf([
       { id: 'a1', model: 'a', ver: '2026.2.0', v: 100, extra: { flags: ['enable-overlap-scheduling'], date: '2026-07-14T03:00:00+00:00' } },
       { id: 'a2-plain', model: 'a', ver: '2026.3.0', v: 110, extra: { date: '2026-09-20T03:00:00+00:00' } },
-      { id: 'a2-layout', model: 'a', ver: '2026.3.0', v: 120, extra: { layout: 'tp2', flags: ['experimental-enable-npu-sampling'], date: '2026-08-30T03:00:00+00:00' } },
+      { id: 'a2-other', model: 'a', ver: '2026.3.0', v: 120, extra: { backend: 'other', flags: ['experimental-enable-npu-sampling'], date: '2026-08-30T03:00:00+00:00' } },
       { id: 'a2-zero', model: 'a', n: 8, ver: '2026.3.0', v: 0, extra: { flags: ['--x'], date: '2026-07-01T03:00:00+00:00' } },
     ]))
     expect(grid.heads.map((h) => [h.version, h.month, h.added])).toEqual([
@@ -277,6 +288,92 @@ describe('rows and values (releases.js:44-55, D132)', () => {
     const old = await oldOn(site)
     expect(old.ranked?.map((r) => [r.key, r.model, r.n])).toEqual([['foo|bar|4', 'foo', NaN]])
     expect([old.shown, old.empty]).toEqual([[], 'No RNGD model was measured on two or more releases for this selection.'])
+  })
+})
+
+// The user, 24 Dec: each row is one setup, a model at a count and a layout, so no step or Total compares two layouts. The
+// old page kept one row a model and count and mixed them ("the old pages mix layouts"), so none of these are held to it.
+describe('one row per model, count and layout', () => {
+  const TP = { layout: 'tp2-dp2' }
+  const run = (model: string, release: number, v: number, extra: Partial<RunSummary> = {}, n = 4): Cell => ({ id: `${model}-${n}-${release}-${extra.layout ?? ''}`, model, n, ver: `2026.${release}.0`, v, extra })
+  const on = (cells: readonly Cell[], settings: Record<string, string> = { show: 'all' }, featured?: MadeSite['featured']) => draw(siteOf(cells, featured), settings, made(true)).grid
+  const read = (grid: ReleaseGrid) => grid.ranked.map((r) => [r.key, r.count, Number(r.total.k.toFixed(6)), r.total.span])
+  const everyMultiple = (grid: ReleaseGrid) => grid.ranked.flatMap((r) => [r.total.text, ...[...r.cells.values()].flatMap((c) => (c.step ? [c.step.text] : []))])
+
+  it('case A: both layouts on one release and the default alone on the next: the default\'s own two releases are compared, whichever run is first in the index', () => {
+    const cells = [run('a', 2, 150, TP), run('a', 2, 100), run('a', 3, 110)]
+    for (const x of [cells, [...cells].reverse()]) expect(read(on(x))).toEqual([['a|4', '×4', 1.1, '2.0 to 3.0']])
+  })
+  it('case B: the default on one release and tp2-dp2 on the next: no 1.50× anywhere, no row, and the page says why', async () => {
+    const cells = [run('a', 2, 100), run('a', 3, 150, TP), run('b', 2, 100), run('b', 3, 110)]
+    const grid = on(cells)
+    expect(everyMultiple(grid)).toEqual(['1.10×', '1.10×'])
+    expect(read(grid).map((r) => r[0])).toEqual(['b|4'])
+    expect(grid.leftOut).toEqual([{ model: 'a', n: 4 }])
+    expect(grid.leftOutSaid).toBe("1 model isn't listed because its layout changed between releases.")
+    // The old page compared them.
+    expect((await oldOn(siteOf(cells), { show: 'all' })).ranked?.find((r) => r.key === 'a|4')?.total).toBe(1.5)
+  })
+  it('case C: two layouts on two releases each: a row each, told apart by key, count and spoken name', () => {
+    const grid = on([run('a', 2, 150, TP), run('a', 2, 100), run('a', 3, 300, TP), run('a', 3, 110)])
+    expect(read(grid)).toEqual([['a|4|tp2-dp2', '×4 tp2-dp2', 2, '2.0 to 3.0'], ['a|4', '×4', 1.1, '2.0 to 3.0']])
+    expect(grid.ranked.map((r) => [r.model, r.n, r.layout, r.said])).toEqual([['a', 4, 'tp2-dp2', 'a, RNGD ×4 tp2-dp2'], ['a', 4, '', 'a, RNGD ×4']])
+    expect(grid.leftOutSaid).toBe('')
+    expect(grid.list.count).toBe('2 rows')
+    expect(grid.counts[1]).toMatchObject({ up: 2, down: 0, compared: 2, tip: 'All 2 rows: 2 better, 0 worse.' })
+  })
+  it('case D: a layout measured in the middle of a row plays no part in its steps', () => {
+    const grid = on([run('a', 2, 100), run('a', 3, 200, TP), run('a', 4, 120)])
+    expect(steps(grid, 'a|4')).toEqual([['2026.4.0', '2026.2.0', 1.2]])
+    expect(grid.leftOutSaid).toBe('')
+    // Its release keeps its column, as the release of any row measured once does.
+    expect(grid.heads.map((h) => h.version)).toEqual(['2026.2.0', '2026.3.0', '2026.4.0'])
+  })
+  it('the reference site\'s own case, s3-releases-layout: the default from 640 to 1,413, and tp2-dp2 beside it, never 1,208 to 1,413', () => {
+    const settings = { show: 'all', metric: 'total' }
+    const s = resolveReleases(SETS.main.index, SETS.main.featured, readReleases(settings), settings)
+    const rows = releaseGrid(s, loadedFor('main', s.toLoad)).ranked.filter((r) => r.model === 's3-releases-layout')
+    expect(rows.map((r) => [r.key, [...r.cells.values()].map((c) => [c.version, c.text]), r.total.text])).toEqual([
+      ['s3-releases-layout|4', [['2026.3.0', '640'], ['2026.4.0', '1,413']], '2.26×'],
+      ['s3-releases-layout|4|tp2-dp2', [['2026.2.0', '1,208'], ['2026.3.0', '1,358']], '1.09×'],
+    ])
+  })
+
+  describe('the sentence for a model that left', () => {
+    const changed = (model: string, n = 4) => [run(model, 2, 100, {}, n), run(model, 3, 150, TP, n)]
+    const kept = (model: string, n = 4) => [run(model, 2, 100, {}, n), run(model, 3, 110, {}, n)]
+    const said = (cells: readonly Cell[], settings?: Record<string, string>, featured?: MadeSite['featured']) => on(cells, settings, featured).leftOutSaid
+    it('one model, two, and one that still has a row at another count', () => {
+      expect(said([...changed('a'), ...kept('b')])).toBe("1 model isn't listed because its layout changed between releases.")
+      expect(said([...changed('a'), ...changed('b'), ...kept('c')])).toBe("2 models aren't listed because their layout changed between releases.")
+      expect(said([...changed('a'), ...changed('a', 8), ...kept('b')])).toBe("1 model isn't listed because its layout changed between releases.")
+      expect(said([...changed('a'), ...kept('a', 8)])).toBe("1 model isn't listed at ×4 because its layout changed between releases.")
+      expect(said([...changed('a', 2), ...changed('a'), ...kept('a', 8)])).toBe("1 model isn't listed at ×2 and ×4 because its layout changed between releases.")
+      expect(said([...changed('a'), ...kept('a', 8), ...changed('b')])).toBe('2 models have a row left out because their layout changed between releases.')
+    })
+    it('not said for a model with a result on one release only, nor for one whose layout has a row of its own', () => {
+      expect(said([run('a', 2, 100), run('a', 2, 150, TP), ...kept('b')])).toBe('')
+      expect(said([run('a', 2, 100), run('a', 3, 0, TP), ...kept('b')])).toBe('')
+      expect(said([run('a', 2, 100), run('a', 3, 150, TP), run('a', 4, 160, TP), ...kept('b')])).toBe('')
+    })
+    it('counts the models Show and the search would list, and no other', () => {
+      const cells = [...changed('a1'), ...changed('a2'), ...kept('b')]
+      const featured = { default: ['a1', 'b'] }
+      expect(said(cells, {}, featured)).toBe("1 model isn't listed because its layout changed between releases.")
+      expect(said(cells, { show: 'all' }, featured)).toBe("2 models aren't listed because their layout changed between releases.")
+      expect(said(cells, { show: 'all', q: 'A2' }, featured)).toBe("1 model isn't listed because its layout changed between releases.")
+      expect(said(cells, { q: 'b' }, featured)).toBe('')
+    })
+    it('the empty line stays true where the layout alone leaves nothing to list', () => {
+      const none = on(changed('a'))
+      expect([none.rows.length, none.empty, none.leftOutSaid]).toEqual([0, 'With these settings, no RNGD model has a result on two or more releases with the same layout.', "1 model isn't listed because its layout changed between releases."])
+      expect(on(changed('a'), { dev: '4' }).empty).toBe('With these settings, no RNGD model has a result on two or more releases with the same layout at ×4.')
+      expect(on([run('a', 2, 100)]).empty).toBe('With these settings, no RNGD model has a result on two or more releases.')
+      // A featured list that names only models that left, and one that names another.
+      const cells = [...changed('a'), ...kept('b')]
+      expect(on(cells, {}, { default: ['a'] }).empty).toBe('With these settings, no featured model has a result on two or more releases with the same layout.')
+      expect(on(cells, {}, { default: ['x'] }).empty).toBe('With these settings, no featured model has a result on two or more releases.')
+    })
   })
 })
 

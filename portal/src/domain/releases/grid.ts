@@ -1,11 +1,12 @@
-// The Releases grid (slice 6, plan task 4): one row per model and RNGD count, one column per release, each cell the
-// release's value with its step over the previous release that measured the row; Total from the first measured release
+// The Releases grid (slice 6, plan task 4): one row per model, RNGD count and layout (the user, 24 Dec: a row is one
+// setup, so no figure compares two), one column per release, each cell the release's value with its step over the previous release that measured the row; Total from the first measured release
 // to the last; the order; the rows listed (Featured or All, and the search: model-list.ts); the counts row; the heads.
 // The old page's rules (releases.js:41-109) on the runs state.ts selected, with the band of D134 read as D135-D138 say.
 // The per-batch body lists the same rows (batches.ts). Pure: the page passes in the loaded run files.
 import { pointsAt } from '../../data/shapes'
 import type { LoadedRun, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
+import { countLabel } from '../layout'
 import { comparisonMultipleText } from '../multiple'
 import { batchRatio, type RunValue } from '../run-metrics'
 import { modelList, type ModelListView } from '../model-list'
@@ -48,10 +49,15 @@ export interface ReleaseTotal extends Multiple {
   span: string
 }
 export interface ReleaseRow {
-  /** `model|n`, the old page's row key and the `pick` value (releases.js:48). */
+  /** The `pick` value: `model|n`, the old page's row key (releases.js:48), for the default layout, so an old link picks the
+   *  default row; `model|n|layout` for any other. */
   key: string
   model: string
   n: number
+  /** '' for the default. */
+  layout: string
+  /** The count as every view writes it: "×4", "×4 tp2-dp2". */
+  count: string
   /** The row's name with its count, for a screen reader: "Qwen, RNGD ×4" (plan review Codex #17). */
   said: string
   /** The releases that measured the row, oldest first. */
@@ -86,6 +92,11 @@ export interface ReleaseCount {
   /** The same over every row ranked, whatever Show and the search hide. */
   all: { up: number; down: number; compared: number }
 }
+/** A model at a count with no row, since its layout changed between releases. */
+export interface LeftOut {
+  model: string
+  n: number
+}
 /** A server flag and the releases that turned it on: "npu-sampling", "5.0b0 and 5.0b5". */
 export interface ReleaseFlag {
   flag: string
@@ -105,6 +116,11 @@ export interface ReleaseGrid {
   list: Omit<ModelListView<ReleaseRow>, 'rows'>
   /** The keys of rows measured on one release only, left out (releases.js:72). */
   dropped: readonly string[]
+  /** The models and counts with a result on two or more releases and no layout with one on two: no row of theirs would
+   *  compare a setup with itself. Whatever Show and the search hide. */
+  leftOut: readonly LeftOut[]
+  /** The sentence that says so, of the models Show and the search would list; '' where there is none. */
+  leftOutSaid: string
   counts: readonly ReleaseCount[]
   /**
    * What the order follows (plan review Codex #17): the sort, the column whose shown figure is in that order (Total
@@ -126,10 +142,10 @@ export const shortRelease = (version: string): string => version.replace(/^\d{4}
 export const NO_RESULTS = 'No RNGD results.'
 // What no model has, with the count and the SLO that apply (Codex on layout task 3, #6): on a metric read at the SLO a model
 // can be measured on every release and have no result, so the line never says it wasn't measured, as the old page did.
-// Worded as RNGD vs GPU's.
-export function lacking(s: Pick<ReleasesScenario, 'dev' | 'metric' | 'slo'>, who: 'RNGD model' | 'featured model'): string {
+// Worded as RNGD vs GPU's. `sameLayout` where a model it speaks of has a result on two releases, each with another layout.
+export function lacking(s: Pick<ReleasesScenario, 'dev' | 'metric' | 'slo'>, who: 'RNGD model' | 'featured model', sameLayout = false): string {
   const at = [...(s.dev.applied === 'all' ? [] : [`×${s.dev.applied}`]), ...(s.metric.uses.slo ? [`${s.slo} ${PER_USER}`] : [])]
-  return `With these settings, no ${who} has a result on two or more releases${at.length ? ` at ${at.join(' and ')}` : ''}.`
+  return `With these settings, no ${who} has a result on two or more releases${sameLayout ? ' with the same layout' : ''}${at.length ? ` at ${at.join(' and ')}` : ''}.`
 }
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
@@ -150,10 +166,21 @@ function flagsOf(heads: readonly ReleaseHead[]): ReleaseFlag[] {
 
 // Why nothing is ranked. With a rack too small for one server every value is zero, whatever was measured, so the line says
 // that and both figures (Codex on layout task 5); else what no model has.
-function unranked(s: ReleasesScenario): string {
+function unranked(s: ReleasesScenario, sameLayout: boolean): string {
   const kw = s.power('RNGD') as number
   if (s.metric.uses.rack && !holdsServer(s.rackKw, kw)) return `No RNGD server fits in the rack: an 8-card server draws ${kw} kW and the rack has ${s.rackKw} kW.`
-  return lacking(s, 'RNGD model')
+  return lacking(s, 'RNGD model', sameLayout)
+}
+
+// Why a model has no row though two releases have a result for it: how many models, and at which count where the one it
+// speaks of has a row at another.
+function leftOutWords(out: readonly LeftOut[], ranked: readonly ReleaseRow[]): string {
+  const models = [...new Set(out.map((x) => x.model))]
+  if (!models.length) return ''
+  const partly = models.some((m) => ranked.some((r) => r.model === m))
+  if (models.length > 1) return `${models.length} models ${partly ? 'have a row left out' : "aren't listed"} because their layout changed between releases.`
+  const at = partly ? ` at ${listWords([...new Set(out.map((x) => x.n))].sort((a, b) => a - b).map((n) => countLabel(n)))}` : ''
+  return `1 model isn't listed${at} because its layout changed between releases.`
 }
 
 export function multipleOf(k: number, higher: boolean, against: string, name: (v: string) => string): Multiple {
@@ -172,6 +199,7 @@ interface Valued {
 interface Building {
   model: string
   n: number
+  layout: string
   values: Map<string, Valued>
 }
 
@@ -181,10 +209,10 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
   const ctx = { slo: s.slo, rackKw: s.rackKw, power: s.power }
   const values = new Map<string, RunValue | null>()
   const sorted = (column: 'total' | undefined, words: string) => ({ sort: s.sort.applied, column, words })
-  const base = { heads: [], span: '', flags: [], ranked: [], rows: [], list: { count: '', inAll: undefined, empty: 'none-ranked' as const }, dropped: [], counts: [], values }
+  const base = { heads: [], span: '', flags: [], ranked: [], rows: [], list: { count: '', inAll: undefined, empty: 'none-ranked' as const }, dropped: [], leftOut: [], leftOutSaid: '', counts: [], values }
   if (shape === undefined) return { ...base, order: sorted(undefined, ''), empty: NO_RESULTS }
 
-  // One row per model and count, one column per release (releases.js:42-55). A run with no value above zero leaves its
+  // One row per model, count and layout, one column per release (releases.js:42-55, where a row held every layout). A run with no value above zero leaves its
   // release out of the row; the last run in index order fills a cell; a release's flags and date come from every
   // valued run of it.
   const points = new Map<string, ReturnType<typeof pointsAt>>()
@@ -207,8 +235,9 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     values.set(r.id, m)
     if (!m || m.v === null || !(m.v > 0)) continue
     if (!vers.includes(r.ver)) vers.push(r.ver)
-    const key = `${r.model}|${r.n}`
-    const row = rowsByKey.get(key) ?? { model: r.model, n: r.n, values: new Map() }
+    const layout = r.layout || ''
+    const key = `${r.model}|${r.n}${layout ? `|${layout}` : ''}`
+    const row = rowsByKey.get(key) ?? { model: r.model, n: r.n, layout, values: new Map() }
     row.values.set(r.ver, { value: { v: m.v, ge: m.ge }, run: r })
     rowsByKey.set(key, row)
     const f = flags.get(r.ver) ?? new Set<string>()
@@ -257,8 +286,20 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     const first = measured[0] as string
     const last = measured[measured.length - 1] as string
     const total = { ...multipleOf(better(row, first, last), M.higher, first, name), first, last, span: spanOf(first, last) }
-    ranked.push({ key, model: row.model, n: row.n, said: `${row.model}, RNGD ×${row.n}`, measured, cells, total, steps })
+    const count = countLabel(row.n, row.layout)
+    ranked.push({ key, model: row.model, n: row.n, layout: row.layout, count, said: `${row.model}, RNGD ${count}`, measured, cells, total, steps })
   }
+
+  // The models at a count whose results are on two or more releases, but on one each for every layout.
+  const pairs = new Map<string, LeftOut & { releases: Set<string>; row: boolean }>()
+  for (const row of rowsByKey.values()) {
+    const key = JSON.stringify([row.model, row.n])
+    const pair = pairs.get(key) ?? { model: row.model, n: row.n, releases: new Set<string>(), row: false }
+    for (const v of row.values.keys()) pair.releases.add(v)
+    pair.row ||= row.values.size > 1
+    pairs.set(key, pair)
+  }
+  const leftOut = [...pairs.values()].filter((p) => !p.row && p.releases.size > 1).map(({ model, n }): LeftOut => ({ model, n }))
 
   // Order (releases.js:76-79): by Total, by the newest release's step (rows without one last), or by |ln Total|,
   // highest first; ties by model name, in English order, then index order.
@@ -273,6 +314,8 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
 
   // Every row has a Total, so every one counts as ranked.
   const { rows, ...list } = modelList({ ranked: rankedRows, featured: s.featured, show: s.show, q: s.q }, 'row')
+  // The sentence counts the models the reader would look for in this list.
+  const missed = modelList({ ranked: leftOut, featured: s.featured, show: s.show, q: s.q }, 'row').rows
 
   // Heads (releases.js:84-97): the flags a release turned on against the column before it; the first counts every one.
   const heads: ReleaseHead[] = vers.map((v, j) => {
@@ -310,10 +353,12 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     rows,
     list,
     dropped,
+    leftOut,
+    leftOutSaid: leftOutWords(missed, rankedRows),
     counts,
     order: sorted(sort === 'total' ? 'total' : undefined, words),
     // A search that finds nothing says so in its own line.
-    ...(list.empty === 'none-ranked' ? { empty: unranked(s) } : list.empty === 'no-featured' ? { empty: lacking(s, 'featured model') } : {}),
+    ...(list.empty === 'none-ranked' ? { empty: unranked(s, leftOut.length > 0) } : list.empty === 'no-featured' ? { empty: lacking(s, 'featured model', leftOut.some((x) => s.featured.includes(x.model))) } : {}),
     values,
   }
 }

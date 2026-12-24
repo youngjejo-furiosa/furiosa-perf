@@ -4,6 +4,7 @@
 import { pointsAt } from '../../data/shapes'
 import type { LoadedRun, RunSummary } from '../../data/types'
 import { bestCount } from '../explorer/compare'
+import { byLayout } from '../layout'
 import { findRunMetric, type RunMetric, type RunValue } from '../run-metrics'
 import type { PoolSide, SummaryScenario } from './state'
 
@@ -13,6 +14,15 @@ import type { PoolSide, SummaryScenario } from './state'
 export function nearestByRatio(want: number | undefined, have: readonly number[]): number | undefined {
   const w = want ?? Number.NaN
   return [...have].sort((a, b) => Math.abs(Math.log(a / w)) - Math.abs(Math.log(b / w)) || b - a)[0]
+}
+
+// Which of a side's runs at one count is compared: this page shows the default setup (the user, 24 Dec), so the default
+// layout wherever it has a value, zero included (D91); where it has none, the first other layout by name that has one, as
+// Explorer picks; a result that holds no value only after those. Two runs of one setup: the last in pool order
+// (summary.js:80-86).
+function standing<T extends { run: RunSummary; v: number | null }>(runs: readonly T[]): T | undefined {
+  const after = (a: T, b: T) => Number(a.v === null) - Number(b.v === null) || byLayout(a.run.layout, b.run.layout)
+  return runs.reduce<T | undefined>((held, x) => (held === undefined || after(x, held) <= 0 ? x : held), undefined)
 }
 
 export interface SideCounts {
@@ -37,8 +47,9 @@ const pointsOf = (s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>, ru
 // Each model's count per side (summary.js:65-79), by the Devices rule applied:
 // - Same as RNGD: RNGD's largest count the GPU also measured, else RNGD's largest; the GPU at that count, else its
 //   count nearest by ratio, ties to the larger.
-// - Best per side: each side's count whose run scores best by TPS per kW at the SLO, ties to the smaller count. Each run
-//   is scored on its own; only the count is kept (D91). Undefined while a run it scores is not loaded.
+// - Best per side: each side's count whose run scores best by TPS per kW at the SLO, ties to the smaller count. At each
+//   count only the run that stands for it is scored, so a layout the page wouldn't show never picks the count. Undefined
+//   while a run it scores is not loaded.
 // - A count: that count on both sides.
 export function pickCounts(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>): ReadonlyMap<string, SideCounts> | undefined {
   const dev = s.dev.applied
@@ -54,12 +65,10 @@ export function pickCounts(s: SummaryScenario, loaded: ReadonlyMap<string, Loade
       const rn = rs.find((n) => c.gpu.includes(n)) || rs[0]
       out.set(model, withSides(rn, nearestByRatio(rn, c.gpu)))
     } else if (dev === 'best') {
-      const by = (side: PoolSide) =>
-        bestCount(
-          s.pool
-            .filter((p) => p.run.model === model && p.side === side)
-            .map((p) => ({ n: p.run.n, value: score.value(pointsOf(s, loaded, p.run), p.run, ctx)?.v ?? null })),
-        )
+      const by = (side: PoolSide) => {
+        const scored = s.pool.filter((p) => p.run.model === model && p.side === side).map(({ run }) => ({ run, v: score.value(pointsOf(s, loaded, run), run, ctx)?.v ?? null }))
+        return bestCount(c[side].map((n) => ({ n, value: standing(scored.filter((x) => x.run.n === n))?.v ?? null })))
+      }
       out.set(model, withSides(by('rngd'), by('gpu')))
     } else out.set(model, { rngd: dev, gpu: dev })
   }
@@ -87,16 +96,14 @@ export interface Evaluated {
 export interface Compared {
   /** Each model of the pool and its count per side, in the order first met. */
   counts: ReadonlyMap<string, SideCounts>
-  /** Each model's run per side at that count: the last in pool order whose metric gives a result (summary.js:80-86). */
+  /** Each model's run per side at that count: the default layout where it has a value (`standing`). */
   sides: ReadonlyMap<string, { rngd?: PickedSide; gpu?: PickedSide }>
   /** Every run at its side's count, in pool order, with its value. */
   evaluated: readonly Evaluated[]
 }
 
-// The runs compared, once every run file of the pool is loaded; undefined before. At a count with several runs (a
-// plain and a layout run), the last in pool order with a result is the one compared: a later run whose metric gives
-// nothing leaves the earlier one, and a result of zero is a result (D91, Codex #1). A model with one side has no
-// comparison and drops (summary.js:89).
+// The runs compared, once every run file of the pool is loaded; undefined before. A run whose metric gives no result at all
+// is never one (D91, Codex #1). A model with one side has no comparison and drops (summary.js:89).
 export function compareRuns(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>): Compared | undefined {
   if (s.toLoad.some((id) => !loaded.has(id))) return undefined
   const counts = pickCounts(s, loaded) as ReadonlyMap<string, SideCounts>
@@ -111,7 +118,9 @@ export function compareRuns(s: SummaryScenario, loaded: ReadonlyMap<string, Load
     if (!value) continue
     let x = sides.get(run.model)
     if (!x) sides.set(run.model, (x = {}))
-    x[side] = { run, n: run.n, value }
+    const held = x[side]
+    const picked: PickedSide = { run, n: run.n, value }
+    if (!held || standing([held, picked].map((p) => ({ run: p.run, v: p.value.v })))?.run === run) x[side] = picked
   }
   return { counts, sides, evaluated }
 }

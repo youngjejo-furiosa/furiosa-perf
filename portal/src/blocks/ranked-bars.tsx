@@ -28,11 +28,14 @@ export interface RankedBarsProps {
   scrollLabel: string
   // The key: RNGD's platform, then the GPU compared.
   keyLabels: readonly [string, string]
+  // How many characters the longest layout of the site's index has: the values' column has room for it after a count,
+  // whatever is drawn. None where every run is of the default.
+  layoutRoom?: number
 }
 
-export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsProps): React.JSX.Element {
+export function RankedBars({ rows, label, scrollLabel, keyLabels, layoutRoom = 0 }: RankedBarsProps): React.JSX.Element {
   return (
-    <Table aria-label={label} className="ranked-bars" scrollLabel={scrollLabel}>
+    <Table aria-label={label} className="ranked-bars" scrollLabel={scrollLabel} style={layoutRoom ? ({ '--ranked-bars-layout': layoutRoom + 1 } as React.CSSProperties) : undefined}>
       {/* The columns' widths are the page's, not the rows': a search or a metric changes the rows and moves no column. */}
       <colgroup>
         <col className="ranked-bars-col-model" />

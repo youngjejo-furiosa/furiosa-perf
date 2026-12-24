@@ -5,6 +5,7 @@
 import { pointsAt } from '../../data/shapes'
 import type { LoadedRun, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
+import { countLabel } from '../layout'
 import { boundOf, comparisonMultipleText, type Bound } from '../multiple'
 import { backendLabel, hardwareLabel } from '../platforms'
 import { pairRatio } from '../run-metrics'
@@ -50,7 +51,7 @@ export interface RankedRow extends RankedModel {
   /** Below 1×: the multiple in the muted colour; at 1× and above in the text colour; never accent (D95). */
   dimmed: boolean
   notes: readonly RowNote[]
-  /** Each side's value as written: "≥3,151 ×8", one space before the count (D100 (10)). */
+  /** Each side's value as written: "≥3,151 ×8", one space before the count (D100 (10)); "≥3,151 ×4 tp2-dp2". */
   values: { rngd: string; gpu: string }
   /** Bar lengths in % of the track, on the scale of every row ranked (D95; A18). */
   bars: { rngd: number; gpu: number }
@@ -92,9 +93,12 @@ export function barLengths(ratio: number | null, gpuLen: number): { rngd: number
   return { rngd: Math.max(0.2, Math.min(88, gpuLen * ratio)), gpu: gpuLen }
 }
 
+/** A side's count, with its run's layout where that isn't the default (the user, 24 Dec): "×4 tp2-dp2". */
+export const sideCount = (x: { n: number; run: Pick<RunSummary, 'layout'> }): string => countLabel(x.n, x.run.layout)
+
 // A value with its bound and count (summary.js:105), one space before the count (D100 (10)).
-export function valueText(x: { v: number | null; ge: boolean; n: number }): string {
-  return `${x.ge ? '≥' : ''}${formatNumber(x.v)} ×${x.n}`
+export function valueText(x: { v: number | null; ge: boolean; n: number; run: Pick<RunSummary, 'layout'> }): string {
+  return `${x.ge ? '≥' : ''}${formatNumber(x.v)} ${sideCount(x)}`
 }
 
 // The notes after a model's name (summary.js:123-124; D97): the GPU's version where "newest per model" took an older one
@@ -110,7 +114,7 @@ export function rowNotes(rngd: Side, gpu: Side, dev: Dev, gpuHw: string | undefi
 // GPU lacks under Same as RNGD, and under "newest per model" the GPU's version.
 export function comparisonLine(rngd: Side, gpu: Side, dev: Dev, gpuHw: string | undefined): string {
   return (
-    `RNGD ×${rngd.n} vs ${hardwareLabel(gpu.run.hw)} ×${gpu.n}` +
+    `RNGD ${sideCount(rngd)} vs ${hardwareLabel(gpu.run.hw)} ${sideCount(gpu)}` +
     (dev === 'match' && gpu.n !== rngd.n ? ` (×${rngd.n} not measured)` : '') +
     (gpuHw !== undefined ? `, ${backendLabel(gpu.run.backend)} ${gpu.run.ver}` : '')
   )

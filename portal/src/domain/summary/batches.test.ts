@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../../data/types'
 import { batchBars, modelTiles } from './batches'
+import { perBatchBody, rankedBarRows } from './page'
 import { rank } from './rank'
 import { readSummary, resolveSummary } from './state'
 import { loadedOf, madeFile, madeIndex, madeRun, type MadeSite, type MadePoint } from './summary.testing'
@@ -127,5 +128,31 @@ describe('the per-batch groups (common.js:336-368)', () => {
     const empty = batchBars(s, row, new Map([...loadedOf(site)].map(([id]) => [id, { points: [], details: {} }])))
     expect(empty.groups).toEqual([])
     expect(empty.empty).toBe('No measured batches.')
+  })
+})
+
+// The user, 24 Dec: a layout that isn't the default is named after its count, in the chart, its legend and the spoken words.
+describe('a pair whose runs are of another layout', () => {
+  const runs = [model('m', 'RNGD', 4, { layout: 'tp2-dp2' }), model('m', 'RTX-PRO-6000', 2, { layout: 'tp2' })]
+  const site: MadeSite = { runs, files: { 'RNGD-4-m': madeFile([{ conc: 1, out: 300 }]), 'RTX-PRO-6000-2-m': madeFile([{ conc: 1, out: 100 }]) } }
+  const settings = { metric: 'tps', show: 'all' }
+  it('the tile, the heading and both series', () => {
+    const { tiles, bars } = body(site, settings)
+    const line = 'RNGD ×4 tp2-dp2 vs RTX PRO 6000 ×2 tp2 (×4 not measured), vLLM 0.12.0'
+    expect([tiles.items[0]?.comparison, bars?.heading.comparison]).toEqual([line, line])
+    expect(bars?.series.map((x) => x.name)).toEqual(['RNGD ×4 tp2-dp2, furiosa-llm 2026.4.0', 'RTX PRO 6000 ×2 tp2, vLLM 0.12.0'])
+  })
+  it('the caption\'s line on the count the GPU lacks, and each value as written and as said', () => {
+    const s = resolveSummary(madeIndex(site), {}, readSummary(settings), settings)
+    const ranking = rank(s, loadedOf(site))
+    expect(perBatchBody(s, ranking, loadedOf(site))?.notes.missing).toBe('RTX PRO 6000 has no ×4 run for this model with these settings; ×2 tp2 is shown.')
+    expect(rankedBarRows(ranking?.rows ?? [], 'RTX PRO 6000')[0]?.values).toEqual([
+      { shown: '300 ×4 tp2-dp2', said: 'RNGD ×4 tp2-dp2: 300' },
+      { shown: '100 ×2 tp2', said: 'RTX PRO 6000 ×2 tp2: 100' },
+    ])
+  })
+  it('the values\' column has room for the longest layout the index has, whatever is drawn', () => {
+    const room = (list: MadeSite) => resolveSummary(madeIndex(list), {}, readSummary(settings), settings).room.layout
+    expect([room(site), room({ ...site, runs: [model('m', 'RNGD', 4), model('m', 'RTX-PRO-6000', 2)] })]).toEqual([7, 0])
   })
 })

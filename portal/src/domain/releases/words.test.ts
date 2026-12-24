@@ -3,6 +3,8 @@
 // notes; 21 Dec), which replaced the comparison with the old page's captured words here. What stays: each sentence a
 // body adds, by name, and the words while run files load, still against the old page's capture.
 import { describe, expect, it } from 'vitest'
+import { decodeRunFile } from '../../data/point'
+import { madeFile, madeIndex, madeRun } from '../summary/summary.testing'
 import { releasePerBatch } from './batches'
 import { releaseGrid } from './grid'
 import { LINKS, loadedFor, SETS, type OldGrid, type ReleasesLink } from './releases.testing'
@@ -132,5 +134,38 @@ describe('the release a row starts at, or is read against, is one with a result'
   })
   it('no sentence of any address says that a release measured the model', () => {
     for (const l of DRAWN) expect(JSON.stringify(wordsOf(l).words), l.name).not.toMatch(/release that measured|first measured/)
+  })
+})
+
+// The user, 24 Dec: a model whose layout changed between releases has no row, and the page says so in one sentence, the
+// caption's last line, so nothing above it moves.
+describe('a model left out because its layout changed', () => {
+  const run = (id: string, model: string, ver: string, layout = '') => madeRun(id, 'RNGD', 4, { model, ver, layout })
+  const file = madeFile([{ conc: 1, out: 100 }, { conc: 4, out: 300 }])
+  const wordsAt = (runs: ReturnType<typeof run>[], settings: Record<string, string>) => {
+    const asked = { show: 'all', scen: '1024/1024', ...settings }
+    const s = resolveReleases(madeIndex({ runs, files: {} }), {}, readReleases(asked), asked)
+    const loaded = new Map(s.toLoad.map((id) => [id, decodeRunFile(file)]))
+    const grid = releaseGrid(s, loaded)
+    return releaseWords(s, grid, releasePerBatch(s, grid, loaded))
+  }
+  const SAID = "1 model isn't listed because its layout changed between releases."
+  const changed = [run('a2', 'a', '2026.2.0'), run('a3', 'a', '2026.3.0', 'tp2-dp2')]
+  const kept = [run('b2', 'b', '2026.2.0'), run('b3', 'b', '2026.3.0')]
+  it('the last line of the caption in every body and over an empty result; no line at all where no model left', () => {
+    for (const settings of [{}, { view: 'arrows' }, { metric: 'tps' }] as Record<string, string>[]) {
+      const [withIt, without] = [wordsAt([...changed, ...kept], settings), wordsAt(kept, settings)]
+      expect(withIt.caption).toEqual([...without.caption, SAID])
+    }
+    const none = wordsAt(changed, {})
+    expect([none.caption.length, none.caption[1], none.empty?.includes('with the same layout')]).toEqual([2, SAID, true])
+  })
+  it('"How this is calculated" says a row is one layout, where a layout plays a part', () => {
+    const line = ' A row compares one layout with itself; one other than the default is named after the count.'
+    for (const settings of [{}, { view: 'arrows' }, { metric: 'tps' }] as Record<string, string>[]) {
+      const [withIt, without] = [wordsAt([...changed, ...kept], settings), wordsAt(kept, settings)]
+      expect(withIt.method[0]).toContain(line)
+      expect(withIt.method[0]?.replace(line, '')).toBe(without.method[0])
+    }
   })
 })

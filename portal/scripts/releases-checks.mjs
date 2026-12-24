@@ -73,6 +73,9 @@
 //             second line; the newest series' bars and legend key the brand colour and nothing else; the row figure's
 //             type and class colour, nothing cut, at 1440; a press on a row writes pick, replacing the address; the
 //             "Per batch:" line and the readings lines each exactly where they belong
+//   layouts   one row per model, count and layout (the user, 24 Dec): a layout that isn't the default is named after its
+//             count in the table, the arrows, the list and the chart, seen and said; `pick` with and without one. The rows
+//             the old page filled with runs of two layouts are held here, not against it
 //
 // The six set (Releases task 7, step B; plan review Codex #8), with --set six on the six set's site (browser-checks.mjs
 // serves it beside the main site): every verdict's name starts "six: ", so the verdict list holds each name once.
@@ -106,7 +109,7 @@ import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'search', 'still', 'empty', 'focus', 'typed', 'table', 'arrows', 'perbatch']
+const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'search', 'still', 'empty', 'focus', 'typed', 'table', 'arrows', 'perbatch', 'layouts']
 // The six set's pass (--set six): its own parts, on its own site.
 const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch', 'search', 'still']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
@@ -1608,7 +1611,8 @@ await run(async () => {
             c.querySelectorAll(sel).forEach((x) => x.remove())
             return t(c)
           }
-          const seen = (/** @type {Element | null | undefined} */ e) => without(e, '.hidden-text')
+          // The count under the model's name is drawn on a phone alone (change-grid-checks.mjs holds it there).
+          const seen = (/** @type {Element | null | undefined} */ e) => without(e, '.hidden-text, .change-grid-under')
           const said = (/** @type {Element | null | undefined} */ e) => [...(e?.querySelectorAll(':scope .hidden-text') ?? [])].map((x) => t(x)).join(' ')
           const probe = (/** @type {string} */ css) => {
             const e = document.createElement('span')
@@ -1709,7 +1713,8 @@ await run(async () => {
             const th = tr?.querySelector('th[scope="row"]')
             if (tr?.getAttribute('data-row') !== r.key || th?.getAttribute('data-shown-row') !== r.key || seen(th) !== r.model || said(th) !== r.said) bad.push(`row ${i}: ${tr?.getAttribute('data-row')} "${seen(th)}" said "${said(th)}"`)
             const tds = [...(tr?.querySelectorAll('td') ?? [])]
-            if (t(tds[0]) !== `×${r.n}`) bad.push(`${r.key}: count "${t(tds[0])}"`)
+            const count = `×${r.n}${r.layout ? ` ${r.layout}` : ''}`
+            if (t(tds[0]) !== count || t(th?.querySelector('.change-grid-under')) !== count) bad.push(`${r.key}: count "${t(tds[0])}", under the name "${t(th?.querySelector('.change-grid-under'))}"`)
             for (const h of b.heads) {
               const cell = r.cells.find((/** @type {any} */ c) => c.version === h.version)
               const d = tr?.querySelector(`td[data-release="${CSS.escape(h.version)}"]`)
@@ -1987,7 +1992,7 @@ await run(async () => {
       // The old page's values for the {arrows} links (task 1's reader, src/data/samples/releases.sample.json) and the
       // oracle that places every mark from them on its own (arrow-oracle.testing.ts, Codex #9): nothing here is read from
       // the blob that fed the renderer, except where a verdict says it compares with the blob.
-      const { LINKS, withoutTopN } = await app.load('/src/domain/releases/releases.testing.ts')
+      const { LINKS, mixedRows, withoutTopN } = await app.load('/src/domain/releases/releases.testing.ts')
       const { oraclePlaces } = await app.load('/src/domain/releases/arrow-oracle.testing.ts')
       const { comparisonMultipleText } = await app.load('/src/domain/multiple.ts')
       /** @type {any[]} */
@@ -2013,7 +2018,7 @@ await run(async () => {
           }
           // What is seen (less the words for assistive technology only), and what assistive technology gets (less what
           // is hidden from it).
-          const seen = (/** @type {Element | null | undefined} */ e) => without(e, '.hidden-text, [role="tooltip"]')
+          const seen = (/** @type {Element | null | undefined} */ e) => without(e, '.hidden-text, .change-grid-under, [role="tooltip"]')
           const said = (/** @type {Element | null | undefined} */ e) => without(e, '[aria-hidden="true"]')
           const probe = (/** @type {string} */ css) => {
             const e = document.createElement('span')
@@ -2165,7 +2170,15 @@ await run(async () => {
         // A link that asks for an old Top N opens on Featured (layout plan, task 3).
         const g = withoutTopN(link).facts.grid
         const higher = link.facts.settings.higher
-        const old = g.order.after.map((/** @type {string} */ key) => {
+        // The rows the old page filled with runs of two layouts are the portal's own (the user, 24 Dec): they are left out
+        // of both sides here, and held by the `layouts` part and by source.test.ts.
+        const mixed = [.../** @type {Set<string>} */ (mixedRows(withoutTopN(link)))]
+        const own = (/** @type {string} */ key) => !mixed.some((m) => key === m || key.startsWith(`${m}|`))
+        d.rows = d.rows.filter((/** @type {any} */ r) => own(r.key))
+        if (light?.rows) light.rows = light.rows.filter((/** @type {any} */ r) => own(r.key))
+        const rowsNow = { rows: (b.rows ?? []).filter((/** @type {any} */ r) => own(r.key)), arrows: (b.arrows?.rows ?? []).filter((/** @type {any} */ _, /** @type {number} */ i) => own(b.rows[i].key)) }
+        const wantKeys = g.order.after.filter(own)
+        const old = wantKeys.map((/** @type {string} */ key) => {
           const r = g.ranked.find((/** @type {any} */ x) => x.key === key)
           return { key, measured: r.measured, values: Object.fromEntries(r.cells.map((/** @type {any} */ c) => [c.version, c.v])), total: r.total, model: r.model, n: r.n }
         })
@@ -2176,10 +2189,10 @@ await run(async () => {
         const short = (/** @type {string} */ v) => g.heads.find((/** @type {any} */ h) => h.version === v)?.short ?? v
         // The order, Total and each tick's release and multiple, against the old page (the blob's unrounded figures).
         const keys = d.rows.map((/** @type {any} */ r) => r.key)
-        if (JSON.stringify(keys) !== JSON.stringify(g.order.after)) order.push(`${name}: drawn ${keys.join(', ')}; old ${g.order.after.join(', ')}`)
+        if (JSON.stringify(keys) !== JSON.stringify(wantKeys)) order.push(`${name}: drawn ${keys.join(', ')}; old ${wantKeys.join(', ')}`)
         old.forEach((/** @type {any} */ r, /** @type {number} */ i) => {
-          const br = (b.rows ?? [])[i]
-          const ba = (b.arrows?.rows ?? [])[i]
+          const br = rowsNow.rows[i]
+          const ba = rowsNow.arrows[i]
           if (!br || !near(br.total.k, r.total.value)) order.push(`${name} ${r.key}: Total ${br?.total.k} against the old ${r.total.value}`)
           const between = o.rows[i]?.between ?? []
           if (!ba || JSON.stringify(ba.ticks.map((/** @type {any} */ x) => x.version)) !== JSON.stringify(between.map((/** @type {any} */ x) => x.version)) || !ba.ticks.every((/** @type {any} */ x, /** @type {number} */ j) => near(x.k, between[j]?.k ?? NaN))) order.push(`${name} ${r.key}: ticks ${JSON.stringify(ba?.ticks.map((/** @type {any} */ x) => [x.version, x.k]))} against ${JSON.stringify(between.map((/** @type {any} */ x) => [x.version, x.k]))}`)
@@ -2381,7 +2394,12 @@ await run(async () => {
       // The old page's per-batch body for each per-batch link (task 1's reader, src/data/samples/releases.sample.json):
       // the list (the old page's tiles), the pick, the heading, the series oldest first with their values and texts, the multiples, the
       // legend. Every expectation here is worked out from it, never from the blob that fed the renderer.
-      const { LINKS } = await app.load('/src/domain/releases/releases.testing.ts')
+      const { LINKS, mixedRows } = await app.load('/src/domain/releases/releases.testing.ts')
+      // The rows the old page filled with runs of two layouts (as for the arrows): left out of both sides of the list, and a
+      // link whose old pick was one isn't compared. Where such a row now leads the list, the old pick is asked for.
+      const mixed = /** @type {string[]} */ ([...new Set(LINKS.filter((/** @type {any} */ l) => l.set === set).flatMap((/** @type {any} */ l) => [...mixedRows(l)]))])
+      const own = (/** @type {string} */ key) => !mixed.some((m) => key === m || key.startsWith(`${m}|`))
+      let notCompared = 0
       /** @type {any[]} */
       const pbLinks = LINKS.filter((/** @type {any} */ l) => l.set === set && l.facts.perBatch !== null && !l.tags.oldFails)
       const byName = (/** @type {string} */ n) => pbLinks.find((l) => l.name === n)
@@ -2463,17 +2481,18 @@ await run(async () => {
       let brandBars = 0
       for (const link of pbLinks) {
         const old = link.facts.perBatch
-        const page = await open(link.new)
+        const leads = old.tiles.some((/** @type {any} */ x) => !own(x.key)) && own(old.pick) && !/[?&]pick=/.test(link.new)
+        const page = await open(leads ? `${link.new}&pick=${encodeURIComponent(old.pick)}` : link.new)
         const d = await readBody(page)
         rowsSeen += d.list.length
         // The list: each old tile's id, model and order, its count, the old Total as its figure, both in its spoken name;
         // the old pick pressed and no other (a pick not among the rows, or one Featured hides, gives the first: the old
         // page's). The releases of a tile's line are in the chart's legend.
-        const wantRows = old.tiles.map((/** @type {any} */ x) => {
+        const wantRows = old.tiles.filter((/** @type {any} */ x) => own(x.key)).map((/** @type {any} */ x) => {
           const count = `×${x.key.split('|')[1]}`
           return [x.key, x.model, count, x.totalText, `${x.model}, RNGD ${count}: ${x.totalText}`, String(x.key === old.pick)]
         })
-        const gotRows = d.list.map((x) => [x.id, x.model, x.count, x.figure, x.said, x.pressed])
+        const gotRows = d.list.filter((x) => own(x.id ?? '')).map((x) => [x.id, x.model, x.count, x.figure, x.said, x.pressed])
         if (d.kind !== 'per-batch' || JSON.stringify(gotRows) !== JSON.stringify(wantRows)) listBad.push({ link: link.name, kind: d.kind, got: gotRows.slice(0, 3), want: wantRows.slice(0, 3) })
         // The caption's second line: the model's newest release over its oldest, the other way round with "Lower is
         // better." for a lower-is-better metric (the old legend says so).
@@ -2481,6 +2500,11 @@ await run(async () => {
         if (JSON.stringify(d.caption.slice(1)) !== JSON.stringify(wantCaption)) captionBad.push({ link: link.name, got: d.caption.slice(1), want: wantCaption })
         if (old.empty !== null) {
           if (d.empty !== old.empty || d.bars !== 0) chartBad.push({ link: link.name, empty: d.empty, want: old.empty })
+          await page.close()
+          continue
+        }
+        if (!own(old.pick)) {
+          notCompared++
           await page.close()
           continue
         }
@@ -2535,7 +2559,7 @@ await run(async () => {
       verdict(
         'perbatch the chart is the old page\'s on every per-batch link, read by keyboard at 1440: the picked model alone over it, the series newest first in the legend in full, the newest with the device count (a chart of one batch too, kit 0.1.3), and every batch\'s label with its multiple and each release\'s value as the old fmt writes it',
         pbLinks.length > 0 && batchesRead > 0 && chartBad.length === 0,
-        { links: pbLinks.length, batches: batchesRead, bad: chartBad.slice(0, 3) },
+        { links: pbLinks.length, ofTwoLayouts: notCompared, batches: batchesRead, bad: chartBad.slice(0, 3) },
       )
       verdict(
         'perbatch the caption\'s second line says each batch\'s multiple is the model\'s newest release over its oldest, and the oldest over the newest with "Lower is better." exactly for a lower-is-better metric (from the old page\'s legend)',
@@ -2598,7 +2622,7 @@ await run(async () => {
           })
           heights[w] = [...new Set(got.rows.map((x) => x.height))]
           for (const x of got.rows) {
-            const k = totals.get(x.id)
+            const k = own(x.id ?? '') ? totals.get(x.id) : Number.parseFloat(x.text ?? '')
             const cls = k === undefined ? null : inside(k, higherAt) ? 'inside' : 'past'
             if (cls) met[cls]++
             const ok =
@@ -2785,6 +2809,65 @@ await run(async () => {
           verdict('perbatch the longest name in the six set is cut before its count and its figure, whole in a tooltip and over the chart; a name that fits has no tooltip', saw.cut && JSON.stringify(saw.tip) === JSON.stringify([long.model]) && saw.none.length === 0 && saw.heading === long.model, saw)
         }
       }
+    }
+    // ---- layouts ----------------------------------------------------------------------------------------------------
+    // One row per model, count and layout (the user, 24 Dec). s3-releases-layout has ×4 at 3.0 and 4.0 and ×4 tp2-dp2 at
+    // 2.0 and 3.0; the old page made one row of the four, 1,208 to 1,413.
+    if (parts.includes('layouts')) {
+      const M = 's3-releases-layout'
+      const LAYOUT = `${M}|4|tp2-dp2`
+      /** @type {any[]} */
+      const views = []
+      for (const [w, h] of [[1440, 900], [1280, 720]]) for (const query of ['?metric=total&show=all', '?slo=10&show=all', '?slo=10&show=all&view=arrows']) {
+        const page = await browser.newPage({ viewport: { width: w ?? 0, height: h ?? 0 } })
+        page.on('pageerror', (e) => errors.push(e.message))
+        await page.goto(`${app.base}#releases${query}`)
+        await settle(page)
+        const b = await blob(page)
+        const perBatch = b.body === 'per-batch'
+        const rows = (perBatch ? b.perBatch.rows : b.rows).filter((/** @type {any} */ r) => r.model === M).map((/** @type {any} */ r) => r.id ?? r.key)
+        const names = perBatch
+          ? await page.locator(`[data-shown-row^="${M}|"]`).evaluateAll((all) => all.map((e) => e.getAttribute('aria-label') ?? ''))
+          : [await page.getByRole('rowheader', { name: `${M}, RNGD ×4`, exact: true }).count(), await page.getByRole('rowheader', { name: `${M}, RNGD ×4 tp2-dp2`, exact: true }).count()]
+        // The count and its layout as seen, whole: in the list the name gives way to them.
+        const shown = await page.evaluate((id) => {
+          const e = document.querySelector(`[data-shown-row="${id}"] .model-picker-count, tr[data-row="${id}"] .change-grid-count`)
+          if (!e) return null
+          const r = document.createRange()
+          r.selectNodeContents(e)
+          const at = r.getBoundingClientRect()
+          const cell = e.getBoundingClientRect()
+          return { text: (e.textContent ?? '').replace(/\s+/g, ' ').trim(), lines: r.getClientRects().length, whole: at.width > 0 && at.left >= cell.left - 0.5 && at.right <= cell.right + 0.5 && e.scrollWidth <= e.clientWidth + 1 }
+        }, LAYOUT)
+        views.push({ w, query, body: b.body, rows, names, shown })
+        await page.close()
+      }
+      verdict(
+        'layouts the table, the arrows and the list have a row for ×4 and one for ×4 tp2-dp2, each named with its layout, seen whole on one line, at 1440 and 1280',
+        views.every((x) => x.rows.length === 2 && x.rows.includes(`${M}|4`) && x.rows.includes(LAYOUT) && x.shown?.text === '×4 tp2-dp2' && x.shown.lines === 1 && x.shown.whole &&
+          (x.body === 'per-batch' ? x.names.length === 2 && x.names.some((/** @type {string} */ n) => n.startsWith(`${M}, RNGD ×4: `)) && x.names.some((/** @type {string} */ n) => n.startsWith(`${M}, RNGD ×4 tp2-dp2: `)) : JSON.stringify(x.names) === '[1,1]')),
+        views,
+      )
+      /** @type {any[]} */
+      const picks = []
+      for (const [pick, count, w] of /** @type {[string, string, number][]} */ ([[`${M}|4`, '×4', 1440], [LAYOUT, '×4 tp2-dp2', 1440], [LAYOUT, '×4 tp2-dp2', 375]])) {
+        const page = await browser.newPage({ viewport: { width: w, height: 900 } })
+        page.on('pageerror', (e) => errors.push(e.message))
+        await page.goto(`${app.base}#releases?metric=total&show=all&pick=${encodeURIComponent(pick)}`)
+        await settle(page)
+        const b = (await blob(page)).perBatch
+        picks.push({
+          pick, w, picked: b.pick, runs: b.series.map((/** @type {any} */ s) => s.run),
+          legendText: ((await page.locator('[data-batch-bars] [class~="ui-bar-chart-legend"]').first().textContent()) ?? '').replace(/\s+/g, ' ').trim(), want: `RNGD ${count}, `,
+          select: w < 960 ? await page.locator('[data-model-picker]').innerText().catch(() => '') : null,
+        })
+        await page.close()
+      }
+      verdict(
+        'layouts an old link\'s pick opens the default row and one with a layout that row, each chart with its own layout\'s runs alone, the newest series named with it; on a phone the select that stands for the list says the count and its layout',
+        picks.every((x) => x.picked === x.pick && x.legendText.startsWith(x.want) && x.runs.length === 2 && x.runs.every((/** @type {string} */ r) => /tp2-dp2/.test(r) === /tp2-dp2/.test(x.pick)) && (x.select === null || /×4 tp2-dp2/.test(x.select))),
+        picks,
+      )
     }
   } finally {
     if (errors.length) verdict('no page error', false, errors.slice(0, 5))

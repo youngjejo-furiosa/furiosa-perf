@@ -93,8 +93,9 @@ export function gpuPatch(s: Pick<SummaryScenario, 'gpu' | 'gpuChoices' | 'gpuHar
 
 // ---- widths ----------------------------------------------------------------------------------------------------------
 
-/** Every label the index can put in each select, the metric's on the card's bar included; Shape's by task. */
-export type SelectRoom = Readonly<Record<Exclude<SetupKey, 'scen'> | 'metric', readonly string[]> & { scen: Readonly<Record<string, readonly string[]>> }>
+/** Every label the index can put in each select, the metric's on the card's bar included; Shape's by task. And how many
+ *  characters its longest layout has, for the width of the values' column (blocks/ranked-bars.tsx). */
+export type SelectRoom = Readonly<Record<Exclude<SetupKey, 'scen'> | 'metric', readonly string[]> & { scen: Readonly<Record<string, readonly string[]>>; layout: number }>
 const rooms = new WeakMap<SiteIndex, SelectRoom>()
 export function selectRoom(index: SiteIndex): SelectRoom {
   const had = rooms.get(index)
@@ -106,6 +107,7 @@ export function selectRoom(index: SiteIndex): SelectRoom {
   const hws = [...new Set(gpus.map((k) => partsOf(k).hw))]
   const uniq = (xs: readonly string[]) => [...new Set(xs)]
   const room: SelectRoom = {
+    layout: Math.max(0, ...all.map((r) => (r.layout || '').length)),
     task: tasks.map(taskName),
     scen: Object.fromEntries(tasks.map((t) => [t, shapeChoices(shapeOptions(all.filter((r) => r.task === t)), t).map((c) => c.label)])),
     rngd: uniq(rngd.map((k) => versionLabel(k, FURIOSA, rngd))),

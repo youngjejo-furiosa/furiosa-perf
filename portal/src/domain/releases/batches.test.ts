@@ -10,7 +10,7 @@ import { batchLine } from '../batch-chart'
 import { madeFile, madeIndex, madeRun } from '../summary/summary.testing'
 import { releaseGrid } from './grid'
 import { releaseBatches, releaseList, releasePerBatch, type ReleasePerBatch } from './batches'
-import { LINKS, loadedFor, SETS, type OldPerBatch, type ReleasesLink } from './releases.testing'
+import { LINKS, loadedFor, mixedRows, SETS, type OldPerBatch, type ReleasesLink } from './releases.testing'
 import { readReleases, resolveReleases } from './state'
 
 
@@ -40,8 +40,12 @@ describe('every reference link where the old page drew tiles and a chart: the li
       const b = body as ReleasePerBatch
       // The list's order and the pick, the old page's (each row's figure and Total, the series, every batch's
       // readings, texts and multiple, and the axis titles are held to the source data in source.test.ts, 21 Dec).
-      expect(b.rows.map((t) => t.id)).toEqual(old.tiles.map((t) => t.key))
-      expect(b.pick).toBe(old.pick)
+      // Rows of another layout, and the old tile that mixed layouts, are left out (grid.test.ts names them).
+      const mixed = mixedRows(link)
+      expect(b.rows.filter((t) => !t.count.includes(' ') && !mixed.has(t.id)).map((t) => t.id)).toEqual(old.tiles.map((t) => t.key).filter((k) => !mixed.has(k)))
+      // The old pick where the address names it; else the first row, which can be one the old page didn't have.
+      const asked = old.tiles.some((t) => t.key === link.settings.pick)
+      expect(b.pick).toBe(asked ? old.pick : b.rows[0]?.id)
       // The series' points are the groups' readings, by the batch's label (what the kit is given).
       for (const [i, g] of b.bars.groups.entries()) for (const [j, x] of b.bars.series.entries()) expect(x.points[i]).toEqual([g.label, g.values[j]])
     })
@@ -148,5 +152,35 @@ describe('where there is no body', () => {
     const hidden = LINKS.find((l) => l.facts.settings.point && l.facts.grid !== null && l.facts.grid.shown === 0)
     expect(hidden).toBeDefined()
     expect(bodyOf(hidden as ReleasesLink).body).toBeUndefined()
+  })
+})
+
+// The user, 24 Dec: one row per model, count and layout. The list, the heading and the series name a layout that isn't the
+// default after its count.
+describe('a row with a layout in the list and the chart', () => {
+  const settings = { metric: 'tps', show: 'all', scen: '1024/1024' }
+  const run = (id: string, ver: string, layout: string) => madeRun(id, 'RNGD', 4, { model: 'y', ver, layout })
+  const runs = [run('t2', '2026.2.0', 'tp2-dp2'), run('p2', '2026.2.0', ''), run('t3', '2026.3.0', 'tp2-dp2'), run('p3', '2026.3.0', '')]
+  const file = (a: number, b: number) => madeFile([{ conc: 1, out: a }, { conc: 4, out: b }])
+  const files = { t2: file(100, 300), p2: file(100, 300), t3: file(150, 450), p3: file(110, 330) }
+  const at = (pick?: string) => {
+    const asked = { ...settings, ...(pick === undefined ? {} : { pick }) }
+    const s = resolveReleases(madeIndex({ runs, files }), {}, readReleases(asked), asked)
+    const loaded = new Map<string, LoadedRun>(s.toLoad.map((id) => [id, decodeRunFile(files[id as keyof typeof files])]))
+    return releasePerBatch(s, releaseGrid(s, loaded), loaded) as ReleasePerBatch
+  }
+  it('the list tells the two apart by id, count and spoken name', () => {
+    expect(at().rows.map((r) => [r.id, r.model, r.count, r.said])).toEqual([
+      ['y|4|tp2-dp2', 'y', '×4 tp2-dp2', 'y, RNGD ×4 tp2-dp2: 1.50×'],
+      ['y|4', 'y', '×4', 'y, RNGD ×4: 1.10×'],
+    ])
+  })
+  it('the heading and the newest series name the layout, and every series is that layout\'s run', () => {
+    const { pick, bars } = at('y|4|tp2-dp2')
+    expect([pick, bars.heading.comparison, bars.series[0]?.name, bars.runs]).toEqual(['y|4|tp2-dp2', 'RNGD ×4 tp2-dp2, releases 2.0, 3.0', 'RNGD ×4 tp2-dp2, 2026.3.0', ['t3', 't2']])
+  })
+  it('an old link with pick=model|4 still picks the default row', () => {
+    const { pick, bars } = at('y|4')
+    expect([pick, bars.heading.comparison, bars.runs]).toEqual(['y|4', 'RNGD ×4, releases 2.0, 3.0', ['p3', 'p2']])
   })
 })

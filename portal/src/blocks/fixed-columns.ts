@@ -7,7 +7,8 @@
 // never from the rows drawn, so Featured, All, a search and another metric leave every column where it is. The releases
 // share what the fixed columns leave as a whole number of columns, so none is cut at rest.
 //
-// On a phone too narrow for a release between them, Model gives way first; where that isn't enough, Total scrolls with the
+// Where two releases don't fit between them RNGD leaves the table, its count under the model's name instead. On a phone too
+// narrow for a release between Model and Total, Model gives way first; where that isn't enough, Total scrolls with the
 // releases and only Model stays.
 //
 // Place. The table opens at its right end, on the newest release, and stays there while its size settles. Once the reader
@@ -17,11 +18,10 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import { cmpVer } from '../domain/versions'
 
-/** The release the reader left first in view, or RNGD where that scrolls: undefined at the right end, where the table opens. */
+/** The release the reader left first in view: undefined at the right end, where the table opens. */
 export interface TablePlace {
   on: string | undefined
 }
-const COUNT = 'count'
 
 // In rem: Model's least and most, on a narrow page, and on a phone with no room for that; ›, which Total's head has no
 // place for once it scrolls. In px: a release column's own width, and its least.
@@ -42,9 +42,9 @@ export interface ColumnRoom {
   release: number
 }
 export interface Columns {
-  /** RNGD scrolls with the releases. */
+  /** RNGD isn't drawn: its `count` is 0. */
   narrow: boolean
-  /** Total does too. */
+  /** Total scrolls with the releases. */
   totalMoves: boolean
   model: number
   count: number
@@ -57,16 +57,17 @@ export function columnsFor(r: ColumnRoom): Columns {
   // Two widths a release column may start from, so a figure a little longer on another metric moves nothing.
   const least = r.release <= RELEASE.least ? RELEASE.least : Math.max(RELEASE.own, r.release)
   const fixed = r.count + r.total
-  // Two releases don't fit between the fixed columns: RNGD scrolls with the releases, one column to a view.
+  // Two releases don't fit between the fixed columns: RNGD goes, and one release is in view at a time.
   if (r.client - MODEL.least * r.rem - fixed < 2 * least) {
     const room = r.client - r.total
     const named = Math.max(MODEL.narrowLeast * r.rem, Math.min(MODEL.narrow * r.rem, room - least))
     const model = Math.floor(named + r.release <= room ? named : room - least)
-    if (model >= MODEL.phoneLeast * r.rem) return { narrow: true, totalMoves: false, model, count: room - model, release: room - model, total: r.total }
+    if (model >= MODEL.phoneLeast * r.rem) return { narrow: true, totalMoves: false, model, count: 0, release: room - model, total: r.total }
     const one = Math.max(r.total, least + STEP * r.rem)
     const alone = Math.floor(Math.max(MODEL.phoneLeast * r.rem, Math.min(MODEL.narrow * r.rem, r.client - one)))
-    const each = Math.max(one, r.client - alone)
-    return { narrow: true, totalMoves: true, model: alone, count: each, release: each, total: each }
+    // A release and Total fill what Model leaves. Only a release's own name can need more than that, with large text.
+    const each = Math.max(r.release, r.client - alone)
+    return { narrow: true, totalMoves: true, model: alone, count: 0, release: each, total: each }
   }
   const names = Math.max(MODEL.least * r.rem, Math.min(r.model, MODEL.most * r.rem, r.client - fixed - r.releases * RELEASE.own))
   const room = r.client - names - fixed
@@ -75,17 +76,15 @@ export function columnsFor(r: ColumnRoom): Columns {
   return { narrow: false, totalMoves: false, model: r.client - fixed - seen * release, count: r.count, release, total: r.total }
 }
 
-/** The release first in view with the box scrolled to `left`, or RNGD where it scrolls. */
+/** The release first in view with the box scrolled to `left`. */
 export function onAt(left: number, columns: Columns, versions: readonly string[]): string | undefined {
-  const at = Math.round(left / columns.release) - (columns.narrow ? 1 : 0)
-  return at < 0 ? COUNT : versions[at]
+  return versions[Math.round(left / columns.release)]
 }
 /** Where the box is scrolled to for a place kept: a release that is gone gives the nearest later one, else the right end. */
 export function leftOf(on: string | undefined, columns: Columns, versions: readonly string[]): number {
   if (on === undefined) return Infinity
-  if (on === COUNT) return 0
   const at = versions.findIndex((v) => cmpVer(v, on) >= 0)
-  return at < 0 ? Infinity : (at + (columns.narrow ? 1 : 0)) * columns.release
+  return at < 0 ? Infinity : at * columns.release
 }
 
 /** `releases`: the versions drawn, oldest first. */
@@ -112,6 +111,9 @@ export function useFixedColumns(wrap: RefObject<HTMLElement | null>, place: RefO
       box.style.scrollPaddingInline = '0px'
       box.style.scrollSnapType = 'x mandatory'
       box.scrollLeft = Math.min(leftOf(place.current.on, columns, versions), box.scrollWidth)
+      // The count that has the focus stays in view, though the place kept may leave it out at the new width: that place is
+      // still the reader's, and comes back with the width.
+      if (box.contains(document.activeElement)) clear(document.activeElement)
       own = box.scrollLeft
       cue()
     }
@@ -122,10 +124,11 @@ export function useFixedColumns(wrap: RefObject<HTMLElement | null>, place: RefO
       place.current.on = root.hasAttribute('data-later') ? onAt(own, columns, versions) : undefined
     }
     // A count focused by Tab may be under a fixed column, where the browser takes it for seen: its release is brought clear.
-    const onFocus = (e: FocusEvent) => {
-      const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-counts]')
-      if (!cell) return
-      const first = cell.offsetLeft - columns.model - (columns.narrow ? 0 : columns.count)
+    const onFocus = (e: FocusEvent) => clear(e.target as Element)
+    function clear(focused: Element | null) {
+      const cell = focused?.closest<HTMLElement>('[data-counts]')
+      if (!cell || !box) return
+      const first = cell.offsetLeft - columns.model - columns.count
       const last = cell.offsetLeft + cell.offsetWidth - box.clientWidth + (columns.totalMoves ? 0 : columns.total)
       box.scrollLeft = Math.max(last, Math.min(first, box.scrollLeft))
     }

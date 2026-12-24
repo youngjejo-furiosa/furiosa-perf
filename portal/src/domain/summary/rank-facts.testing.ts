@@ -246,7 +246,36 @@ function oldHintLines(rows: readonly RowFact[]): string[] {
 }
 
 // The series name D96 gives a run: "RNGD ×8, furiosa-llm 2026.4.0", "RTX PRO 6000 ×2, vLLM 0.12.0".
-export const seriesName = (run: Pick<RunSummary, 'hw' | 'n' | 'backend' | 'ver'>) => `${hardwareLabel(run.hw)} ×${run.n}, ${backendLabel(run.backend)} ${run.ver}`
+export const seriesName = (run: Pick<RunSummary, 'hw' | 'n' | 'backend' | 'ver' | 'layout'>) => `${hardwareLabel(run.hw)} ×${run.n}${run.layout ? ` ${run.layout}` : ''}, ${backendLabel(run.backend)} ${run.ver}`
+
+// The old pages mix layouts (the user, 24 Dec: the default setup is shown, and any other named). Two changes follow, made
+// here to the old page's facts before they are compared, so that everything else in them is still held.
+// 1. A run of another layout is named after its count: the old text with the layout the index gives the run it drew.
+export function layoutsNamed(old: RankFacts, hardware: readonly string[], runOf: (id: string) => RunSummary): RankFacts {
+  const layouts = (model: string) => { const x = old.ranked.find((r) => r.model === model); return x ? [runOf(x.rngd.run).layout, runOf(x.gpu.run).layout] : ['', ''] }
+  // The line's first two counts are the two sides'; one the GPU lacks comes after them.
+  const line = (model: string, text: string) => { let i = 0; return renamedOld(text, hardware).replace(/×\d+/g, (n) => { const l = layouts(model)[i++]; return l ? `${n} ${l}` : n }) }
+  return {
+    ...old,
+    rows: old.rows.map((r) => ({ ...r, tile: line(r.model, r.tile), values: r.values.map((v, i) => { const l = layouts(r.model)[i]; return l ? `${v} ${l}` : v }) as [string, string] })),
+    perBatch: old.perBatch && { ...old.perBatch, heading: [old.perBatch.heading[0], line(old.perBatch.pick, old.perBatch.heading[1])] },
+  }
+}
+// 2. Best per side scores the default run alone at a count where it has a value, so `model`, whose count a faster layout
+// chose, is at another count. Its facts are taken from the new page (source.test.ts holds them to the run files) and put
+// in the old page's order; every other model keeps the old page's own.
+export function withoutMixedCount(old: RankFacts, now: RankFacts, model: string): RankFacts {
+  const fresh = now.ranked.find((x) => x.model === model)
+  const row = now.rows.find((x) => x.model === model)
+  if (!fresh) throw new Error(`${model} is not ranked`)
+  const rest = old.ranked.filter((x) => x.model !== model)
+  const at = fresh.ratio ?? 0
+  const below = rest.findIndex((x) => x.ratio === null || (near(x.ratio, at) ? x.model.localeCompare(model) > 0 : x.ratio < at))
+  const ranked = below < 0 ? [...rest, fresh] : [...rest.slice(0, below), fresh, ...rest.slice(below)]
+  const place = (m: string) => ranked.findIndex((x) => x.model === m)
+  const rows = old.rows.map((r) => (r.model === model && row ? row : r)).sort((a, b) => place(a.model) - place(b.model))
+  return { ...old, ranked, rows }
+}
 
 // Two numbers alike: equal, or within 1e-9 relative (Chrome and Node differ in the last digit of geometric means, and
 // the sample keeps 12 significant digits).

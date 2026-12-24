@@ -108,8 +108,19 @@ const ratioOf = (c: Case, rngd: RunSummary, gpu: RunSummary): number | null => {
 // - Same as RNGD (D90; summary.js:68-72): RNGD's largest count the GPU also measured, else RNGD's largest; the GPU's
 //   count nearest it by ratio, ties to the larger. A model RNGD did not measure has no RNGD count and is never ranked,
 //   so its GPU count is left out.
-// - Best per side (D90, D21; summary.js:73-77): each side's count whose run scores highest by TPS per kW at the SLO, each
-//   run scored on its own; a run with no value last, ties to the smaller count.
+// - Best per side (D90, D21; summary.js:73-77; the user, 24 Dec): each side's count whose run scores highest by TPS per kW
+//   at the SLO, the run being the one `stands` gives at that count; a run with no value last, ties to the smaller count.
+// The run that stands for a side at a count: the default layout if any of its runs has a value, else the first other layout
+// by name with one, else the same over the runs with a result that holds none. The last in pool order of one layout.
+function stands(runs: readonly RunSummary[], value: (r: RunSummary) => { v: number | null } | null): RunSummary | undefined {
+  const results = runs.filter((r) => value(r) !== null)
+  const some = results.filter((r) => value(r)?.v !== null)
+  const among = some.length ? some : results
+  const first = [...new Set(among.map((r) => r.layout || ''))].sort()[0] // '' sorts before every name
+  return among.filter((r) => (r.layout || '') === first).at(-1)
+}
+// A run's count as the page writes it: "×4", or "×4 tp2-dp2" where its layout isn't the default (the user, 24 Dec).
+const counted = (r: RunSummary) => `×${r.n}${r.layout ? ` ${r.layout}` : ''}`
 function sideCounts(c: Case): Map<string, { rngd?: number; gpu?: number }> {
   const met = new Map<string, { rngd: number[]; gpu: number[] }>()
   for (const { run, side } of c.s.pool) {
@@ -119,10 +130,13 @@ function sideCounts(c: Case): Map<string, { rngd?: number; gpu?: number }> {
   }
   const dev = c.s.dev.applied
   const tpkw = SOURCE_METRICS.tpkw as SourceMetric
+  const score = (run: RunSummary) => tpkw.value(c.points(run), run, { slo: c.slo, rackKw: c.rackKw, serverKw: c.serverKw })
   const best = (model: string, side: 'rngd' | 'gpu') =>
-    c.s.pool
-      .filter((p) => p.run.model === model && p.side === side)
-      .map((p) => ({ n: p.run.n, v: tpkw.value(c.points(p.run), p.run, { slo: c.slo, rackKw: c.rackKw, serverKw: c.serverKw })?.v ?? null }))
+    (met.get(model)?.[side] ?? [])
+      .map((n) => {
+        const run = stands(c.s.pool.filter((p) => p.run.model === model && p.side === side && p.run.n === n).map((p) => p.run), score)
+        return { n, v: run ? (score(run)?.v ?? null) : null }
+      })
       .sort((a, b) => Number(a.v === null) - Number(b.v === null) || (b.v ?? 0) - (a.v ?? 0) || a.n - b.n)[0]?.n
   // How far apart two counts are by ratio: the larger over the smaller.
   const apart = (a: number, b: number) => Math.max(a, b) / Math.min(a, b)
@@ -212,7 +226,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       for (const r of c.ranking.rows) {
         const rv = c.value(r.rngd.run) as Valued
         const gv = c.value(r.gpu.run) as Valued
-        same(`${r.model}: the values written`, [r.values.rngd, r.values.gpu], [`${rv.ge ? '≥' : ''}${figure(rv.v)} ×${r.rngd.run.n}`, `${gv.ge ? '≥' : ''}${figure(gv.v)} ×${r.gpu.run.n}`])
+        same(`${r.model}: the values written`, [r.values.rngd, r.values.gpu], [`${rv.ge ? '≥' : ''}${figure(rv.v)} ${counted(r.rngd.run)}`, `${gv.ge ? '≥' : ''}${figure(gv.v)} ${counted(r.gpu.run)}`])
         const k = ratioOf(c, r.rngd.run, r.gpu.run)
         same(`${r.model}: the multiple written, and dimmed below 1×`, [r.multiple, r.figure, r.dimmed], [k === null ? '—' : multipleWords(k, c.m.higher, markOf(rv, gv)), k === null ? undefined : multipleWords(k, c.m.higher), k !== null && k < 1])
       }
@@ -225,7 +239,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       const gpuName = c.s.gpuHardware === undefined ? 'GPU' : hardwareName(c.s.gpuHardware)
       const said = (name: string, run: RunSummary) => {
         const v = c.value(run) as Valued
-        return `${name} ×${run.n}: ${v.v === null ? 'no value' : `${v.ge ? 'at least ' : ''}${figure(v.v)}`}`
+        return `${name} ${counted(run)}: ${v.v === null ? 'no value' : `${v.ge ? 'at least ' : ''}${figure(v.v)}`}`
       }
       for (const [i, b] of rankedBarRows(c.ranking.rows, gpuName).entries()) {
         const r = c.ranking.rows[i] as Ranking['rows'][number]
@@ -240,14 +254,10 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
 
   it('counts: every model with a value on both sides is ranked; the models listed, the line that counts them and "more in All", with no search and with three', () => {
     const found = family((c, same) => {
-      // Each side's run: the last of the pool at the side's count whose metric gives a value (D91; summary.js:80-86).
+      // Each side's run: the one that stands at the side's count for the metric shown.
       const counts = sideCounts(c)
-      const sides = new Map<string, { rngd?: string; gpu?: string }>()
-      for (const { run, side } of c.s.pool) {
-        if (run.n !== counts.get(run.model)?.[side]) continue
-        if (!c.value(run)) continue
-        sides.set(run.model, { ...sides.get(run.model), [side]: run.id })
-      }
+      const run = (model: string, side: 'rngd' | 'gpu') => stands(c.s.pool.filter((p) => p.run.model === model && p.side === side && p.run.n === counts.get(model)?.[side]).map((p) => p.run), c.value)?.id
+      const sides = new Map([...counts.keys()].map((m) => [m, { rngd: run(m, 'rngd'), gpu: run(m, 'gpu') }]))
       const both = [...sides].filter(([, x]) => x.rngd && x.gpu).map(([model]) => model)
       same('the models ranked', c.ranking.ranked.map((x) => x.model).sort(), [...both].sort())
       same('the ranked total', c.ranking.total, both.length)
@@ -285,7 +295,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
         const gn = r.gpu.run.n
         const lacks = dev === 'match' && gn !== rn
         same(`${r.model}: the count note`, r.notes.filter((x) => x.kind === 'nearest').map((x) => x.text), lacks ? [`GPU ×${rn} not measured`] : [])
-        same(`${r.model}: the counts in the comparison line`, r.comparison.split(', ')[0], `RNGD ×${rn} vs ${hardwareName(r.gpu.run.hw)} ×${gn}${lacks ? ` (×${rn} not measured)` : ''}`)
+        same(`${r.model}: the counts in the comparison line`, r.comparison.split(', ')[0], `RNGD ${counted(r.rngd.run)} vs ${hardwareName(r.gpu.run.hw)} ${counted(r.gpu.run)}${lacks ? ` (×${rn} not measured)` : ''}`)
       }
       if (c.s.shape === undefined) return
       const caption = panelWords(c.s, c.ranking).caption
@@ -371,7 +381,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
         near(`${row.model} b${g.conc}: the multiple`, got?.ratio, ratio)
         same(`${row.model} b${g.conc}: the label`, got?.label, `b${g.conc}${ratio === null ? '' : ` (${multipleWords(ratio, c.m.higher)})`}`)
       }
-      const name = (run: RunSummary) => `${hardwareName(run.hw)} ×${run.n}, ${backendName(run.backend)} ${run.ver}`
+      const name = (run: RunSummary) => `${hardwareName(run.hw)} ${counted(run)}, ${backendName(run.backend)} ${run.ver}`
       same(`${row.model}: the series`, b.series.map((x) => x.name), [name(row.rngd.run), name(row.gpu.run)])
       same(`${row.model}: the axis titles and the empty line`, [b.valueTitle, b.categoryTitle, b.empty], [PER_BATCH_AXIS[c.s.metric.id], 'Batch (concurrency)', groups.length ? undefined : 'No measured batches.'])
     })
@@ -391,6 +401,11 @@ describe('the source-data checks cover the cases', () => {
     expect(rows.some((r) => r.multiple === '—')).toBe(true)
     expect(new Set(CASES.map((c) => typeof c.s.dev.applied))).toEqual(new Set(['string', 'number']))
     expect(CASES.some((c) => c.ranking.rows.some((r) => r.notes.some((n) => n.kind === 'nearest')))).toBe(true)
+  })
+  it('a layout that isn\'t the default is drawn somewhere, and beside a default run that has a value nowhere (the user, 24 Dec)', () => {
+    const drawn = CASES.flatMap((c) => c.ranking.ranked.flatMap((x) => [x.rngd.run, x.gpu.run].filter((r) => r.layout).map((r) => ({ c, r }))))
+    expect(new Set(drawn.map((x) => `${x.r.model} ${counted(x.r)}`))).toEqual(new Set(['s5-null-last ×4 tp2-dp2', 's3-releases-layout ×4 tp2-dp2']))
+    for (const { c, r } of drawn) expect(c.s.pool.some((p) => p.run.model === r.model && p.run.hw === r.hw && p.run.n === r.n && !p.run.layout && (c.value(p.run)?.v ?? null) !== null)).toBe(false)
   })
   it('the counts worked out here reach each rule: a count, Same as RNGD with the GPU at RNGD\'s count and at its nearest, Best per side with the two sides at different counts (tooling 4)', () => {
     const ranked = CASES.flatMap((c) => {

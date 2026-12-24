@@ -5,7 +5,10 @@
 /* Fixed columns (layout plan, task 4): the model, the multiple ("≥12.34×"), the values ("≥123,456 ×16"), and the bars the
  * rest. On a narrow page the table keeps 36rem and scrolls sideways in its box, the multiples in view beside the names. */
 .ranked-bars {
-  min-inline-size: 36rem;
+  /* A layout after a count, and the space before it: 0.45rem a character of the mono at 12 px; the column has 1.6rem to
+   * spare. Only a site with a layout that isn't the default has any (ranked-bars.tsx). */
+  --ranked-bars-more: max(0rem, var(--ranked-bars-layout, 0) * 0.45rem - 1.6rem);
+  min-inline-size: calc(36rem + var(--ranked-bars-more));
   table-layout: fixed;
 }
 .ranked-bars-col-model {
@@ -15,7 +18,7 @@
   inline-size: 6rem;
 }
 .ranked-bars-col-values {
-  inline-size: 8.5rem;
+  inline-size: calc(8.5rem + var(--ranked-bars-more));
 }
 
 /* A row's notes (D97; F28): a line of their own under the name, so the line break, not a dot, sets them apart; mono, in

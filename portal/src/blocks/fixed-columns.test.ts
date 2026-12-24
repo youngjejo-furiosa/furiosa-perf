@@ -36,16 +36,16 @@ describe('columnsFor', () => {
     expect(at({ release: 88 })).toEqual(at({ release: 60 }))
     expect(at({ release: 150, releases: 14 }).release).toBeGreaterThanOrEqual(150)
   })
-  it('narrow, where two releases don\'t fit between: one column to a view, RNGD among them; Model and Total stay', () => {
+  it('narrow, where two releases don\'t fit between: one release to a view; RNGD leaves the table, and Model and Total stay', () => {
     const c = at({ client: 277, total: 105 })
     expect(c.narrow).toBe(true)
-    expect(c.count).toBe(c.release)
+    expect(c.count).toBe(0)
     expect(c.release).toBeGreaterThanOrEqual(88)
     expect(c.model + c.release + c.total).toBe(277)
   })
   it('phones of 375 and wider: Model 88 px or more, one release and Total whole beside it, as they were', () => {
     // The two sets' own needs, read in the browser: six releases and four.
-    expect(at({ client: 277, total: 103, release: 86 })).toEqual({ narrow: true, totalMoves: false, model: 88, count: 86, release: 86, total: 103 })
+    expect(at({ client: 277, total: 103, release: 86 })).toEqual({ narrow: true, totalMoves: false, model: 88, count: 0, release: 86, total: 103 })
     expect(at({ client: 277, total: 96, release: 80 })).toMatchObject({ totalMoves: false, model: 93, release: 88 })
     expect(at({ client: 382, total: 103, release: 86 })).toMatchObject({ totalMoves: false, model: 112, release: 167 })
   })
@@ -56,12 +56,20 @@ describe('columnsFor', () => {
     for (const client of [247, 222]) for (const need of [{ total: 103, release: 86 }, { total: 147, release: 98 }]) {
       const c = at({ client, ...need })
       expect(c.totalMoves, JSON.stringify({ client, ...need })).toBe(true)
-      expect([c.count, c.total]).toEqual([c.release, c.release])
+      expect([c.count, c.total]).toEqual([0, c.release])
       expect(c.model).toBeGreaterThanOrEqual(71)
       expect(c.model + c.release).toBe(client)
       expect(c.release).toBeGreaterThanOrEqual(Math.max(need.total, need.release + 24))
     }
     expect(at({ client: 222, total: 103, release: 80 })).toEqual(at({ client: 222, total: 103, release: 88 }))
+  })
+  it('text at 20 px in a window of 321 (measured needs): the column gives up the room for › before it is wider than the opening', () => {
+    // Model's least, 4.4rem, is 88 px of the box's 199.
+    expect(at({ client: 199, rem: 20, total: 120, release: 100 })).toEqual({ narrow: true, totalMoves: true, model: 88, count: 0, release: 111, total: 111 })
+    // At 16 px in a window of 320, releases over two calendar years are named in full: Total's range goes on two lines.
+    expect(at({ client: 222, total: 161, release: 100 })).toEqual({ narrow: true, totalMoves: true, model: 70, count: 0, release: 152, total: 152 })
+    // Never less than a release's name needs. Model can't give any more, so there the column is wider than the opening.
+    expect(at({ client: 199, rem: 20, total: 201, release: 125 }).release).toBe(125)
   })
   it('a release is never wider than what the fixed columns leave, at every phone width and need', () => {
     for (let client = 222; client <= 560; client++) for (const total of [96, 103, 125, 147]) for (const release of [80, 86, 98, 110]) {
@@ -79,29 +87,26 @@ describe('columnsFor', () => {
 // The release the reader was on is kept by its name, since every width and the releases themselves may change.
 describe('the place kept', () => {
   const SIX = ['2026.4.0', '2026.5.0b0', '2026.5.0b1', '2026.5.0b3', '2026.5.0b4', '2026.5.0b5']
-  const phone: Columns = { narrow: true, totalMoves: false, model: 88, count: 86, release: 86, total: 103 }
-  const wider: Columns = { ...phone, model: 112, count: 167, release: 167 }
+  const phone: Columns = { narrow: true, totalMoves: false, model: 88, count: 0, release: 86, total: 103 }
+  const wider: Columns = { ...phone, model: 112, release: 167 }
   const desk: Columns = { narrow: false, totalMoves: false, model: 250, count: 53, release: 95, total: 121 }
   it('the first release in view, wherever the columns are now', () => {
-    expect(onAt(4 * 86, phone, SIX)).toBe('2026.5.0b3')
-    expect(leftOf('2026.5.0b3', wider, SIX)).toBe(4 * 167)
+    expect(onAt(3 * 86, phone, SIX)).toBe('2026.5.0b3')
+    expect(leftOf('2026.5.0b3', wider, SIX)).toBe(3 * 167)
     expect(leftOf('2026.5.0b3', desk, SIX)).toBe(3 * 95)
     expect(onAt(3 * 95, desk, SIX)).toBe('2026.5.0b3')
   })
-  it('RNGD, where it scrolls, is a place of its own: the left end', () => {
-    const on = onAt(0, phone, SIX)
-    expect([leftOf(on, wider, SIX), leftOf(on, desk, SIX)]).toEqual([0, 0])
-    expect(onAt(0, desk, SIX)).toBe('2026.4.0')
-    expect(leftOf('2026.4.0', phone, SIX)).toBe(86)
+  it('the left end is the first release, at every width', () => {
+    for (const c of [phone, wider, desk]) expect([onAt(0, c, SIX), leftOf('2026.4.0', c, SIX)]).toEqual(['2026.4.0', 0])
   })
   it('the right end stays the right end', () => {
     for (const c of [phone, wider, desk]) expect(leftOf(undefined, c, SIX)).toBe(Infinity)
   })
   it('a release that is gone: the nearest later one, else the right end', () => {
     const fewer = ['2026.3.0', '2026.4.0', '2026.5.0b1', '2026.5.0b5']
-    expect(leftOf('2026.5.0b0', phone, fewer)).toBe(3 * 86)
-    expect(leftOf('2026.5.0b3', phone, fewer)).toBe(4 * 86)
+    expect(leftOf('2026.5.0b0', phone, fewer)).toBe(2 * 86)
+    expect(leftOf('2026.5.0b3', phone, fewer)).toBe(3 * 86)
     expect(leftOf('2026.5.0', phone, fewer)).toBe(Infinity)
-    expect(leftOf('2026.3.0b3', phone, ['2026.2.0', '2026.3.0'])).toBe(2 * 86)
+    expect(leftOf('2026.3.0b3', phone, ['2026.2.0', '2026.3.0'])).toBe(86)
   })
 })

@@ -45,6 +45,8 @@ const ARROWS_KEY =
   'Rows are ordered by Total, highest first.'
 // A multiple above 1× is better, so for a metric where lower is better it is turned over.
 const OVER = (higher: boolean) => (higher ? 'newest release over its oldest' : 'oldest release over its newest')
+// Where a row has a layout other than the default, or a model has no row since its layout changed (the user, 24 Dec).
+const LAYOUT_HOW = ' A row compares one layout with itself; one other than the default is named after the count.'
 const PER_BATCH_HOW = " Pick a model to see every batch, one bar per release."
 const PER_BATCH_ROWS = (higher: boolean, at: string) =>
   `The multiple in each batch's label is the model's ${OVER(higher)}. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${at} where there is no such batch.`
@@ -141,9 +143,11 @@ describe('Releases against the source data: every reference address of both sets
       }
       same('the rows', c.grid.ranked.map((r) => r.key).sort(), [...c.x.rows.keys()].sort())
       same('the rows measured on one release only', [...c.grid.dropped].sort(), [...c.x.dropped].sort())
+      same('the models with a result on two releases and no row', c.grid.leftOut.map((x) => `${x.model}|${x.n}`).sort(), [...c.x.leftOut].sort())
       for (const want of c.x.rows.values()) {
         const got = rowOf(c, want.key)
-        same(`${want.key}: model, count and the releases that measured it`, [got?.model, got?.n, got?.measured], [want.model, want.n, want.measured])
+        same(`${want.key}: model, count, layout and the releases that measured it`, [got?.model, got?.n, got?.count, got?.measured], [want.model, want.n, want.count, want.measured])
+        same(`${want.key}: every cell one setup`, new Set([...want.cells.values()].map((x) => x.run.layout ?? '')).size, 1)
         for (const [v, cell] of want.cells) {
           if (!want.measured.includes(v)) continue
           const g = got?.cells.get(v)
@@ -202,7 +206,7 @@ describe('Releases against the source data: every reference address of both sets
       const { name, m } = c.x
       for (const want of c.x.rows.values()) {
         const got = rowOf(c, want.key)
-        same(`${want.key}: said`, got?.said, `${want.model}, RNGD ×${want.n}`)
+        same(`${want.key}: said`, got?.said, `${want.model}, RNGD ${want.count}`)
         for (const [v, step] of want.steps) same(`${want.key} ${v}: the step said`, got?.cells.get(v)?.step?.said, `${multipleWords(step.k, m.higher)}, ${SAID_OF[bandOf(step.k, m.higher)]} ${name(step.previous)}`)
         same(`${want.key}: Total said and its span`, [got?.total.said, got?.total.span], [
           `${multipleWords(want.total.k, m.higher)}, ${SAID_OF[bandOf(want.total.k, m.higher)]} ${name(want.total.first)}`,
@@ -289,12 +293,13 @@ describe('Releases against the source data: every reference address of both sets
       const words = releaseWords(c.s, c.grid, releasePerBatch(c.s, c.grid, loadedFor(c.set, c.s.toLoad)))
       const { how } = (METRIC_WORDS[x.metric] as (typeof METRIC_WORDS)[string])(x.slo, x.rackKw)
       const bound = SLO_METRICS.has(x.metric) ? boundWords(x.slo) : ''
+      const layout = x.leftOut.length || [...x.rows.values()].some((r) => r.count.includes(' ')) ? LAYOUT_HOW : ''
       const want =
         x.view === 'per-batch'
-          ? [`${how}${PER_BATCH_HOW}${bound}`, PER_BATCH_ROWS(x.m.higher, x.m.readAt as string)]
+          ? [`${how}${PER_BATCH_HOW}${layout}${bound}`, PER_BATCH_ROWS(x.m.higher, x.m.readAt as string)]
           : x.view === 'arrows'
-            ? [`${how} Total = first result → latest.${bound}`, ARROWS_KEY]
-            : [`${how}${TABLE_HOW(x.m.higher)}${bound}`, TABLE_KEY]
+            ? [`${how} Total = first result → latest.${layout}${bound}`, ARROWS_KEY]
+            : [`${how}${TABLE_HOW(x.m.higher)}${layout}${bound}`, TABLE_KEY]
       same('the method', words.method, want)
     })
     expect(found).toEqual([])
@@ -343,7 +348,7 @@ describe('Releases against the source data: every reference address of both sets
       for (const t of body?.rows ?? []) {
         const row = x.rows.get(t.id) as Row
         const figure = multipleWords(row.total.k, x.m.higher)
-        same(`${t.id}: model, count, figure and spoken name`, [t.model, t.count, t.figure.shown, t.figure.dimmed, t.said], [row.model, `×${row.n}`, figure, bandOf(row.total.k, x.m.higher) === 'inside', `${row.model}, RNGD ×${row.n}: ${figure}`])
+        same(`${t.id}: model, count, figure and spoken name`, [t.model, t.count, t.figure.shown, t.figure.dimmed, t.said], [row.model, row.count, figure, bandOf(row.total.k, x.m.higher) === 'inside', `${row.model}, RNGD ${row.count}: ${figure}`])
         near(`${t.id}: Total`, t.total, row.total.k)
       }
       const pick = pickOf(c) as string
@@ -355,8 +360,8 @@ describe('Releases against the source data: every reference address of both sets
         const run = (row.cells.get(v) as { run: RunSummary }).run
         return { run, points: x.points(run) }
       })
-      same(`${row.key}: the series and their runs`, [b?.versions, b?.runs, b?.series.map((s) => [s.id, s.name, s.shortName, s.brand === true])], [versions, drawn.map((d) => d.run.id), versions.map((v, i) => [v, i ? v : `RNGD ×${row.n}, ${v}`, x.name(v), i === 0])])
-      same(`${row.key}: the heading`, [b?.heading.model, b?.heading.comparison], [row.model, `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(x.name).join(', ')}`])
+      same(`${row.key}: the series and their runs`, [b?.versions, b?.runs, b?.series.map((s) => [s.id, s.name, s.shortName, s.brand === true])], [versions, drawn.map((d) => d.run.id), versions.map((v, i) => [v, i ? v : `RNGD ${row.count}, ${v}`, x.name(v), i === 0])])
+      same(`${row.key}: the heading`, [b?.heading.model, b?.heading.comparison], [row.model, `RNGD ${row.count}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(x.name).join(', ')}`])
       same(`${row.key}: the axis titles`, [b?.valueTitle, b?.categoryTitle], [PER_BATCH_AXIS[x.metric], BATCH_AXIS])
       const concs = [...new Set(drawn.flatMap((d) => d.points.map((p) => Number(p.conc))))].sort((p, q) => p - q)
       const groups = concs
@@ -430,6 +435,10 @@ describe('the source-data checks cover the cases', () => {
     expect(tiles.some((c) => asked(c, 'pick') === undefined)).toBe(true)
     expect(tiles.some((c) => asked(c, 'pick') !== undefined && pickOf(c) !== asked(c, 'pick'))).toBe(true)
   })
+  it('a row of another layout, beside the default row of its model and without one', () => {
+    const keys = (c: Case) => [...c.x.rows.keys()].filter((k) => k.startsWith('s3-releases-layout|4'))
+    expect(new Set(CASES.map((c) => keys(c).sort().join(' ')))).toEqual(new Set(['', 's3-releases-layout|4|tp2-dp2', 's3-releases-layout|4 s3-releases-layout|4|tp2-dp2']))
+  })
   it('device counts: every count of the main set, all, one not measured, and dev=04', () => {
     const asked = new Set(CASES.map((c) => c.settings.dev))
     for (const d of ['2', '4', '8', 'all', '16', '04']) expect(asked.has(d), d).toBe(true)
@@ -442,19 +451,21 @@ describe('the source-data checks cover the cases', () => {
 // shown for the pick (33).
 // Layout plan, task 3: 'counts' 113 before the rows listed and their line (five facts for each of four searches on each
 // address), 'axis ticks' 2500 before the Top N addresses listed Featured's rows alone.
+// One row per layout (the user, 24 Dec): 'values' 33415 before the setup of every row's cells and the models left out; the
+// others follow s3-releases-layout, whose one row of three releases is now two rows of two, or one at an SLO of 20.
 const FACTS: Record<string, number> = {
-  values: 33415,
-  precision: 9970,
-  steps: 14955,
-  'spoken labels': 7448,
+  values: 35478,
+  precision: 9934,
+  steps: 14901,
+  'spoken labels': 7454,
   counts: 2260,
   flags: 113,
   'device counts': 339,
   titles: 113,
   captions: 113,
   notes: 113,
-  'axis ticks': 2318,
-  'per-batch': 2734,
+  'axis ticks': 2310,
+  'per-batch': 2677,
 }
 const MAIN_ADDRESSES = 82
 const SIX_ADDRESSES = 31

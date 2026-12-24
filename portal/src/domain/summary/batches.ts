@@ -6,7 +6,7 @@ import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import type { BatchChartGroup, BatchChartInput } from '../batch-chart'
 import { comparisonMultipleText } from '../multiple'
 import { backendLabel, hardwareLabel } from '../platforms'
-import type { RankedRow } from './rank'
+import { sideCount, type RankedRow, type Side } from './rank'
 import type { SummaryScenario } from './state'
 
 export interface ModelTile {
@@ -47,7 +47,7 @@ export interface BatchBars extends BatchChartInput {
 }
 
 // The name D96 gives a side's series: "RNGD ×8, furiosa-llm 2026.4.0", "RTX PRO 6000 ×2, vLLM 0.12.0".
-const seriesName = (run: RunSummary, n: number) => `${hardwareLabel(run.hw)} ×${n}, ${backendLabel(run.backend)} ${run.ver}`
+const seriesName = (x: Side) => `${hardwareLabel(x.run.hw)} ${sideCount(x)}, ${backendLabel(x.run.backend)} ${x.run.ver}`
 
 // A picked row's chart (common.js:336-368). The batches are every concurrency either run recorded at the shape, in
 // order; a side's reading at a batch is its first OK record there, the ranking reading the last (Codex #4); a reading that
@@ -82,8 +82,8 @@ export function batchBars(s: SummaryScenario, row: RankedRow, loaded: ReadonlyMa
     heading: { model: row.model, comparison: row.comparison },
     groups,
     series: [
-      { id: 'rngd', name: seriesName(row.rngd.run, row.rngd.n), brand: true, points: groups.map((g) => [g.label, g.rngd] as const) },
-      ...(alone && !mix.gpuDrawn ? [] : [{ id: 'gpu', name: seriesName(row.gpu.run, row.gpu.n), points: groups.map((g) => [g.label, g.gpu] as const) }]),
+      { id: 'rngd', name: seriesName(row.rngd), brand: true, points: groups.map((g) => [g.label, g.rngd] as const) },
+      ...(alone && !mix.gpuDrawn ? [] : [{ id: 'gpu', name: seriesName(row.gpu), points: groups.map((g) => [g.label, g.gpu] as const) }]),
     ],
     keepLegend: true,
     runs: { rngd: row.rngd.run.id, gpu: row.gpu.run.id },

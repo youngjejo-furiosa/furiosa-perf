@@ -18,6 +18,8 @@ export interface Row {
   key: string
   model: string
   n: number
+  /** The count and the layout, where it isn't the default: "×4", "×4 tp2-dp2". */
+  count: string
   measured: string[]
   cells: Map<string, { run: RunSummary; v: number; ge: boolean }>
   steps: Map<string, { k: number; previous: string }>
@@ -38,6 +40,8 @@ export interface Expected {
   heads: { version: string; short: string; month: string; added: string[] }[]
   rows: Map<string, Row>
   dropped: string[]
+  /** The models at a count with a result on two or more releases and no row, each layout having it on one alone. */
+  leftOut: string[]
   /** Every run loaded (its index entry lists the shape): its value at the shape, null for none. */
   values: Map<string, Valued | null>
   /** The rows listed, in no order: Featured's or every one, and of those the ones whose model holds the search's text. */
@@ -107,7 +111,7 @@ export function sourceOf(set: SetName, settings: RawSettings): Expected {
     return p
   }
   const values = new Map<string, Valued | null>()
-  const building = new Map<string, { model: string; n: number; cells: Map<string, { run: RunSummary; v: number; ge: boolean }> }>()
+  const building = new Map<string, { model: string; n: number; count: string; cells: Map<string, { run: RunSummary; v: number; ge: boolean }> }>()
   const flags = new Map<string, Set<string>>()
   const earliest = new Map<string, string>()
   const seen = new Set<string>()
@@ -118,8 +122,10 @@ export function sourceOf(set: SetName, settings: RawSettings): Expected {
     values.set(run.id, value)
     if (!value || value.v === null || !(value.v > 0)) continue
     seen.add(run.ver)
-    const key = `${run.model}|${run.n}`
-    const row = building.get(key) ?? { model: run.model, n: run.n, cells: new Map() }
+    // A row is one setup (the user, 24 Dec): the default layout's keeps the old key, any other's ends in the layout.
+    const other = run.layout ? [run.layout] : []
+    const key = [run.model, run.n, ...other].join('|')
+    const row = building.get(key) ?? { model: run.model, n: run.n, count: [`×${run.n}`, ...other].join(' '), cells: new Map() }
     row.cells.set(run.ver, { run, v: value.v, ge: value.ge })
     building.set(key, row)
     const f = flags.get(run.ver) ?? new Set<string>()
@@ -150,8 +156,11 @@ export function sourceOf(set: SetName, settings: RawSettings): Expected {
     for (let i = 1; i < measured.length; i++) steps.set(measured[i] as string, { k: over(row, measured[i - 1] as string, measured[i] as string), previous: measured[i - 1] as string })
     const first = measured[0] as string
     const last = measured[measured.length - 1] as string
-    rows.set(key, { key, model: row.model, n: row.n, measured, cells: row.cells, steps, total: { k: over(row, first, last), first, last } })
+    rows.set(key, { key, model: row.model, n: row.n, count: row.count, measured, cells: row.cells, steps, total: { k: over(row, first, last), first, last } })
   }
+  const atCount = new Map<string, { cells: Row['cells'] }[]>()
+  for (const row of building.values()) atCount.set(`${row.model}|${row.n}`, [...(atCount.get(`${row.model}|${row.n}`) ?? []), row])
+  const leftOut = [...atCount].filter(([, list]) => list.every((row) => row.cells.size === 1) && new Set(list.flatMap((row) => [...row.cells.keys()])).size > 1).map(([at]) => at)
   const heads = versions.map((v, i) => {
     const before = i ? (flags.get(versions[i - 1] as string) ?? new Set()) : new Set()
     const added = [...(flags.get(v) ?? [])].sort().filter((f) => !before.has(f)).map((f) => `+${FLAG_NAME[f] ?? f}`)
@@ -188,5 +197,5 @@ export function sourceOf(set: SetName, settings: RawSettings): Expected {
     const marks = list.flatMap((r) => (r.steps.has(v) ? [bandOf((r.steps.get(v) as { k: number }).k, m.higher)] : []))
     return { version: v, up: marks.filter((x) => x === 'up').length, down: marks.filter((x) => x === 'down').length, compared: marks.length }
   })
-  return { task, dev, shape, metric, m, slo, rackKw, kw, view, versions, name, heads, rows, dropped, values, listed: new Set(here.map((r) => r.key)), line, more, counts: countRows(here), countsAll: countRows([...rows.values()]), points }
+  return { task, dev, shape, metric, m, slo, rackKw, kw, view, versions, name, heads, rows, dropped, leftOut, values, listed: new Set(here.map((r) => r.key)), line, more, counts: countRows(here), countsAll: countRows([...rows.values()]), points }
 }

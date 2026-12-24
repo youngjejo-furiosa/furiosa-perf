@@ -7,6 +7,7 @@ import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import { hardwareLabel } from '../platforms'
 import { sendingOf, unrecordedSentences, type Sending } from '../pooling/mix'
 import { rateSent } from '../pooling/rate'
+import { sideCount } from './rank'
 import type { SummaryScenario } from './state'
 
 type Loaded = ReadonlyMap<string, LoadedRun>
@@ -69,7 +70,7 @@ interface Named {
 // The caption's sentence for the picked model, on a metric where higher is better (throughput) or not (latency). A side
 // with points whose rate isn't recorded is never said to be sent one way throughout, and points left out are said to be.
 export function pairSentence(row: Named, mix: Pick<PairMix, 'kind' | 'rngd' | 'gpu' | 'gpuDrawn'>, higher: boolean): string {
-  const [r, g] = [{ name: `RNGD ×${row.rngd.n}`, ways: mix.rngd }, { name: `${hardwareLabel(row.gpu.run.hw)} ×${row.gpu.n}`, ways: mix.gpu }]
+  const [r, g] = [{ name: `RNGD ${sideCount(row.rngd)}`, ways: mix.rngd }, { name: `${hardwareLabel(row.gpu.run.hw)} ${sideCount(row.gpu)}`, ways: mix.gpu }]
   const sides = [r, g]
   const names = (is: (w: Ways) => boolean) => sides.filter((x) => is(x.ways)).map((x) => x.name)
   const both = (w: Ways) => w.has('rated') && w.has('none')

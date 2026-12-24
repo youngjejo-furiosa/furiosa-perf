@@ -58,6 +58,19 @@
   color: var(--ui-color-foreground-muted);
   white-space: nowrap;
 }
+/* The same under the model's name, where its column has no room: small, the layout after it on one line. */
+.change-grid-under {
+  display: none;
+}
+.change-grid-box[data-narrow] .change-grid-under {
+  display: block;
+  font: var(--ui-text-caption);
+  color: var(--ui-color-foreground-muted);
+}
+.change-grid-layout {
+  display: inline-block;
+  max-inline-size: 100%;
+}
 /* Figures line up by their last digit, in every release column and Total, heads included. */
 .change-grid-release,
 .change-grid-cell,
@@ -158,9 +171,6 @@
 .change-grid .change-grid-release {
   scroll-margin-inline: calc(var(--change-grid-model, 13rem) + var(--change-grid-count, 4rem)) var(--change-grid-total, 8rem);
 }
-.change-grid-box[data-narrow] :is(.change-grid-release, .change-grid-count) {
-  scroll-margin-inline-start: var(--change-grid-model);
-}
 .change-grid .change-grid-total {
   inline-size: var(--change-grid-total, 8rem);
 }
@@ -207,21 +217,23 @@
 .change-grid-box[data-later] .change-grid-total {
   box-shadow: inset 1px 0 0 var(--ui-color-line-strong);
 }
-/* Where two releases don't fit between them, RNGD goes with the releases. */
+/* Where two releases don't fit between them, RNGD goes: the count is under the model's name. */
 .change-grid-box[data-narrow] .change-grid-count {
-  position: static;
-  text-align: end;
-  scroll-snap-align: start;
+  display: none;
 }
 /* Where one release doesn't either, Total goes with them too. */
 .change-grid-box[data-total-moves] .change-grid-total {
   position: static;
   box-shadow: none;
 }
+/* Its column is as wide as a release's there, so two full names go on two lines. */
+.change-grid-box[data-total-moves] .change-grid-total .change-grid-sub {
+  white-space: normal;
+}
 .change-grid-box[data-total-moves] thead .change-grid-total {
   scroll-snap-align: start;
 }
-.change-grid-box[data-total-moves] :is(.change-grid-release, .change-grid-count, .change-grid-total) {
+.change-grid-box[data-total-moves] :is(.change-grid-release, .change-grid-total) {
   scroll-margin-inline: var(--change-grid-model) 0;
 }
 
@@ -236,9 +248,6 @@
 .change-grid-fade.change-grid-earlier {
   inset-inline-start: calc(var(--change-grid-model) + var(--change-grid-count));
   background: linear-gradient(to right, var(--ui-chart-surface), transparent);
-}
-.change-grid-box[data-narrow] .change-grid-fade.change-grid-earlier {
-  inset-inline-start: var(--change-grid-model);
 }
 .change-grid-fade.change-grid-later {
   inset-inline-end: var(--change-grid-total);

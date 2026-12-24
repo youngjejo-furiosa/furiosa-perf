@@ -3,6 +3,7 @@
 // longest of the task that is open, as on RNGD vs GPU (summary/setup.ts).
 import type { SiteIndex } from '../../data/types'
 import type { Choice, SelectControl } from '../controls'
+import { byLayout, countLabel } from '../layout'
 import { family } from '../platforms'
 import { runMetricsFor } from '../run-metrics'
 import { shapeChoices, shapeControlLabel } from '../run-method'
@@ -34,8 +35,8 @@ const GENERATION: readonly TaskId[] = ['text', 'image-text']
 export const releaseTasks = (runs: ReturnType<typeof releaseRuns>): TaskId[] => TASKS.map((t) => t.id).filter((t) => GENERATION.includes(t) && runs.some((r) => r.task === t))
 
 /** Every label the index can put in each select, the metric's on the card's bar included; Shape's by task; and every model and
- *  count it can put in the table, for its columns' widths (blocks/change-grid.tsx). */
-export type ReleaseRoom = Readonly<Record<'task' | 'dev' | 'metric', readonly string[]> & { scen: Readonly<Record<string, readonly string[]>>; models: readonly string[]; counts: readonly number[] }>
+ *  count, layouts included, it can put in the table, for its columns' widths (blocks/change-grid.tsx). */
+export type ReleaseRoom = Readonly<Record<'task' | 'dev' | 'metric', readonly string[]> & { scen: Readonly<Record<string, readonly string[]>>; models: readonly string[]; counts: readonly string[] }>
 const rooms = new WeakMap<SiteIndex, ReleaseRoom>()
 export function releaseRoom(index: SiteIndex): ReleaseRoom {
   const had = rooms.get(index)
@@ -45,7 +46,7 @@ export function releaseRoom(index: SiteIndex): ReleaseRoom {
   const counts = [...new Set(runs.map((r) => r.n))].sort((a, b) => a - b)
   const room: ReleaseRoom = {
     models: [...new Set(runs.map((r) => r.model))],
-    counts,
+    counts: [...new Set([...runs].sort((a, b) => a.n - b.n || byLayout(a.layout, b.layout)).map((r) => countLabel(r.n, r.layout)))],
     task: tasks.map(taskName),
     scen: Object.fromEntries(tasks.map((t) => [t, shapeChoices(shapeOptions(runs.filter((r) => r.task === t)), t).map((c) => c.label)])),
     dev: devChoices(counts).map((c) => c.label),

@@ -51,7 +51,10 @@ describe('a value as text (summary.js:105; D100 (10): one space before the count
     [{ v: 12.345, ge: false, n: 1 }, '12.3 ×1'],
     [{ v: null, ge: false, n: 8 }, '— ×8'],
   ] as const)('%j: %s', (x, text) => {
-    expect(valueText(x)).toBe(text)
+    expect(valueText({ ...x, run: run('RNGD', x.n) })).toBe(text)
+  })
+  it('a layout that isn\'t the default after the count', () => {
+    expect(valueText({ v: 1912, ge: true, n: 4, run: { layout: 'tp2-dp2' } })).toBe('≥1,912 ×4 tp2-dp2')
   })
 })
 
@@ -72,6 +75,11 @@ describe('the notes after a name and the comparison line (summary.js:107-108, :1
       { kind: 'older', text: 'vLLM 0.11.0' },
       { kind: 'nearest', text: 'GPU ×8 not measured' },
     ])
+  })
+  it('a layout that isn\'t the default is named after its count, on either side; the count the GPU lacks is a count alone', () => {
+    const at = (r: RunSummary, layout: string) => sideOf({ ...r, layout }, 1)
+    expect(comparisonLine(at(r8, 'tp2-dp4'), at(g2, 'tp2'), 'match', undefined)).toBe('RNGD ×8 tp2-dp4 vs RTX PRO 6000 ×2 tp2 (×8 not measured)')
+    expect(rowNotes(at(r8, 'tp2-dp4'), at(g2, 'tp2'), 'match', undefined, undefined)).toEqual([{ kind: 'nearest', text: 'GPU ×8 not measured' }])
   })
   it('an exact platform: no version note, and no version in the line', () => {
     expect(rowNotes(sideOf(r8, 1), sideOf(g2old, 1), 'match', undefined, undefined)).toEqual([{ kind: 'nearest', text: 'GPU ×8 not measured' }])

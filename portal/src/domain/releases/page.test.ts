@@ -139,6 +139,9 @@ describe('the band under the title and server power on the bar (layout plan, tas
       for (const o of c.metric.options) expect(s.room.metric, l.name).toContain(o.label)
     }
   })
+  it('the table\'s room holds every count the index has with its layout, the default first: "×4" and "×4 tp2-dp2" are two widths', () => {
+    expect(resolve(byName('default')).room.counts).toEqual(['×2', '×4', '×4 tp2-dp2', '×8'])
+  })
   it('server power: what applies in one line, the rack only on the rack metric; no control where the metric doesn\'t divide by it', () => {
     const power = (settings: Record<string, string>) => barPower(resolve(byName('default'), settings), settings)
     const plain = (text: string | undefined) => text?.replace(/\u202f/g, ' ')

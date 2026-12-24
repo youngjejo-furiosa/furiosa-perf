@@ -10,7 +10,7 @@ import { arrowPairs, arrowRows, trackPlace, type Arrows } from './arrows'
 import { oraclePlaces, type OraclePlaces, type OracleRow } from './arrow-oracle.testing'
 import type { ReleaseCell, ReleaseHead, ReleaseRow } from './grid'
 import { releaseGrid } from './grid'
-import { LINKS, loadedFor, SETS, type OldGrid, type ReleasesLink, withoutTopN } from './releases.testing'
+import { LINKS, loadedFor, mixedRows, SETS, type OldGrid, type ReleasesLink, withoutTopN } from './releases.testing'
 import { sourceOf, type Expected } from './source.testing'
 import { readReleases, resolveReleases } from './state'
 
@@ -27,6 +27,8 @@ function rowOf(key: string, values: readonly [string, number][], higher = true):
     key,
     model: key.split('|')[0] as string,
     n: 4,
+    layout: '',
+    count: '×4',
     said: `${key}, RNGD ×4`,
     measured: values.map(([v]) => v),
     cells,
@@ -239,9 +241,12 @@ describe('every reference link ranked by Total: the arrows equal the oracle\'s p
       const { arrows, applied, sort, x } = arrowsOf(link)
       expect([applied, sort]).toEqual(['arrows', 'total'])
       // The scale is over every row the source ranks, whatever Featured leaves out.
-      const o = oraclePlaces(oracleRowsOf(g, x), x.m.higher, 0.02, oracleRowsOf(g, x, [...x.rows.keys()]))
+      const o = oraclePlaces(oracleRowsOf(g, x, arrows.rows.map((r) => r.key)), x.m.higher, 0.02, oracleRowsOf(g, x, [...x.rows.keys()]))
       // The order (Codex #8: by Total, as the old page at the address without `sort`).
-      expect(arrows.rows.map((r) => r.key)).toEqual(g.order.after)
+      // A row of another layout is new, and a row that mixed layouts isn't the old one, so neither has a place in the old order.
+      const mixed = mixedRows(withoutTopN(link))
+      const own = (key: string) => x.rows.get(key)?.count.includes(' ') || mixed.has(key)
+      expect(arrows.rows.map((r) => r.key).filter((k) => !own(k))).toEqual(g.order.after.filter((k) => !mixed.has(k)))
       expect(near(Math.log10(arrows.axis.reach), o.extent), 'reach').toBe(true)
       expect(near(arrows.axis.band.from, o.strip.from) && near(arrows.axis.band.to, o.strip.to), 'strip').toBe(true)
       for (const [i, r] of arrows.rows.entries()) {

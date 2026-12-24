@@ -78,7 +78,7 @@ export function selectPatch(s: ReleasesScenario, key: ReleasesKey, value: string
   return control?.options.some((o) => o.value === value) ? { [key]: value } : undefined
 }
 
-// A row of the list (D130): `pick` and the row's id, `model|n`, every time; an id not among them writes nothing.
+// A row of the list (D130): `pick` and the row's id, its key, every time; an id not among them writes nothing.
 export function pickPatch(body: ReleasePerBatch | undefined, id: string): Patch | undefined {
   return body?.rows.some((t) => t.id === id) ? { pick: id } : undefined
 }
@@ -107,6 +107,8 @@ export interface ReleasesFacts {
   total: number | null
   /** The search and the line under it (model-list.ts); null until the grid is worked out. */
   list: ListFacts | null
+  /** The models at a count that have no row, their layout having changed between releases, whatever is listed. */
+  leftOut: ReleaseGrid['leftOut']
   /** Over the rows listed, and over every row (`all`). */
   counts: readonly { version: string; up: number; down: number; compared: number; tip: string; all: { up: number; down: number; compared: number } }[]
   /** The rows listed: per release the run, the unrounded value, its bound and text, and the step with the release it
@@ -115,6 +117,7 @@ export interface ReleasesFacts {
     key: string
     model: string
     n: number
+    layout: string
     said: string
     cells: readonly {
       version: string
@@ -164,11 +167,13 @@ export function pageFacts(
     order: grid ? { sort: grid.order.sort, column: grid.order.column ?? null, before: grid.ranked.map((r) => r.key), after: grid.rows.map((r) => r.key) } : null,
     total: grid ? grid.ranked.length : null,
     list: grid ? listFacts(s.q, grid.list) : null,
+    leftOut: grid?.leftOut ?? [],
     counts: (grid?.counts ?? []).map(({ version, up, down, compared, tip, all }) => ({ version, up, down, compared, tip, all })),
     rows: (grid?.rows ?? []).map((r) => ({
       key: r.key,
       model: r.model,
       n: r.n,
+      layout: r.layout,
       said: r.said,
       cells: [...r.cells.values()].map((c) => ({
         version: c.version,

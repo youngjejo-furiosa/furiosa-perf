@@ -51,6 +51,9 @@
 //             chart's arrows read the first and last batch and say "no value" for a gap; "Lower is better." in the footer
 //             for TPOT, TTFT and both E2EL; at 1440 every label drawn in full and no per-batch line; at 375 the labels
 //             thinned and the line listing every batch; a chart of one batch
+//   layouts   a run of a layout that isn't the default (the user, 24 Dec): named after its count in the table's values, seen
+//             and said, and in the chart's legend and its keyboard sentence, whole at 1440, 1280 and 375, every track one
+//             length; at a count both have, the default is drawn
 //   still     nothing moves (0 px) whatever is chosen, at 1440×900 and 1280×720; the bar is one row (layout plan, task 4)
 //   empty     with nothing ranked: no search and no switch, their place kept, and a line that is true by the site's index;
 //             a rack too small for a side's server says which side doesn't fit
@@ -68,13 +71,13 @@ import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'opens', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'search', 'names', 'rows', 'perbatch', 'still', 'empty', 'focus', 'typed']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'opens', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'search', 'names', 'rows', 'perbatch', 'layouts', 'still', 'empty', 'focus', 'typed']
 // The ranked table's head row, as the kit draws it at its default size, by window width (measured on kit 0.1.0,
 // 17 Dec; at 375 a head wraps): `rows` holds that the room added to the body rows (K19) never reaches the head.
 const RANKED_HEAD = /** @type {Record<number, number>} */ ({ 1440: 36, 375: 39.69 })
 // The ranked rows' track, in px (feedback round 1 task 11c; the addendum's Codex call #11): at 1440 what the three fixed
-// columns leave of a card as wide as the page (layout plan, task 4); at 375 of the table's 36rem, which scrolls in its box. A bar's length is a share of the track, so the share alone cannot see the track shrink.
-const RANKED_TRACK = /** @type {Record<number, number>} */ ({ 1440: 710.25, 375: 158.73 })
+// columns leave of a card as wide as the page (layout plan, task 4); at 375 of the table's 38rem, which scrolls in its box. Both on this site, whose index has a layout, so the values have room for one. A bar's length is a share of the track, so the share alone cannot see the track shrink.
+const RANKED_TRACK = /** @type {Record<number, number>} */ ({ 1440: 678.25, 375: 149.77 })
 
 // What says the runs are loading, by its own name (the count's line is a status too), and the ranked table (Codex on task 4, C6).
 const LOADING_STATUS = '[data-region="main"] [role="status"][aria-label="Loading the data"]'
@@ -1459,6 +1462,59 @@ await run(async () => {
         verdict(`perbatch one batch at ${w} px: the chart names the batch and its multiple in full under its bars and both series in its legend, no per-batch line (kit 0.1.3)`, ok, { groups: g.map((/** @type {any} */ x) => x.label), line: d.perBatch?.line, labels: d.perBatch?.labels.map((x) => x.text), legend: d.perBatch?.legend })
         await p.close()
       }
+    }
+
+    // ---- layouts ----------------------------------------------------------------------------------------------------
+    if (parts.includes('layouts')) {
+      // s5-null-last: at ×4 its default run has no value, its tp2-dp2 run has one.
+      /** @type {any[]} */
+      const table = []
+      for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]]) {
+        const page = await open('#summary?metric=users&show=all', w, h)
+        table.push({ w, ...(await page.evaluate(() => {
+          const row = [...document.querySelectorAll('.ranked-bars tbody tr')].find((r) => /^s5-null-last/.test(r.querySelector('th')?.textContent ?? ''))
+          const cell = row?.querySelector('.ranked-bars-values-cell')
+          const c = cell?.getBoundingClientRect()
+          const ink = [...(row?.querySelectorAll('.ranked-bars-value') ?? [])].map((v) => { const r = document.createRange(); r.selectNodeContents(v); const b = r.getBoundingClientRect(); return { text: (v.textContent ?? '').replace(/\s+/g, ' '), lines: r.getClientRects().length, whole: !!c && b.left >= c.left - 0.5 && b.right <= c.right + 0.5 } })
+          const tracks = [...document.querySelectorAll('.ranked-bars-track')].map((t) => Math.round(t.getBoundingClientRect().width * 100) / 100)
+          return { ink, said: [...(row?.querySelectorAll('.ranked-bars-values .ranked-bars-said') ?? [])].map((x) => x.textContent ?? ''), tracks: [...new Set(tracks)] }
+        })) })
+        await page.close()
+      }
+      verdict(
+        'layouts in the table a run of another layout has it after its count, whole on one line and said the same, and every track is one length, at 1440, 1280 and 375 (s5-null-last, RNGD ×4 tp2-dp2)',
+        table.every((x) => /^[\d.,≥]+ ×4 tp2-dp2$/.test(x.ink[0]?.text ?? '') && /^[\d.,≥]+ ×4$/.test(x.ink[1]?.text ?? '') && x.ink.every((/** @type {any} */ i) => i.lines === 1 && i.whole) && /^RNGD ×4 tp2-dp2: /.test(x.said[0] ?? '') && x.tracks.length === 1 && x.tracks[0] >= 128),
+        table,
+      )
+      /** @type {any[]} */
+      const charts = []
+      for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]]) {
+        const page = await open('#summary?metric=tps&show=all&pick=s5-null-last', w, h)
+        const d = await page.evaluate(drawnSummary)
+        charts.push({
+          w, legend: d.perBatch?.legend ?? [], reading: (await readBatches(page))[0]?.said ?? '',
+          wide: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        })
+        await page.close()
+      }
+      verdict(
+        'layouts in the chart\'s legend and its keyboard sentence the layout follows the count, whole, at 1440, 1280 and 375',
+        charts.every((x) => /^RNGD ×4 tp2-dp2, furiosa-llm ?2026/.test(x.legend[0] ?? '') && /RNGD ×4 tp2-dp2, furiosa-llm /.test(x.reading) && x.wide <= 0),
+        charts,
+      )
+      // explorer-best-layout has ×4, ×4 tp2-dp2 (faster) and ×8: the default at a count asked, and its own best count.
+      /** @type {any[]} */
+      const plain = []
+      for (const hash of ['#summary?metric=tps&show=all&dev=4&pick=explorer-best-layout', '#summary?metric=tps&show=all&dev=best&pick=explorer-best-layout']) {
+        const page = await open(hash)
+        plain.push({ hash, legend: (await page.evaluate(drawnSummary)).perBatch?.legend ?? [] })
+        await page.close()
+      }
+      verdict(
+        'layouts where the default layout has a value it is the one drawn, and it alone picks the count of "Best per side", though a faster layout is at another (explorer-best-layout)',
+        /^RNGD ×4, /.test(plain[0]?.legend[0] ?? '') && /^RNGD ×8, /.test(plain[1]?.legend[0] ?? ''),
+        plain,
+      )
     }
 
     // ---- still (layout plan, task 4) ------------------------------------------------------------------------------

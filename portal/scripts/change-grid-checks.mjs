@@ -10,7 +10,13 @@
 //             option and shape, a search with no result and a chart between
 //   place     where the reader scrolled to is kept over a metric change and while the table is away; at the right end it stays there
 //   ways      ‹ and › step one release, for the pointer only; the box takes the arrow keys; focus put on a row's name moves none
-//   counts    each count is reached by Tab, whole between the fixed columns, and opens its tooltip in the window; Escape closes it
+//   counts    each count is reached by Tab, whole between the fixed columns, and opens its tooltip in the window; Escape closes it;
+//             the one with the focus is still in view after the page's width changes
+//   once      the card count is seen once and heard once in every row, at 1440, 1000, 375, 360 and 320: in its column, or
+//             under the model's name where that has no room; at 375 it tells two rows of one model apart at both ends
+//   large     with the browser's text at 18 and 20 px in a window of 321, no column is wider than its opening
+//   left      a model whose layout changed between releases (the index rewritten) has no row, and the caption's last line says
+//             so; nothing above it moves
 //   whole     on phones of 375, 360, 345 and 320, at every place the table rests: each change with its triangle, value, count
 //             and head whole between the fixed columns, the ‹ › over none of them, every release and Total reached; also
 //             with the site's releases over two calendar years, whose names are written in full
@@ -87,6 +93,7 @@ const readRest = () => {
       words.selectNodeContents(text)
       // A triangle is a drawn shape, its character out of sight.
       const r = (text.parentElement?.closest('.change-mark-glyph') ?? words).getBoundingClientRect()
+      if (!r.width) continue
       at.left = Math.min(at.left, r.left)
       at.right = Math.max(at.right, r.right)
       at.top = Math.min(at.top, r.top)
@@ -100,14 +107,14 @@ const readRest = () => {
   const b = box.getBoundingClientRect()
   const left = Math.max(...[...box.querySelectorAll('thead .change-grid-model, thead .change-grid-count')].filter(stays).map((e) => e.getBoundingClientRect().right))
   const right = total && stays(total) ? total.getBoundingClientRect().left : b.left + box.clientWidth
-  const seen = [...box.querySelectorAll('thead [data-release], thead [data-column="count"], thead [data-column="total"]')].filter((h) => {
+  const seen = [...box.querySelectorAll('thead [data-release], thead [data-column="total"]')].filter((h) => {
     const r = h.getBoundingClientRect()
     return r.right > left + 1 && r.left < right - 1
   }).map((h) => h.getAttribute('data-release') ?? h.getAttribute('data-column') ?? '')
   /** @type {string[]} */
   const cut = []
   const steps = [...wrap.querySelectorAll('.change-grid-step')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)
-  for (const e of box.querySelectorAll('.change-mark, .change-grid-value, .change-grid-first, .change-grid-counts, .change-grid-sub, .change-grid-version, thead .change-grid-label, td.change-grid-count')) {
+  for (const e of box.querySelectorAll('.change-mark, .change-grid-value, .change-grid-first, .change-grid-counts, .change-grid-sub, .change-grid-version, thead .change-grid-label, .change-grid-under')) {
     const cell = e.closest('th, td')
     const r = ink(e)
     if (!cell || r.right < r.left) continue
@@ -120,11 +127,13 @@ const readRest = () => {
   }
   for (const e of box.querySelectorAll('tbody tr[data-row] .change-grid-model')) {
     const c = e.getBoundingClientRect()
-    const name = e.querySelector('[aria-hidden]')
-    if (name && ink(name).right > c.right + 0.5) cut.push(`${name.textContent} past its cell`)
+    for (const x of e.querySelectorAll(':scope > [aria-hidden]')) if (ink(x).right > c.right + 0.5) cut.push(`${x.textContent} past its cell`)
   }
-  const heads = [...box.querySelectorAll('thead [data-release], thead [data-column="count"]')].filter((h) => !stays(h))
-  return { client: box.clientWidth, left: box.scrollLeft, max: box.scrollWidth - box.clientWidth, model: box.querySelector('thead .change-grid-model')?.getBoundingClientRect().width ?? 0, opening: Math.round(right - left), totalStays: stays(total), stops: heads.map((h) => h.getBoundingClientRect().left - left + box.scrollLeft), seen, cut: [...new Set(cut)] }
+  const heads = [...box.querySelectorAll('thead [data-release]')]
+  // Total whole in the box, where it stays and where it scrolls.
+  const t = total?.getBoundingClientRect()
+  const totalWhole = !!t && t.width > 0 && t.left >= left - 1 && t.right <= b.left + box.clientWidth + 1
+  return { client: box.clientWidth, edges: [left, right], left: box.scrollLeft, max: box.scrollWidth - box.clientWidth, model: box.querySelector('thead .change-grid-model')?.getBoundingClientRect().width ?? 0, opening: Math.round(right - left), totalStays: stays(total), totalWhole, stops: heads.map((h) => h.getBoundingClientRect().left - left + box.scrollLeft), seen, cut: [...new Set(cut)] }
 }
 
 /** @param {{ browser: import('playwright-core').Browser, base: string, set: string, ready: () => boolean, verdict: Verdict, errors: string[] }} o */
@@ -158,6 +167,10 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
     await page.waitForTimeout(150)
   }
   const near = (/** @type {number | undefined} */ a, /** @type {number | undefined} */ b, by = 0.01) => a !== undefined && b !== undefined && Math.abs(a - b) <= by
+  const wide = async (/** @type {Page} */ page, /** @type {number} */ width) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.waitForTimeout(250)
+  }
   // Widths where releases are hidden: six at 1000 and 375, four at 375 (every one of four fits from the least desktop width).
   const HIDDEN = set === 'six' ? [1000, 375] : [375]
 
@@ -177,7 +190,7 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
         m.remove()
         return Math.round(y * 10) / 10
       }
-      const heads = [...document.querySelectorAll('.change-grid thead th')].map((h) => foot(h.querySelector('.change-grid-version') ?? h))
+      const heads = [...document.querySelectorAll('.change-grid thead th')].filter((h) => h.getBoundingClientRect().width > 0).map((h) => foot(h.querySelector('.change-grid-version') ?? h))
       const subs = [...document.querySelectorAll('.change-grid thead .change-grid-sub')].map(foot)
       const flags = document.querySelector('[data-flags]')?.getBoundingClientRect()
       const order = document.querySelector('.model-search-order')?.getBoundingClientRect()
@@ -279,7 +292,7 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
     const end = []
     for (const q of away) { await to(page, q); end.push(await at()) }
     const start = await read(page)
-    const aim = start?.narrow ? 2 * start.release : 0
+    const aim = start?.narrow ? start.release : 0
     await scrollTo(page, aim)
     const put = await at()
     const kept = []
@@ -371,6 +384,160 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
     counts.some((x) => !x.ok) ? counts.filter((x) => !x.ok) : counts.map((x) => ({ width: x.width, query: x.query, tips: x.tips.length, first: x.tips[0] })),
   )
 
+  // The focused count after the page's width changes: at 360 and 345, a narrower page makes Total scroll with the releases.
+  const WIDTHS = [[360, 320], [375, 320], [430, 320], [375, 345], [320, 360], ...(set === 'six' ? [[1000, 375]] : [])]
+  const held = await Promise.all(WIDTHS.flatMap(([from = 0, then = 0]) => [0, -1].map(async (which) => {
+    const page = await open('?show=all', from)
+    await page.locator('.change-grid .change-grid-counts').nth(which).focus()
+    const at = async () => {
+      await page.waitForTimeout(350)
+      const rest = await page.evaluate(readRest)
+      const count = await page.evaluate(() => document.activeElement?.closest('[data-counts]')?.getBoundingClientRect().toJSON() ?? null)
+      return rest && count ? { from: Math.round(count.left), to: Math.round(count.right), in: [Math.round(rest.edges[0] ?? 0), Math.round(rest.edges[1] ?? 0)], whole: count.left >= (rest.edges[0] ?? 0) - 1 && count.right <= (rest.edges[1] ?? 0) + 1 } : null
+    }
+    const a = await at()
+    await wide(page, then)
+    const b = await at()
+    await wide(page, from)
+    const c = await at()
+    await page.close()
+    return { from, to: then, count: which ? 'newest' : 'first', off: [a, b, c].map((x, i) => (x?.whole ? '' : `${['at first', 'after', 'back'][i]}: ${JSON.stringify(x)}`)).filter(Boolean) }
+  })))
+  verdict(
+    `table the count that has the focus is still whole in view after the page's width changes, there and back (${WIDTHS.map((x) => x.join(' to ')).join(', ')}; the first count and the newest release's)`,
+    held.every((x) => x.off.length === 0),
+    held,
+  )
+
+  // ---- once
+  // The counts drawn in a row, and its count in the blob.
+  const drawnCounts = (/** @type {Page} */ page) => page.evaluate(() => {
+    const blob = JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}')
+    return [...document.querySelectorAll('.change-grid tbody tr[data-row]')].map((tr) => {
+      const walk = document.createTreeWalker(tr, NodeFilter.SHOW_TEXT)
+      /** @type {string[]} */
+      const seen = []
+      while (walk.nextNode()) {
+        const e = walk.currentNode.parentElement
+        if (!e || e.closest('.hidden-text, [role="tooltip"]') || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !e.getBoundingClientRect().width) continue
+        const under = e.closest('.change-grid-under, .change-grid-count')
+        if (under && /×\d/.test(walk.currentNode.textContent ?? '')) {
+          const r = under.getBoundingClientRect()
+          const whole = [r.left + 1, r.left + 12].every((x) => { const hit = document.elementFromPoint(x, r.top + r.height / 2); return !!hit && (tr.firstElementChild?.contains(hit) || under.contains(hit)) })
+          seen.push(`${(under.textContent ?? '').replace(/\s+/g, ' ').trim()}${whole || r.bottom > innerHeight ? '' : ' (covered)'}${under.matches('.change-grid-under') ? ' under the name' : ''}`)
+        }
+      }
+      const key = tr.getAttribute('data-row')
+      const row = blob.rows.find((/** @type {any} */ r) => r.key === key)
+      return { key, seen, want: `×${row.n}${row.layout ? ` ${row.layout}` : ''}` }
+    })
+  })
+  const once = await Promise.all([1440, 1000, 375, 360, 320].map(async (width) => {
+    const page = await open(set === 'main' ? '?show=all&slo=10' : '?show=all', width)
+    const rows = await drawnCounts(page)
+    const narrow = (await read(page))?.narrow ?? false
+    // What a screen reader is given: each row's header and cells, and the heads.
+    const spoken = await page.locator('.change-grid').ariaSnapshot()
+    const heads = [...spoken.matchAll(/- columnheader "([^"]*)"/g)].map((m) => m[1] ?? '')
+    // After the heads' row and the counts' row.
+    const said = spoken.split(/\n\s*- row /).slice(1).filter((r) => /rowheader "[^"]*, RNGD ×/.test(r)).map((r) => [...r.matchAll(/- (?:rowheader|cell) "([^"]*)"/g)].flatMap((m) => (m[1] ?? '').match(/×\d+(?: tp\S+)?/g) ?? []))
+    await page.close()
+    const off = rows.filter((r, i) => r.seen.length !== 1 || r.seen[0] !== `${r.want}${narrow ? ' under the name' : ''}` || said[i]?.length !== 1 || said[i]?.[0]?.replace(/,$/, '') !== r.want).map((r) => ({ ...r, said: said[rows.indexOf(r)] }))
+    return { width, narrow, rows: rows.length, layouts: rows.filter((r) => / /.test(r.want)).length, heads: heads.filter((h) => h === 'RNGD').length, saidRows: said.length, off: off.slice(0, 3) }
+  }))
+  verdict(
+    'table the card count is seen once and heard once in every row at 1440, 1000, 375, 360 and 320: in its own column where that stays, with a layout that isn\'t the default after it, and small under the model\'s name where it has no room; the column is not said',
+    once.every((x) => x.off.length === 0 && x.heads === 0 && x.rows > 5 && x.saidRows === x.rows) && once.some((x) => x.narrow) && once.some((x) => !x.narrow) && (set !== 'main' || once.every((x) => x.layouts > 0)),
+    once,
+  )
+  /** @type {any[]} */
+  const apart = []
+  for (const width of [375, 320]) {
+    const page = await open(set === 'main' ? '?show=all&slo=10&q=s3-releases-layout' : '?show=all&q=two-counts', width)
+    for (const x of [0, 1e5]) {
+      await scrollTo(page, x)
+      apart.push({ width, left: (await read(page))?.left, rows: (await drawnCounts(page)).map((r) => [r.key, ...r.seen]) })
+    }
+    await page.close()
+  }
+  verdict(
+    `table on a phone two rows of one model are told apart by the count under the name, with the releases scrolled to either end (${set === 'main' ? 's3-releases-layout, ×4 and ×4 tp2-dp2' : 's6-two-counts, ×4 and ×8'})`,
+    apart.every((x) => x.rows.length === 2 && x.rows[0][1] !== x.rows[1][1] && x.rows.every((/** @type {string[]} */ r) => r.length === 2 && / under the name$/.test(r[1] ?? '') && !/covered/.test(r[1] ?? ''))) && apart.some((x) => x.left === 0) && apart.some((x) => x.left > 50),
+    apart,
+  )
+
+  // ---- large
+  const large = await Promise.all([18, 20].map(async (px) => {
+    const page = await open('?show=all', 321)
+    await page.addStyleTag({ content: `html { font-size: ${px}px !important }` })
+    await page.waitForTimeout(400)
+    const off = []
+    const first = await page.evaluate(readRest)
+    const widths = await read(page)
+    for (const x of first ? [...first.stops.filter((s) => s < first.max - 1), first.max] : []) {
+      await scrollTo(page, x)
+      const now = await page.evaluate(readRest)
+      if (!now || now.cut.length) off.push(`at ${Math.round(x)}: ${now?.cut.slice(0, 3).join('; ')}`)
+    }
+    await page.close()
+    return { px, opening: first?.opening, model: first?.model, release: widths?.release, total: widths?.heads.at(-1)?.w, off }
+  }))
+  verdict(
+    'table with the browser\'s text at 18 and 20 px in a window of 321, no column is wider than what Model leaves, and every figure, range and head is whole',
+    large.every((x) => x.release !== undefined && x.opening !== undefined && x.release <= x.opening && (x.total ?? Infinity) <= x.opening && x.off.length === 0),
+    large,
+  )
+
+  // ---- left
+  // The site with one model's newest run made on another layout: it had a result on two releases, so it has no row now.
+  /** @type {any[]} */
+  const left = []
+  for (const [width, height] of [[1440, 900], [1280, 720], [375, 812]]) for (const query of ['?show=all', '?show=all&view=arrows', '?show=all&metric=tps']) {
+    const look = (/** @type {Page} */ page) => page.evaluate(() => {
+      const box = (/** @type {string} */ s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width].map((v) => Math.round(v * 100) / 100) : null }
+      const f = JSON.parse(document.querySelector('[data-facts]')?.getAttribute('data-facts') ?? '{}')
+      const chart = document.querySelector('.releases-chart svg')?.getBoundingClientRect()
+      return {
+        rows: f.rows.map((/** @type {any} */ r) => ({ key: r.key, runs: r.cells.map((/** @type {any} */ c) => c.run) })),
+        lines: [...document.querySelectorAll('[data-releases-caption] > *')].map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()),
+        above: ['.model-search', '.change-grid thead', '.arrow-rows thead', '.model-picker', '.releases-chart'].map(box),
+        chart: chart ? [chart.width, chart.height].map(Math.round) : null,
+        // The caption's last line: seen, and not past the card.
+        last: (() => { const e = [...document.querySelectorAll('[data-releases-caption] > *')].at(-1)?.getBoundingClientRect(); const c = document.querySelector('.releases-result')?.getBoundingClientRect(); return e && c ? e.height > 0 && e.right <= c.right + 1 && e.bottom <= c.bottom + 1 : false })(),
+        page: document.documentElement.scrollHeight - innerHeight,
+      }
+    })
+    const page = await open(query, width, height)
+    let before = await look(page)
+    const model = before.rows.find((/** @type {any} */ r) => r.runs.length === 2 && !before.rows.some((/** @type {any} */ x) => x !== r && x.key.startsWith(r.key)))
+    // The chart is of a model that stays: the first in the list may be the one that goes.
+    const stays = before.rows.findLast((/** @type {any} */ r) => r.key !== model?.key)?.key ?? ''
+    const at = /metric=tps/.test(query) ? `${query}&pick=${encodeURIComponent(stays)}` : query
+    if (at !== query) {
+      await to(page, at)
+      before = await look(page)
+    }
+    await page.close()
+    const changed = await browser.newPage({ viewport: { width: width ?? 0, height: height ?? 0 } })
+    changed.on('pageerror', (e) => errors.push(e.message))
+    await changed.route('**/*.json*', async (route) => {
+      const answer = await route.fetch()
+      const body = await answer.json()
+      if (Array.isArray(body.runs)) for (const r of body.runs) if (r.id === model?.runs[1]) r.layout = 'tp2-dp2'
+      await route.fulfill({ response: answer, body: JSON.stringify(body) })
+    })
+    await changed.goto(`${base}#releases${at}`)
+    await settle(changed)
+    const after = await look(changed)
+    await changed.close()
+    left.push({ width, query, model: model?.key, gone: !!model && !after.rows.some((/** @type {any} */ r) => r.key.startsWith(`${model.key}`)), more: after.rows.length - before.rows.length, line: after.lines.at(-1), lines: [before.lines.length, after.lines.length], last: after.last, moved: before.above.map((x, i) => [x, after.above[i]]).filter(([x, y]) => !(x ?? []).every((v, k) => near(v, y?.[k], 0.05)) || !x !== !y), chart: [before.chart, after.chart], page: [before.page, after.page] })
+  }
+  verdict(
+    'table a model whose layout changed between its two releases has no row, and the last line of the caption says so, on the table, the arrows and the chart; the search row, the heads, the list and the chart keep their places and sizes, at 1440, 1280 and 375',
+    left.every((x) => x.gone && x.more === -1 && /^1 model isn't listed (at ×\d+ )?because its layout changed between releases\.$/.test(x.line ?? '') && x.lines[1] === x.lines[0] + 1 && x.last && x.moved.length === 0 && JSON.stringify(x.chart[0]) === JSON.stringify(x.chart[1])),
+    left,
+  )
+
   // ---- whole
   const whole = await Promise.all([375, 360, 345, 320].flatMap((width) => [false, true].map(async (years) => {
     const page = await open('?show=all', width, 900, years)
@@ -385,19 +552,20 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
         const now = await page.evaluate(readRest)
         if (!now) { off.push('no table'); break }
         tops++
-        for (const n of now.seen) met.add(n)
+        for (const n of now.seen) if (n !== 'total') met.add(n)
+        if (now.totalWhole) met.add('total')
         if (!near(now.left, x, 1)) off.push(`put at ${x}, rests at ${now.left}`)
         if (now.cut.length) off.push(`at ${now.left} of ${now.max}, ${now.seen.join(' ')}: ${now.cut.slice(0, 4).join('; ')}${now.cut.length > 4 ? ` and ${now.cut.length - 4} more` : ''}`)
       }
     } else off.push('no table')
     const heads = await page.evaluate(() => [...document.querySelectorAll('.change-grid thead [data-release]')].map((h) => h.getAttribute('data-release') ?? ''))
     if (years && !heads.some((h) => h.startsWith('2027.'))) off.push('no release of a second year')
-    for (const h of heads) if (!met.has(h)) off.push(`${h} never in view`)
+    for (const h of [...heads, 'total']) if (!met.has(h)) off.push(`${h} never in view`)
     await page.close()
     return { width, years, client: first?.client, model: first?.model, opening: first?.opening, totalStays: first?.totalStays, places: tops, off: off.slice(0, 4) }
   })))
   verdict(
-    'table on a phone (375, 360, 345 and 320) each change with its triangle, its value, its count and its head is whole at every place the table rests, with every model\'s name listed and also with the releases over two calendar years, named in full; every release is reached, and neither ‹ nor › is over a head\'s words',
+    'table on a phone (375, 360, 345 and 320) each change with its triangle, its value, its count and its head is whole at every place the table rests, with every model\'s name listed and also with the releases over two calendar years, named in full; every release and Total are reached, and neither ‹ nor › is over a head\'s words',
     whole.every((x) => x.off.length === 0 && x.places > 2),
     whole,
   )
@@ -409,10 +577,6 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
     const rest = await page.evaluate(readRest)
     if (!now || !rest) return null
     return { left: now.left, end: now.left >= now.max - 1, on: rest.seen[0] ?? '', seen: rest.seen, cut: now.cut }
-  }
-  const wide = async (/** @type {Page} */ page, /** @type {number} */ width) => {
-    await page.setViewportSize({ width, height: 900 })
-    await page.waitForTimeout(250)
   }
   const PAIRS = set === 'six' ? [[375, 480], [480, 375], [1000, 375], [375, 1000], [375, 320], [320, 480]] : [[375, 480], [480, 375], [375, 320], [320, 480]]
   const resized = await Promise.all(PAIRS.map(async ([from = 0, then = 0]) => {
@@ -437,9 +601,7 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
       walked.push(`${a?.end ? 'end' : a?.on}: ${b?.seen.join(' ')}${b?.end ? ' (end)' : ''}`)
       if (!a || !b || !c) { off.push(`${x}: no table`); continue }
       if (b.cut.length || c.cut.length) off.push(`${a.on}: cut ${[...b.cut, ...c.cut].join(' ')}`)
-      // RNGD's own place, before the first release, is the left end where RNGD stays.
-      const there = b.seen.includes(a.on) || (a.on === 'count' && b.left === 0)
-      if (a.end ? !b.end || !c.end : !there || c.on !== a.on || c.end) off.push(`${a.end ? 'the right end' : a.on} at ${from}: ${b.seen.join(' ')} at ${then}, then ${c.on}`)
+      if (a.end ? !b.end || !c.end : !b.seen.includes(a.on) || c.on !== a.on || c.end) off.push(`${a.end ? 'the right end' : a.on} at ${from}: ${b.seen.join(' ')} at ${then}, then ${c.on}`)
     }
     await page.close()
     return { from, to: then, walked, off: off.slice(0, 4) }
@@ -456,7 +618,7 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
     await to(page, '?show=all')
     const lost = all.filter((v) => !left.includes(v)).at(-1) ?? ''
     const later = all.slice(all.indexOf(lost)).find((v) => left.includes(v)) ?? ''
-    await scrollTo(page, (await page.evaluate(readRest))?.stops[all.indexOf(lost) + 1] ?? NaN)
+    await scrollTo(page, (await page.evaluate(readRest))?.stops[all.indexOf(lost)] ?? NaN)
     const was = await on(page)
     await to(page, other)
     const there = await on(page)
@@ -465,7 +627,7 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
     // One both shapes have, at another place in each.
     await to(page, other)
     await scrollTo(page, 0)
-    await scrollTo(page, (await page.evaluate(readRest))?.stops[left.indexOf(later) + 1] ?? NaN)
+    await scrollTo(page, (await page.evaluate(readRest))?.stops[left.indexOf(later)] ?? NaN)
     const both = (await on(page))?.on
     await to(page, '?show=all')
     gone = { all, left, lost, later, was: was?.on, there: there?.on, back: back?.on, both, bothThere: (await on(page))?.on }

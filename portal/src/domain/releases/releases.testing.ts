@@ -279,6 +279,14 @@ export function withoutTopN(link: ReleasesLink): ReleasesLink {
   return found
 }
 
+/** The old page's rows that hold a run of a layout other than the default: it kept one row a model and count and filled each
+ *  release with the last run in the index, whatever its layout. The portal's row is one layout (the user, 24 Dec), so such a
+ *  row is not compared with the old page; source.test.ts holds it to the source data. */
+export function mixedRows(link: ReleasesLink): ReadonlySet<string> {
+  const layout = new Map(SETS[link.set].index.runs.map((r) => [r.id, r.layout]))
+  return new Set((link.facts.grid?.ranked ?? []).filter((r) => r.cells.some((c) => layout.get(c.run))).map((r) => r.key))
+}
+
 /** The run files a link's page loads (its scenario's toLoad), from the link's set. */
 export function loadedFor(set: SetName, toLoad: readonly string[]): ReadonlyMap<string, LoadedRun> {
   return new Map(toLoad.map((id) => [id, SETS[set].file(id)]))

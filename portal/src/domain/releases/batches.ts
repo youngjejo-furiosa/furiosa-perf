@@ -11,11 +11,11 @@ import { comparisonMultipleText } from '../multiple'
 import type { ReleaseGrid, ReleaseHead, ReleaseRow } from './grid'
 import type { ReleasesScenario } from './state'
 
-/** A row of the list beside the chart (blocks/model-picker.tsx), a model at a count: its id `model|n` is the `pick` value. */
+/** A row of the list beside the chart (blocks/model-picker.tsx), a model at a count and layout: its id, the row's key, is the `pick` value. */
 export interface ReleaseListRow {
   id: string
   model: string
-  /** "×4". */
+  /** "×4", "×4 tp2-dp2". */
   count: string
   /** Total, as the table writes it, muted inside the ±2% band and in the text colour past it either way (D142). */
   figure: { shown: string; dimmed: boolean }
@@ -29,7 +29,7 @@ const nameOf = (heads: readonly ReleaseHead[]) => (v: string) => heads.find((h) 
 
 // What the picked row compares: "RNGD ×4, releases 2.0, 3.0, 4.0" (releases.js:124), the releases
 // named as the heads name them.
-const releasesLine = (row: ReleaseRow, heads: readonly ReleaseHead[]) => `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(nameOf(heads)).join(', ')}`
+const releasesLine = (row: ReleaseRow, heads: readonly ReleaseHead[]) => `RNGD ${row.count}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(nameOf(heads)).join(', ')}`
 
 // The rows shown, in their order, and the one picked: the address's `pick` when it is one of them, else the first
 // (common.js:453).
@@ -37,7 +37,7 @@ export function releaseList(rows: readonly ReleaseRow[], asked: string | undefin
   const items = rows.map((r) => ({
     id: r.key,
     model: r.model,
-    count: `×${r.n}`,
+    count: r.count,
     figure: { shown: r.total.text, dimmed: r.total.change === 'inside' },
     said: `${r.said}: ${r.total.text}`,
     total: r.total.k,
@@ -115,7 +115,7 @@ export function releaseBatches(s: ReleasesScenario, row: ReleaseRow, loaded: Rea
     series: drawn.map((d, i) => ({
       id: d.version,
       // The newest names the device count for them all: the list beside the chart is the only other place that says which.
-      name: i === 0 ? `RNGD ×${row.n}, ${d.version}` : d.version,
+      name: i === 0 ? `RNGD ${row.count}, ${d.version}` : d.version,
       shortName: name(d.version),
       ...(i === 0 ? { brand: true } : {}),
       points: groups.map((g) => [g.label, g.values[i] ?? null] as const),

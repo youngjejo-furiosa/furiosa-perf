@@ -23,7 +23,7 @@ import { kwText, powerCard, powerControl, powerFigures, type PowerCard, type Pow
 import type { Patch, RawSettings } from '../../settings/types'
 import type { LoadedRun } from '../../data/types'
 import { batchBars, modelTiles, type BatchBars, type BatchGroup, type ModelTile } from './batches'
-import type { Ranking, RankedRow } from './rank'
+import { sideCount, type Ranking, type RankedRow, type Side } from './rank'
 import { pairSentence } from './sending'
 import { gpuPatch, setupGroups, type SetupGroup, type SetupKey } from './setup'
 import type { SummaryScenario } from './state'
@@ -119,8 +119,8 @@ export interface RankedBarRow {
 
 const MARK_SAID: Readonly<Record<string, string>> = { '≥': 'at least ', '≤': 'at most ' }
 
-function valueSaid(name: string, x: { n: number; v: number | null; ge: boolean }): string {
-  return `${name} ×${x.n}: ${x.v === null ? 'no value' : `${x.ge ? 'at least ' : ''}${formatNumber(x.v)}`}`
+function valueSaid(name: string, x: Side): string {
+  return `${name} ${sideCount(x)}: ${x.v === null ? 'no value' : `${x.ge ? 'at least ' : ''}${formatNumber(x.v)}`}`
 }
 
 // The rows of the ranked bars, from the rows listed; `gpuName` is the compared hardware's shared name.

@@ -6,7 +6,7 @@
 // differences allowed are D100's, each named by its reason.
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../../data/types'
-import { asksPoolingBest, compareRankFacts, newRankFacts, poolingBestApplied, REASONS, type RankDifference } from './rank-facts.testing'
+import { asksPoolingBest, compareRankFacts, layoutsNamed, newRankFacts, poolingBestApplied, REASONS, withoutMixedCount, type RankDifference, type RankFacts } from './rank-facts.testing'
 import { RANK_LINKS } from './rank-sample.testing'
 import { HARDWARE, INDEX, sampleFile } from './summary.testing'
 
@@ -47,20 +47,41 @@ const TOP_N: Readonly<Record<string, string>> = {
   'show=010, a number written with a zero': 'default',
   'show=10 on tps': 'pick a model Show hides (the first tile)',
 }
-const oldOf = (link: (typeof RANK_LINKS)[number]) => (RANK_LINKS.find((l) => l.name === (TOP_N[link.name] ?? link.name)) as typeof link).old
+const oldAt = (link: (typeof RANK_LINKS)[number]) => (RANK_LINKS.find((l) => l.name === (TOP_N[link.name] ?? link.name)) as typeof link).old
+// The old pages mix layouts (rank-facts.testing.ts): at these links Best per side took this model's ×4 for the sake of
+// tp2-dp2, and drew the default run at it.
+const MIXED = 'explorer-best-layout'
+const MIXED_LINKS = ['dev=best on tpot', 'dev=best on tps', 'dev=best show=all']
+const layoutsApart = (name: string, old: RankFacts, now: RankFacts) => layoutsNamed(MIXED_LINKS.includes(name) ? withoutMixedCount(old, now, MIXED) : old, HARDWARE, runOf)
 
 describe('every reference link: the order, Show, the bars, notes, tiles and pick equal the old page\'s, but for D100\'s differences', () => {
   for (const link of RANK_LINKS) {
     it(link.name, () => {
       const now = newRankFacts(INDEX, link.featured, link.settings, sampleFile)
       const poolingBest = asksPoolingBest(link.settings, now) && poolingBestApplied(link.old)
-      const against = poolingBest ? pairOf(link.name)?.old : oldOf(link)
+      const against = poolingBest ? pairOf(link.name)?.old : oldAt(link)
       expect(against, `the old facts to compare ${link.name} with`).toBeDefined()
-      const { facts, found } = compareRankFacts(against as typeof link.old, now, HARDWARE, runOf)
+      const { facts, found } = compareRankFacts(layoutsApart(link.name, against as RankFacts, now), now, HARDWARE, runOf)
       expect(facts.filter((f) => !held(f.fact)).length).toBeGreaterThan(0)
       expect(unexpected(found)).toEqual([])
     })
   }
+})
+
+describe('the old pages mix layouts: what differs for that reason, and nothing else', () => {
+  const sides = (x: RankFacts) => new Map(x.ranked.map((r) => [r.model, [r.rngd.run, r.gpu.run].join()]))
+  it('at Best per side one model, whose count a layout chose and whose default run was drawn: no other link compares other runs', () => {
+    const moved = RANK_LINKS.filter((l) => !(asksPoolingBest(l.settings, newRankFacts(INDEX, l.featured, l.settings, sampleFile)) && poolingBestApplied(l.old))).flatMap((l) => {
+      const now = sides(newRankFacts(INDEX, l.featured, l.settings, sampleFile))
+      return [...sides(oldAt(l))].filter(([m, ids]) => now.get(m) !== ids).map(([m, ids]) => ({ link: l.name, m, old: runOf(ids.split(',')[0] as string), now: runOf(now.get(m)?.split(',')[0] as string) }))
+    })
+    expect(moved.map((x) => x.link).sort()).toEqual(MIXED_LINKS)
+    expect(new Set(moved.map((x) => `${x.m}: ×${x.old.n}${x.old.layout} to ×${x.now.n}${x.now.layout}`))).toEqual(new Set(['explorer-best-layout: ×4 to ×8']))
+  })
+  it('a layout is named only where no default run has a value: s5-null-last, and s3-releases-layout at 2026.2.0, which measured only tp2-dp2', () => {
+    const named = new Set(RANK_LINKS.flatMap((l) => newRankFacts(INDEX, l.featured, l.settings, sampleFile).rows.filter((r) => /tp2-dp2/.test(JSON.stringify([r.values, r.tile]))).map((r) => r.model)))
+    expect([...named].sort()).toEqual(['s3-releases-layout', 's5-null-last'])
+  })
 })
 
 describe('Top N links (layout plan, task 3)', () => {
@@ -86,7 +107,11 @@ describe('A18: the scale over every model ranked is required, not only allowed',
 // "precision"), which require the one space and the dash outright.
 
 describe('the comparison covers the gate\'s cases', () => {
-  const all = RANK_LINKS.map((l) => ({ link: l, ...compareRankFacts(oldOf(l), newRankFacts(INDEX, l.featured, l.settings, sampleFile), HARDWARE, runOf) }))
+  const compareApart = (l: (typeof RANK_LINKS)[number]) => {
+    const now = newRankFacts(INDEX, l.featured, l.settings, sampleFile)
+    return compareRankFacts(layoutsApart(l.name, oldAt(l), now), now, HARDWARE, runOf)
+  }
+  const all = RANK_LINKS.map((l) => ({ link: l, ...compareApart(l) }))
   it('compares a fixed number of facts (a skipped link or fact changes it)', () => {
     // 17084 before the source-data checks took the facts they hold (HELD). 9073 before layout plan task 3, which took away
     // the step button (one fact on each of the 123 links with results) and the 57 rows the five Top N links drew beyond

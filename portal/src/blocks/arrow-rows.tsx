@@ -99,7 +99,7 @@ export function ArrowRows({ grid, arrows, label, scrollLabel }: ArrowRowsProps):
           {pairs.map(({ row, arrow }) => (
             <TableRow key={row.key} data-row={row.key}>
               <RowHead row={row} />
-              <CountCell n={row.n} />
+              <CountCell count={row.count} />
               <TableCell className="arrow-rows-track-cell">
                 {/* The kit Tooltip shows the row's releases on hover; the track and the Tooltip are hidden from assistive
                     technology, which reads the same words in the hidden text after them. */}

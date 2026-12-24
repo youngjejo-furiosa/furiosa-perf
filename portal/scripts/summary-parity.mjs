@@ -624,7 +624,7 @@ export const NOT_COMPARED = [
   ['the values in a column of their own', 'Task 7: the two values sit in a column at the bars\' right, so every track has one length; the prototype had them in the bars\' cell. Values and bar lengths are compared, not the column.'],
   ['D100 (8) no accent on a changed server power', 'The old page coloured a changed figure in the fold; the new card does not (D99). The figures, the card being open, and the old closed line\'s figures in its fields are compared; colours in the column are not read.'],
   ['no RNGD result: the panel stays', 'Task 6: with no RNGD platform at the shape the old page drew no panel; the new one keeps its bar (Metric) and title. Only the line "No RNGD results for this task." is compared.'],
-  ['D91: a layout run after its plain run', 'No fixture can put one there (task 1, builder question 2): src/domain/summary/pick.test.ts holds "the last in pool order wins" both ways.'],
+  ['the old pages mix layouts (the user, 24 Dec)', 'At a count with several layouts the old page drew the last run in the index, whatever its layout; the new one draws the default where it has a value and names any other. src/domain/summary/links.test.ts lists each difference: Best per side on explorer-best-layout, and the names of s5-null-last and s3-releases-layout. This run knows neither, so it reports them.'],
   ['no GPU at the shape', 'Task 4: the old page set Compare with to "hw:undefined"; the new one selects none. No link reaches it: src/domain/summary/state.test.ts.'],
 ]
 

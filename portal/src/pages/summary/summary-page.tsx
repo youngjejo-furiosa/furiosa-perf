@@ -229,6 +229,7 @@ export function SummaryView({
   ) : (
     <>
       <RankedBars
+        layoutRoom={s.room.layout}
         rows={rankedBarRows(ranking?.rows ?? [], s.gpuHardware === undefined ? 'GPU' : hardwareLabel(s.gpuHardware))}
         label={words.title}
         scrollLabel="Ranked models"

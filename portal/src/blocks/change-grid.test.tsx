@@ -37,7 +37,7 @@ const unhidden = (html: string) => {
 const said = (html: string) => text(unhidden(html))
 const rowsOf = (html: string) => [...html.matchAll(/<tr\b([^>]*)>([\s\S]*?)<\/tr>/g)].map((m) => ({ attrs: m[1] ?? '', inner: m[2] ?? '' }))
 const cellsOf = (row: string) => [...row.matchAll(/<(td|th)\b([^>]*)>([\s\S]*?)<\/\1>/g)].map((m) => ({ tag: m[1] ?? '', attrs: m[2] ?? '', inner: m[3] ?? '' }))
-const ROOM = { models: ['a-model'], counts: [4, 8] }
+const ROOM = { models: ['a-model'], counts: ['×4', '×8'] }
 const draw = (grid: ReleaseGrid, label = 'Throughput by furiosa-llm release') => renderToStaticMarkup(<ChangeGrid grid={grid} room={ROOM} label={label} scrollLabel="Releases table" />)
 // The table alone, without the copies its widths are read from.
 const tableOf = (html: string) => /<table\b[\s\S]*<\/table>/.exec(html)?.[0] ?? ''
@@ -193,6 +193,32 @@ describe('Table A: a row\'s own range, the counts and the flags', () => {
   })
 })
 
+// The user, 24 Dec: on a phone the count is under the model name and its column is gone; heard once at every width.
+describe('the count: in its column, or under the name on a narrow page; said by the row header alone', () => {
+  const grid = linkGrid({ show: 'all', metric: 'tpkw' })
+  const html = draw(grid)
+  const rows = rowsOf(tableOf(html))
+  it('every cell of the RNGD column is hidden from a screen reader, the head and the counts row\'s included', () => {
+    expect(rows.length).toBeGreaterThan(3)
+    for (const r of rows) {
+      const cell = cellsOf(r.inner)[1]
+      expect([cell?.attrs.includes('change-grid-count'), cell?.attrs.includes('aria-hidden="true"')]).toEqual([true, true])
+    }
+  })
+  it('the count under the name is hidden from it too, with a layout as a part of its own that goes to the next line whole', () => {
+    const head = (key: string) => cellsOf(rows.find((r) => r.attrs.includes(`data-row="${key}"`))?.inner ?? '')[0]?.inner ?? ''
+    expect(head('s3-releases-layout|4|tp2-dp2')).toContain('<span aria-hidden="true" class="change-grid-under">×4 <span class="change-grid-layout">tp2-dp2</span></span>')
+    expect(said(head('s3-releases-layout|4|tp2-dp2'))).toBe('s3-releases-layout, RNGD ×4 tp2-dp2')
+    expect(head(grid.rows.find((r) => !r.layout)?.key ?? '')).toMatch(/<span aria-hidden="true" class="change-grid-under">×\d+<\/span>/)
+  })
+  it('one of the two is drawn: the one under the name only where the page is narrow, the column only where it isn\'t', () => {
+    const css = rulesOf('./change-grid.css')
+    expect(css['.change-grid-under']).toBe('display: none;')
+    expect(css['.change-grid-box[data-narrow] .change-grid-under']).toContain('display: block;')
+    expect(css['.change-grid-box[data-narrow] .change-grid-count']).toBe('display: none;')
+  })
+})
+
 describe.each([['Featured', {}], ['All', { show: 'all' }]] as [string, Record<string, string>][])('ChangeGrid on the main set\'s default link (%s)', (list, settings) => {
   const grid = linkGrid(settings)
   const html = draw(grid)
@@ -259,9 +285,10 @@ describe.each([['Featured', {}], ['All', { show: 'all' }]] as [string, Record<st
       expect(cells[0]?.attrs).toContain('scope="row"')
       expect(cells[0]?.attrs).toContain('tabindex="-1"')
       expect(cells[0]?.attrs).toContain(`data-shown-row="${r.key}"`)
-      expect(said(cells[0]?.inner ?? '')).toBe(`${r.model}, RNGD ×${r.n}`)
-      expect(text(seen(cells[0]?.inner ?? ''))).toBe(r.model)
-      expect(text(cells[1]?.inner ?? '')).toBe(`×${r.n}`)
+      expect(said(cells[0]?.inner ?? '')).toBe(`${r.model}, RNGD ${r.count}`)
+      // The count is written under the name too, where the column has no room (change-grid.css shows one of the two).
+      expect(text(seen(cells[0]?.inner ?? ''))).toBe(`${r.model} ${r.count}`)
+      expect(text(cells[1]?.inner ?? '')).toBe(r.count)
       const total = cells.at(-1)?.inner ?? ''
       expect(total).toContain(`<span class="change-mark change-grid-lead" data-change="${r.total.change}">`)
       expect(total).not.toMatch(/aria-hidden="true" class="change-(up|down)"/)
