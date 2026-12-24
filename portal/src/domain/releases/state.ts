@@ -1,5 +1,5 @@
 // What the Releases page compares, worked out from the address and the index alone (slice 6, plan task 3): the task,
-// Devices asked and applied, the shape, the metric, Sort by, featured and Show, SLO, rack and server power, the view,
+// Devices asked and applied, the shape, the metric, the ranking, featured and Show, SLO, rack and server power, the view,
 // the pick, the runs selected and the runs to load, by the old page's rules (releases.js:16-41) and D129-D132, D140.
 // Pure: the page reads the store and the data hooks and passes them in. grid.ts then works out the rows from the
 // loaded files.
@@ -7,13 +7,13 @@ import type { Featured, RunSummary, SiteIndex } from '../../data/types'
 import { textParam } from '../../settings/params'
 import type { RawSettings } from '../../settings/types'
 import { featuredFor } from '../featured'
-import { family } from '../platforms'
 import { defaultRunMetric, findRunMetric, runMetricsFor, type RunMetric } from '../run-metrics'
-import { TASKS, pickShape, shapeOptions, type TaskId } from '../scenario'
+import { pickShape, shapeOptions, type TaskId } from '../scenario'
 import { rackPower, serverPower, type PowerFamily, type ServerPower } from '../server-power'
 import { showOf, type Show } from '../show'
 import { sloOf } from '../slo'
-import { cmpVer, generationRuns } from '../versions'
+import { cmpVer } from '../versions'
+import { releaseRoom, releaseRuns, releaseTasks, type ReleaseRoom } from './setup'
 
 // What the address asks of the page's own controls, as written (D129): each value is matched against what the data
 // offers when the page is worked out, so an unknown one falls back without a message and stays in the address. SLO,
@@ -41,7 +41,7 @@ export function readReleases(settings: RawSettings): ReleasesAsked {
   return asked
 }
 
-// Sort by (releases.js:31-33): Total (first measured release to the newest, the default), the newest release's step,
+// What the rows are ranked by (releases.js:31-33), chosen in the menu under the count: Total (first measured release to the newest, the default), the newest release's step,
 // or the size of Total either way.
 export type ReleaseSort = 'total' | 'latest' | 'abs'
 export const RELEASE_SORTS: readonly { value: ReleaseSort; label: string }[] = [
@@ -71,7 +71,7 @@ export interface ReleasesScenario {
   metrics: readonly RunMetric[]
   metric: RunMetric
   /**
-   * Sort by: the address's value as written; what the control shows (the asked sort by its own name, else Total);
+   * The ranking: the address's value as written; what the control shows (the asked sort by its own name, else Total);
    * the order applied, which is Total in the arrows view (portal-orch's call on plan review Codex #8); and whether the
    * view fixes it there.
    */
@@ -85,28 +85,28 @@ export interface ReleasesScenario {
   slo: number
   rackKw: number
   power: ServerPower
-  /** The server power fold's fields: RNGD's alone, for a metric that divides by server power (releases.js:36). */
+  /** The server power panel's fields: RNGD's alone, for a metric that divides by server power (releases.js:36). */
   powerFamilies: readonly PowerFamily[]
   /**
    * The view: the address's value as written (it is never written back, D129); the one applied, undefined where the
    * switch is not offered; offered for the metrics with one value per run, not the per-batch ones (D140).
    */
   view: { asked: string | undefined; applied: ReleaseView | undefined; offered: boolean }
-  /** The tile asked for, as written ("model|n"); the tiles shown settle it (batches.ts). */
+  /** The row asked for, as written ("model|n"); the rows shown settle it (batches.ts). */
   pick: string | undefined
   /** No shape at the count: "No RNGD results." (releases.js:39). */
   noResults: boolean
   /** The selection: the task's RNGD generation runs at the count, on every shape, in index order (releases.js:22). */
   runs: readonly RunSummary[]
+  /** Every label the site can put in each select, for its one width (setup.ts). */
+  room: ReleaseRoom
   /** The run files to load: those of the selection whose index entry lists the shape (D132). */
   toLoad: readonly string[]
 }
 
-const GENERATION: readonly TaskId[] = ['text', 'image-text']
-
 export function resolveReleases(index: SiteIndex, featured: Featured, asked: ReleasesAsked, settings: RawSettings = {}): ReleasesScenario {
-  const gen = generationRuns(index).filter((r) => family(r.hw) === 'rngd')
-  const tasks = TASKS.map((t) => t.id).filter((t) => GENERATION.includes(t) && gen.some((r) => r.task === t))
+  const gen = releaseRuns(index)
+  const tasks = releaseTasks(gen)
   const task = tasks.find((t) => t === asked.task) ?? tasks[0]
   const all = gen.filter((r) => r.task === task)
 
@@ -151,6 +151,7 @@ export function resolveReleases(index: SiteIndex, featured: Featured, asked: Rel
     pick: asked.pick,
     noResults: shape === undefined,
     runs: shape === undefined ? [] : runs,
+    room: releaseRoom(index),
     toLoad: shape === undefined ? [] : runs.filter((r) => (r.shapes || []).includes(shape)).map((r) => r.id),
   }
 }

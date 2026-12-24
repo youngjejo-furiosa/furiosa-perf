@@ -1,7 +1,7 @@
 // The Releases panel's words (slice 6 D144): the title, the caption's two lines, the lines of "How this is calculated",
 // the table's order in words and the empty line. The old texts word for word (releases.js:111-119, common.js:419-438),
 // with the shared task names, `dev` read as a number (D131), and the sentences each body adds after the old ones: the
-// band and the counts row for the table, what the marks are for the arrows, how tiles are ordered for per-batch. Pure.
+// band and the counts row for the table, what the marks are for the arrows, what a multiple compares for per-batch. Pure.
 import { shapePhrase } from '../../data/shapes'
 import { taskName } from '../scenario'
 import { CHANGE_BAND } from './band'
@@ -18,7 +18,7 @@ export interface ReleaseWords {
   method: readonly string[]
   /** The order the rows follow, for the table's description (plan review Codex #17). */
   order: string
-  /** "No RNGD results.", "No RNGD model…", "No featured model…" (D143); none while something is shown or loading. */
+  /** "No RNGD results.", or what no model, or no featured one, has (D143; grid.ts `lacking`); none while something is shown or loading. */
   empty: string | undefined
 }
 
@@ -49,17 +49,17 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
   const shown = (grid?.rows.length ?? 0) > 0
 
   if (m.perBatch) {
-    const b = perBatch?.bars
-    const two = b ? [`Each batch's multiple is ${b.newest} over ${b.oldest}.${m.higher ? '' : ' Lower is better.'}`] : []
+    // Above 1× is better, so where lower is better the multiple is turned over (batches.ts; Codex on the plan, #18).
+    const over = m.higher ? 'newest release over its oldest' : 'oldest release over its newest'
+    const two = perBatch ? [`Each batch's multiple is the model's ${over}.${m.higher ? '' : ' Lower is better.'}`] : []
     return {
       ...base,
       caption: [one, ...two],
       method: [
-        // The old sentence but for where the multiple is: in each batch's label until K13, not above it (portal-orch's
-        // call, 15 Dec; Releases task 9). A listed parity difference.
-        `${how} Pick a model to see every batch, one bar per release; the multiple in each batch's label is the latest release over the first that measured the model.${bound}`,
-        // Worded as RNGD vs GPU's method sentence (summary/words.ts), with "both releases" for "both sides" (D144).
-        `Tiles follow Sort by; the figure on each tile is the newest release over the first, the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${m.perBatch.read} where there is no such batch.`,
+        `${how} Pick a model to see every batch, one bar per release.${bound}`,
+        // The multiple is in each batch's label until K13. The rest is worded as RNGD vs GPU's method sentence
+        // (summary/words.ts), with "both releases" for "both sides" (D144).
+        `The multiple in each batch's label is the model's ${over}. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${m.perBatch.read} where there is no such batch.`,
       ],
     }
   }
@@ -73,9 +73,9 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
         `${how} Total = first measured → latest.${bound}`,
         'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
           'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
-          'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is shared by the rows shown. ' +
+          'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
           `The light strip is ${band} around 1×, a convention, not a measured noise level. ` +
-          'Rows are ordered by Total, highest first, whatever Sort by says; Sort by orders the table.',
+          'Rows are ordered by Total, highest first.',
       ],
     }
   }

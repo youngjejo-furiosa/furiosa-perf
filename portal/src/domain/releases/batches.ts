@@ -1,7 +1,6 @@
-// The per-batch body (slice 6 D142; plan review Codex #10, #11): for a metric with no one value per run, a tile per row
-// shown and the picked row's chart, one bar per release at every batch, by the old page's rules (releases.js:120-132,
-// common.js:336-368, :453). Tiles follow the grid's order, which is Sort by's; each tile's figure is the Total that
-// order is by. In the chart the newest release is the brand series and each older one a grey, newest first, so
+// The per-batch body (slice 6 D142; plan review Codex #10, #11): for a metric with no one value per run, the list of the
+// rows shown and the picked row's chart, one bar per release at every batch, by the old page's rules (releases.js:120-132,
+// common.js:336-368, :453). The list keeps the grid's order; each row's figure is its Total. In the chart the newest release is the brand series and each older one a grey, newest first, so
 // the kit's one red series is the newest (D142). Each batch's multiple is the newest release over the oldest, in its
 // label until K13, and every batch is also written out as text for a chart too narrow to carry its readings. Pure.
 import { pointsAt } from '../../data/shapes'
@@ -9,36 +8,41 @@ import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import type { BatchChartGroup, BatchChartInput } from '../batch-chart'
 import { formatNumber } from '../format'
 import { comparisonMultipleText } from '../multiple'
-import type { PickTile } from '../tiles'
 import type { ReleaseGrid, ReleaseHead, ReleaseRow } from './grid'
 import type { ReleasesScenario } from './state'
 
-/** A tile of a model and a count: its id `model|n` is the `pick` value; `total` is the unrounded figure it shows. */
-export interface ReleaseTile extends PickTile {
+/** A row of the list beside the chart (blocks/model-picker.tsx), a model at a count: its id `model|n` is the `pick` value. */
+export interface ReleaseListRow {
+  id: string
+  model: string
+  /** "×4". */
+  count: string
+  /** Total, as the table writes it, muted inside the ±2% band and in the text colour past it either way (D142). */
+  figure: { shown: string; dimmed: boolean }
+  /** The spoken name: "Qwen3-8B, RNGD ×4: 1.18×", the figure parted from a name that can end in a number. */
+  said: string
+  /** The unrounded Total. */
   total: number
 }
 
 const nameOf = (heads: readonly ReleaseHead[]) => (v: string) => heads.find((h) => h.version === v)?.short ?? v
 
-// The line under a tile's model and the picked heading's: "RNGD ×4, releases 2.0, 3.0, 4.0" (releases.js:124), the releases
+// What the picked row compares: "RNGD ×4, releases 2.0, 3.0, 4.0" (releases.js:124), the releases
 // named as the heads name them.
 const releasesLine = (row: ReleaseRow, heads: readonly ReleaseHead[]) => `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(nameOf(heads)).join(', ')}`
 
-// A tile per row shown, in the rows' order: its line the count and the releases, and its figure Total as the old
-// multText writes it (D142, D149 (9); Releases task 9, F29), drawn in the shared row figure with no glyph, muted inside
-// the ±2% band and in the text colour past it either way (portal-orch's Q1, 21 Dec); the address's `pick` when it is
-// one of the tiles' ids, else the first (common.js:453).
-export function releaseTiles(rows: readonly ReleaseRow[], heads: readonly ReleaseHead[], asked: string | undefined): { items: ReleaseTile[]; pick: string | undefined } {
-  const pick = rows.some((r) => r.key === asked) ? asked : rows[0]?.key
+// The rows shown, in their order, and the one picked: the address's `pick` when it is one of them, else the first
+// (common.js:453).
+export function releaseList(rows: readonly ReleaseRow[], asked: string | undefined): { items: ReleaseListRow[]; pick: string | undefined } {
   const items = rows.map((r) => ({
     id: r.key,
-    title: r.model,
-    line: releasesLine(r, heads),
+    model: r.model,
+    count: `×${r.n}`,
     figure: { shown: r.total.text, dimmed: r.total.change === 'inside' },
-    pressed: r.key === pick,
+    said: `${r.said}: ${r.total.text}`,
     total: r.total.k,
   }))
-  return { items, pick }
+  return { items, pick: rows.some((r) => r.key === asked) ? asked : rows[0]?.key }
 }
 
 /** A batch of the chart: each release's reading, newest first, null for none; their texts; the newest over the oldest. */
@@ -110,7 +114,8 @@ export function releaseBatches(s: ReleasesScenario, row: ReleaseRow, loaded: Rea
     groups,
     series: drawn.map((d, i) => ({
       id: d.version,
-      name: d.version,
+      // The newest names the device count for them all: the list beside the chart is the only other place that says which.
+      name: i === 0 ? `RNGD ×${row.n}, ${d.version}` : d.version,
       shortName: name(d.version),
       ...(i === 0 ? { brand: true } : {}),
       points: groups.map((g) => [g.label, g.values[i] ?? null] as const),
@@ -125,9 +130,9 @@ export function releaseBatches(s: ReleasesScenario, row: ReleaseRow, loaded: Rea
   }
 }
 
-/** The per-batch body: the tiles, the pick and its chart. */
+/** The per-batch body: the list, the pick and its chart. */
 export interface ReleasePerBatch {
-  tiles: readonly ReleaseTile[]
+  rows: readonly ReleaseListRow[]
   pick: string
   bars: ReleaseBatches
 }
@@ -135,8 +140,8 @@ export interface ReleasePerBatch {
 // None for a metric with one value per run, or with no row shown.
 export function releasePerBatch(s: ReleasesScenario, grid: ReleaseGrid, loaded: ReadonlyMap<string, LoadedRun>): ReleasePerBatch | undefined {
   if (!s.metric.perBatch) return undefined
-  const { items, pick } = releaseTiles(grid.rows, grid.heads, s.pick)
+  const { items, pick } = releaseList(grid.rows, s.pick)
   const row = grid.rows.find((r) => r.key === pick)
   if (pick === undefined || !row) return undefined
-  return { tiles: items, pick, bars: releaseBatches(s, row, loaded, grid.heads) }
+  return { rows: items, pick, bars: releaseBatches(s, row, loaded, grid.heads) }
 }

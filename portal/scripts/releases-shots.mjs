@@ -40,31 +40,31 @@ const arrows = (/** @type {string} */ hash) => hash.replace(/[?&]view=arrows/, '
 const STATES = [
   { name: 'default', hash: '#releases', shows: 'The default: TPS per kW, Featured, the table by Total, the counts row first' },
   { name: 'show-all', hash: '#releases?show=all', shows: 'All: every ranked row' },
-  { name: 'sort-latest', hash: '#releases?sort=latest&show=all', shows: 'Sort by Latest release, every row: rows ordered by the newest step, rows with none last' },
+  { name: 'sort-latest', hash: '#releases?sort=latest&show=all', shows: 'Ranked by Latest release, every row: rows ordered by the newest step, rows with none last' },
   { name: 'slo-1', hash: '#releases?slo=1', shows: 'SLO 1 tok/s per user' },
   { name: 'search', hash: '#releases?q=-3', shows: 'A search under Featured: some of the featured match, "2 more in All"', old: false },
   { name: 'server-power', hash: '#releases?kw_rngd=5', shows: 'Server power changed: RNGD 5 kW' },
   { name: 'arrows', hash: '#releases?view=arrows', shows: 'The arrows, Featured', old: '#releases' },
   { name: 'arrows-show-all', hash: '#releases?show=all&view=arrows', shows: 'The arrows, every row', old: '#releases?show=all' },
-  { name: 'arrows-sort-latest', hash: '#releases?sort=latest&show=all&view=arrows', shows: 'The arrows asked with Sort by Latest release: Sort by disabled and the order by Total', old: '#releases?show=all' },
+  { name: 'arrows-sort-latest', hash: '#releases?sort=latest&show=all&view=arrows', shows: 'The arrows at an address with Latest release: ranked by Total all the same', old: '#releases?show=all' },
   { name: 'arrows-slo-1', hash: '#releases?slo=1&show=all&view=arrows', shows: 'The arrows at SLO 1', old: '#releases?slo=1&show=all' },
-  { name: 'perbatch', hash: '#releases?metric=tps', shows: 'A per-batch metric (Output TPS): the tiles and the first tile charted, two series' },
+  { name: 'perbatch', hash: '#releases?metric=tps', shows: 'A per-batch metric (Output TPS): the list and the first row charted, two series' },
   { name: 'perbatch-five', hash: '#releases?metric=tpot&show=all&pick=s3-releases%7C4', shows: 'Five series, a lower-is-better metric (TPOT)' },
   { name: 'perbatch-lower', hash: '#releases?metric=tpot', shows: 'A lower-is-better per-batch metric: "Lower is better." in the caption' },
   { name: 'perbatch-one-point', hash: '#releases?metric=tps&show=all&pick=s3-releases-one-point%7C4', shows: 'A multiple on one batch only' },
-  { name: 'empty-none-ranked', hash: '#releases?dev=2', shows: 'The empty line: "No RNGD model was measured on two or more releases for this selection."' },
-  { name: 'empty-featured', hash: '#releases?task=image-text', shows: 'Featured hides every ranked row: "No featured model was measured on two or more releases for this selection."' },
+  { name: 'empty-none-ranked', hash: '#releases?dev=2', shows: 'The empty line: no RNGD model has a result on two or more releases here' },
+  { name: 'empty-featured', hash: '#releases?task=image-text', shows: 'Featured hides every ranked row: no featured model has a result on two or more releases here' },
   { name: 'note-table', hash: '#releases', shows: 'The method note open on the table (a click pins it)', window: true, act: openNote, old: false },
   { name: 'note-arrows', hash: '#releases?view=arrows', shows: 'The method note open on the arrows', window: true, act: openNote, old: false },
   { name: 'note-perbatch', hash: '#releases?metric=tps', shows: 'The method note open on a per-batch metric', window: true, act: openNote, old: false },
   {
-    name: 'loading', hash: '#releases', shows: 'Run files loading: the column, the bar and head, the spinner, no result', window: true, old: false, ready: 'head',
+    name: 'loading', hash: '#releases', shows: 'Run files loading: the band, the bar and head, the spinner, no result', window: true, old: false, ready: 'head',
     route: async (page) => {
       await page.route(RUN_FILE, () => new Promise(() => {}))
     },
   },
   {
-    name: 'failed-file', hash: '#releases', shows: 'A run file refused (HTTP 503): the failure line in the panel; the column works', old: false, ready: 'head',
+    name: 'failed-file', hash: '#releases', shows: 'A run file refused (HTTP 503): the failure line in the panel; the band works', old: false, ready: 'head',
     route: async (page) => {
       let first = true
       await page.route(RUN_FILE, (r) => {
@@ -79,9 +79,9 @@ const STATES = [
   { name: 'six-default', set: 'six', hash: '#releases?show=all', shows: 'Six releases, every row: the table at its widest (D139)' },
   { name: 'six-arrows', set: 'six', hash: '#releases?show=all&view=arrows', shows: 'Six releases as arrows', old: '#releases?show=all' },
   { name: 'six-perbatch-six', set: 'six', hash: '#releases?metric=tps&pick=s6-six%7C8', shows: 'A per-batch metric with six series' },
-  { name: 'six-one-batch', set: 'six', hash: '#releases?metric=tps&show=all&pick=s6-one-batch%7C8', shows: 'A model with one batch: a chart of one batch, no legend' },
-  { name: 'six-two-tiles', set: 'six', hash: '#releases?metric=tps&show=all&pick=s6-two-counts%7C8', shows: 'Two tiles of one model (RNGD ×4 and ×8), the ×8 picked' },
-  { name: 'six-pick-nope', set: 'six', hash: '#releases?metric=tps&pick=nope', shows: '`pick=nope`: the first tile picked' },
+  { name: 'six-one-batch', set: 'six', hash: '#releases?metric=tps&show=all&pick=s6-one-batch%7C8', shows: 'A model with one batch: a chart of one batch' },
+  { name: 'six-two-tiles', set: 'six', hash: '#releases?metric=tps&show=all&pick=s6-two-counts%7C8', shows: 'Two rows of one model (RNGD ×4 and ×8), the ×8 picked' },
+  { name: 'six-pick-nope', set: 'six', hash: '#releases?metric=tps&pick=nope', shows: '`pick=nope`: the first row picked' },
 ]
 
 await run(async () => {
@@ -197,7 +197,7 @@ function indexText(made, cropJobs, old, skipped) {
     '',
     '- The table in the other theme: the portal has one theme (dark); there is no other to picture.',
     '- "No RNGD results.": no reference address shows it (it needs an index with no RNGD generation run); its words are held by the unit tests (`state.test.ts`, `grid.test.ts`).',
-    '- Hover on a tile or a step, and the chart read-out: not pictured; their states are checked by `releases-checks.mjs`.',
+    '- Hover on a row or a step, and the chart read-out: not pictured; their states are checked by `releases-checks.mjs`.',
     '',
   ].join('\n')
 }

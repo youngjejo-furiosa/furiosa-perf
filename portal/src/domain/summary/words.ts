@@ -5,7 +5,7 @@ import { parseShape } from '../../data/shapes'
 import { family, hardwareLabel, isRtxPro6000, platformLabel } from '../platforms'
 import { taskName } from '../scenario'
 import { PER_USER } from '../slo'
-import { FAMILY_NAME, SERVER_KW } from '../server-power'
+import { FAMILY_NAME } from '../server-power'
 import type { Ranking, RankedRow, RowNote } from './rank'
 import type { SummaryScenario } from './state'
 
@@ -52,10 +52,10 @@ function servers(s: SummaryScenario): string {
 }
 
 // An RTX card that is not the RTX PRO 6000 has no server power figure of its own and takes that card's, unless one was
-// typed: the method says whose it is, since the caption gives it beside the card's name (Codex on layout task 4, L2).
+// typed or came with the link, the same figure included: the method says whose it is, since the caption gives it beside the card's name (Codex on layout task 4, L2).
 function borrowed(s: SummaryScenario): string[] {
   const gpu = s.gpuHardware
-  if (!s.metric.uses.serverPower || gpu === undefined || family(gpu) !== 'rtx' || isRtxPro6000(gpu) || s.power(gpu) !== SERVER_KW.rtx) return []
+  if (!s.metric.uses.serverPower || gpu === undefined || family(gpu) !== 'rtx' || isRtxPro6000(gpu) || s.gpuPowerGiven) return []
   return [`${hardwareLabel(gpu)} has no server power figure of its own, so it takes the one of ${FAMILY_NAME.rtx}.`]
 }
 

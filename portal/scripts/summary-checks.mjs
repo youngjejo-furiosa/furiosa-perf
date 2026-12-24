@@ -1662,6 +1662,19 @@ await run(async () => {
       const to = await page.evaluate(() => document.activeElement?.getAttribute('data-control') ?? document.activeElement?.tagName)
       await page.close()
       verdict('narrow at 375 px Down in the search goes to the model select', to === 'pick', to)
+      // With nothing ranked the method note isn't drawn: on a phone its place takes no row in the bar either.
+      /** @type {{ width: number, bar: number | undefined, drawn: number, note: boolean }[]} */
+      const bars = []
+      for (const width of [320, 360, 375, 400, 480, 560, 640]) {
+        const p = await open('#summary?task=embedding&scen=256%2F0%234', width, 800)
+        bars.push({ width, ...(await p.evaluate(() => {
+          const bar = document.querySelector('[role="toolbar"]')
+          const drawn = [...(bar?.querySelectorAll('[data-control]') ?? [])].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect())
+          return { bar: bar?.getBoundingClientRect().height, drawn: Math.max(...drawn.map((b) => b.bottom)) - Math.min(...drawn.map((b) => b.top)), note: !!document.querySelector('[data-method-note]') }
+        })) })
+        await p.close()
+      }
+      verdict('narrow from 320 to 640 px, with nothing ranked, the bar is as tall as the controls drawn on it: the method note\'s kept place takes no row', bars.every((x) => !x.note && x.bar !== undefined && Math.abs(x.bar - x.drawn) <= 0.5), bars)
     }
 
     // ---- empty (Codex on task 3, #5 and #6) -----------------------------------------------------------------------

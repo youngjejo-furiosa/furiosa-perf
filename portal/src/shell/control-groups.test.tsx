@@ -55,13 +55,6 @@ describe('ControlGroups (layout B2; nothing folds, F11)', () => {
     const html = draw()
     expect(html).not.toMatch(/<button\b|caret|aria-expanded|aria-describedby|ui-collapsible|data-slot="collapsible|control-groups-fold|control-groups-summary/)
   })
-
-  // RNGD vs GPU's and Releases' Server power card names its fields by its title, so the page gives the heading an id.
-  it('a group may name its heading\'s id, for what the heading names; without one the heading has no id of ours', () => {
-    const named = draw([{ id: 'power', title: 'Server power', headingId: 'power-title', children: <p>fields</p> }])
-    expect(h2s(named)[0]).toMatch(/^<h2 [^>]*id="power-title"[^>]*>Server power<\/h2>$/)
-    expect(draw()).not.toContain('power-title')
-  })
 })
 
 describe('ControlStack', () => {

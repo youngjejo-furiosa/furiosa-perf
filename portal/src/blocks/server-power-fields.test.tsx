@@ -57,11 +57,6 @@ describe('ServerPowerFields (F11)', () => {
     expect(html.match(/Per 8-card server\. H100 is a placeholder figure\./g)).toHaveLength(1)
     for (const x of rows(html)) expect(x.described).toContain('Per 8-card server. H100 is a placeholder figure.')
   })
-  it('named by what the page names (a card title): no legend of its own', () => {
-    const html = renderToStaticMarkup(<ServerPowerFields figures={FIGURES} labelledBy="power-title" onChange={() => {}} />)
-    expect(html).toMatch(/<fieldset [^>]*aria-labelledby="power-title"/)
-    expect(html).not.toContain('<legend')
-  })
   it('rows given after the server rows join the same set, before the line; a line given is said in place of the usual one, and null says none', () => {
     const html = renderToStaticMarkup(
       <ServerPowerFields figures={FIGURES} onChange={() => {}} after={<PowerRow id="rack" label="Rack power" kw={15} onChange={() => {}} />} />,

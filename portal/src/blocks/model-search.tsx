@@ -5,12 +5,13 @@
 //
 // In the field, Enter chooses the first match where a row can be chosen, Down goes into the list, Escape clears. The
 // switch isn't drawn where no featured list applies (A9); the field is as wide with it as without.
-import { Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, ToggleGroup, ToggleGroupItem } from '@furiosa-ai/ui-kit/components'
+import { Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@furiosa-ai/ui-kit/components'
 import { MagnifyingGlass } from '@phosphor-icons/react/dist/ssr/MagnifyingGlass'
 import { X } from '@phosphor-icons/react/dist/ssr/X'
-import { useRef, type KeyboardEvent } from 'react'
+import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { SelectControl } from '../domain/controls'
 import type { ModelListView } from '../domain/model-list'
+import { OptionSwitch } from './option-switch'
 import './model-search.css'
 
 export const SEARCH_MODELS = 'Search models'
@@ -27,8 +28,9 @@ export interface ModelSearchProps {
   view: Pick<ModelListView<unknown>, 'count' | 'inAll'> | undefined
   onSearch(q: string): void
   onShow(value: string): void
-  // Under the count, what the list is ordered by; '' keeps the line's place and says nothing; no line by default.
-  order?: string | undefined
+  // Under the count, what the list is ordered by, in words or as the menu that chooses it (order-menu.tsx); '' keeps the
+  // line's place and says nothing; no line by default.
+  order?: ReactNode
   // Enter with a text typed: the first match. None where rows are not chosen.
   onFirst?: (() => void) | undefined
   // Down: into the list.
@@ -43,7 +45,6 @@ export function focusList(panel: HTMLElement | null): void {
 }
 
 const composing = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
-const ARROWS = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft']
 
 export function ModelSearch({ q, show, view, order, onSearch, onShow, onFirst, onEnterList }: ModelSearchProps): React.JSX.Element {
   const field = useRef<HTMLInputElement>(null)
@@ -89,7 +90,7 @@ export function ModelSearch({ q, show, view, order, onSearch, onShow, onFirst, o
             </InputGroupAddon>
           )}
         </InputGroup>
-        {show && <ShowSwitch show={show} onShow={onShow} />}
+        {show && <OptionSwitch control={{ ...show, key: 'show' }} onChange={onShow} />}
       </div>
       <p className="model-search-count" data-model-count="" role="status">
         {view?.count}
@@ -111,9 +112,10 @@ export function ModelSearch({ q, show, view, order, onSearch, onShow, onFirst, o
         )}
       </p>
       {order !== undefined && (
-        <p className="model-search-order" data-model-order="">
+        // A box, not a paragraph: a menu's list is drawn inside it.
+        <div className="model-search-order" data-model-order="">
           {order}
-        </p>
+        </div>
       )}
     </div>
   )
@@ -126,40 +128,7 @@ export function ModelSearchRoom({ order = false }: { order?: boolean }): React.J
     <div aria-hidden="true" className="model-search" data-not-drawn="q show">
       <div className="model-search-row model-search-row-room" />
       <p className="model-search-count" />
-      {order && <p className="model-search-order" />}
+      {order && <div className="model-search-order" />}
     </div>
-  )
-}
-
-// ui-kit-gap: a single ToggleGroup that always keeps one option chosen and whose arrows choose, as a radio group's do
-// (kit ask K48; Explorer's Compare has the same stand-in). The kit sends "" when the chosen option is pressed again: it
-// is reported as the option shown, since picking what is already shown counts as a pick. Of two options an arrow always
-// moves to the other. A chord is left to the kit.
-function ShowSwitch({ show, onShow }: { show: ShowChoice; onShow(value: string): void }): React.JSX.Element {
-  return (
-    <ToggleGroup
-      aria-label={show.label}
-      data-control="show"
-      type="single"
-      value={show.value}
-      variant="outline"
-      onKeyDown={(event) => {
-        if (event.ctrlKey || event.metaKey || event.altKey || composing(event) || !ARROWS.includes(event.key)) return
-        const at = (event.target as HTMLElement).closest<HTMLElement>('[data-slot="toggle-group-item"]')?.dataset.value ?? show.value
-        const next = show.options.find((o) => o.value !== at)?.value
-        if (next === undefined) return
-        event.preventDefault()
-        event.stopPropagation()
-        event.currentTarget.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus()
-        if (next !== show.value) onShow(next)
-      }}
-      onValueChange={(next: string) => onShow(next === '' ? show.value : next)}
-    >
-      {show.options.map((o) => (
-        <ToggleGroupItem key={o.value} value={o.value}>
-          {o.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
   )
 }

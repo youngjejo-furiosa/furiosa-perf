@@ -60,7 +60,10 @@ describe('the title and caption (summary.js:131-138)', () => {
     expect(words(r).caption).toContain(' 8-card server power, RNGD: 3 kW, RTX 4090: 6.5 kW.')
     expect(words(r).method).toContain(line)
     expect(words(r, { kw_rtx: '2' }).caption).toContain('RTX 4090: 2 kW.')
-    for (const w of [words(r, { kw_rtx: '2' }), words(r, { metric: 'tps' }), words(RTX), words(site([model('m', 'RNGD', 8), model('m', 'H100-80GB-HBM3', 8)]))]) expect(w.method.join(' ')).not.toContain('of its own')
+    // A figure given is the reader's own, the default's 6.5 included; one the page can't read is not a figure.
+    expect(words(r, { kw_rtx: '6.5' }).caption).toContain('RTX 4090: 6.5 kW.')
+    for (const kw_rtx of ['0', '-1', 'x', '']) expect(words(r, { kw_rtx }).method, kw_rtx).toContain(line)
+    for (const w of [words(r, { kw_rtx: '2' }), words(r, { kw_rtx: '6.5' }), words(r, { kw_rtx: '6.50' }), words(r, { metric: 'tps' }), words(RTX), words(site([model('m', 'RNGD', 8), model('m', 'H100-80GB-HBM3', 8)]))]) expect(w.method.join(' ')).not.toContain('of its own')
   })
   it('Best per side where the GPU has no server power: which count that side is at, and why (Codex on task 4, L5)', () => {
     const mi = site([model('m', 'RNGD', 8), model('m', 'MI300X', 8), model('m', 'MI300X', 4)])

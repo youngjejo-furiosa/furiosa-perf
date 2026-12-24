@@ -64,9 +64,6 @@ export interface ServerPowerFieldsProps {
   at?: string | undefined
   // null: the field was emptied.
   onChange(family: PowerFamily, kw: number | null, typedAt?: string): void
-  // The id of what names the fields in place of their own legend: RNGD vs GPU's and Releases' card title, "Server
-  // power". Without it, the legend is drawn (Explorer's popover, which shows no title of its own).
-  labelledBy?: string
   // Rows after the server rows, in the same set (Explorer's rack power).
   after?: ReactNode
   // The line under the rows, describing every server field, in place of the one that names the placeholder figures;
@@ -74,7 +71,7 @@ export interface ServerPowerFieldsProps {
   line?: string | null
 }
 
-export function ServerPowerFields({ figures, at, onChange, labelledBy, after, line }: ServerPowerFieldsProps): React.JSX.Element {
+export function ServerPowerFields({ figures, at, onChange, after, line }: ServerPowerFieldsProps): React.JSX.Element {
   const id = useId()
   const placeholders = figures.filter((f) => f.placeholder).map((f) => f.name)
   const usual = placeholders.length
@@ -84,8 +81,8 @@ export function ServerPowerFields({ figures, at, onChange, labelledBy, after, li
   const lineId = `${id}-line`
   return (
     <div className="server-power-fields">
-      <FieldSet aria-labelledby={labelledBy}>
-        {labelledBy === undefined && <FieldLegend variant="label">Server power</FieldLegend>}
+      <FieldSet>
+        <FieldLegend variant="label">Server power</FieldLegend>
         <FieldGroup className="server-power-rows">
           {figures.map((f) => (
             <PowerRow

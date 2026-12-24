@@ -1,7 +1,7 @@
 // The view bar (chart controls placement, option A; designer, 14 Dec): the controls of how a result is shown, as a row
 // on the result's own panel, above its title, so what is exported under it stays one block. Explorer's chart card
 // holds one (Metric, X axis, Y scale, Rack chart; then Server power, and Export at the end); RNGD vs GPU's and
-// Releases' result panels take the same part for their view controls (Metric, Sort by).
+// Releases' cards take the same part for theirs (Metric, the SLO, server power).
 //
 // Built on the kit's Toolbar pattern (dist/patterns/toolbar.tsx, @furiosa-ai/ui-kit 0.1.0), kept as it is:
 //   - `role="toolbar"` and an `aria-label` on the row, the kit's Stack, a row that wraps;
@@ -153,30 +153,20 @@ export interface ViewBarSelectProps {
   // Nothing to choose: the trigger disabled, and `placeholder` shown where no option has the value.
   disabled?: boolean
   placeholder?: string
-  // Why the trigger is disabled on its value, describing it for assistive technology (Releases' Sort by in the arrows
-  // view); the page says it in words a reader sees elsewhere (its method note). None by default: no description.
-  reason?: string
 }
 
 // A choice among many: the kit's Select, its label above it naming the trigger and the list it opens.
-export function ViewBarSelect({ label, value, onValueChange, children, marker, wide = false, disabled, placeholder, reason }: ViewBarSelectProps): React.JSX.Element {
+export function ViewBarSelect({ label, value, onValueChange, children, marker, wide = false, disabled, placeholder }: ViewBarSelectProps): React.JSX.Element {
   const id = useId()
-  const why = reason === undefined ? undefined : `${id}-why`
   return (
     <Field className="view-bar-item">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Select disabled={disabled} value={value} onValueChange={onValueChange}>
-        <SelectTrigger aria-describedby={why} className={wide ? 'view-bar-select-wide' : 'view-bar-select'} data-control={marker} id={id}>
+        <SelectTrigger className={wide ? 'view-bar-select-wide' : 'view-bar-select'} data-control={marker} id={id}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent aria-label={label}>{children}</SelectContent>
       </Select>
-      {/* Words for assistive technology only (the shared hidden-text class, K83). */}
-      {why !== undefined && (
-        <span className="hidden-text" id={why}>
-          {reason}
-        </span>
-      )}
     </Field>
   )
 }
@@ -212,16 +202,13 @@ export interface ViewBarControlProps<K extends string> {
   // The trigger carries the key in `data-control` (Data's filters, for the checks). Off by default, so RNGD vs GPU's
   // Metric and Show keep the markup they had (Codex #7 on the slice 7 plan: its reader finds them by label).
   marked?: boolean
-  // The control is fixed on its value here, for this reason (Releases' Sort by in the arrows view, plan review Codex
-  // #8): drawn disabled, showing the value, the reason describing it. None by default.
-  fixed?: string | undefined
 }
 
-// A select control on a bar (slice 7 D122: RNGD vs GPU's Metric and Show, Data's filters, Releases' bar): ViewBarSelect
+// A select control on a bar (slice 7 D122: RNGD vs GPU's Metric, Data's filters, Releases' Metric): ViewBarSelect
 // with one option per choice, in order, a choice reported with the control's key as the kit reported it. As
 // ControlSelect, its form in a column: an option whose value is '' is an option like any other, and a control with no
 // options is disabled, reading "None".
-export function ViewBarControl<K extends string>({ control: c, onChange, marked = false, fixed }: ViewBarControlProps<K>): React.JSX.Element {
+export function ViewBarControl<K extends string>({ control: c, onChange, marked = false }: ViewBarControlProps<K>): React.JSX.Element {
   const empty = c.options.length === 0
   return (
     <ViewBarSelect
@@ -229,9 +216,8 @@ export function ViewBarControl<K extends string>({ control: c, onChange, marked 
       value={c.value}
       onValueChange={(v) => onChange(c.key, v)}
       marker={marked ? c.key : undefined}
-      disabled={empty || fixed !== undefined || undefined}
+      disabled={empty || undefined}
       placeholder={empty ? NO_CHOICE : undefined}
-      reason={fixed}
     >
       {c.options.map((o) => (
         <SelectItem key={o.value} value={o.value}>

@@ -33,7 +33,7 @@ function rowOf(key: string, values: readonly [string, number][], higher = true):
 }
 const headsOf = (versions: readonly string[]): ReleaseHead[] => versions.map((v) => ({ version: v, short: short(v), month: '', added: [] }))
 const V = ['2026.2.0', '2026.3.0', '2026.4.0', '2026.5.0']
-const draw = (rows: ReleaseRow[], higher = true): Arrows => arrowRows({ rows, heads: headsOf(V) }, higher)
+const draw = (rows: ReleaseRow[], higher = true): Arrows => arrowRows({ rows, ranked: rows, heads: headsOf(V) }, higher)
 
 describe('the track (D141): a log scale symmetric in multiples, 1× in the middle', () => {
   it('0.8× is as far from 1× as 1.25×; 1× is at 50; the furthest mark either way sets the reach', () => {
@@ -124,6 +124,14 @@ describe('a row (D141): the dot at 1×, the head at Total, a tick per release be
     const rows = [rowOf('b|4', [['2026.2.0', 100], ['2026.3.0', 90]]), rowOf('a|4', [['2026.2.0', 100], ['2026.3.0', 200]])]
     expect(draw(rows).rows.map((r) => r.key)).toEqual(['b|4', 'a|4'])
   })
+  it('the scale is every ranked row\'s, not the listed ones\': a row keeps its places when Featured or a search leaves the others out', () => {
+    const rows = [rowOf('up|4', [['2026.2.0', 100], ['2026.3.0', 400]]), rowOf('b|4', [['2026.2.0', 100], ['2026.3.0', 110], ['2026.4.0', 120]])]
+    const every = draw(rows)
+    const one = arrowRows({ rows: rows.slice(1), ranked: rows, heads: headsOf(V) }, true)
+    expect(one.axis).toEqual(every.axis)
+    expect(one.axis.reach).toBe(4)
+    expect(one.rows).toEqual([every.rows[1]])
+  })
   it('lower is better: multiples are turned over, so a falling latency points right', () => {
     const a = draw([rowOf('lat|4', [['2026.2.0', 12], ['2026.3.0', 15], ['2026.4.0', 10]], false)], false)
     const r = a.rows[0]
@@ -151,7 +159,7 @@ describe('the releases between, as text (Codex #18): a description per row, ever
   })
   it('names follow the heads: in full where the columns span two years', () => {
     const rows = [rowOf('y|4', [['2026.4.0', 100], ['2027.1.0', 120]])]
-    const a = arrowRows({ rows, heads: [{ version: '2026.4.0', short: '2026.4.0', month: '', added: [] }, { version: '2027.1.0', short: '2027.1.0', month: '', added: [] }] }, true)
+    const a = arrowRows({ rows, ranked: rows, heads: [{ version: '2026.4.0', short: '2026.4.0', month: '', added: [] }, { version: '2027.1.0', short: '2027.1.0', month: '', added: [] }] }, true)
     expect(a.rows[0]?.said).toBe('Each release over 2026.4.0: 2027.1.0 is 1.20×.')
   })
 })
@@ -193,8 +201,8 @@ const arrowLinks = LINKS.filter((l) => {
 })
 // Each row shown, in the old page's order, with the values the source data gives it (source.testing.ts; 21 Dec: the
 // values no longer come from the old page's capture, only the order does).
-const oracleRowsOf = (g: OldGrid, x: Expected): OracleRow[] =>
-  g.order.after.map((key) => {
+const oracleRowsOf = (g: OldGrid, x: Expected, keys: readonly string[] = g.order.after): OracleRow[] =>
+  keys.map((key) => {
     const r = x.rows.get(key)
     if (!r) throw new Error(`no row ${key} in the source data`)
     return { key, measured: r.measured, values: Object.fromEntries(r.measured.map((v) => [v, r.cells.get(v)?.v as number])) }
@@ -220,7 +228,8 @@ describe('every reference link ranked by Total: the arrows equal the oracle\'s p
       const g = withoutTopN(link).facts.grid as OldGrid
       const { arrows, applied, sort, x } = arrowsOf(link)
       expect([applied, sort]).toEqual(['arrows', 'total'])
-      const o = oraclePlaces(oracleRowsOf(g, x), x.m.higher)
+      // The scale is over every row the source ranks, whatever Featured leaves out.
+      const o = oraclePlaces(oracleRowsOf(g, x), x.m.higher, 0.02, oracleRowsOf(g, x, [...x.rows.keys()]))
       // The order (Codex #8: by Total, as the old page at the address without `sort`).
       expect(arrows.rows.map((r) => r.key)).toEqual(g.order.after)
       expect(near(Math.log10(arrows.axis.reach), o.extent), 'reach').toBe(true)

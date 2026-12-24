@@ -15,7 +15,7 @@ export interface BandPageProps {
 // ui-kit-gap: a page whose controls are a band under its title (kit ask K64, with SidePage). At 60rem and wider the
 // title and the band are fixed under the bar, and the main area under them fills the rest of the window's height and
 // scrolls by itself, its content easing out under the band (the top fade, regions.css). Below 60rem the page scrolls:
-// the title, the band, the card. RNGD vs GPU's; Releases takes it in the layout plan's task 5.
+// the title, the band, the card. RNGD vs GPU's and Releases'.
 export function BandPage({ title, band, children }: BandPageProps): React.JSX.Element {
   return (
     <div className="band-page">

@@ -17,7 +17,7 @@
   .side-page {
     display: grid;
     grid-template-columns: calc(var(--portal-side) + var(--ui-space-48) + var(--ui-space-32) + var(--ui-space-8)) minmax(0, 1fr);
-    /* The shell's row under the bar, through a page's own wrapper (Explorer's, RNGD vs GPU's and Releases' carry their
+    /* The shell's row under the bar, through a page's own wrapper (Explorer's carries its
        facts on one), which the shell's grid stretches to that row. */
     block-size: 100%;
     min-block-size: 0;

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import type { Loadable, LoadedRun } from '../../data/types'
 import { arrowRows } from '../../domain/releases/arrows'
 import { releasePerBatch } from '../../domain/releases/batches'
-import { NONE_FEATURED, NONE_RANKED, NO_RESULTS, releaseGrid } from '../../domain/releases/grid'
-import { pageFacts, pickPatch, releaseBody, SORT_FIXED } from '../../domain/releases/page'
+import { NO_RESULTS, releaseGrid } from '../../domain/releases/grid'
+import { pageFacts, pickPatch, releaseBody } from '../../domain/releases/page'
 import { SETS, settingsOf } from '../../domain/releases/releases.testing'
 import { madeFile, madeIndex, madeRun } from '../../domain/summary/summary.testing'
 import { decodeRunFile } from '../../data/point'
@@ -16,12 +16,10 @@ import { releaseWords } from '../../domain/releases/words'
 import { joinUnits, panelTitle } from '../../domain/format'
 import { ReleasesView } from './releases-page'
 
-// Releases (slice 6 task 6), in layout B2 (D128): the column's raised cards (RNGD with Devices, Scenario), the server
-// power fold for a metric that divides by it; one raised panel, its bar holding Metric and Sort by, the view
-// switch at the bar's end for the at-SLO metrics (D140); its head the metric's title and "How this is calculated"; the
-// caption under the body. D145's states and D143's empty lines. The body is the table (task 7), the arrows (task 8),
-// or the tiles and the picked row's chart (task 9). First in the panel, the model search, Featured or All and the count
-// (layout plan, task 3). The facts blob (D148) is pageFacts of what the page drew from.
+// Releases in its layout of 24 Dec (layout plan, task 5): the band under the title (Scenario, Compare), then one card: its
+// bar (Metric, the SLO, Table or Arrows, server power, the method note), the model search, Featured or All, the count and
+// what the rows are ranked by, then the table (task 7), the arrows (task 8), or the list beside the picked row's chart;
+// one footer. D145's states and D143's empty lines. The facts blob (D148) is pageFacts of what the page drew from.
 
 const MAIN = SETS.main
 const scenario = (settings: Record<string, string> = {}): ReleasesScenario => resolveReleases(MAIN.index, MAIN.featured, readReleases(settings), settings)
@@ -46,52 +44,63 @@ const text = (html: string) => unHtml(html.replace(/<[^>]+>/g, ' ')).replace(/\s
 const facts = (html: string) => JSON.parse(unHtml(/data-facts="([^"]*)"/.exec(html)?.[1] ?? 'null'))
 const h2s = (html: string) => [...html.matchAll(/<h2\b[^>]*>(.*?)<\/h2>/g)].map((m) => text(m[1] ?? ''))
 const labels = (html: string) => [...html.matchAll(/<label\b[^>]*>(.*?)<\/label>/g)].map((m) => text(m[1] ?? ''))
-const column = (html: string) => html.split('<div class="side-page-main">')[0] ?? ''
-const main = (html: string) => /<div class="side-page-main">([\s\S]*)$/.exec(html)?.[1] ?? ''
-const bar = (html: string) => /<div class="panel-bar">([\s\S]*?)<\/div><div[^>]*class="ui-card-header/.exec(main(html))?.[1] ?? ''
+const main = (html: string) => /<div class="portal-main-body">([\s\S]*)$/.exec(html)?.[1] ?? ''
+const bandOf = (html: string) => html.split('portal-main-body')[0] ?? ''
+const barOf = (html: string) => /<div class="panel-bar">([\s\S]*?)<div[^>]*class="ui-card-content/.exec(main(html))?.[1] ?? ''
+// The selects drawn in a part of the page, by their spoken names, and the places kept for what is not drawn.
+const selects = (html: string) => [...html.matchAll(/<button\b[^>]*role="combobox"[^>]*>/g)].map((m) => unHtml(/aria-label="([^"]*)"/.exec(m[0])?.[1] ?? 'unnamed'))
+const notDrawn = (html: string) => [...html.matchAll(/data-not-drawn="([^"]*)"/g)].map((m) => m[1])
+// What the rows are ranked by: the line's words, and the menu's button where there is a choice.
+const order = (html: string) => ({
+  said: text(/data-model-order="">([\s\S]*?)(<div data-slot="dropdown-menu-content"|<\/div>)/.exec(html)?.[1] ?? 'none'),
+  menu: /<button\b[^>]*data-control="sort"[^>]*>/.exec(html)?.[0].match(/aria-label="([^"]*)"/)?.[1],
+  options: [...html.matchAll(/<div\b[^>]*role="menuitemradio"[^>]*aria-checked="(true|false)"[^>]*>([\s\S]*?)<\/div>/g)].map((m) => [text(m[2] ?? ''), m[1] === 'true']),
+})
 const caption = (html: string) => /<div class="panel-caption"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? ''
 const captionLines = (html: string) => [...caption(html).matchAll(/<p>([\s\S]*?)<\/p>/g)].map((m) => text(m[1] ?? ''))
 // The search row and the line under it, and what the panel draws after them.
-const searchOf = (html: string) => /<div class="model-search"[\s\S]*?<\/p><\/div>/.exec(main(html))?.[0] ?? ''
+const searchOf = (html: string) => /<div class="model-search" data-model-search[\s\S]*?<\/p>/.exec(main(html))?.[0] ?? ''
 const under = (html: string) => main(html).split('data-model-count')[1] ?? ''
 const line = (html: string) => text(/<p class="model-search-count"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? 'none')
 const LOADING: Loadable<never> = { state: 'loading' }
-// The chips drawn in a bar, each with its words and whether it is pressed.
+// The switches' options drawn in a part of the page, each with its words and whether it is pressed.
 const chips = (b: string) => [...b.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].filter((m) => /data-state="(on|off)"/.test(m[1] ?? '')).map((m) => [m[2], /data-state="on"/.test(m[1] ?? '') ? 'on' : 'off'])
 
-describe('ReleasesView: the page in layout B2 (D128)', () => {
+describe('ReleasesView: the band, and one card', () => {
   const html = draw()
   const { words, grid, facts: want } = worked()
 
-  it('one level-1 title "Releases", the column cards (RNGD, Scenario, Server power), then the panel titled by the metric', () => {
+  it('one level-1 title; the card\'s heading is the metric\'s title, not drawn, and names what is in it', () => {
     expect([...html.matchAll(/<h1\b[^>]*>([^<]*)<\/h1>/g)].map((m) => m[1])).toEqual(['Releases'])
-    expect(h2s(html)).toEqual(['RNGD', 'Scenario', 'Server power', text(joinUnits(panelTitle(words.title)))])
+    expect(h2s(html)).toEqual([text(joinUnits(panelTitle(words.title)))])
+    expect(html).toMatch(/<h2\b[^>]*class="[^"]*hidden-text/)
     expect(html).not.toContain('ui-separator')
+    expect(html).not.toContain('side-page')
   })
-  it('the column holds what is compared: Devices; Task, Shape, the SLO; then server power with RNGD\'s field alone', () => {
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'RNGD'])
+  it('the band: Scenario (Task, Shape), then Compare (Devices), each label inside its select', () => {
+    const band = bandOf(html)
+    expect([...band.matchAll(/class="setup-band-title"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['Scenario', 'Compare'])
+    expect(selects(band)).toEqual(['Task', 'Shape (ISL / OSL)', 'Devices'])
+    expect([...band.matchAll(/<span aria-hidden="true" class="labelled-select-label">([^<]*)</g)].map((m) => m[1])).toEqual(['Task', 'Shape', 'Devices'])
   })
-  it('the bar: Metric and Sort by, then the view switch "View" (Table, Arrows) at its end, Table pressed (D140)', () => {
-    const b = bar(html)
-    expect(b).toMatch(/role="toolbar"/)
-    expect(b).toMatch(/aria-label="View controls"/)
-    expect(labels(b)).toEqual(['Metric', 'Sort by', 'View'])
-    expect(chips(b)).toEqual([['Table', 'on'], ['Arrows', 'off']])
-    const end = /<div class="view-bar-end">([\s\S]*)$/.exec(b)?.[1] ?? ''
-    expect(labels(end)).toEqual(['View'])
-    expect([...end.matchAll(/<button\b[^>]*>([^<]*)<\/button>/g)].map((m) => [m[1], /aria-checked="true"|data-state="on"/.test(m[0])])).toEqual([
-      ['Table', true],
-      ['Arrows', false],
-    ])
-    // Sort by can be chosen in the table.
-    expect(b).not.toMatch(/disabled=""/)
+  it('the bar, a toolbar first in the card: Metric, the SLO, Table or Arrows, server power, and "How this is calculated" at its end', () => {
+    const bar = barOf(html)
+    expect(bar).toMatch(/role="toolbar"/)
+    expect(bar).toMatch(/aria-label="View controls"/)
+    expect(selects(bar)).toEqual(['Metric'])
+    expect(labels(bar)).toEqual(['SLO', 'RNGD'])
+    expect(chips(bar)).toEqual([['Table', 'on'], ['Arrows', 'off']])
+    expect(bar).toMatch(/aria-label="View"/)
+    const places = ['data-control="metric"', '>SLO<', 'data-control="view"', 'data-control="power"', 'view-bar-end', 'How this is calculated'].map((x) => bar.indexOf(x))
+    expect(places.every((x) => x >= 0)).toBe(true)
+    expect(places).toEqual([...places].sort((x, y) => x - y))
+    expect(notDrawn(html)).toEqual([])
   })
-  it('the head: the title and "How this is calculated", closed, with the method\'s lines; the caption under the body, each line its own', () => {
-    expect(text(main(html))).toContain('How this is calculated')
+  it('the method\'s lines are in the note; the caption is under the body, each line its own', () => {
     for (const line of words.method) expect(text(main(html))).toContain(text(joinUnits(line)))
     expect(captionLines(html)).toEqual(words.caption.map((l) => text(joinUnits(l))))
     expect(words.caption.length).toBe(2)
-    expect(caption(html)).toContain('3 kW')
+    expect(caption(html)).toContain('3\u202FkW')
   })
   it('the caption\'s key and the method note: every ▲ and ▼ is drawn as its own glyph, ▲ up and ▼ down, the words around them plain (Releases task 10; the designer\'s rule of 21 Dec)', () => {
     // The glyph spans the cells use (ChangeGlyph), so the key takes the same colours as the marks it explains.
@@ -129,7 +138,7 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
       expect(w.grid.order.sort).toBe('total')
     }
   })
-  it('a per-batch metric draws the tiles and the picked row\'s chart (task 9), marked as the result; no stand-in line', () => {
+  it('a per-batch metric draws the list and the picked row\'s chart, marked as the result; no stand-in line', () => {
     for (const settings of [{ metric: 'tps' }, { metric: 'tps', show: '10' }, { metric: 'tpot', show: 'all', pick: 's3-releases|4' }, { metric: 'tps', pick: 'nope' }] as Record<string, string>[]) {
       const m = main(draw(settings))
       const w = worked(settings)
@@ -141,31 +150,29 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
       expect([...m.matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1]), at).toEqual(['per-batch'])
       expect(m).not.toContain('data-releases-body')
       expect(text(m), at).not.toMatch(/\d+ rows? ranked\./)
-      // The tiles: a group named "Models", one button per row shown, keyed by the row's key, in the rows' order; the
-      // pick pressed (the first where the address names no tile); the line without Total, Total its figure.
-      expect(m).toMatch(/role="group" aria-label="Models"/)
+      // The list: one button per row shown, keyed by the row's key, in the rows' order; the pick pressed (the first where
+      // the address names no row); its count and Total beside the name, and all three in its spoken name.
+      expect(m).toMatch(/role="group" aria-label="Ranked models"/)
       expect([...m.matchAll(/data-shown-row="([^"]+)"/g)].map((x) => x[1]), at).toEqual(w.grid.rows.map((r) => r.key))
-      expect([...m.matchAll(/<button[^>]*aria-pressed="true"[^>]*data-shown-row="([^"]+)"/g)].map((x) => x[1]), at).toEqual([p.pick])
+      const buttons = [...m.matchAll(/<button\b[^>]*data-shown-row="[^"]+"[^>]*>[\s\S]*?<\/button>/g)].map((x) => x[0])
+      expect(buttons.filter((x) => x.includes('aria-pressed="true"')).map((x) => /data-shown-row="([^"]+)"/.exec(x)?.[1]), at).toEqual([p.pick])
       if (settings.pick === 'nope') expect(p.pick).toBe(w.grid.rows[0]?.key)
-      for (const t of p.tiles) {
-        expect(text(m)).toContain(`${t.title} ${t.line} ${t.figure?.shown}`)
-        expect(t.line).not.toContain(t.figure?.shown as string)
-      }
-      expect(m).toContain('model-tiles-figure row-figure')
+      expect(buttons.map((x) => [unHtml(/aria-label="([^"]*)"/.exec(x)?.[1] ?? ''), text(x)]), at).toEqual(p.rows.map((t) => [t.said, `${t.model} ${t.count} ${t.figure.shown}`]))
       // The chart: the picked row's model as its heading, the series newest first, the newest the brand one.
       expect(m).toMatch(new RegExp(`<h3 [^>]*>${p.bars.heading.model}</h3>`))
+      expect(m).not.toContain('batch-bars-comparison')
       expect(m).toContain('data-slot="bar-chart"')
       expect(p.bars.series.map((x) => x.brand === true)).toEqual(p.bars.series.map((_, i) => i === 0))
       // Not until the chart is seen to draw no bar: no readings lines in the first draw.
       expect(m).not.toContain('data-batch-readings')
     }
   })
-  it('a tile\'s figure is muted inside ±2% and in the text colour past it either way, with no glyph (Q1)', () => {
+  it('a row\'s figure is muted inside ±2% and in the text colour past it either way, with no glyph (Q1)', () => {
     const six = SETS.six
     const settings = { metric: 'tps', show: 'all' }
     const s = resolveReleases(six.index, six.featured, readReleases(settings), settings)
     const html = renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={{ state: 'ready', value: new Map(s.toLoad.map((id) => [id, six.file(id)])) }} settings={settings} />)
-    const figures = [...html.matchAll(/<div class="(model-tiles-figure[^"]*)">([^<]*)<\/div>/g)].map((x) => [x[1]?.includes('dimmed'), x[2]])
+    const figures = [...html.matchAll(/<span class="(model-picker-figure[^"]*)">([^<]*)<\/span>/g)].map((x) => [x[1]?.includes('dimmed'), x[2]])
     const loaded = new Map(s.toLoad.map((id) => [id, six.file(id)]))
     const grid = releaseGrid(s, loaded)
     expect(figures).toEqual(grid.rows.map((r) => [r.total.change === 'inside', r.total.text]))
@@ -173,7 +180,7 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect(figures.some((f) => !f[0])).toBe(true)
     expect(figures.every((f) => !/[▲▼]/.test(String(f[1])))).toBe(true)
   })
-  it('a pick holding an encoded "|" survives a reload: the tile it names is pressed and charted (a made-up index; Codex #19)', () => {
+  it('a pick holding an encoded "|" survives a reload: the row it names is pressed and charted (a made-up index; Codex #19)', () => {
     const at = (id: string, model: string, ver: string) => madeRun(id, 'RNGD', 4, { model, ver })
     const runs = [at('a1', 'foo', '2026.3.0'), at('a2', 'foo', '2026.4.0'), at('b1', 'foo|bar', '2026.3.0'), at('b2', 'foo|bar', '2026.4.0')]
     const pts = (out: number) => madeFile([{ conc: 1, out }, { conc: 4, out: out * 3 }])
@@ -189,7 +196,7 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
     expect([...m.matchAll(/data-shown-row="([^"]+)"/g)].map((x) => unHtml(x[1] ?? ''))).toEqual(['foo|4', 'foo|bar|4'])
     expect([...m.matchAll(/<button[^>]*aria-pressed="true"[^>]*data-shown-row="([^"]+)"/g)].map((x) => unHtml(x[1] ?? ''))).toEqual(['foo|bar|4'])
     expect(m).toMatch(/<h3 [^>]*>foo\|bar<\/h3>/)
-    // The tile pressed writes its id whole, and the address it makes reads back the same.
+    // The row pressed writes its id whole, and the address it makes reads back the same.
     const grid = releaseGrid(s, loaded)
     const body = releasePerBatch(s, grid, loaded)
     expect(pickPatch(body, 'foo|bar|4')).toEqual({ pick: 'foo|bar|4' })
@@ -231,64 +238,63 @@ describe('ReleasesView: the page in layout B2 (D128)', () => {
   })
 })
 
-describe('the bar follows the metric and the view (D140; plan review Codex #8)', () => {
-  it('the arrows view: Sort by fixed on Total, disabled, its reason describing it; Arrows pressed', () => {
-    const html = draw({ sort: 'abs', view: 'arrows' })
-    const b = bar(html)
-    const sort = b.split('<div data-slot="field"').find((f) => />Sort by<\/label>/.test(f)) ?? ''
-    expect(sort).toMatch(/<button [^>]*disabled=""/)
-    const id = /aria-describedby="([^"]+)"/.exec(sort)?.[1]
-    expect(unHtml(sort)).toContain(`id="${id}">${SORT_FIXED}</span>`)
-    expect(sort).toMatch(/data-value="total"[^>]*>|aria-selected="true"[^>]*data-value="total"/)
-    expect(facts(html).controls.sort.value).toBe('total')
-    expect(main(html)).toMatch(/data-view="arrows"/)
-    expect(/<button\b[^>]*>Arrows<\/button>/.exec(b)?.[0]).toMatch(/aria-checked="true"|data-state="on"/)
-    expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the first release/)
-  })
-  it('a per-batch metric: no view switch, `view` kept in the address and ignored; no SLO, no Server power for Output TPS', () => {
+describe('a setting that does nothing is not drawn, and its place is kept (Codex on the plan, #3)', () => {
+  const drawn = (settings: Record<string, string>) => {
+    const bar = barOf(draw(settings))
+    return { slo: labels(bar).includes('SLO'), view: bar.includes('data-control="view"'), power: bar.includes('data-control="power"'), rack: /rack/.test(/class="power-control-face">([^<]*)</.exec(bar)?.[1] ?? ''), kept: notDrawn(bar) }
+  }
+  it('each kind of metric', () => {
+    expect(drawn({ metric: 'tpkw' })).toEqual({ slo: true, view: true, power: true, rack: false, kept: [] })
+    expect(drawn({ metric: 'rack' })).toEqual({ slo: true, view: true, power: true, rack: true, kept: [] })
+    expect(drawn({ metric: 'users' })).toEqual({ slo: true, view: true, power: false, rack: false, kept: ['power'] })
+    expect(drawn({ metric: 'tps' })).toEqual({ slo: false, view: false, power: false, rack: false, kept: ['slo', 'view', 'power'] })
+    // The view in the address waits for a metric that has it.
     const html = draw({ metric: 'tps', view: 'arrows' })
-    expect(labels(bar(html))).toEqual(['Metric', 'Sort by'])
-    expect(bar(html)).not.toContain('view-bar-end')
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)'])
-    expect(h2s(html).slice(0, 2)).toEqual(['RNGD', 'Scenario'])
-    expect(h2s(html)).not.toContain('Server power')
     expect(main(html)).toMatch(/data-view="per-batch"/)
     expect(facts(html).view).toEqual({ asked: 'arrows', applied: undefined, offered: false })
   })
-  it('Users per rack: SLO and Rack power, and Server power', () => {
-    const html = draw({ metric: 'rack' })
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'Rack power', 'RNGD'])
+  it('server power is said with its figures, and a changed figure shows on it', () => {
+    const said = unHtml(/aria-label="(Server power[^"]*)"/.exec(draw({ kw_rngd: '5', metric: 'rack' }))?.[1] ?? '').replaceAll('\u202F', ' ')
+    expect(said).toBe('Server power, RNGD: 5 kW, rack: 15 kW')
   })
 })
 
-describe('the server power card: always open (feedback round 1, F11; D128 before)', () => {
-  const card = (html: string) => /<div data-slot="card"[^>]*data-group="power"[\s\S]*$/.exec(column(html))?.[0] ?? ''
-  it('a plain card titled "Server power": no button, no caret, no closed line; RNGD\'s field named by the title, its figure followed by "kW"', () => {
-    for (const html of [draw(), draw({ kw_rngd: '5' })]) {
-      const c = card(html)
-      expect(c).not.toMatch(/aria-expanded|collapsible|inert|power-line/)
-      const title = /<h2\b[^>]*id="([^"]+)"[^>]*>Server power<\/h2>/.exec(c)?.[1]
-      expect(c).toMatch(new RegExp(`<fieldset [^>]*aria-labelledby="${title}"`))
-      expect(labels(c)).toEqual(['RNGD'])
-      expect(c.match(/<span class="server-power-unit"[^>]*>kW<\/span>/g)).toHaveLength(1)
+describe('what the rows are ranked by, under the count (layout plan, task 5; A8)', () => {
+  const OPTIONS = ['Total', 'Latest release', 'Biggest change (±)']
+  it('a menu on the table and on the list, on the one in use', () => {
+    for (const [settings, on] of [[{}, 'Total'], [{ sort: 'latest' }, 'Latest release'], [{ metric: 'tps', sort: 'abs' }, 'Biggest change (±)'], [{ sort: 'nope' }, 'Total']] as [Record<string, string>, string][]) {
+      const o = order(draw(settings))
+      expect([o.said, unHtml(o.menu ?? '')], JSON.stringify(settings)).toEqual([`Ranked by ${on}`, `Ranked by ${on}`])
+      expect(o.options).toEqual(OPTIONS.map((x) => [x, x === on]))
     }
-    expect(/\svalue="([^"]*)"/.exec(card(draw({ kw_rngd: '5' })))?.[1]).toBe('5')
+  })
+  it('the arrows: words, no menu, and Total whatever the address asks', () => {
+    const html = draw({ sort: 'abs', view: 'arrows' })
+    expect(order(html)).toEqual({ said: 'Ranked by Total', menu: undefined, options: [] })
+    expect(facts(html).controls.sort).toBeUndefined()
+    expect(facts(html).order.sort).toBe('total')
+    expect(chips(barOf(html))).toEqual([['Table', 'off'], ['Arrows', 'on']])
+    expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the first release/)
+  })
+  it('said while the runs load; not where no row is shown or a run failed, when its line is kept', () => {
+    expect(order(draw({}, LOADING)).said).toBe('Ranked by Total')
+    for (const html of [draw({ q: 'zzz' }), draw({ task: 'image-text' }), draw({}, { state: 'failed', message: 'x' })]) expect(order(html)).toEqual({ said: '', menu: undefined, options: [] })
   })
 })
 
 describe('the states (D145) and the empty lines (D143)', () => {
-  it('index loading or failed: the title and the shared line, no column', () => {
+  it('index loading or failed: the title and the shared line, no band', () => {
     const loading = renderToStaticMarkup(<ReleasesView state={LOADING} runs={LOADING} settings={{}} />)
     expect(text(loading)).toBe('Releases Loading…')
-    expect(loading).not.toContain('side-page')
+    expect(loading).not.toContain('Compare')
     const failed = renderToStaticMarkup(<ReleasesView state={{ state: 'failed', message: 'HTTP 404' }} runs={LOADING} settings={{}} />)
     expect(text(failed)).toBe('Releases Could not load the data: HTTP 404')
-    expect(failed).not.toContain('side-page')
+    expect(failed).not.toContain('Compare')
   })
-  it('run files loading: the column, the panel with its bar, title, note and caption line one, and the kit\'s spinner; no result drawn', () => {
+  it('run files loading: the band, the card with its bar, title, note and caption line one, and the kit\'s spinner; no result drawn', () => {
     const html = draw({}, LOADING)
-    expect(labels(column(html))).toEqual(['Devices', 'Task', 'Shape (ISL / OSL)', 'SLO (tok/s per user)', 'RNGD'])
-    expect(labels(bar(html))).toEqual(['Metric', 'Sort by', 'View'])
+    expect(selects(bandOf(html))).toEqual(['Task', 'Shape (ISL / OSL)', 'Devices'])
+    expect([selects(barOf(html)), labels(barOf(html)), notDrawn(html)]).toEqual([['Metric'], ['SLO', 'RNGD'], []])
     // The search row is as it will be; the count's line is kept, blank.
     expect(chips(searchOf(html))).toEqual([['Featured', 'on'], ['All', 'off']])
     expect(line(html)).toBe('')
@@ -304,25 +310,32 @@ describe('the states (D145) and the empty lines (D143)', () => {
     expect(text(main(html))).not.toMatch(/ranked\./)
     expect(facts(html).state).toBe('failed')
   })
-  it('nothing ranked: "No RNGD model was measured…", a blank count, the caption\'s first line only', () => {
-    const html = draw({ dev: '2' })
-    expect(text(main(html))).toContain(NONE_RANKED)
+  it('nothing ranked: what has no result, the caption\'s first line only, and nothing to search or switch, whose place is kept (Codex on task 3, #5)', () => {
+    const html = draw({ dev: '8' })
+    expect(text(main(html)).replaceAll('\u202F', ' ')).toContain('With these settings, no RNGD model has a result on two or more releases at ×8 and 20 tok/s per user.')
     expect(main(html)).toMatch(/data-releases-empty=""/)
-    expect(line(html)).toBe('')
+    expect(searchOf(html)).toBe('')
+    expect(notDrawn(html)).toEqual(['q show'])
     expect(captionLines(html)).toHaveLength(1)
+    // While its files load the page can't tell yet, so both are there.
+    expect(searchOf(draw({ dev: '8' }, LOADING))).toContain('Search models')
   })
-  it('featured, none of them ranked: the true line, the count, and the way to All in it (D143; Codex #14)', () => {
+  it('featured, none of them ranked: the true line, the count, and the way to All in it (D143; Codex #14); an SLO that leaves models out is not a model never measured (Codex on task 3, #6)', () => {
     const { grid } = worked({ task: 'image-text' })
     const html = draw({ task: 'image-text' })
-    expect(text(main(html))).toContain(NONE_FEATURED)
+    expect(text(main(html))).toContain('no featured model has a result on two or more releases')
     expect(line(html)).toBe(`0 of ${grid.ranked.length} ${grid.ranked.length === 1 ? 'row' : 'rows'}, ${grid.ranked.length} more in All`)
+    const slo = text(main(draw({ slo: '200' }))).replaceAll('\u202F', ' ')
+    expect(slo).toContain('With these settings, no featured model has a result on two or more releases at 200 tok/s per user.')
+    expect(slo).not.toContain('was measured on')
   })
-  it('no shape at the count: "No RNGD results."; the column stays; no method and no caption', () => {
+  it('no shape at the count: "No RNGD results."; the band stays; no method and no caption, and the places of all of them', () => {
     const s = resolveReleases({ generated: '', runs: [] }, {}, {}, {})
     const html = renderToStaticMarkup(<ReleasesView state={{ state: 'ready', value: s }} runs={{ state: 'ready', value: new Map() }} settings={{}} />)
     expect(text(main(html))).toContain(NO_RESULTS)
-    expect(html).toContain('side-page-column')
-    expect(text(main(html))).not.toContain('How this is calculated')
+    expect(bandOf(html)).toContain('setup-band')
+    expect(main(html)).not.toContain('data-method-note')
+    expect(notDrawn(main(html))).toEqual(expect.arrayContaining(['note', 'q show']))
     expect(caption(html)).toBe('')
     expect(facts(html).state).toBe('no-results')
   })

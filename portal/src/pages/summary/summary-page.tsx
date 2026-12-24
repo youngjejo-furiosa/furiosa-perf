@@ -160,8 +160,9 @@ export function SummaryView({
       q={s.q}
       show={controls.show}
       view={ranking?.list}
-      // Not said where no row shown has a multiple (Codex on layout task 4, L4); its line keeps its place.
-      order={ranking && !ranking.rows.some((r) => r.ratio !== null) ? '' : "Ranked by RNGD's multiple"}
+      // Not said where no row shown has a multiple (Codex on layout task 4, L4), or where a run file failed and nothing is
+      // ranked; its line keeps its place.
+      order={runs.state === 'failed' || (ranking && !ranking.rows.some((r) => r.ratio !== null)) ? '' : "Ranked by RNGD's multiple"}
       onSearch={(q) => {
         hold()
         onSearch(q)

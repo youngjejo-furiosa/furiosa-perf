@@ -18,8 +18,7 @@ export interface SidePageProps {
 // At 60rem and wider the strip holds the title across both sides, fixed under the bar, and under it the column
 // (ControlGroups, a region of its own) and the main area each fill the rest of the window's height and scroll by
 // themselves; their content eases out under the strip (the top fade, regions.css). Below 60rem the page scrolls and
-// stacks as before the round (side-page.css): the title, the column, then the main column. Shared by Explorer, RNGD vs
-// GPU and Releases.
+// stacks as before the round (side-page.css): the title, the column, then the main column. Explorer's.
 export function SidePage({ title, controls, children }: SidePageProps): React.JSX.Element {
   return (
     <div className="side-page">

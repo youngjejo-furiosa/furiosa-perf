@@ -61,8 +61,9 @@ function look() {
     items: items.length,
     line: (line?.textContent ?? '').replace(/\s+/g, ' ').trim(),
     more: more?.textContent ?? null,
-    // What the list is ordered by, and the height its line keeps (RNGD vs GPU).
-    order: document.querySelector('[data-model-order]')?.textContent ?? null,
+    // What the list is ordered by, and the height its line keeps.
+    // (Releases' menu sits in the line, closed: its button says the whole.)
+    order: document.querySelector('[data-model-order] [data-control="sort"]')?.getAttribute('aria-label') ?? document.querySelector('[data-model-order]')?.textContent ?? null,
     orderHeight: document.querySelector('[data-model-order]')?.getBoundingClientRect().height ?? null,
     // The lines the words of the line take: two boxes that share no height are on two lines.
     lines: words.filter((b, i) => !words.slice(0, i).some((c) => c.top < b.bottom - 2 && b.top < c.bottom - 2)).length,
@@ -109,7 +110,7 @@ function expected({ all, featured, show, q, unit }) {
     if (without) line += without === n ? `, ${unranked}` : `, ${without} unranked`
     else if (text) line += n === 1 ? ' matches' : ' match'
   }
-  return { rows: rows.map((r) => r.key), line: more ? `${line}, ${more} more in All` : line, more: more ? `${more} more in All` : null, order: unit === 'model' ? (rows.some((r) => r.multiple) ? "Ranked by RNGD's multiple" : '') : null }
+  return { rows: rows.map((r) => r.key), line: more ? `${line}, ${more} more in All` : line, more: more ? `${more} more in All` : null, order: unit === 'row' ? (rows.length ? 'Ranked by Total' : '') : rows.some((r) => r.multiple) ? "Ranked by RNGD's multiple" : '' }
 }
 
 /**
@@ -206,7 +207,7 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
           const w = expected({ all: lists[0] ?? [], featured: lists[1] ?? [], show, q, unit })
           if (/ranked/.test(l.line)) kinds.add(/none ranked/.test(l.line) ? 'none ranked' : 'some unranked')
           if (l.more) kinds.add('more in All')
-          seen.push({ query: at_(show, q), line: l.line, lines: l.lines, order: l.order, ok: l.line === w.line && l.lines === 1 && l.line !== '' && l.order === w.order && (l.order === null || l.orderHeight === 24) })
+          seen.push({ query: at_(show, q), line: l.line, lines: l.lines, order: l.order, ok: l.line === w.line && l.lines === 1 && l.line !== '' && l.order === w.order && l.orderHeight === 24 })
         }
       }
       await page.close()

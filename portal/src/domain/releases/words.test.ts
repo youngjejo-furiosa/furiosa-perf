@@ -29,20 +29,34 @@ describe('the sentences each body adds (D144)', () => {
     expect(wordsOf(byName('six: arrows {arrows}')).words.method[1]).toBe(
       'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
         'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
-        'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is shared by the rows shown. ' +
+        'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
         'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
-        'Rows are ordered by Total, highest first, whatever Sort by says; Sort by orders the table.',
+        'Rows are ordered by Total, highest first.',
     )
   })
-  it('per-batch: how tiles are ordered, and the figure on each, worded as RNGD vs GPU\'s method sentence with "both releases"', () => {
+  it('per-batch: what each batch\'s multiple compares, and the figure on each row of the list, turned over where lower is better (Codex on the plan, #18)', () => {
     expect(wordsOf(byName('metric tps')).words.method[1]).toBe(
-      'Tiles follow Sort by; the figure on each tile is the newest release over the first, the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at the peak where there is no such batch.',
+      "The multiple in each batch's label is the model's newest release over its oldest. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at the peak where there is no such batch.",
     )
+    expect(wordsOf(byName('metric tpot')).words.method[1]).toMatch(/^The multiple in each batch's label is the model's oldest release over its newest\. /)
     expect(wordsOf(byName('metric tpot')).words.method[1]).toContain('or at batch 1 where there is no such batch.')
   })
-  it('per-batch, line two: the two releases each batch compares, in full, and "Lower is better." where it is', () => {
-    expect(wordsOf(byName('six: tps, six series')).words.caption[1]).toBe("Each batch's multiple is 2026.5.0b5 over 2026.4.0.")
-    expect(wordsOf(byName('six: tpot, six series')).words.caption[1]).toBe("Each batch's multiple is 2026.5.0b5 over 2026.4.0. Lower is better.")
+  it('per-batch, line two: what each batch\'s multiple compares, true of the figure drawn whichever way is better (Codex on the plan, #18)', () => {
+    for (const [name, line] of [
+      ['six: tps, six series', "Each batch's multiple is the model's newest release over its oldest."],
+      ['six: tpot, six series', "Each batch's multiple is the model's oldest release over its newest. Lower is better."],
+    ] as const) {
+      const l = byName(name)
+      expect(wordsOf(l).words.caption[1]).toBe(line)
+      const s = wordsOf(l).s
+      const loaded = loadedFor(l.set, s.toLoad)
+      const g = releasePerBatch(s, releaseGrid(s, loaded), loaded)?.bars.groups.find((x) => x.ratio !== null)
+      const [newest, oldest] = [g?.values[0] as number, g?.values.at(-1) as number]
+      expect(g?.ratio).toBeCloseTo(/newest release over/.test(line) ? newest / oldest : oldest / newest, 12)
+    }
+  })
+  it('no word of the page says "Sort by" or "tile": the order is in the menu under the count', () => {
+    for (const l of DRAWN) expect(JSON.stringify(wordsOf(l).words), l.name).not.toMatch(/Sort by|[Tt]ile/)
   })
   it('the table\'s order in words, for its description (Codex #17): the sort the rows follow', () => {
     expect(wordsOf(byName('default')).words.order).toBe('Rows are ordered by Total, highest first.')
@@ -52,7 +66,7 @@ describe('the sentences each body adds (D144)', () => {
   })
   it('the empty lines are the grid\'s (D143)', () => {
     const hidden = DRAWN.find((l) => (l.facts.grid as OldGrid).total > 0 && (l.facts.grid as OldGrid).shown === 0) as ReleasesLink
-    expect(wordsOf(hidden).words.empty).toBe('No featured model was measured on two or more releases for this selection.')
+    expect(wordsOf(hidden).words.empty).toBe('With these settings, no featured model has a result on two or more releases at 20 tok/s per user.')
     expect(wordsOf(byName('default')).words.empty).toBeUndefined()
   })
 })

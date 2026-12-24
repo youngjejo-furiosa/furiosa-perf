@@ -14,8 +14,7 @@
 //   bar      the chart card's bar, down to the end of its box (B2: no rule under it; before B2, the rule)
 //   head     the chart card's head: title and basis lines
 //   batches  the Batches card's head, down to its table's header row
-//   power    the Server power group of RNGD vs GPU and Releases (always open since feedback round 1, F11; measured
-//            last). Explorer has none: its server power is on the chart bar (layout plan, task 1)
+//   power    a Server power group in the column: no page has one since the layout plan's task 5 (it is on the bar)
 //   formula  the formula panel under the chart (only when named in --regions; it is there only with Y on a formula)
 //   Named in --regions only (Explorer layout B2, task 1; the first two from the B2 prototype):
 //   chartcard the whole chart card, bar to caption
@@ -35,8 +34,8 @@
 //   and caption as above (the caption is [data-releases-caption]), and
 //   table    the table body ([data-releases-result="table"]): the kit table and the step under it
 //   arrows   the arrows body ([data-releases-result="arrows"])
-//   tiles    on Releases, the per-batch body's tiles (its "Models" group); on Data, the download panels
-//   chart    the per-batch body's chart, under the tiles
+//   tiles    on Data, the download panels
+//   chart    the per-batch body's chart, beside its list of models
 //
 // Options:
 //   --height <px>          window height (default 1000 at 1280 px and wider, 900 below)
@@ -127,16 +126,15 @@ function install() {
       const r = /** @type {DOMRect} */ (box(el))
       return { root: el, top: r.top, bottom: r.bottom }
     }
-    // Releases (Releases task 10): the bodies by their marker; the per-batch body's tiles and chart.
+    // Releases (Releases task 10): the bodies by their marker, the per-batch one its chart.
     if (name === 'table' || name === 'arrows') {
       const el = document.querySelector(`main [data-releases-result="${name}"]`)
       if (!el) return null
       const r = /** @type {DOMRect} */ (box(el))
       return { root: el, top: r.top, bottom: r.bottom }
     }
-    if (name === 'chart' || (name === 'tiles' && document.querySelector('main [data-releases-result="per-batch"]'))) {
-      const body = document.querySelector('main [data-releases-result="per-batch"]')
-      const el = name === 'tiles' ? body?.querySelector('[role="group"][aria-label="Models"]') : body?.children[1]
+    if (name === 'chart') {
+      const el = document.querySelector('main [data-releases-result="per-batch"]')
       if (!el) return null
       const r = /** @type {DOMRect} */ (box(el))
       return { root: el, top: r.top, bottom: r.bottom }

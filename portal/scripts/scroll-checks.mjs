@@ -61,7 +61,7 @@
 //           1280x720 with the Metric trigger 2 px inside the main area's top edge, inside
 //           the region's scroll padding (F7), where the report found it; from task 12 placed by scrolling to that
 //           offset, not by a window height (decisions.md, task 9 entry). Then the Metric trigger and the
-//           column's first Select (Releases', which still has one) placed 2 px inside the region's top edge and 8 px under it (partly hidden), clicked on
+//           column's first Select (Explorer's) placed 2 px inside the region's top edge and 8 px under it (partly hidden), clicked on
 //           their visible part. Red on kit 0.1.2 without the portal's stand-in (select-focus.ts, removed with kit 0.1.3,
 //           which keeps focus on the trigger itself: K74): the kit put focus back with a plain focus(), which scrolled
 //           the trigger to the padding (14 or 24 px). The click is a reader's (a pointer press at a point):
@@ -98,10 +98,10 @@ const ROUND_TASK = 11
 const RUN = '#run?id=' + encodeURIComponent('H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300')
 const SIZES = /** @type {[number, number][]} */ ([[1440, 1000], [1440, 800], [1280, 720]])
 const ROUTES = ['explorer', 'summary', 'releases', 'data', RUN.slice(1)]
-const COLUMN_ROUTES = ['explorer', 'releases']
-// Its settings are a band under its title, not a column (layout plan, task 4): the band stands still with the title, and
-// the main area under them is its one region.
-const BAND_ROUTE = 'summary'
+const COLUMN_ROUTES = ['explorer']
+// Their settings are a band under the title, not a column (layout plan, tasks 4 and 5): the band stands still with the
+// title, and the main area under them is the one region.
+const BAND_ROUTES = ['summary', 'releases']
 const routeName = (/** @type {string} */ r) => (r.startsWith('run?') ? 'run' : r)
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -429,7 +429,7 @@ await run(async () => {
             title.colTop !== null && title.mainTop !== null && title.bottom !== null && near(title.colTop, title.mainTop) && title.colTop >= title.bottom - 0.5 && title.panel !== null && near(title.card, title.panel),
           title,
         )
-      else if (route === BAND_ROUTE)
+      else if (BAND_ROUTES.includes(route))
         verdict(
           `fit ${label}: the page title and the band of settings are in a strip over the main area, in no region: the title 32 px under the bar, the band under it, the card under both, the three level at the left (layout plan, task 4)`,
           title.inBand && !title.inMain && title.top !== null && title.bar !== null && near(title.top, title.bar + 32) && title.left !== null && title.bandLeft !== null && title.mainCardLeft !== null && near(title.left, title.bandLeft) && near(title.left, title.mainCardLeft) &&
@@ -573,7 +573,6 @@ await run(async () => {
     const cases = [
       ['ex-power-close', 'explorer', 1440, 1000, 454],
       ['ex-power-open-wobble', 'explorer', 1440, 1000, 25],
-      ['releases-power', 'releases', 1440, 1000, 0],
       ['ex-power-close-800', 'explorer', 1440, 800, 454],
     ]
     for (const [name, route, w, h, report] of cases) {
@@ -585,17 +584,10 @@ await run(async () => {
           // A fold control: whatever shows and hides a part of the column in place (a list's popup or a combobox is not
           // one). Pick runs…'s hardware groups are a list inside Compare, and not on these addresses.
           const folds = [...(column?.querySelectorAll('[aria-expanded]:not([aria-haspopup]):not([role="combobox"])') ?? [])].map((b) => (b.textContent ?? '').trim().slice(0, 20))
-          const card = column?.querySelector('.control-groups-card[data-group="power"]')
-          const rows = [...(card?.querySelectorAll('.ui-field') ?? [])].map((f) => ({
-            label: f.querySelector('label')?.textContent ?? '',
-            unit: f.querySelector('.server-power-unit')?.textContent ?? '',
-            drawn: f.checkVisibility() && !f.closest('[inert]'),
-          }))
-          return { folds, titles: [...(column?.querySelectorAll('h2') ?? [])].map((h) => h.textContent), title: card?.querySelector('h2')?.textContent ?? null, rows }
+          return { folds, titles: [...(column?.querySelectorAll('h2') ?? [])].map((h) => h.textContent) }
         })
         verdict(`${label}: no fold control in the column (F11), so ${report ? `the report's ${report} px` : 'a fold jump'} cannot be set up`, seen.folds.length === 0 && (await foldOf(page, 'Server power')) === null, seen.folds)
-        if (route === 'explorer') verdict(`${label}: the column is Model and scenario and Compare, with no power group (it is on the chart bar)`, seen.titles.join('|') === 'Model and scenario|Compare' && seen.title === null, seen)
-        else verdict(`${label}: Server power drawn, every field shown with "kW" after its figure`, seen.title === 'Server power' && seen.rows.length > 0 && seen.rows.every((r) => r.drawn && r.unit === 'kW'), seen)
+        verdict(`${label}: the column is Model and scenario and Compare, with no power group (it is on the chart bar)`, seen.titles.join('|') === 'Model and scenario|Compare', seen)
         // At the column's end, nothing in the column moves by itself: its scroll and its length, every frame for 900 ms.
         await toEnd(page, 'column')
         await page.evaluate(() => {
@@ -843,8 +835,8 @@ await run(async () => {
   // column's last card loses its last line, by a style; no reader can make a change while a list is open). Held, nothing
   // scrolls and the list stays open; let go, the browser clamps the column, which closes it.
   if (parts.includes('jump') && (!scenarioArg || scenarioArg === 'select-open')) {
-    const page = await open('releases', 1280, 720)
-    const label = 'jump select-open (#releases 1280x720)'
+    const page = await open('explorer', 1440, 800)
+    const label = 'jump select-open (#explorer 1440x800)'
     try {
       await toEnd(page, 'column')
       const col = page.locator('[data-region="column"]').first()
@@ -1021,11 +1013,11 @@ await run(async () => {
 
   // ---- tab -----------------------------------------------------------------------------------------------------------
   if (parts.includes('tab')) {
-    for (const [route, w, h] of [...COLUMN_ROUTES, BAND_ROUTE].flatMap((r) => SIZES.map(([w, h]) => /** @type {[string, number, number]} */ ([r, w, h])))) {
+    for (const [route, w, h] of [...COLUMN_ROUTES, ...BAND_ROUTES].flatMap((r) => SIZES.map(([w, h]) => /** @type {[string, number, number]} */ ([r, w, h])))) {
       const page = await open(route, w, h)
       const label = `#${route} ${w}x${h}`
-      // The settings: the column, or RNGD vs GPU's band.
-      const side = route === BAND_ROUTE ? 'band' : 'column'
+      // The settings: Explorer's column, or the band of RNGD vs GPU and of Releases.
+      const side = BAND_ROUTES.includes(route) ? 'band' : 'column'
       // From the column's first tab stop, Tab while focus stays in the column.
       const firstStop = await page.evaluate(() => {
         const r = /** @type {any} */ (window).__regions()
@@ -1155,7 +1147,7 @@ await run(async () => {
         const box = side === 'band' ? document.querySelector('[data-setup]') : /** @type {any} */ (window).__regions().columnBox
         return [...box.querySelectorAll('[role="combobox"]')].filter((e) => e.getClientRects().length > 0 && !e.closest('[aria-hidden="true"]')).map((e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 28))
       }, side)
-      const expectedStops = side === 'band' ? ['Task', 'Shape (ISL / OSL)', 'furiosa-llm', 'GPU', 'vLLM', 'Devices'] : controls
+      const expectedStops = side !== 'band' ? controls : route === 'releases' ? ['Task', 'Shape (ISL / OSL)', 'Devices'] : ['Task', 'Shape (ISL / OSL)', 'furiosa-llm', 'GPU', 'vLLM', 'Devices']
       const visited = controls.length > 0 && JSON.stringify(controls) === JSON.stringify(expectedStops) && expectedStops.every((c) => inColumn.some((x) => x.at === c)) && !steps.at(-1)?.inColumn
       verdict(`tab ${label}: Tab through the ${side} never moves the document`, docPeak <= 1 && visited, visited ? steps.map((x) => `${x.at} doc ${x.doc}`).join(' | ') : { controls, expectedStops, visited: inColumn.map((x) => x.at) })
       verdict(`tab ${label}: each focused control in the ${side} is whole inside its region, with its ring`, visited && inColumn.every((x) => x.whole), visited ? inColumn.filter((x) => !x.whole).map((x) => x.at) : { controls, expectedStops, visited: inColumn.map((x) => x.at) })
@@ -1212,7 +1204,7 @@ await run(async () => {
     // The title does not move while a column page loads (Codex #8: both loading states). The scenario: the site's
     // index held, so the page draws its loading state (one region, the title first in it). The run files: the index
     // in, the runs held, so the column is drawn and the main area waits.
-    for (const route of [...COLUMN_ROUTES, BAND_ROUTE]) {
+    for (const route of [...COLUMN_ROUTES, ...BAND_ROUTES]) {
       for (const [w, h] of /** @type {[number, number][]} */ ([[1440, 1000], [1280, 720], [1920, 1080]])) {
         for (const [state, held] of /** @type {const} */ ([['the scenario', /\/data\/index\.json$/], ['the run files', /\/data\/runs\//]])) {
           const context = await browser.newContext({ viewport: { width: w, height: h } })
@@ -1898,12 +1890,12 @@ await run(async () => {
       for (const where of /** @type {const} */ (['main', 'column'])) {
         for (const offset of [2, -8]) {
           const what = where === 'main' ? 'Metric (the main area)' : "the column's first Select"
-          const route = where === 'main' ? 'summary' : 'releases'
+          const route = where === 'main' ? 'summary' : 'explorer'
           const label = `edge ${kind}: #${route} 1280x560, ${what} ${offset >= 0 ? `${offset} px inside` : `${-offset} px under`} the region's top edge`
           await edgePlace(label, async () => {
             const page = await open(route, 1280, 560, maker)
             try {
-              const trigger = where === 'main' ? page.getByRole('combobox', { name: 'Metric' }).first() : page.locator('[data-region="column"] [role="combobox"]').first()
+              const trigger = where === 'main' ? page.getByRole('combobox', { name: 'Metric' }).first() : page.locator('[data-region="column"] [role="combobox"]').filter({ hasText: '1024/1024' }).first()
               await trigger.evaluate((el) => el.setAttribute('data-sc-target', ''))
               await page.evaluate(({ where, offset }) => {
                 const r = /** @type {any} */ (window).__regions()

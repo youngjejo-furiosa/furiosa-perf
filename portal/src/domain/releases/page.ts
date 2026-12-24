@@ -3,90 +3,87 @@
 // (pages/releases/, task 6) reads the store and the data hooks, works out the scenario (state.ts), the grid (grid.ts),
 // the arrows (arrows.ts), the per-batch body (batches.ts) and the words (words.ts), and draws from these.
 //
-// The controls are the old page's (releases.js:34-37) with the shared names and labels (D149 (11)): RNGD (Devices) and
-// Scenario (Task, Shape, SLO, Rack power, the server power card) in the column; Metric and Sort by on the result panel's
-// bar, and the view switch at its end (D128, D140); the model search and the Featured or All switch above the result
-// (layout plan, task 3).
+// The controls are the old page's (releases.js:34-37) with the shared names and labels (D149 (11)). Drawn (layout plan,
+// task 5): the band under the title holds Scenario and Compare (setup.ts); the card's bar holds Metric, the SLO, the view
+// switch and server power, with rack power in its panel; the model search, the Featured or All switch, the count and what
+// the rows are ranked by are over the result. A setting that does nothing isn't drawn: the SLO and the view switch are for
+// the metrics with one value per run, server power for those that divide by it, and the ranking is no choice in the
+// arrows view, which is always by Total (Codex #8 on the slice 6 plan).
 import type { NumberControl, SelectControl } from '../controls'
 import { listFacts, type ListFacts } from '../model-list'
 import { batchLine } from '../batch-chart'
-import { shapeChoices, shapeControlLabel } from '../run-method'
-import { taskName } from '../scenario'
 import { SLO_LABEL } from '../slo'
-import { powerCard, type PowerCard } from '../server-power'
+import { kwText, powerCard, powerControl, powerFigures, type PowerCard, type PowerControl } from '../server-power'
 import { showChoices } from '../show'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { Arrows } from './arrows'
-import type { ReleasePerBatch, ReleaseTile } from './batches'
+import type { ReleasePerBatch, ReleaseListRow } from './batches'
 import type { ReleaseGrid, ReleaseHead } from './grid'
+import { releaseSetup, type ReleaseSetupGroup, type ReleaseSetupKey } from './setup'
 import { RELEASE_SORTS, type ReleaseSort, type ReleasesScenario, type ReleaseView } from './state'
 import type { ReleaseWords } from './words'
 
-export type ReleasesKey = 'dev' | 'task' | 'scen' | 'metric' | 'sort' | 'show' | 'view'
+export type ReleasesKey = ReleaseSetupKey | 'metric' | 'sort' | 'show' | 'view'
 
 export interface ReleasesControls {
-  /** The RNGD card: Devices alone (D128). */
-  dev: SelectControl<'dev'>
-  /** Scenario: Task (chips), Shape, SLO and Rack power where the metric uses them, and the server power card (always open, F11). */
-  task: SelectControl<'task'>
-  shape: SelectControl<'scen'>
+  /** The band's selects: Scenario (Task, Shape) and Compare (Devices). */
+  setup: readonly ReleaseSetupGroup[]
   slo: NumberControl<'slo'> | undefined
   rack: NumberControl<'rack'> | undefined
   power: PowerCard | undefined
-  /** The bar: Metric, Sort by, Models (with a featured list), Show (while Models is All; F17). */
   metric: SelectControl<'metric'>
-  /** Fixed to Total in the arrows view, with the reason (plan review Codex #8); the asked sort stays in the address. */
-  sort: SelectControl<'sort'> & { fixed: string | undefined }
+  /** What the rows are ranked by; none in the arrows view, always ranked by Total, where the asked one stays in the address. */
+  sort: SelectControl<'sort'> | undefined
   /** The switch beside the search: Featured or All (layout plan, task 3); only with a featured list (A9). */
   show: SelectControl<'show'> | undefined
-  /** The view switch at the bar's end, for the metrics with one value per run (D140). */
+  /** The view switch, for the metrics with one value per run (D140). */
   view: SelectControl<'view'> | undefined
 }
 
-const VIEWS: readonly { value: ReleaseView; label: string }[] = [
+export const VIEWS: readonly { value: ReleaseView; label: string }[] = [
   { value: 'table', label: 'Table' },
   { value: 'arrows', label: 'Arrows' },
 ]
-export const SORT_FIXED = 'The arrows are always ordered by Total.'
+/** What stands in place of the ranking's menu in the arrows view, which has one order. */
+export const ARROWS_ORDER = 'Ranked by Total'
 
 export function releasesControls(s: ReleasesScenario, settings: RawSettings): ReleasesControls {
-  const task = s.task ?? ''
   return {
-    dev: {
-      key: 'dev',
-      label: 'Devices',
-      value: s.dev.shown,
-      options: [{ value: 'all', label: 'All device counts' }, ...s.devs.map((n) => ({ value: String(n), label: `RNGD ×${n}` }))],
-    },
-    task: { key: 'task', label: 'Task', value: task, options: s.tasks.map((t) => ({ value: t, label: taskName(t) })) },
-    // The shared shape picker's label (D149 (11)); a generation task's shapes are always ISL / OSL.
-    shape: { key: 'scen', label: shapeControlLabel(task), value: s.shape ?? '', options: shapeChoices(s.shapes, task).map((c) => ({ value: c.key, label: c.label })) },
+    setup: releaseSetup(s),
     slo: s.metric.uses.slo ? { key: 'slo', label: SLO_LABEL, value: s.slo } : undefined,
     rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power', unit: 'kW', value: s.rackKw } : undefined,
     power: powerCard(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
-    sort: { key: 'sort', label: 'Sort by', value: s.sort.fixed ? s.sort.applied : s.sort.shown, options: RELEASE_SORTS, fixed: s.sort.fixed ? SORT_FIXED : undefined },
+    sort: s.sort.fixed ? undefined : { key: 'sort', label: 'Ranked by', value: s.sort.shown, options: RELEASE_SORTS },
     show: s.featured.length ? { key: 'show', label: 'Models', value: s.show, options: showChoices(s.featured) } : undefined,
     view: s.view.offered ? { key: 'view', label: 'View', value: s.view.applied as ReleaseView, options: VIEWS } : undefined,
   }
 }
 
-// A select, the Task chips or the view switch (D130): the key and the raw value every time, the default included, so
-// a link says what was chosen. A value not among the control's options writes nothing; nor does Sort by while the
-// arrows view fixes it, nor a switch that is not offered.
+// Server power on the bar: "RNGD 3 kW", with "rack 15 kW" on the rack metric, as on RNGD vs GPU's; one width for the rack
+// and for any ordinary figure typed, which its place keeps where the metric doesn't use it.
+export const POWER_ROOM = `RNGD ${kwText(3.25)}, rack ${kwText(13.5)}`
+export function barPower(s: ReleasesScenario, settings: RawSettings): PowerControl | undefined {
+  const full = powerControl(s.powerFamilies, s.metric.uses.rack, powerFigures(settings))
+  if (!full) return undefined
+  const face = [...full.fields.map((f) => `${f.name} ${kwText(f.kw)}`), ...(full.rack === undefined ? [] : [`rack ${kwText(full.rack)}`])].join(', ')
+  return { ...full, face, widest: POWER_ROOM }
+}
+
+// A select, the ranking or a switch (D130): the key and the raw value every time, the one shown included, so a link says
+// what was chosen. A value not among the control's options writes nothing, nor does a control that isn't drawn.
 export function selectPatch(s: ReleasesScenario, key: ReleasesKey, value: string): Patch | undefined {
   const c = releasesControls(s, {})
-  const options = (key === 'scen' ? c.shape : c[key])?.options
-  if (!options || (key === 'sort' && c.sort.fixed)) return undefined
-  return options.some((o) => o.value === value) ? { [key]: value } : undefined
+  const control = key === 'task' || key === 'scen' || key === 'dev' ? c.setup.flatMap((g) => g.controls).find((x) => x.key === key) : c[key]
+  return control?.options.some((o) => o.value === value) ? { [key]: value } : undefined
 }
 
-// A tile (D130): `pick` and the tile's id, `model|n`, every time; an id not among the tiles writes nothing.
+// A row of the list (D130): `pick` and the row's id, `model|n`, every time; an id not among them writes nothing.
 export function pickPatch(body: ReleasePerBatch | undefined, id: string): Patch | undefined {
-  return body?.tiles.some((t) => t.id === id) ? { pick: id } : undefined
+  return body?.rows.some((t) => t.id === id) ? { pick: id } : undefined
 }
 
-/** Which body the panel draws: the table or the arrows for a metric with one value per run, else the tiles and chart. */
+/** Which body the panel draws: the table or the arrows for a metric with one value per run, else the list and its chart. */
 export function releaseBody(s: ReleasesScenario): 'table' | 'arrows' | 'per-batch' {
   return s.metric.perBatch ? 'per-batch' : (s.view.applied ?? 'table')
 }
@@ -128,10 +125,10 @@ export interface ReleasesFacts {
   }[]
   /** The arrows view's places (arrows.ts), as given to the renderer; null in any other view. */
   arrows: { axis: Arrows['axis']; rows: Arrows['rows'] } | null
-  /** The per-batch body: each tile with its id and Total, the pick, the heading, the series with their runs, every
+  /** The per-batch body: each row of the list with its id and Total, the pick, the heading, the series with their runs, every
    *  batch's values, texts and multiple, the axis titles and the per-batch line; null for the table or the arrows. */
   perBatch: {
-    tiles: readonly ReleaseTile[]
+    rows: readonly ReleaseListRow[]
     pick: string
     heading: { model: string; comparison: string }
     series: readonly { id: string; name: string; shortName: string; brand: boolean; run: string }[]
@@ -186,7 +183,7 @@ export function pageFacts(
 function perBatchFacts(p: ReleasePerBatch): NonNullable<ReleasesFacts['perBatch']> {
   const b = p.bars
   return {
-    tiles: p.tiles,
+    rows: p.rows,
     pick: p.pick,
     heading: b.heading,
     series: b.series.map((x, i) => ({ id: x.id, name: x.name, shortName: x.shortName ?? x.name, brand: x.brand === true, run: b.runs[i] as string })),

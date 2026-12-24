@@ -115,10 +115,10 @@
 //               run, the retry), and leaving the page during a build
 //
 // Releases (slice 6 task 6), on the same assembled site (the main reference set):
-//   releases-checks   scripts/releases-checks.mjs: every select's list against the page's blob, Sort by fixed in the
-//               arrows view; each control through a reload with no Back step, writing exactly its key; every main-set
+//   releases-checks   scripts/releases-checks.mjs: every select's list against the page's blob, "Ranked by" (a menu, or
+//               words on the arrows); each control through a reload with no Back step, writing exactly its key; every main-set
 //               old link arriving unchanged; arrival writing nothing; SLO, Rack power, Server power and the view switch only
-//               for their metrics; Server power always open with "kW" (F11); carried power on Back and pending edits (Codex #13); the index and run files
+//               for their metrics, each place kept; server power's button and panel; nothing moves when a setting changes; carried power on Back and pending edits (Codex #13); the index and run files
 //               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px; the model
 //               search, Featured or All and the count in rows (layout plan task 3); the table view (Releases task 7)
 //   releases-six      scripts/releases-checks.mjs --set six (Releases task 7, step B): on the six set's site, served
@@ -1108,7 +1108,7 @@ await run(async () => {
       ['Explorer (Pick runs…)', '#explorer?model=s3-picks&view=runs', 'main button:has-text("Copy link to these exact runs")', 1, 0],
       ['RNGD vs GPU', '#summary', '[data-summary] tbody th', 3, 2],
       ['Data (by run)', '#data?by=run', '[data-data-runs] tbody th', 1, 2],
-      ['Releases, the arrows view', '#releases?view=arrows', '[role="toolbar"] button[disabled]', 1, 0],
+      ['Releases, the arrows view', '#releases?view=arrows', '[data-releases-result="arrows"] tbody th', 1, 0],
       ['Releases, the table (every row)', '#releases?show=all', '[data-releases-result="table"] tbody th', 20, 10],
       ['Run details', runLink(TEXT, '&scen=1024%2F1024&b=1'), '.command-block-text', 1, 0],
     ]
@@ -1208,7 +1208,7 @@ await run(async () => {
       ['RNGD vs GPU, Embedding', '#summary?task=embedding&metric=e2el', '[data-summary]'],
       ['RNGD vs GPU, Rerank', '#summary?task=rerank', '[data-summary]'],
       ['Releases, the table', '#releases?show=all', '[data-releases-result="table"] tbody th'],
-      ['Releases, the arrows', '#releases?view=arrows&show=all', '[role="toolbar"] button[disabled]'],
+      ['Releases, the arrows', '#releases?view=arrows&show=all', '[data-releases-result="arrows"] tbody th'],
       ['Releases, users at the SLO', '#releases?metric=users&show=all', 'main [role="toolbar"]'],
       ['Data, by run', '#data?by=run', '[data-data-runs] tbody th'],
       ['Data', '#data', 'main h2'],

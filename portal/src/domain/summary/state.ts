@@ -11,7 +11,7 @@ import { featuredFor } from '../featured'
 import { family, famOrder, hardwareLabel, isRtxPro6000, platformKey, platformLabel } from '../platforms'
 import { defaultRunMetric, findRunMetric, runMetricsFor, type RunMetric } from '../run-metrics'
 import { TASKS, pickShape, shapeOptions, type TaskId } from '../scenario'
-import { SERVER_KW, rackPower, serverPower, type PowerFamily, type ServerPower } from '../server-power'
+import { SERVER_KW, powerGiven, rackPower, serverPower, type PowerFamily, type ServerPower } from '../server-power'
 import { showOf, type Show } from '../show'
 import { sloOf } from '../slo'
 import { cmpVer, generationRuns, poolingRuns } from '../versions'
@@ -88,6 +88,8 @@ export interface SummaryScenario {
   slo: number
   rackKw: number
   power: ServerPower
+  /** Whether the compared GPU's server power was typed or came with the link. */
+  gpuPowerGiven: boolean
   /** The server power fields shown: RNGD and the compared GPU's family where it has a figure (summary.js:49). */
   powerFamilies: readonly PowerFamily[]
   /** No RNGD platform at the shape (or no shape): "No RNGD results for this task." (summary.js:53). */
@@ -235,6 +237,7 @@ export function resolveSummary(index: SiteIndex, featured: Featured, asked: Summ
     slo: sloOf(settings.slo),
     rackKw: rackPower(settings),
     power: serverPower(settings),
+    gpuPowerGiven: gpuHardware !== undefined && powerGiven(settings, gpuHardware),
     powerFamilies,
     noResults,
     pool,

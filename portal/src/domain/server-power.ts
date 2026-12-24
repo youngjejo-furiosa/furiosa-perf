@@ -32,6 +32,9 @@ export function serverPower(settings: RawSettings): ServerPower {
   return (hw) => familyPower(settings, family(hw))
 }
 
+// Whether a hardware's server power is the address's own figure, typed or in a link, and not the default, whatever it is.
+export const powerGiven = (settings: RawSettings, hw: string): boolean => Number(settings[`kw_${family(hw)}`]) > 0
+
 // Rack power: the address's `rack` when it reads as a number above zero, else 15 kW (explorer.js:453, summary.js:13).
 export function rackPower(settings: RawSettings): number {
   const o = Number(settings.rack)

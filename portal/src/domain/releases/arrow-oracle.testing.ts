@@ -32,16 +32,18 @@ export interface OraclePlaces {
 // D141: the axis always covers 0.9× to 1/0.9×.
 const LEAST = Math.log10(1 / 0.9)
 
-export function oraclePlaces(rows: readonly OracleRow[], higher: boolean, band = 0.02): OraclePlaces {
-  const multiples = rows.map((r) => {
+// `every`: all the rows ranked, whose marks set the extent; the rows placed can be fewer (Featured, or a search).
+export function oraclePlaces(rows: readonly OracleRow[], higher: boolean, band = 0.02, every: readonly OracleRow[] = rows): OraclePlaces {
+  const multiplesOf = (list: readonly OracleRow[]) => list.map((r) => {
     const base = r.values[r.measured[0] as string] as number
     return r.measured.map((v) => {
       const x = r.values[v] as number
       return { version: v, k: higher ? x / base : base / x }
     })
   })
+  const multiples = multiplesOf(rows)
   let extent = LEAST
-  for (const list of multiples) for (const m of list) extent = Math.max(extent, Math.abs(Math.log10(m.k)))
+  for (const list of multiplesOf(every)) for (const m of list) extent = Math.max(extent, Math.abs(Math.log10(m.k)))
   const share = (k: number) => ((Math.log10(k) + extent) / (2 * extent)) * 100
   return {
     extent,

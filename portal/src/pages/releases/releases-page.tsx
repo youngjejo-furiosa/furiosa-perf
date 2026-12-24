@@ -1,34 +1,34 @@
-// Releases (slice 6 task 6), in layout B2 (D128; decisions.md, 14-15 Dec): the control column holds what is compared,
-// as raised cards, RNGD (Devices) and Scenario (Task, Shape, SLO or Rack power where the metric uses them), then the
-// Server power card, RNGD's field alone, for a metric that divides by it, always open, its figure followed by "kW"
-// (feedback round 1, F11). The result is one raised panel: its bar holds
-// Metric and Sort by, and the view switch (Table, Arrows) at its end for the at-SLO metrics (D140); its head the
-// metric's title and "How this is calculated"; the caption under the body. In the arrows view Sort by is fixed on Total,
-// drawn disabled with its reason (portal-orch's call on plan review Codex #8).
+// Releases in the layout of 24 Dec (layout plan, task 5), RNGD vs GPU's frame. Under the title one band holds what is
+// compared, Scenario (Task, Shape) and Compare (Devices), in place of the column. Under it one card: its bar (Metric, the
+// SLO, Table or Arrows, server power, and "How this is calculated" at the end), then the model search, Featured or All,
+// the count and what the rows are ranked by, then the result: the table or the arrows for a metric with one value per run
+// (D140), or, for a per-batch metric, the list beside the picked row's chart. One footer says what was compared.
+//
+// Nothing moves when a setting changes. Each select has one width; a setting that does nothing here isn't drawn and its
+// place is kept; the table and the arrows start at one height; the list and the chart take what the window has left.
 //
 // What is compared comes from the address and the index (state.ts), the rows from the run files (grid.ts), the words
-// from words.ts, the controls, what each writes, the body and the facts blob from page.ts. Every change replaces the
-// address (D130); arriving writes nothing (D129). A result is drawn only once every run file of the current selection
-// is in, so nothing worked out for other controls is ever shown (D145). The table view draws ChangeGrid (Releases task
-// 7), the arrows view ArrowRows (task 8), a per-batch metric the tiles and the picked row's chart (task 9: ModelTiles and
-// BatchBarsChart, shared with RNGD vs GPU). Above the body, one fixed row (layout plan, task 3): the model search,
-// Featured or All, and the count under them, drawn whatever the body holds. Whatever body is drawn
-// carries data-releases-result (`table`, `arrows`, `per-batch`, `empty`), so a check finds a drawn result by what it
-// is.
-import { Stack } from '@furiosa-ai/ui-kit/components'
+// from words.ts, the controls, what each writes, the body and the facts blob from page.ts and setup.ts. Every change
+// replaces the address (D130); arriving writes nothing (D129). A result is drawn only once every run file of the current
+// selection is in, so nothing worked out for other controls is ever shown (D145). Whatever body is drawn carries
+// data-releases-result (`table`, `arrows`, `per-batch`, `empty`, `none`), so a check finds a drawn result by what it is.
+import { useMemo, useRef } from 'react'
+import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { ArrowRows } from '../../blocks/arrow-rows'
 import { BatchBarsChart } from '../../blocks/batch-bars'
 import { ChangeGrid } from '../../blocks/change-grid'
 import { withGlyphs } from '../../blocks/change-mark'
-import { ModelTiles } from '../../blocks/model-tiles'
-import { useId, useMemo, useRef } from 'react'
-import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
-import { ControlSelect } from '../../blocks/control-select'
-import { focusList, ModelSearch } from '../../blocks/model-search'
-import { ScenarioGroup } from '../../blocks/scenario-group'
-import { ServerPowerFields } from '../../blocks/server-power-fields'
+import { InlineNumber } from '../../blocks/inline-number'
+import { LabelledSelect } from '../../blocks/labelled-select'
+import { ModelPicker } from '../../blocks/model-picker'
+import { focusList, ModelSearch, ModelSearchRoom } from '../../blocks/model-search'
+import { OptionSwitch, OptionSwitchRoom } from '../../blocks/option-switch'
+import { OrderMenu } from '../../blocks/order-menu'
+import { PowerControl, PowerControlRoom } from '../../blocks/power-control'
+import { EVERY_DIGIT } from '../../blocks/server-power-fields'
+import { SetupBand } from '../../blocks/setup-band'
 import { typedHere } from '../../blocks/typed-number-field'
-import { ViewBar, ViewBarChips, ViewBarControl } from '../../blocks/view-bar'
+import { ViewBar } from '../../blocks/view-bar'
 import { batchLine } from '../../domain/batch-chart'
 import { numberPatch } from '../../domain/controls'
 import { joinUnits, panelTitle } from '../../domain/format'
@@ -36,12 +36,13 @@ import { searchPatch } from '../../domain/model-list'
 import { arrowRows } from '../../domain/releases/arrows'
 import { releasePerBatch, type ReleasePerBatch } from '../../domain/releases/batches'
 import { releaseGrid } from '../../domain/releases/grid'
-import { pageFacts, pickPatch, releaseBody, releasesControls, selectPatch, type ReleasesKey } from '../../domain/releases/page'
+import { ARROWS_ORDER, barPower, pageFacts, pickPatch, POWER_ROOM, releaseBody, releasesControls, selectPatch, VIEWS, type ReleasesKey } from '../../domain/releases/page'
 import { readReleases, resolveReleases, type ReleasesScenario } from '../../domain/releases/state'
 import { releaseWords } from '../../domain/releases/words'
 import { powerPatch, rackPatch, type PowerFamily } from '../../domain/server-power'
+import { PER_USER } from '../../domain/slo'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
-import { ControlGroups, MethodNote, OnePage, PageFailed, PageLoading, Panel, PanelCaption, SidePage, useRowHold } from '../../shell'
+import { BandPage, MethodNote, MethodNoteRoom, OnePage, PageFailed, PageLoading, Panel, PanelCaption, useRowHold, useWide } from '../../shell'
 import './releases-page.css'
 
 export const TITLE = 'Releases'
@@ -61,7 +62,7 @@ export interface ReleasesViewProps {
   // null: the field was emptied. With a typed figure, the address it was typed on (TypedNumberField).
   onNumber?(key: 'slo' | 'rack', value: number | null, typedAt?: string): void
   onPower?(family: PowerFamily, kw: number | null, typedAt?: string): void
-  // A tile pressed: the body it was drawn in, and its id (`model|n`).
+  // A row of the list: the body it was picked from, and its id (`model|n`).
   onPick?(body: ReleasePerBatch, id: string): void
   // The address the page is drawn on (the store's, written out).
   at?: string
@@ -80,9 +81,9 @@ export function ReleasesView({
   onPick = NOTHING,
   at = '',
 }: ReleasesViewProps): React.JSX.Element {
-  // Names the server power field: the card's title (the shared rows, as RNGD vs GPU's).
-  const powerTitleId = `${useId()}-power`
   const panel = useRef<HTMLDivElement>(null)
+  // A narrow page scrolls, so its chart keeps its own height.
+  const wide = useWide()
   const s = state.state === 'ready' ? state.value : undefined
   const loaded = runs.state === 'ready' ? runs.value : undefined
   // The rows once every run file is in; none while they load or when one failed (D145).
@@ -100,53 +101,58 @@ export function ReleasesView({
   const words = releaseWords(s, grid, perBatch)
   const controls = releasesControls(s, settings)
   const facts = pageFacts(s, settings, { state: runs.state, grid, arrows, perBatch, words })
-  const power = controls.power
+  const power = barPower(s, settings)
+  // Nothing is ranked here whatever is searched: no search and no switch, once that is known.
+  const unranked = s.noResults || grid?.list.empty === 'none-ranked'
+  const empty = s.noResults || (grid !== undefined && words.empty !== undefined)
+  // The card keeps its height while the runs load (F10): whenever the result is the loading line.
+  const busy = !empty && runs.state !== 'failed' && !grid
+  const chart = body === 'per-batch'
 
-  const column = (
-    <ControlGroups
-      label="Controls"
-      groups={[
-        // What is compared (D128): the RNGD card holds Devices alone, as RNGD vs GPU's Compare holds what it compares.
-        { id: 'rngd', title: 'RNGD', children: <ControlSelect control={controls.dev} onChange={onSelect} /> },
-        {
-          id: 'scenario',
-          title: 'Scenario',
-          children: <ScenarioGroup controls={controls} tasks={s.tasks} task={s.task} onSelect={onSelect} onNumber={onNumber} at={at} />,
-        },
-        // Server power, for a metric that divides by it: its own card, always open (F11), RNGD's field inside, named
-        // by the card's title, its figure followed by "kW".
-        ...(power
-          ? [
-              {
-                id: 'power',
-                title: power.title,
-                headingId: powerTitleId,
-                children: <ServerPowerFields figures={power.fields} at={at} labelledBy={powerTitleId} onChange={onPower} />,
-              },
-            ]
-          : []),
-      ]}
-    />
-  )
-  // The view controls on the panel's bar (D128): Metric and Sort by; the view switch at the end (D140), so the others do
-  // not move when it comes and goes.
-  const view = controls.view
   const bar = (
     <ViewBar
       label="View controls"
-      end={view && <ViewBarChips label={view.label} options={view.options} value={view.value} onChange={(v) => onSelect('view', v)} />}
+      centred
+      end={
+        // Nothing is compared with no shape at the count: no method and no footer, only the line.
+        s.noResults ? (
+          <MethodNoteRoom />
+        ) : (
+          <MethodNote align="end">
+            {words.method.map((line, i) => (
+              <span key={i}>{withGlyphs(joinUnits(line))}</span>
+            ))}
+          </MethodNote>
+        )
+      }
     >
-      <ViewBarControl control={controls.metric} onChange={onSelect} />
-      <ViewBarControl control={controls.sort} fixed={controls.sort.fixed} onChange={onSelect} />
+      <LabelledSelect control={controls.metric} widest={s.room.metric} onChange={onSelect} />
+      <InlineNumber
+        label="SLO"
+        unit={PER_USER}
+        name="slo"
+        min={0}
+        step={1}
+        formatOptions={EVERY_DIGIT}
+        value={controls.slo?.value}
+        at={at}
+        onValueChange={(v, typedAt) => onNumber('slo', v, typedAt)}
+      />
+      {controls.view ? <OptionSwitch control={controls.view} onChange={(v) => onSelect('view', v)} /> : <OptionSwitchRoom name="view" labels={VIEWS.map((v) => v.label)} />}
+      {power ? <PowerControl control={power} at={at} onPower={onPower} onRack={(kw, typedAt) => onNumber('rack', kw, typedAt)} /> : <PowerControlRoom widest={POWER_ROOM} />}
     </ViewBar>
   )
-  // The search and the switch (layout plan, task 3); not drawn where there is nothing to search.
-  const first = perBatch?.tiles[0]
-  const search = !s.noResults && (
+  // The search and the switch (layout plan, task 3), at one place in the page's tree whatever is under them, so typing
+  // never moves them or takes their focus. What the rows are ranked by is said while there are rows, or while they load.
+  const first = perBatch?.rows[0]
+  const search = unranked ? (
+    <ModelSearchRoom order />
+  ) : (
     <ModelSearch
       q={s.q}
       show={controls.show}
       view={grid?.list}
+      order={runs.state === 'failed' || (grid && !grid.rows.length) ? '' : controls.sort ? <OrderMenu control={controls.sort} onChange={(v) => onSelect('sort', v)} /> : ARROWS_ORDER}
       onSearch={(q) => {
         hold()
         onSearch(q)
@@ -159,67 +165,67 @@ export function ReleasesView({
       onEnterList={() => focusList(panel.current)}
     />
   )
-  const empty = s.noResults || (grid && words.empty !== undefined)
-  // The panel keeps its height while the runs load (F10): whenever the result below is the loading line.
-  const busy = !empty && runs.state !== 'failed' && !grid
-  const result =
-    empty ? (
-      // No shape at the count, nothing ranked, or no featured model among those ranked (D143).
-      <Stack align="start" gap="lg" data-releases-result="empty">
-        <p className="releases-line" data-releases-empty="">
-          {words.empty}
-        </p>
-      </Stack>
-    ) : runs.state === 'failed' ? (
+  const foot = !s.noResults && words.caption.length > 0 && (
+    <div className="releases-foot">
+      <PanelCaption data-releases-caption="">{words.caption.map((line) => withGlyphs(joinUnits(line)))}</PanelCaption>
+    </div>
+  )
+  const result = empty ? (
+    // No shape at the count, nothing ranked, or no featured model among those ranked (D143).
+    <div className="releases-say" data-releases-result="empty">
+      <p className="releases-line" data-releases-empty="">
+        {words.empty !== undefined && joinUnits(words.empty)}
+      </p>
+      {foot}
+    </div>
+  ) : runs.state === 'failed' ? (
+    <div className="releases-say">
       <PageFailed message={runs.message} />
-    ) : grid && !grid.rows.length ? (
-      // The search finds nothing: the line under it says so, and no body is drawn.
-      <div data-releases-result="none" />
-    ) : grid && body === 'table' ? (
-      <Stack align="start" gap="lg" data-releases-result="table">
-        <ChangeGrid grid={grid} label={words.title} scrollLabel={TABLE_SCROLL} />
-      </Stack>
-    ) : grid && arrows ? (
-      // The arrows, always ranked by Total (Codex #8; Releases task 8).
-      <Stack align="start" gap="lg" data-releases-result="arrows">
-        <ArrowRows grid={grid} arrows={arrows} label={words.title} scrollLabel={ARROWS_SCROLL} />
-      </Stack>
-    ) : grid && perBatch ? (
-      // The tiles, then the picked row's chart (releases.js:120-132; RNGD vs GPU's order, Releases task 9). A tile's id is
-      // its row's key, `model|n`: the pick.
-      <Stack align="stretch" gap="xl" data-releases-result="per-batch">
-        <ModelTiles tiles={perBatch.tiles} label="Models" onPick={(id) => onPick(perBatch, id)} />
-        <BatchBarsChart bars={perBatch.bars} line={batchLine(perBatch.bars.groups)} readings={perBatch.bars.groups.map((g) => g.said)} />
-      </Stack>
-    ) : (
+      {foot}
+    </div>
+  ) : !grid ? (
+    <div className="releases-say">
       <PageLoading />
-    )
+      {foot}
+    </div>
+  ) : !grid.rows.length ? (
+    // The search finds nothing: the line under it says so, and no body is drawn.
+    <div className="releases-say" data-releases-result="none">
+      {foot}
+    </div>
+  ) : perBatch ? (
+    <>
+      {/* A row's id is its key, `model|n`: the pick. */}
+      <ModelPicker rows={perBatch.rows} picked={perBatch.pick} label="Ranked models" onPick={(id) => onPick(perBatch, id)} />
+      <div className="releases-chart" data-releases-result="per-batch">
+        <BatchBarsChart
+          fill={wide}
+          comparison={false}
+          bars={perBatch.bars}
+          line={batchLine(perBatch.bars.groups)}
+          readings={perBatch.bars.groups.map((g) => g.said)}
+          foot={foot}
+        />
+      </div>
+    </>
+  ) : (
+    <div data-releases-result={body}>
+      {arrows ? <ArrowRows grid={grid} arrows={arrows} label={words.title} scrollLabel={ARROWS_SCROLL} /> : <ChangeGrid grid={grid} label={words.title} scrollLabel={TABLE_SCROLL} />}
+      {foot}
+    </div>
+  )
   return (
     <div data-releases="" data-facts={JSON.stringify(facts)} ref={panel}>
-      <SidePage title={TITLE} controls={column}>
-        <Panel
-          title={panelTitle(words.title)}
-          bar={bar}
-          note={
-            // Nothing is compared with no shape at the count: no method and no caption, only the line.
-            s.noResults ? undefined : (
-              <MethodNote>
-                {words.method.map((line, i) => (
-                  <span key={i}>{withGlyphs(joinUnits(line))}</span>
-                ))}
-              </MethodNote>
-            )
-          }
-          raised
-          busy={busy}
-        >
-          {search}
-          <div ref={listed}>
-            <div data-view={body}>{result}</div>
-            {!s.noResults && words.caption.length > 0 && <PanelCaption data-releases-caption="">{words.caption.map((line) => withGlyphs(joinUnits(line)))}</PanelCaption>}
+      <BandPage title={TITLE} band={<SetupBand groups={controls.setup} onSelect={onSelect} />}>
+        <Panel title={panelTitle(words.title)} titleHidden bar={bar} raised fill={chart} busy={busy}>
+          <div className="releases-result" data-view={body}>
+            {search}
+            <div className="releases-under" ref={listed}>
+              {result}
+            </div>
           </div>
         </Panel>
-      </SidePage>
+      </BandPage>
     </div>
   )
 }
@@ -255,7 +261,7 @@ export function ReleasesPage(): React.JSX.Element {
         write(key === 'rack' ? rackPatch(route.settings, value) : numberPatch(key, value))
       }}
       onPower={(family, kw, typedAt) => typedHere(typedAt, here) && write(powerPatch(route.settings, family, kw))}
-      // A tile writes `pick` with its id, replacing the address (D130).
+      // A row writes `pick` with its id, replacing the address (D130).
       onPick={(body, id) => write(pickPatch(body, id))}
       at={here}
     />

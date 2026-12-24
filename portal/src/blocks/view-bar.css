@@ -36,6 +36,12 @@
   flex: none;
   margin-inline-start: auto;
 }
+/* On a narrow page a place kept there (the method note's, method-note.css) isn't drawn, so it takes no row and no gap. */
+@media (width < 60rem) {
+  .view-bar-end:has(> [data-not-drawn]) {
+    display: none;
+  }
+}
 /* A second row (ViewBar's `second`) is a control's height whatever it holds, nothing included. */
 .view-bar-second {
   min-block-size: var(--ui-control-size-md);

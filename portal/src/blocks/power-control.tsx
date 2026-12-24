@@ -1,6 +1,6 @@
 // Server power on Explorer's chart bar (layout plan, task 1): a button that says the figures in use, "Server power" and
 // then "RNGD: 3 kW, RTX PRO 6000: 6.5 kW" (and the rack's while the rack chart uses it), and opens a popover that edits
-// them. The popover holds the rows RNGD vs GPU and Releases have in their Server power card (server-power-fields.tsx):
+// them. The same button is on RNGD vs GPU's and Releases' bars. The popover holds the rows (server-power-fields.tsx):
 // the hardware drawn, then Rack power while it is used, and one line where a placeholder figure is listed. What it
 // holds comes from domain/server-power.ts powerControl; the page draws it only where the figures are used.
 //

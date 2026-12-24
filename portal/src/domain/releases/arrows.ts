@@ -63,20 +63,21 @@ function roundMultiples(upTo: number): number[] {
 // Two decimals above 1× ("1.25×"), two figures below it ("0.8×", "0.67×", "0.05×").
 const label = (k: number) => `${Number(k >= 1 ? k.toFixed(2) : k.toPrecision(2))}×`
 
-export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'heads'>, higher: boolean, band: number = CHANGE_BAND): Arrows {
+export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'ranked' | 'heads'>, higher: boolean, band: number = CHANGE_BAND): Arrows {
   const name = (v: string) => grid.heads.find((h) => h.version === v)?.short ?? v
   // Each row's multiples over its first measured release, from the values themselves (not from the rounded steps).
-  const marks = grid.rows.map((r) => {
+  const marksOf = (r: ReleaseRow) => {
     const base = r.cells.get(r.measured[0] as string)?.v as number
     return r.measured.map((version) => {
       const v = r.cells.get(version)?.v as number
       return { version, k: higher ? v / base : base / v }
     })
-  })
-  // The reach from the finite multiples only; one past what a number holds (1e100 over 1e-300) sits at the track's end
+  }
+  // The reach is every ranked row's, so the scale and a row's marks hold still as Featured, All or a search changes the rows
+  // listed (layout plan, task 5); from the finite multiples only; one past what a number holds (1e100 over 1e-300) sits at the track's end
   // (Releases task 11, code review #6: an infinite reach never ended the list of round multiples).
   let reach = LEAST_REACH
-  for (const list of marks) for (const m of list) if (Number.isFinite(m.k) && Number.isFinite(1 / m.k)) reach = Math.max(reach, m.k, 1 / m.k)
+  for (const r of grid.ranked) for (const m of marksOf(r)) if (Number.isFinite(m.k) && Number.isFinite(1 / m.k)) reach = Math.max(reach, m.k, 1 / m.k)
   const at = (k: number) => Math.min(100, Math.max(0, trackPlace(k, reach)))
 
   const step = roundMultiples(reach).filter((m) => m <= reach).pop() as number
@@ -86,8 +87,8 @@ export function arrowRows(grid: Pick<ReleaseGrid, 'rows' | 'heads'>, higher: boo
     band: { from: at(1 - band), to: at(1 + band) },
   }
 
-  const rows = grid.rows.map((r, i): ArrowRow => {
-    const list = marks[i] as { version: string; k: number }[]
+  const rows = grid.rows.map((r): ArrowRow => {
+    const list = marksOf(r)
     const total = r.total.k
     const later = list.slice(1).map((m) => ({ version: m.version, short: name(m.version), k: m.k, at: at(m.k), text: comparisonMultipleText(m.k, higher) }))
     return {

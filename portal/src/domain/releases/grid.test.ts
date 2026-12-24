@@ -41,6 +41,13 @@ const gridOf = (l: ReleasesLink) => {
   return { s, grid: releaseGrid(s, loadedFor(l.set, s.toLoad)) }
 }
 const FEATURED_HIDES_ALL = 'D143, D149 (8): rows are ranked and the featured list hides them all; the old page said no model was measured'
+const NOT_MEASURED = 'Codex on layout task 3, #6: with a metric read at the SLO, the SLO can leave a measured model out; the old page blamed the measuring'
+// The line for a selection that leaves nothing to list, in the check's own words.
+const lackingAt = (l: ReleasesLink, who = 'RNGD model') => {
+  const s = resolveLink(l)
+  const at = [s.dev.applied === 'all' ? '' : `×${s.dev.applied}`, ['tpkw', 'rack', 'users'].includes(s.metric.id) ? `${s.slo} tok/s per user` : ''].filter((x) => x !== '')
+  return `With these settings, no ${who} has a result on two or more releases${at.length ? ` at ${at.join(' and ')}` : ''}.`
+}
 const GRID_LINKS = LINKS.filter((l) => l.facts.grid !== null)
 
 describe('every reference link of both sets: the grid\'s order and Show equal the old page\'s', () => {
@@ -58,8 +65,9 @@ describe('every reference link of both sets: the grid\'s order and Show equal th
       // The empty line: the old one, but where Show's featured list hides every ranked row (D143).
       if (old.total > 0 && old.shown === 0) {
         expect(old.empty, FEATURED_HIDES_ALL).toBe('No RNGD model was measured on two or more releases for this selection.')
-        expect(grid.empty).toBe('No featured model was measured on two or more releases for this selection.')
-      } else expect(grid.empty ?? null).toBe(old.empty)
+        expect(grid.empty).toBe(lackingAt(link, 'featured model'))
+      } else if (old.empty === 'No RNGD model was measured on two or more releases for this selection.') expect(grid.empty, NOT_MEASURED).toBe(lackingAt(link))
+      else expect(grid.empty ?? null).toBe(old.empty)
     })
   }
 })
@@ -185,7 +193,9 @@ function againstOld(old: OldReleases, grid: ReleaseGrid, except: Except = {}): s
   }
   // The heads where the old page drew its table (not under an empty line, nor for a per-batch metric's tiles).
   if (!except.heads && old.html.includes('class="heat"')) same('heads', old.heads.map((h) => [h.text.replace(/ ▼$/, ''), h.sub]), grid.heads.map((h) => [h.short, [h.month, ...(h.added.length ? [h.added.join(' ')] : [])].join('  ')]))
-  if (!except.empty) same('empty line', old.empty ?? old.status, grid.empty ?? null)
+  // The old page said a model wasn't measured where the SLO left it out; the new line says what it has no result for.
+  const reworded = (old.empty ?? old.status)?.replace(/^No (RNGD|featured) model was measured on two or more releases for this selection\.$/, 'With these settings, no $1 model has a result on two or more releases')
+  if (!except.empty) same('empty line', reworded ?? null, reworded?.startsWith('With ') ? grid.empty?.replace(/( at [^.]+)?\.$/, '') : (grid.empty ?? null))
   return found
 }
 const steps = (g: ReleaseGrid, key: string) => [...(g.ranked.find((r) => r.key === key)?.cells.values() ?? [])].filter((c) => c.step).map((c) => [c.version, c.step?.previous, Number(c.step?.k.toFixed(6))])
@@ -425,15 +435,37 @@ describe('heads (D138) and the order\'s description (Codex #17)', () => {
 })
 
 describe('the empty lines (D143)', () => {
-  it('"No RNGD results." with no shape; "No RNGD model…" with nothing ranked; "No featured model…" when the featured list hides every ranked row', () => {
+  it('"No RNGD results." with no shape; with nothing ranked, and with a featured list that hides every ranked row, what has no result, with the count and the SLO that apply', () => {
     const none = gridOn({ runs: [], files: {} })
     expect([none.grid.empty, none.grid.ranked]).toEqual(['No RNGD results.', []])
     const one = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }]))
-    expect(one.grid.empty).toBe('No RNGD model was measured on two or more releases for this selection.')
+    expect(one.grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases.')
     // D143, D149 (8): the old page said "No RNGD model…" here.
     const hidden = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }, { id: 'a2', model: 'a', ver: '2026.3.0', v: 100 }], { default: ['b'] }), {}, made(true), { empty: true })
     // Codex #14: a way to All is kept, in the line under the search (the old page's "Show all 1, 1 more").
-    expect([hidden.grid.empty, hidden.grid.rows, hidden.grid.list]).toEqual(['No featured model was measured on two or more releases for this selection.', [], { count: '0 of 1 row', inAll: { count: 1, text: '1 more in All' }, empty: 'no-featured' }])
+    expect([hidden.grid.empty, hidden.grid.rows, hidden.grid.list]).toEqual(['With these settings, no featured model has a result on two or more releases.', [], { count: '0 of 1 row', inAll: { count: 1, text: '1 more in All' }, empty: 'no-featured' }])
+  })
+})
+
+// Codex on layout task 3, #6: at an SLO above every curve the models were measured, on several releases, and only the SLO
+// leaves them out; the line may not say they weren't measured.
+describe('the empty line is true of the source data (Codex on layout task 3, #6)', () => {
+  const at = (address: string) => {
+    const settings = settingsOf(address)
+    const s = resolveReleases(SETS.main.index, SETS.main.featured, readReleases(settings), settings)
+    return { s, grid: releaseGrid(s, loadedFor('main', s.toLoad)) }
+  }
+  it('slo=200: models measured on two or more releases, none with a result there; the line names the SLO', () => {
+    const { s, grid } = at('#releases?slo=200')
+    const releases = new Map<string, Set<string>>()
+    for (const r of s.runs) if (s.featured.includes(r.model) && r.shapes.includes(s.shape as string)) releases.set(`${r.model}|${r.n}`, (releases.get(`${r.model}|${r.n}`) ?? new Set()).add(r.ver))
+    expect([...releases.values()].filter((v) => v.size > 1).length).toBeGreaterThan(3)
+    expect(grid.empty).toBe('With these settings, no featured model has a result on two or more releases at 200 tok/s per user.')
+    expect(at('#releases?slo=1000').grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases at 1000 tok/s per user.')
+  })
+  it('dev=8: the count and the SLO; a metric that reads no SLO names the count alone', () => {
+    expect(at('#releases?dev=8').grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases at ×8 and 20 tok/s per user.')
+    expect(at('#releases?dev=8&metric=tps').grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases at ×8.')
   })
 })
 
@@ -507,7 +539,7 @@ describe('code review #1: Latest release with no value at all', () => {
       const s = resolveReleases(SETS.six.index, SETS.six.featured, readReleases(settings), settings)
       const grid = releaseGrid(s, loadedFor('six', s.toLoad))
       expect(grid.ranked).toEqual([])
-      expect(grid.empty).toBe('No RNGD model was measured on two or more releases for this selection.')
+      expect(grid.empty).toBe(`With these settings, no RNGD model has a result on two or more releases at ${s.slo} tok/s per user.`)
     })
   }
 })

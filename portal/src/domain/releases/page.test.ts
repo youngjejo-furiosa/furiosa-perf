@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { arrowRows } from './arrows'
 import { releasePerBatch } from './batches'
 import { releaseGrid } from './grid'
-import { pageFacts, pickPatch, releaseBody, releasesControls, selectPatch, type ReleasesControls } from './page'
+import { barPower, pageFacts, pickPatch, releaseBody, releasesControls, selectPatch, type ReleasesControls } from './page'
 import { LINKS, loadedFor, SETS, type OldControl, type ReleasesLink } from './releases.testing'
 import { readReleases, resolveReleases, type ReleasesScenario } from './state'
 import { releaseWords } from './words'
@@ -25,7 +25,7 @@ function ready(l: ReleasesLink, settings = l.settings) {
 }
 
 // D149 (11): the shared names and labels the portal gives the old controls.
-const LABEL: Readonly<Record<string, string>> = { 'ISL / OSL': 'Shape (ISL / OSL)', 'SLO · tok/s/user': 'SLO (tok/s per user)', 'Rack power · kW': 'Rack power' }
+const LABEL: Readonly<Record<string, string>> = { 'ISL / OSL': 'Shape', 'Sort by': 'Ranked by', 'SLO · tok/s/user': 'SLO (tok/s per user)', 'Rack power · kW': 'Rack power' }
 // An old option after the writing rule (separator.ts).
 const inWords = (label: string) =>
   label.replace('Users at SLO · per 8-card server', 'Users per 8-card server at SLO').replace(' · per ', ' per ').replace(/ · (\S+ image)/, ' with a $1')
@@ -33,7 +33,7 @@ function oldControl(l: ReleasesLink, key: string): OldControl | undefined {
   return l.facts.controls?.flatMap((g) => g.controls).find((c) => c.key === key || (key === 'power' && c.kind === 'server power'))
 }
 function shownControl(c: ReleasesControls, key: string) {
-  return key === 'dev' ? c.dev : key === 'task' ? c.task : key === 'scen' ? c.shape : key === 'metric' ? c.metric : key === 'sort' ? c.sort : key === 'show' ? c.show : undefined
+  return key === 'dev' || key === 'task' || key === 'scen' ? c.setup.flatMap((g) => g.controls).find((x) => x.key === key) : key === 'metric' ? c.metric : key === 'sort' ? c.sort : key === 'show' ? c.show : undefined
 }
 
 describe('every reference link: the controls equal the old page\'s, after the renaming (D149 (11))', () => {
@@ -54,6 +54,11 @@ describe('every reference link: the controls equal the old page\'s, after the re
         const old = oldControl(link, key)
         const now = shownControl(c, key)
         expect(old, key).toBeDefined()
+        // The arrows are always ranked by Total, so there is no choice to draw there (layout plan, task 5).
+        if (key === 'sort' && releaseBody(s) === 'arrows') {
+          expect([now, old?.value]).toEqual([undefined, 'total'])
+          continue
+        }
         expect(now?.label).toBe(LABEL[old?.label as string] ?? old?.label)
         expect(now?.options.map((o) => [o.value, o.label])).toEqual(old?.options?.map((o) => [o.value, inWords(o.label)]))
         // The value shown: the old one, but `dev=04` shows ×4 (D131, D149 (7)).
@@ -67,8 +72,7 @@ describe('every reference link: the controls equal the old page\'s, after the re
         expect(now === undefined, key).toBe(old === undefined)
         if (old && now) expect([now.label, now.value]).toEqual([LABEL[old.label as string] ?? old.label, Number(old.value)])
       }
-      // The server power card: RNGD's field alone, with the old field's figure, where the old page drew its fold;
-      // always open, so no closed line and no open state (feedback round 1, F11; D128 before).
+      // Server power: RNGD's field alone, with the old field's figure, where the old page drew its fold.
       const old = oldControl(link, 'power')
       expect(c.power === undefined).toBe(old === undefined)
       if (old && c.power) {
@@ -82,24 +86,72 @@ describe('every reference link: the controls equal the old page\'s, after the re
   }
 })
 
-describe('the view switch and Sort by in the arrows view (D140; plan review Codex #8)', () => {
+describe('the view switch, and the ranking in the arrows view (D140; plan review Codex #8)', () => {
   it('"Table" and "Arrows" under "View", the view applied shown', () => {
     expect(releasesControls(resolve(byName('default')), {}).view).toEqual({ key: 'view', label: 'View', value: 'table', options: [{ value: 'table', label: 'Table' }, { value: 'arrows', label: 'Arrows' }] })
     expect(releasesControls(resolve(byName('arrows {arrows}')), byName('arrows {arrows}').settings).view?.value).toBe('arrows')
   })
-  it('Sort by is fixed to Total in the arrows view, with its reason; the asked sort is kept for the table', () => {
+  it('the arrows view offers no ranking, always Total; the asked one is kept for the table', () => {
     const l = byName('arrows, sort abs, show 10 {arrows}')
     const c = releasesControls(resolve(l), l.settings)
-    expect([c.sort.value, c.sort.fixed]).toEqual(['total', 'The arrows are always ordered by Total.'])
+    expect([c.sort, ready(l).grid.order.sort]).toEqual([undefined, 'total'])
     expect(selectPatch(resolve(l), 'sort', 'latest')).toBeUndefined()
     const table = releasesControls(resolve(l, { ...l.settings, view: 'table' }), {})
-    expect([table.sort.value, table.sort.fixed]).toEqual(['abs', undefined])
+    expect(table.sort).toEqual({ key: 'sort', label: 'Ranked by', value: 'abs', options: [{ value: 'total', label: 'Total' }, { value: 'latest', label: 'Latest release' }, { value: 'abs', label: 'Biggest change (±)' }] })
+  })
+  it('the view switch and the SLO come and go together, over every metric of both generation tasks: one place on the bar each, never one without the other', () => {
+    const seen: string[] = []
+    for (const task of ['text', 'image-text']) {
+      const metrics = releasesControls(resolve(byName('default'), { task }), {}).metric.options
+      expect(metrics.length).toBeGreaterThan(8)
+      for (const { value } of metrics) {
+        const settings = { task, metric: value }
+        const c = releasesControls(resolve(byName('default'), settings), settings)
+        expect(c.metric.value).toBe(value)
+        expect(c.view !== undefined, `${task} ${value}`).toBe(c.slo !== undefined)
+        if (c.view) seen.push(`${task} ${value}`)
+      }
+    }
+    expect(seen).toEqual(['text', 'image-text'].flatMap((t) => ['tpkw', 'rack', 'users'].map((m) => `${t} ${m}`)))
+  })
+})
+
+describe('the band under the title and server power on the bar (layout plan, task 5)', () => {
+  const setup = (settings: Record<string, string>) => releasesControls(resolve(byName('default'), settings), settings).setup
+  it('Scenario and Compare, each with its selects, and what is chosen in one line for a narrow page', () => {
+    expect(setup({}).map((g) => [g.id, g.title, g.controls.map((c) => c.label), g.line])).toEqual([
+      ['scenario', 'Scenario', ['Task', 'Shape'], 'Text, 1024/1024'],
+      ['compare', 'Compare', ['Devices'], 'All device counts'],
+    ])
+    expect(setup({ dev: '4' })[1]?.line).toBe('RNGD ×4')
+    expect(setup({})[0]?.controls[1]?.said).toBe('Shape (ISL / OSL)')
+  })
+  it('one width each: Task, Devices and Metric over the whole index, Shape over the task that is open; every option of every address is in its room', () => {
+    const widths = (settings: Record<string, string>) => Object.fromEntries(setup(settings).flatMap((g) => g.controls).map((c) => [c.key, c.widest]))
+    expect(widths({ metric: 'tps', dev: '4', scen: '128/128' })).toEqual(widths({}))
+    const other = widths({ task: 'image-text' })
+    expect([other.task, other.dev]).toEqual([widths({}).task, widths({}).dev])
+    expect(other.scen).not.toEqual(widths({}).scen)
+    for (const l of LINKS) {
+      const s = resolve(l)
+      const c = releasesControls(s, l.settings)
+      for (const x of c.setup.flatMap((g) => g.controls)) for (const o of x.options) expect(x.widest, `${l.name} ${x.key}`).toContain(o.label)
+      for (const o of c.metric.options) expect(s.room.metric, l.name).toContain(o.label)
+    }
+  })
+  it('server power: what applies in one line, the rack only on the rack metric; no control where the metric doesn\'t divide by it', () => {
+    const power = (settings: Record<string, string>) => barPower(resolve(byName('default'), settings), settings)
+    const plain = (text: string | undefined) => text?.replace(/\u202f/g, ' ')
+    expect(plain(power({})?.face)).toBe('RNGD 3 kW')
+    expect(plain(power({ metric: 'rack', kw_rngd: '3.25', rack: '20' })?.face)).toBe('RNGD 3.25 kW, rack 20 kW')
+    expect([plain(power({})?.widest), plain(power({ metric: 'rack' })?.widest)]).toEqual(['RNGD 3.25 kW, rack 13.5 kW', 'RNGD 3.25 kW, rack 13.5 kW'])
+    for (const metric of ['users', 'tps', 'tpw']) expect(power({ metric }), metric).toBeUndefined()
   })
 })
 
 describe('what a control writes (D130): its key and raw value every time, the default included; nothing outside its options', () => {
   const s = resolve(byName('default'))
-  it('selects, the Task chips and the view switch', () => {
+  it('selects, the ranking and the view switch', () => {
     expect(selectPatch(s, 'dev', 'all')).toEqual({ dev: 'all' })
     expect(selectPatch(s, 'dev', '4')).toEqual({ dev: '4' })
     expect(selectPatch(s, 'task', 'image-text')).toEqual({ task: 'image-text' })
@@ -121,7 +173,7 @@ describe('what a control writes (D130): its key and raw value every time, the de
   it('no view switch on a per-batch metric, so it writes nothing there', () => {
     expect(selectPatch(resolve(byName('metric tps')), 'view', 'arrows')).toBeUndefined()
   })
-  it('a tile writes `pick` and its id, `model|n`; an id not among the tiles writes nothing', () => {
+  it('a row of the list writes `pick` and its id, `model|n`; an id not among them writes nothing', () => {
     const { perBatch } = ready(byName('six: tps, two counts x8'))
     expect(pickPatch(perBatch, 's6-two-counts|4')).toEqual({ pick: 's6-two-counts|4' })
     expect(pickPatch(perBatch, 's6-two-counts')).toBeUndefined()
@@ -172,10 +224,10 @@ describe('the facts blob holds what the domain worked out, as plain data', () =>
       }
       // Per arrow its places; none outside the arrows view.
       expect(facts.arrows).toEqual(arrows ? { axis: arrows.axis, rows: arrows.rows } : null)
-      // Per tile its id and Total; per batch every series' value and the multiple.
+      // Per row of the list its id and Total; per batch every series' value and the multiple.
       if (perBatch) {
         const p = facts.perBatch
-        expect(p?.tiles).toEqual(perBatch.tiles)
+        expect(p?.rows).toEqual(perBatch.rows)
         expect(p?.pick).toBe(perBatch.pick)
         expect(p?.series).toEqual(perBatch.bars.series.map((x, i) => ({ id: x.id, name: x.name, shortName: x.shortName, brand: x.brand === true, run: perBatch.bars.runs[i] })))
         expect(p?.groups).toEqual(perBatch.bars.groups.map((g) => ({ conc: g.conc, label: g.label, values: g.values, texts: g.texts, ratio: g.ratio, multiple: g.multiple ?? null, said: g.said })))
@@ -216,10 +268,10 @@ describe('the facts blob holds what the domain worked out, as plain data', () =>
     expect(picked().perBatch?.pick).toBe('s6-two-counts|8')
     expect(picked('two').perBatch?.pick).toBe('s6-two-counts|8')
     const other = picked('batches').perBatch
-    expect(other?.pick).toBe(other?.tiles[0]?.id)
-    expect(other?.tiles.some((t) => t.title === 's6-two-counts')).toBe(false)
+    expect(other?.pick).toBe(other?.rows[0]?.id)
+    expect(other?.rows.some((t) => t.model === 's6-two-counts')).toBe(false)
     expect(picked('zzz').perBatch).toBeUndefined()
-    // The tile already shown is written too.
+    // The row already picked is written too.
     expect(pickPatch(other, other?.pick as string)).toEqual({ pick: other?.pick })
   })
   it('no shape: "no-results", whatever the files', () => {

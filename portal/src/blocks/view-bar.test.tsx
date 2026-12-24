@@ -220,18 +220,6 @@ describe('ViewBarControl', () => {
     const h = renderToStaticMarkup(<ViewBarControl control={METRIC} onChange={() => {}} />)
     expect(h).not.toMatch(/disabled=""|None|aria-describedby/)
   })
-  it('fixed (Releases\' Sort by in the arrows view, slice 6 task 6): disabled on its value, the reason describing the trigger', () => {
-    const h = renderToStaticMarkup(<ViewBarControl control={METRIC} fixed="The rows follow B here." onChange={() => {}} />)
-    const trigger = /<button [^>]*data-slot="select-trigger"[^>]*>/.exec(h)?.[0] ?? ''
-    expect(trigger).toMatch(/disabled=""/)
-    const id = /aria-describedby="([^"]+)"/.exec(trigger)?.[1]
-    expect(id).toBeDefined()
-    expect(h).toMatch(new RegExp(`<span[^>]*id="${id}"[^>]*>The rows follow B here\\.</span>`))
-    // The value it is fixed on stays selected (the kit writes its words once mounted: releases-checks.mjs reads them),
-    // with no "None" of its own; the options stay as they are.
-    expect(h).not.toContain('None')
-    expect(options(h)).toEqual([{ value: 'a', text: 'A', selected: false }, { value: 'b', text: 'B', selected: true }])
-  })
 })
 
 describe('ViewBar, two rows', () => {

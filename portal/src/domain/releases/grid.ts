@@ -2,13 +2,14 @@
 // release's value with its step over the previous release that measured the row; Total from the first measured release
 // to the last; the order; the rows listed (Featured or All, and the search: model-list.ts); the counts row; the heads.
 // The old page's rules (releases.js:41-109) on the runs state.ts selected, with the band of D134 read as D135-D138 say.
-// The per-batch body orders its tiles by the same rows (batches.ts). Pure: the page passes in the loaded run files.
+// The per-batch body lists the same rows (batches.ts). Pure: the page passes in the loaded run files.
 import { pointsAt } from '../../data/shapes'
 import type { LoadedRun, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { comparisonMultipleText } from '../multiple'
 import { batchRatio, type RunValue } from '../run-metrics'
 import { modelList, type ModelListView } from '../model-list'
+import { PER_USER } from '../slo'
 import { cmpVer } from '../versions'
 import { changeOf, glyphOf, wordOf, type Change } from './band'
 import type { ReleaseSort, ReleasesScenario } from './state'
@@ -106,8 +107,13 @@ const FLAG_LABEL: Readonly<Record<string, string>> = { 'enable-overlap-schedulin
 export const shortRelease = (version: string): string => version.replace(/^\d{4}\./, '')
 
 export const NO_RESULTS = 'No RNGD results.'
-export const NONE_RANKED = 'No RNGD model was measured on two or more releases for this selection.'
-export const NONE_FEATURED = 'No featured model was measured on two or more releases for this selection.'
+// What no model has, with the count and the SLO that apply (Codex on layout task 3, #6): on a metric read at the SLO a model
+// can be measured on every release and have no result, so the line never says it wasn't measured, as the old page did.
+// Worded as RNGD vs GPU's.
+export function lacking(s: Pick<ReleasesScenario, 'dev' | 'metric' | 'slo'>, who: 'RNGD model' | 'featured model'): string {
+  const at = [...(s.dev.applied === 'all' ? [] : [`×${s.dev.applied}`]), ...(s.metric.uses.slo ? [`${s.slo} ${PER_USER}`] : [])]
+  return `With these settings, no ${who} has a result on two or more releases${at.length ? ` at ${at.join(' and ')}` : ''}.`
+}
 
 export function multipleOf(k: number, higher: boolean, against: string, name: (v: string) => string): Multiple {
   const change = changeOf(k)
@@ -258,7 +264,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     counts,
     order: sorted(sort === 'total' ? 'total' : undefined, words),
     // A search that finds nothing says so in its own line.
-    ...(list.empty === 'none-ranked' ? { empty: NONE_RANKED } : list.empty === 'no-featured' ? { empty: NONE_FEATURED } : {}),
+    ...(list.empty === 'none-ranked' ? { empty: lacking(s, 'RNGD model') } : list.empty === 'no-featured' ? { empty: lacking(s, 'featured model') } : {}),
     values,
   }
 }

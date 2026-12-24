@@ -219,6 +219,9 @@ describe("D101's states", () => {
     const html = draw({}, { state: 'failed', message: 'gone' })
     expect(text(main(html))).toContain('Could not load the data: gone')
     expect(facts(html).state).toBe('failed')
+    // Nothing is ranked: the line that says by what keeps its place and says nothing; it is said while the runs load.
+    expect(html).toMatch(/data-model-order=""><\/div>/)
+    expect(draw({}, LOADING)).toMatch(/data-model-order="">Ranked by RNGD&#x27;s multiple</)
   })
   it('no RNGD platform at the shape: the band stays, with the place of the select that has nothing to choose; the card keeps its bar and says so, with nothing to search', () => {
     const settings = { task: 'embedding', scen: '256/0#4' }

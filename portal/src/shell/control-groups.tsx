@@ -22,12 +22,10 @@
  *     same spacing for a stack inside a group.
  *   - Nothing folds (feedback round 1, F11; designer, 15 Dec: "I don't understand why Power and Cost panel should be a
  *     dropdown"). The pattern folds every section in an `Accordion type="multiple"`; here every group is a plain card,
- *     always open, with nothing to fold and no caret: RNGD vs GPU's and Releases' Server power too. (Layout B2 folded
+ *     always open, with nothing to fold and no caret. (Layout B2 folded
  *     Explorer's Power and cost alone, as the kit's `Collapsible` in its card, with a closed line; the round withdrew it, and kit asks K50 and K51 with it.) A column that fits its region and holds its length makes an
  *     open card cost only scrolling (the round plan, question 3).
  *   - Each card says which group it is (`data-group`, the group's id), for the checks and the parity readers.
- *   - A group may give its heading an id (`headingId`), for a group whose fields the title names (the Server power card
- *     of RNGD vs GPU and Releases, whose fields have no legend of their own).
  *   - The cards give up a classic scroll bar's room from their own side padding (L7; control-groups.css).
  *   - The sample sections and the "Reset / Apply" button pair are gone: no group of the portal ends in actions yet.
  */
@@ -39,8 +37,6 @@ import './control-groups.css'
 export interface ControlGroup {
   id: string
   title: string
-  // The heading's id, for a group whose fields the title names (RNGD vs GPU's and Releases' Server power).
-  headingId?: string
   children: ReactNode
 }
 
@@ -64,7 +60,7 @@ export function ControlGroups({ label, groups }: ControlGroupsProps): React.JSX.
         <Card key={g.id} className="control-groups-card" data-group={g.id}>
           <CardHeader>
             <CardTitle>
-              <Heading className="control-groups-heading" id={g.headingId} level={2} size="subhead">
+              <Heading className="control-groups-heading" level={2} size="subhead">
                 {g.title}
               </Heading>
             </CardTitle>

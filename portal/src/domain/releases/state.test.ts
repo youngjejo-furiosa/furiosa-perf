@@ -266,7 +266,7 @@ describe('the view (D129, D140) and Sort by in the arrows view (portal-orch on C
     expect(resolve(s, { view: 'arrows', sort: 'latest' }).sort).toEqual({ asked: 'latest', shown: 'latest', applied: 'total', fixed: true })
     expect(resolve(s, { view: 'arrows' }).sort).toEqual({ asked: undefined, shown: 'total', applied: 'total', fixed: true })
     expect(resolve(s, { view: 'nope', sort: 'latest' }).sort).toEqual({ asked: 'latest', shown: 'latest', applied: 'latest', fixed: false })
-    // No arrows on a per-batch metric: Sort by orders the tiles.
+    // No arrows on a per-batch metric: the ranking orders the list.
     expect(resolve(s, { metric: 'tps', view: 'arrows', sort: 'abs' }).sort).toEqual({ asked: 'abs', shown: 'abs', applied: 'abs', fixed: false })
   })
 })

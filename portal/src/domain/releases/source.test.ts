@@ -39,13 +39,14 @@ const TABLE_KEY =
 const ARROWS_KEY =
   'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
   'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
-  'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is shared by the rows shown. ' +
+  'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
   'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
-  'Rows are ordered by Total, highest first, whatever Sort by says; Sort by orders the table.'
-const PER_BATCH_HOW =
-  " Pick a model to see every batch, one bar per release; the multiple in each batch's label is the latest release over the first that measured the model."
-const PER_BATCH_TILES = (at: string) =>
-  `Tiles follow Sort by; the figure on each tile is the newest release over the first, the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${at} where there is no such batch.`
+  'Rows are ordered by Total, highest first.'
+// A multiple above 1× is better, so for a metric where lower is better it is turned over.
+const OVER = (higher: boolean) => (higher ? 'newest release over its oldest' : 'oldest release over its newest')
+const PER_BATCH_HOW = " Pick a model to see every batch, one bar per release."
+const PER_BATCH_ROWS = (higher: boolean, at: string) =>
+  `The multiple in each batch's label is the model's ${OVER(higher)}. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${at} where there is no such batch.`
 // "at or above" (Releases task 11, code review #5): a users metric is a bound when its largest batch meets the SLO exactly
 // (rack.ts usersAtSlo), where the old words said "still above".
 const boundWords = (slo: number) => ` ≥: still at or above ${slo} tok/s per user at the largest batch measured. A figure between two ≥ values compares the two lower bounds.`
@@ -246,7 +247,7 @@ describe('Releases against the source data: every reference address of both sets
     expect(found).toEqual([])
   })
 
-  it('captions: line one the task, shape, count, server power and bound; line two the body\'s key and every release in full, or the two releases each batch compares', () => {
+  it('captions: line one the task, shape, count, server power and bound; line two the body\'s key and every release in full, or what each batch\'s multiple compares', () => {
     const { found } = family((c, same) => {
       const x = c.x
       if (x.shape === undefined || x.task === undefined) return
@@ -263,7 +264,7 @@ describe('Releases against the source data: every reference address of both sets
       if (x.view === 'per-batch') {
         const pick = pickOf(c)
         const row = pick === undefined ? undefined : x.rows.get(pick)
-        if (row) two = [`Each batch's multiple is ${row.total.last} over ${row.total.first}.${x.m.higher ? '' : ' Lower is better.'}`]
+        if (row) two = [`Each batch's multiple is the model's ${OVER(x.m.higher)}.${x.m.higher ? '' : ' Lower is better.'}`]
       } else if (shown) two = [x.view === 'arrows' ? `Each arrow runs from the first release that measured the model to the newest.${releases}` : `▲ better, ▼ worse than the previous release that measured the model.${releases}`]
       same('the caption', words.caption, [one, ...two])
     })
@@ -279,7 +280,7 @@ describe('Releases against the source data: every reference address of both sets
       const bound = SLO_METRICS.has(x.metric) ? boundWords(x.slo) : ''
       const want =
         x.view === 'per-batch'
-          ? [`${how}${PER_BATCH_HOW}${bound}`, PER_BATCH_TILES(x.m.readAt as string)]
+          ? [`${how}${PER_BATCH_HOW}${bound}`, PER_BATCH_ROWS(x.m.higher, x.m.readAt as string)]
           : x.view === 'arrows'
             ? [`${how} Total = first measured → latest.${bound}`, ARROWS_KEY]
             : [`${how}${TABLE_HOW(x.m.higher)}${bound}`, TABLE_KEY]
@@ -292,19 +293,23 @@ describe('Releases against the source data: every reference address of both sets
     const { found } = family((c, same, near) => {
       const x = c.x
       const arrows = arrowRows(c.grid, x.m.higher)
+      const overFirst = (row: Row) => {
+        const base = (row.cells.get(row.total.first) as { v: number }).v
+        return row.measured.map((v) => {
+          const val = (row.cells.get(v) as { v: number }).v
+          return { version: v, k: x.m.higher ? val / base : base / val }
+        })
+      }
+      // Every row the source ranks sets the reach, listed or not.
       let reach = 1 / 0.9
+      for (const row of x.rows.values()) for (const o of overFirst(row)) reach = Math.max(reach, o.k, 1 / o.k)
       for (const a of arrows.rows) {
         const row = x.rows.get(a.key)
         if (!row) {
           same(`${a.key}: a row the source has`, a.key, null)
           continue
         }
-        const base = (row.cells.get(row.total.first) as { v: number }).v
-        const over = row.measured.map((v) => {
-          const val = (row.cells.get(v) as { v: number }).v
-          return { version: v, k: x.m.higher ? val / base : base / val }
-        })
-        for (const o of over) reach = Math.max(reach, o.k, 1 / o.k)
+        const over = overFirst(row)
         const between = over.slice(1, -1)
         same(`${a.key}: the ticks, each release with its name and multiple written`, a.ticks.map((t) => [t.version, t.short, t.text]), between.map((b) => [b.version, x.name(b.version), multipleWords(b.k, x.m.higher)]))
         for (const [i, b] of between.entries()) near(`${a.key} ${b.version}: the tick's multiple`, a.ticks[i]?.k, b.k)
@@ -317,16 +322,17 @@ describe('Releases against the source data: every reference address of both sets
     expect(found).toEqual([])
   })
 
-  it('per-batch: each tile\'s line and Total; the picked row\'s chart, one series per release newest first, each batch\'s reading at its first OK record, written, and the newest over the oldest', () => {
+  it('per-batch: each row of the list with its count, figure and Total; the picked row\'s chart, one series per release newest first, each batch\'s reading at its first OK record, written, and the newest over the oldest', () => {
     const { found, compared } = family((c, same, near) => {
       const x = c.x
       if (x.view !== 'per-batch' || !x.shape) return
       const body = releasePerBatch(c.s, c.grid, loadedFor(c.set, c.s.toLoad))
       if (!c.grid.rows.length) return same('no body with no row shown', body, undefined)
       const each = x.m.perBatch as (p: Point, run: RunSummary) => number | null
-      for (const t of body?.tiles ?? []) {
+      for (const t of body?.rows ?? []) {
         const row = x.rows.get(t.id) as Row
-        same(`${t.id}: title, line and figure`, [t.title, t.line, t.figure?.shown, t.figure?.dimmed], [row.model, `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(x.name).join(', ')}`, multipleWords(row.total.k, x.m.higher), bandOf(row.total.k) === 'inside'])
+        const figure = multipleWords(row.total.k, x.m.higher)
+        same(`${t.id}: model, count, figure and spoken name`, [t.model, t.count, t.figure.shown, t.figure.dimmed, t.said], [row.model, `×${row.n}`, figure, bandOf(row.total.k) === 'inside', `${row.model}, RNGD ×${row.n}: ${figure}`])
         near(`${t.id}: Total`, t.total, row.total.k)
       }
       const pick = pickOf(c) as string
@@ -338,7 +344,7 @@ describe('Releases against the source data: every reference address of both sets
         const run = (row.cells.get(v) as { run: RunSummary }).run
         return { run, points: x.points(run) }
       })
-      same(`${row.key}: the series and their runs`, [b?.versions, b?.runs, b?.series.map((s) => [s.id, s.shortName, s.brand === true])], [versions, drawn.map((d) => d.run.id), versions.map((v, i) => [v, x.name(v), i === 0])])
+      same(`${row.key}: the series and their runs`, [b?.versions, b?.runs, b?.series.map((s) => [s.id, s.name, s.shortName, s.brand === true])], [versions, drawn.map((d) => d.run.id), versions.map((v, i) => [v, i ? v : `RNGD ×${row.n}, ${v}`, x.name(v), i === 0])])
       same(`${row.key}: the heading`, [b?.heading.model, b?.heading.comparison], [row.model, `RNGD ×${row.n}, ${row.measured.length === 1 ? 'release' : 'releases'} ${row.measured.map(x.name).join(', ')}`])
       same(`${row.key}: the axis titles`, [b?.valueTitle, b?.categoryTitle], [PER_BATCH_AXIS[x.metric], BATCH_AXIS])
       const concs = [...new Set(drawn.flatMap((d) => d.points.map((p) => Number(p.conc))))].sort((p, q) => p - q)

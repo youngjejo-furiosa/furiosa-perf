@@ -1,0 +1,22 @@
+/* What a list is ranked by (order-menu.tsx): tokens only, and no rule aims at a kit class. */
+
+/* The button is words of its line: the line's font, no box of its own. */
+.order-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ui-color-foreground);
+  cursor: pointer;
+}
+.order-menu-value {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.order-menu-trigger:focus-visible {
+  outline: 2px solid var(--ui-color-focus-ring);
+  outline-offset: 2px;
+}

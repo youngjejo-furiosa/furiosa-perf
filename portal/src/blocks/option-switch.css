@@ -1,0 +1,13 @@
+/* A switch between two views (option-switch.tsx): tokens only, and no rule aims at a kit class. */
+
+/* Not used: only its place is kept, on a page wide enough to have a bar. */
+.option-switch-none {
+  display: inline-flex;
+  flex: none;
+  visibility: hidden;
+}
+@media (width < 60rem) {
+  .option-switch-none {
+    display: none;
+  }
+}
