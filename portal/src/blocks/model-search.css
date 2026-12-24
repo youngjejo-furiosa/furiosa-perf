@@ -1,0 +1,39 @@
+/* The model search, the Featured or All switch and the count under them (model-search.tsx): tokens only, and no rule aims
+ * at a kit class. */
+
+/* The field and the switch each keep one width, whatever is typed and whether the other is drawn. */
+.model-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  margin-block-end: var(--ui-space-4);
+}
+.model-search-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.model-search-field {
+  flex: none;
+  /* In a narrow panel, what the switch (just under 7rem) and the gap leave, with the switch drawn or not. */
+  inline-size: min(10.625rem, 100% - 7rem - var(--ui-space-2));
+}
+/* The count: one line, kept while there is nothing to say. */
+.model-search-count {
+  margin: 0;
+  min-block-size: 1.5rem;
+  font: var(--ui-text-caption);
+  line-height: 1.5rem;
+  color: var(--ui-color-foreground-muted);
+}
+/* "14 more in All": the kit's link button as words of the line. */
+.model-search-more {
+  display: inline;
+  block-size: auto;
+  padding: 0;
+  /* The kit's clear border would make the line 2px taller, and move all under it, when the button comes. */
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+}

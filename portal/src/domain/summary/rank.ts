@@ -1,13 +1,14 @@
 // RNGD vs GPU's ranking (slice 5, plan task 5): each model compared on both sides, ranked by its multiple, and the rows
-// Show keeps with their multiple, bound, values, notes, bar lengths and tile line, by the old page's rules
-// (summary.js:87-128; D86, D92, D95, D97, D100). Pure: the page passes the scenario (state.ts) and the loaded run files.
+// listed (Featured or All, and the search: model-list.ts) with their multiple, bound, values, notes, bar lengths and
+// tile line, by the old page's rules (summary.js:87-128; D86, D92, D95, D97, D100). Pure: the page passes the scenario
+// (state.ts) and the loaded run files.
 import { pointsAt } from '../../data/shapes'
 import type { LoadedRun, RunSummary } from '../../data/types'
 import { formatNumber } from '../format'
 import { boundOf, comparisonMultipleText, type Bound } from '../multiple'
 import { backendLabel, hardwareLabel } from '../platforms'
 import { pairRatio } from '../run-metrics'
-import { applyShow, stepOf } from '../show'
+import { modelList, type ModelListView } from '../model-list'
 import { compareRuns } from './pick'
 import { pairMix, type PairMix } from './sending'
 import type { Dev, SummaryScenario } from './state'
@@ -51,7 +52,7 @@ export interface RankedRow extends RankedModel {
   notes: readonly RowNote[]
   /** Each side's value as written: "≥3,151 ×8", one space before the count (D100 (10)). */
   values: { rngd: string; gpu: string }
-  /** Bar lengths in % of the track, over the rows shown (D95). */
+  /** Bar lengths in % of the track, on the scale of every row ranked (D95; A18). */
   bars: { rngd: number; gpu: number }
   /** "RNGD ×8 vs RTX PRO 6000 ×2 (×8 not measured), vLLM 0.12.0": the tile's line and the picked heading's. */
   comparison: string
@@ -62,13 +63,13 @@ export interface RankedRow extends RankedModel {
 }
 
 export interface Ranking {
-  /** Every model ranked, before Show. */
+  /** Every model with a value on both sides, those with no multiple last, before Show and the search. */
   ranked: readonly RankedModel[]
-  /** The rows Show keeps. */
+  /** The rows listed. */
   rows: readonly RankedRow[]
+  /** The line under the search and what it offers (model-list.ts); a model with no multiple is not counted as ranked. */
+  list: Omit<ModelListView<RankedModel>, 'rows'>
   total: number
-  /** The "more" button while Show hides rows. */
-  more: { value: string; text: string } | undefined
   scale: { maxRatio: number; gpuLen: number }
 }
 
@@ -77,8 +78,10 @@ export function orderRanked<T extends { model: string; ratio: number | null }>(l
   return [...list].sort((a, b) => (b.ratio === null ? -1 : b.ratio) - (a.ratio === null ? -1 : a.ratio) || a.model.localeCompare(b.model))
 }
 
-// The bar scale over the rows shown (summary.js:102-103): the GPU bar has one length on every row, 85 % ÷ the largest
-// multiple (at least 1), kept between 25 % and 60 %; the RNGD bar is that × the multiple.
+// The bar scale over every row ranked (A18, layout plan task 3; the old page's was over the rows shown,
+// summary.js:102-103), so no bar changes length while a reader types or goes from Featured to All: the GPU bar has one
+// length on every row, 85 % ÷ the largest multiple (at least 1), kept between 25 % and 60 %; the RNGD bar is that × the
+// multiple.
 export function barScale(ratios: readonly (number | null)[]): { maxRatio: number; gpuLen: number } {
   const maxRatio = Math.max(1, ...ratios.map((r) => r || 0))
   return { maxRatio, gpuLen: Math.min(60, Math.max(25, 85 / maxRatio)) }
@@ -114,7 +117,7 @@ export function comparisonLine(rngd: Side, gpu: Side, dev: Dev, gpuHw: string | 
 }
 
 // The ranking, once every run file of the scenario is loaded; undefined before. Only models with a value on both sides
-// are ranked (summary.js:89); Show keeps its rows (D94); the bars are scaled over those rows (D95).
+// are ranked (summary.js:89); Show and the search keep their rows (D94), on bars scaled over every one (D95; A18).
 export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>): Ranking | undefined {
   const compared = compareRuns(s, loaded)
   if (!compared) return undefined
@@ -135,10 +138,10 @@ export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>)
     list.push({ model, rngd: side(x.rngd), gpu: side(x.gpu), ...(mix ? { perBatch: r.perBatch, single: null, ratio: r.perBatch, mix } : r) })
   }
   const ranked = orderRanked(list)
-  const shown = applyShow(ranked, s.show, s.featured)
-  const scale = barScale(shown.map((x) => x.ratio))
+  const { rows: listed, ...view } = modelList({ ranked, featured: s.featured, show: s.show, q: s.q, counts: (x) => x.ratio !== null }, 'model')
+  const scale = barScale(ranked.map((x) => x.ratio))
   const dev = s.dev.applied
-  const rows = shown.map((x): RankedRow => {
+  const rows = listed.map((x): RankedRow => {
     const bound = x.ratio === null ? undefined : boundOf(x.rngd.ge, x.gpu.ge)
     const comparison = comparisonLine(x.rngd, x.gpu, dev, s.gpuHw)
     const figure = x.ratio === null ? undefined : comparisonMultipleText(x.ratio, m.higher)
@@ -155,5 +158,5 @@ export function rank(s: SummaryScenario, loaded: ReadonlyMap<string, LoadedRun>)
       tile: comparison + (figure === undefined ? '' : `, ${figure}`),
     }
   })
-  return { ranked, rows, total: ranked.length, more: stepOf(rows.length, ranked.length, s.show), scale }
+  return { ranked, rows, list: view, total: ranked.length, scale }
 }

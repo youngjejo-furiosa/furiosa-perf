@@ -269,6 +269,16 @@ export function askedLinkOf(link: ReleasesLink): ReleasesLink {
   return found
 }
 
+/** Top 10, 20 and 50 are gone (layout plan, task 3), so a link that asks for one opens on Featured: the link whose old
+ *  page it is held to, at the same address with no `show`. Any other link is its own. */
+export function withoutTopN(link: ReleasesLink): ReleasesLink {
+  if (typeof link.facts.settings.show !== 'number') return link
+  const old = link.old.replace(/([?&])show=\d+(&|$)/, (_, a: string, b: string) => (b === '&' ? a : '')).replace(/[?&]$/, '')
+  const found = LINKS.find((l) => l.set === link.set && l.old === old && l.facts.grid !== null)
+  if (!found) throw new Error(`no link at ${old} for "${link.name}"`)
+  return found
+}
+
 /** The run files a link's page loads (its scenario's toLoad), from the link's set. */
 export function loadedFor(set: SetName, toLoad: readonly string[]): ReadonlyMap<string, LoadedRun> {
   return new Map(toLoad.map((id) => [id, SETS[set].file(id)]))

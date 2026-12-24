@@ -110,9 +110,12 @@ describe('the key and the empty lines (summary.js:53, :141-144)', () => {
     expect(words(RTX).empty).toBeUndefined()
     expect(words(site([model('m', 'RNGD', 8), model('m', 'MI300X', 8)])).empty).toBe('No RNGD points for this task and ISL/OSL.')
   })
-  it('featured with none of them ranked: the same line', () => {
+  it('featured with none of them ranked: said as that; a search that finds nothing says so in its own line', () => {
     const s = { ...RTX, featured: { default: ['other'] } }
-    expect(words(s).empty).toBe('No RNGD points for this task and ISL/OSL.')
+    expect(words(s).empty).toBe('No featured model was measured on both sides for this selection.')
+    expect(words(s, { show: 'all' }).empty).toBeUndefined()
+    expect(words(s, { q: 'zzz' }).empty).toBeUndefined()
+    expect(words(RTX, { q: 'zzz' }).empty).toBeUndefined()
   })
   it('no RNGD platform at the shape: "No RNGD results for this task."', () => {
     expect(words(site([model('m', 'RTX-PRO-6000', 2)])).empty).toBe('No RNGD results for this task.')

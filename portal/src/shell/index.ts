@@ -7,4 +7,4 @@ export { Panel, PanelCaption, type PanelCaptionProps, type PanelProps } from './
 export { ControlGroups, ControlStack, type ControlGroup, type ControlGroupsProps } from './control-groups'
 export { SidePage, type SidePageProps } from './side-page'
 export { MainRegion, OnePage, Region, type OnePageProps, type RegionProps } from './regions'
-export { firstNewRow, useFocusAfterMore } from './use-focus-after-more'
+export { useRowHold } from './use-row-hold'

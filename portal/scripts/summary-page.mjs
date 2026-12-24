@@ -5,11 +5,11 @@
 //          and the rows, from the same values the page draws with;
 //   drawn  the page itself: each card's title; each control's label and the value its trigger, chip or field shows;
 //          the Server power card (always open, feedback round 1 F11): its title, whether every field is drawn, each
-//          field's name and figure, and the unit after it; the panel's title, the Featured line (F18), the method note's lines, the caption, the body line, and the empty line in the
+//          field's name and figure, and the unit after it; the panel's title, the search row (the text typed, the switch, the count), the method note's lines, the caption, the body line, and the empty line in the
 //          main column; the ranked bars (task 7): the table's name, its heads and key, and per row the name, the notes,
 //          the multiple as seen and as said with its colour role, both values as seen and as said, both bars' lengths
-//          as laid out (in % of their track), and whether the bars are hidden from assistive technology; the "more"
-//          button; the per-batch body (task 8): the tiles, the picked heading, the chart as drawn and as the keyboard
+//          as laid out (in % of their track), and whether the bars are hidden from assistive technology; the per-batch
+//          body (task 8): the tiles, the picked heading, the chart as drawn and as the keyboard
 //          reads it batch by batch, the per-batch line.
 // The kit's Select draws its list only once opened, so the option lists come from the blob; summary-checks.mjs opens
 // every select on several links and holds the drawn lists to the blob.
@@ -23,12 +23,13 @@ import { openSummary } from './summary-old.mjs'
  *   controls: DrawnControl[],
  *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
  *   bar: DrawnControl[],
- *   panel: { title: string, description: string | null, method: string[], caption: string | null, body: string | null, empty: string | null } | null,
+ *   panel: { title: string, description: string | null, search: { q: string | null, show: string[] | null, count: string } | null, method: string[], caption: string | null, body: string | null, empty: string | null } | null,
  *   mainEmpty: string | null,
  *   ranked: DrawnRanked | null,
  *   more: string | null,
  *   perBatch: DrawnPerBatch | null,
  * }} DrawnSummary
+ * `more` and `panel.description` are always null since layout plan task 3: only the retired parity scripts read them.
  */
 /**
  * The per-batch body as drawn (task 8): the tiles (name, line, pressed, a button), the picked heading and its line, the
@@ -181,9 +182,19 @@ export function drawnSummary() {
   const panel = card
     ? {
         title: t(card.querySelector('h2')),
-        // The Featured line (feedback round 1, F18): the panel's description while Models is Featured; not its held
-        // blank place while the runs load.
-        description: card.querySelector('[data-featured-line]:not([aria-hidden="true"])') ? t(card.querySelector('[data-featured-line]')) : null,
+        description: null,
+        // The model search, the switch beside it (null where none is drawn) and the line under them, blank while the runs
+        // load (layout plan, task 3).
+        search: (() => {
+          const row = card.querySelector('[data-model-search]')
+          if (!row) return null
+          const items = [...row.querySelectorAll('[data-control="show"] [data-value]')]
+          return {
+            q: /** @type {HTMLInputElement | null} */ (row.querySelector('[data-control="q"]'))?.value ?? null,
+            show: items.length ? items.map((i) => `${t(i)}${i.getAttribute('data-state') === 'on' ? ' (on)' : ''}`) : null,
+            count: t(row.querySelector('[data-model-count]')),
+          }
+        })(),
         method: [...card.querySelectorAll('.method-note-body > *')].map((e) => t(e)),
         caption: card.querySelector('[data-summary-caption]') ? t(card.querySelector('[data-summary-caption]')) : null,
         body: card.querySelector('[data-ranked]') ? t(card.querySelector('[data-ranked]')) : null,
@@ -247,7 +258,6 @@ export function drawnSummary() {
         }),
       }
     : null
-  const moreButton = card?.querySelector('.summary-more')
   // The per-batch body (task 8): read from the page, the keyboard readings added by readBatches.
   const group = card?.querySelector('[role="group"][aria-label]')
   const section = card?.querySelector('[data-batch-bars]')
@@ -284,5 +294,5 @@ export function drawnSummary() {
           empty: section?.querySelector('[data-batch-empty]') ? t(section.querySelector('[data-batch-empty]')) : null,
         }
       : null
-  return { blob, cards: cards.map((c) => t(c.querySelector('h2'))), controls, power, bar, panel, mainEmpty, ranked, more: moreButton ? t(moreButton) : null, perBatch }
+  return { blob, cards: cards.map((c) => t(c.querySelector('h2'))), controls, power, bar, panel, mainEmpty, ranked, more: null, perBatch }
 }

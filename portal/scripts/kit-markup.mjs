@@ -109,7 +109,7 @@ export const KIT_SLOTS = {
   'toast-description': ['scripts/explorer-export.mjs'],
   'toast-title': ['scripts/data-checks.mjs', 'scripts/explorer-export.mjs', 'scripts/explorer-s4-shots.mjs'],
   'toggle-group': ['scripts/explorer-layout.mjs', 'scripts/explorer-options.mjs', 'scripts/explorer-pooling.mjs', 'scripts/layout-probe.mjs'],
-  'toggle-group-item': ['scripts/explorer-batches.mjs', 'scripts/explorer-parity.mjs', 'src/pages/explorer/compare-group.tsx'],
+  'toggle-group-item': ['scripts/explorer-batches.mjs', 'scripts/explorer-parity.mjs', 'src/blocks/model-search.tsx', 'src/pages/explorer/compare-group.tsx'],
   tooltip: ['scripts/explorer-batches.mjs'],
   'tooltip-content': ['scripts/explorer-pooling.mjs'],
 }

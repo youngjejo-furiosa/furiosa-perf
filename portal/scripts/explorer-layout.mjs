@@ -1260,8 +1260,8 @@ await run(async () => {
         { before: before.counts, pressed: { hash: pressed.hash, counts: pressed.counts }, boxes: before.boxes.length, moved: moved.slice(0, 5), again: again.hash, stays, free })
 
       // The count shown, pressed, on either row: the same runs drawn, the same lines under the rows, no box moved.
-      /** @param {string} hash @param {string} side @param {(p: Page) => Promise<unknown>} [ready] */
-      const pressShown = async (hash, side, ready) => {
+      /** @param {string} hash @param {string} side @param {(p: Page) => Promise<unknown>} [ready] @param {number} [drawn] how many runs are drawn */
+      const pressShown = async (hash, side, ready, drawn = 2) => {
         const p = await open(hash, 1440, 1800)
         await ready?.(p)
         const look = async () => ({
@@ -1274,7 +1274,7 @@ await run(async () => {
         await p.waitForTimeout(500)
         const now = await look()
         await p.close()
-        const still = was.runs?.length === 2 && JSON.stringify(now.runs) === JSON.stringify(was.runs) && now.column === was.column && was.boxes.length > 100 && JSON.stringify(now.boxes) === JSON.stringify(was.boxes) && now.length === was.length
+        const still = was.runs?.length === drawn && JSON.stringify(now.runs) === JSON.stringify(was.runs) && now.column === was.column && was.boxes.length > 100 && JSON.stringify(now.boxes) === JSON.stringify(was.boxes) && now.length === was.length
         return { side, still, was, now }
       }
       const saw = (/** @type {Awaited<ReturnType<typeof pressShown>>[]} */ xs) => xs.map(({ side, still, was, now }) => ({ side, still, from: was.hash, to: now.hash, counts: [was.counts, now.counts], runs: [was.runs, now.runs] }))
@@ -1290,8 +1290,10 @@ await run(async () => {
         { ...(await pressShown(`#explorer?model=${G}&counts=hand&rn=16`, 'RTX PRO 6000', swapped('rn=8'))), line: 'No run at ×16; ×8 is shown' },
         { ...(await pressShown(`#explorer?model=${G}&counts=hand&gn=4`, 'RNGD', swapped('gn=2'))), line: 'No run at ×4; ×2 is shown' },
       ]
+      // RTX PRO 6000 has no run, so the press takes its count out of the address: RNGD's swap is still said.
+      const alone = { ...(await pressShown('#explorer?model=no-client-command&counts=hand&rn=8&gn=2', 'RNGD', swapped('rn=4'), 1)), line: 'No run at ×8; ×4 is shown' }
       verdict('picks with one count in the address, the count shown on the other row, pressed, writes both and moves nothing: the line on the closest count, or on the count swapped, is there before and after, on either side',
-        half.every((x) => x.still && x.was.column.includes(x.line) && /rn=\d/.test(x.now.hash) && /gn=\d/.test(x.now.hash) && x.now.hash !== x.was.hash), half.map((x) => ({ line: x.line, there: x.was.column.includes(x.line), ...saw([x])[0] })))
+        half.every((x) => x.still && x.was.column.includes(x.line) && /rn=\d/.test(x.now.hash) && /gn=\d/.test(x.now.hash) && x.now.hash !== x.was.hash) && alone.still && alone.was.column.includes(alone.line) && /rn=4/.test(alone.now.hash) && /gn=2/.test(alone.was.hash) && !/gn=/.test(alone.now.hash), [...half, alone].map((x) => ({ line: x.line, there: x.was.column.includes(x.line), ...saw([x])[0] })))
     } catch (e) {
       verdict('picks', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }

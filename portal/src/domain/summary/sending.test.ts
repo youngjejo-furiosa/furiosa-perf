@@ -22,10 +22,10 @@ const file = (task: string, ps: readonly P[]): LoadedRun => ({
 })
 const all = (sent: Sent, tps = 100, e2el = 0.1): P[] => [1, 4].map((conc) => ({ conc, sent, tps: tps * conc, e2el }))
 
-function body(models: Record<string, { rngd: P[]; gpu: P[] }>, metric = 'etps', task = 'embedding', pick?: string) {
+function body(models: Record<string, { rngd: P[]; gpu: P[] }>, metric = 'etps', task = 'embedding', pick?: string, q?: string) {
   const runs: RunSummary[] = Object.keys(models).flatMap((m) => [['RNGD', 4], ['H100-80GB-HBM3', 1]].map(([hw, n]) => madeRun(`${hw}-${m}`, hw as string, n as number, { model: m, task, shapes: ['512/0#1', '2048/0#1'] })))
   const loaded = new Map(Object.entries(models).flatMap(([m, x]) => [[`RNGD-${m}`, file(task, x.rngd)] as const, [`H100-80GB-HBM3-${m}`, file(task, x.gpu)] as const]))
-  const settings = { task, scen: '512/0#1', metric, show: 'all', gpu: 'hw:H100-80GB-HBM3', ...(pick ? { pick } : {}) }
+  const settings = { task, scen: '512/0#1', metric, show: 'all', gpu: 'hw:H100-80GB-HBM3', ...(pick ? { pick } : {}), ...(q ? { q } : {}) }
   const s = resolveSummary({ generated: '', runs }, {}, readSummary(settings), settings)
   const ranking = rank(s, loaded)
   if (!ranking) throw new Error('nothing ranked')
@@ -34,7 +34,7 @@ function body(models: Record<string, { rngd: P[]; gpu: P[] }>, metric = 'etps', 
   const row = ranking.rows.find((x) => x.model === tiles.pick)
   if (!row) throw new Error('nothing picked')
   const said = row.mix && pairSentence(row, row.mix, s.metric.higher)
-  return { s, ranking, tiles, row, loaded, bars: batchBars(s, row, loaded), said, room: pairRoom(s, loaded, ranking.rows) }
+  return { s, ranking, tiles, row, loaded, bars: batchBars(s, row, loaded), said, room: pairRoom(s, loaded, ranking.ranked) }
 }
 const figures = (x: ReturnType<typeof body>) => x.bars.groups.map((g) => [g.conc, g.rngd !== null, g.gpu !== null, g.ratio !== null])
 
@@ -60,6 +60,15 @@ describe('RNGD at a set rate, the GPU as fast as it answered', () => {
     const slow = { rngd: all('rate', 10), gpu: all('rate', 100) }
     const x = body({ a: { rngd: all('rate', 9000), gpu: all('none', 1) }, slow })
     expect(x.ranking.rows.map((r) => [r.model, r.ratio === null])).toEqual([['slow', false], ['a', true]])
+  })
+  it('a saved pick of such a pair is shown while it is listed, else the first match; it is found, not counted; the caption keeps its room (layout plan, task 3)', () => {
+    const models = { mixed: { rngd: all('rate', 9000), gpu: all('none', 1) }, slow: { rngd: all('rate', 10), gpu: all('rate', 100) } }
+    const saved = (q?: string) => body(models, 'etps', 'embedding', 'mixed', q)
+    expect([saved().tiles.pick, saved().ranking.list.count]).toEqual(['mixed', '1 model and 1 with no multiple'])
+    expect([saved('mix').tiles.pick, saved('mix').ranking.list.count]).toEqual(['mixed', '1 model matches, with no multiple'])
+    expect(saved('mix').said).toBe(saved().said)
+    expect([saved('slow').tiles.pick, saved('slow').said, saved('slow').ranking.list.count]).toEqual(['slow', undefined, '1 of 1 model matches'])
+    for (const q of ['mix', 'slow']) expect(saved(q).room, q).toBe(saved().room)
   })
   it('Pairs / s on Rerank follows throughput', () => {
     expect(body({ m }, 'epairs', 'rerank').bars.series.map((k) => k.id)).toEqual(['rngd'])

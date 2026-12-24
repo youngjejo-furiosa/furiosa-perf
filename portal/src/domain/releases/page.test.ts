@@ -5,9 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { arrowRows } from './arrows'
 import { releasePerBatch } from './batches'
 import { releaseGrid } from './grid'
-import { featuredCount, pageFacts, pickPatch, releaseBody, releasesControls, selectPatch, type ReleasesControls } from './page'
-import { showDrawn } from '../show'
-import { featuredLine } from '../show'
+import { pageFacts, pickPatch, releaseBody, releasesControls, selectPatch, type ReleasesControls } from './page'
 import { LINKS, loadedFor, SETS, type OldControl, type ReleasesLink } from './releases.testing'
 import { readReleases, resolveReleases, type ReleasesScenario } from './state'
 import { releaseWords } from './words'
@@ -47,15 +45,11 @@ describe('every reference link: the controls equal the old page\'s, after the re
     it(`${link.set}: ${link.name}`, () => {
       const s = resolve(link)
       const c = releasesControls(s, link.settings)
-      // Models and Show (F17): together the old Show select. The chips only with a featured list, on Featured where the
-      // old page settled on it; Show with the old options less "Featured models", holding the old value.
+      // The switch (layout plan, task 3): only where the old Show select offered a featured list; on All where it was on
+      // "All models", else on Featured, a link to the old Top 10, 20 or 50 included.
       const oldShow = oldControl(link, 'show')
       const listed = (oldShow?.options ?? []).some((o) => o.value === 'featured')
-      expect(c.models === undefined).toBe(!listed)
-      if (c.models) expect([c.models.key, c.models.label, c.models.value, c.models.options]).toEqual(['show', 'Models', oldShow?.value === 'featured' ? 'featured' : 'all', [{ value: 'featured', label: 'Featured' }, { value: 'all', label: 'All' }]])
-      expect([c.show.key, c.show.label, c.show.value]).toEqual(['show', oldShow?.label, oldShow?.value])
-      expect(c.show.options.map((o) => [o.value, o.label])).toEqual(oldShow?.options?.filter((o) => o.value !== 'featured').map((o) => [o.value, o.label]))
-      expect(showDrawn(c.models)).toBe(!listed || oldShow?.value !== 'featured')
+      expect(c.show).toEqual(listed ? { key: 'show', label: 'Models', value: oldShow?.value === 'all' ? 'all' : 'featured', options: [{ value: 'featured', label: 'Featured' }, { value: 'all', label: 'All' }] } : undefined)
       for (const key of ['dev', 'task', 'scen', 'metric', 'sort']) {
         const old = oldControl(link, key)
         const now = shownControl(c, key)
@@ -115,13 +109,14 @@ describe('what a control writes (D130): its key and raw value every time, the de
     expect(selectPatch(s, 'show', 'all')).toEqual({ show: 'all' })
     expect(selectPatch(s, 'view', 'arrows')).toEqual({ view: 'arrows' })
     expect(selectPatch(s, 'view', 'table')).toEqual({ view: 'table' })
-    for (const [k, v] of [['dev', '16'], ['metric', 'constructor'], ['sort', 'toString'], ['show', 'nope'], ['view', 'nope']] as const) expect(selectPatch(s, k, v), `${k}=${v}`).toBeUndefined()
+    for (const [k, v] of [['dev', '16'], ['metric', 'constructor'], ['sort', 'toString'], ['show', 'nope'], ['show', '10'], ['view', 'nope']] as const) expect(selectPatch(s, k, v), `${k}=${v}`).toBeUndefined()
   })
-  it('Models and Show (F17): each of the five values is reached by the chips or the select, and written as it is', () => {
-    const c = releasesControls(s, {})
-    const reached = [...(c.models?.options ?? []), ...c.show.options].map((o) => o.value)
-    expect([...new Set(reached)].sort()).toEqual(['10', '20', '50', 'all', 'featured'])
-    for (const v of reached) expect(selectPatch(s, 'show', v)).toEqual({ show: v })
+  it('the switch: each option is written, the one shown included; nothing where there is no featured list', () => {
+    expect(s.show).toBe('featured')
+    for (const v of ['featured', 'all']) expect(selectPatch(s, 'show', v)).toEqual({ show: v })
+    const none = resolveReleases(SETS.main.index, {}, {}, {})
+    expect(releasesControls(none, {}).show).toBeUndefined()
+    for (const v of ['featured', 'all']) expect(selectPatch(none, 'show', v), v).toBeUndefined()
   })
   it('no view switch on a per-batch metric, so it writes nothing there', () => {
     expect(selectPatch(resolve(byName('metric tps')), 'view', 'arrows')).toBeUndefined()
@@ -153,9 +148,9 @@ describe('the facts blob holds what the domain worked out, as plain data', () =>
       expect(facts.view).toEqual(s.view)
       expect(facts.words).toEqual(words)
       expect(facts.order).toEqual({ sort: grid.order.sort, column: grid.order.column ?? null, before: grid.ranked.map((r) => r.key), after: grid.rows.map((r) => r.key) })
-      expect([facts.total, facts.more]).toEqual([grid.ranked.length, grid.more ?? null])
-      expect(facts.featured).toBe(s.show === 'featured' && grid.ranked.length ? featuredLine(grid.rows.length, grid.ranked.length, 'row') : null)
-      expect(facts.counts).toEqual(grid.counts.map(({ version, up, down, compared }) => ({ version, up, down, compared })))
+      expect(facts.total).toBe(grid.ranked.length)
+      expect(facts.list).toEqual({ q: '', count: grid.list.count, inAll: grid.list.inAll ?? null, empty: grid.list.empty ?? null })
+      expect(facts.counts).toEqual(grid.counts.map(({ version, up, down, compared, all }) => ({ version, up, down, compared, all })))
       expect(facts.heads).toEqual(grid.heads)
       // Per row shown: key, model, count; per release the run, the unrounded value, its bound, the step with the release
       // it is against and its class; Total with first and last.
@@ -195,23 +190,37 @@ describe('the facts blob holds what the domain worked out, as plain data', () =>
     const { perBatch } = ready(byName('six: tps'))
     for (const state of ['loading', 'failed'] as const) {
       const f = pageFacts(s, l.settings, { state, grid, arrows, perBatch, words })
-      expect([f.state, f.rows, f.arrows, f.perBatch, f.total, f.more, f.featured, f.counts, f.heads]).toEqual([state, [], null, null, null, null, null, [], []])
+      expect([f.state, f.rows, f.arrows, f.perBatch, f.total, f.list, f.counts, f.heads]).toEqual([state, [], null, null, null, null, [], []])
       expect(f.controls).toEqual(releasesControls(s, l.settings))
     }
   })
-  it('the Featured line counts rows as the page groups them, a model at each device count (F18; Codex #16)', () => {
+  it('the line under the search counts rows as the page groups them, a model at each device count (Codex #16)', () => {
     // six: default is every count; the featured s6-two-counts is ranked at ×4 and at ×8, two rows of one model.
     const { s, grid, facts } = ready(byName('six: default'))
     expect([s.show, s.dev.applied]).toEqual(['featured', 'all'])
     expect(grid.rows.filter((r) => r.model === 's6-two-counts').map((r) => r.n).sort()).toEqual([4, 8])
     expect(new Set(grid.rows.map((r) => r.model)).size).toBeLessThan(grid.rows.length)
-    expect(facts.featured).toBe(`${grid.rows.length} featured rows of ${grid.ranked.length} ranked.`)
-    expect(featuredCount(s, grid)).toBe(facts.featured)
+    expect(facts.list?.count).toBe(`${grid.rows.length} of ${grid.ranked.length} rows`)
     // At one count each model is one row, and the line still counts rows.
-    expect(ready(byName('six: dev 8')).facts.featured).toMatch(/^\d+ featured rows? of \d+ ranked\.$/)
-    // Under Top N and All, and before the grid is worked out: none.
-    expect(ready(byName('six: show 10')).facts.featured).toBeNull()
-    expect(featuredCount(s, undefined)).toBeUndefined()
+    expect(ready(byName('six: dev 8')).facts.list?.count).toMatch(/^\d+ of \d+ rows?$/)
+    // An old Top 10 link is Featured, so the line is Featured's.
+    expect(ready(byName('six: show 10')).facts.list).toEqual(facts.list)
+    // A search finds both rows of the model.
+    const found = ready(byName('six: default'), { show: 'all', q: 'Two-Counts' })
+    expect(found.grid.rows.map((r) => r.n).sort()).toEqual([4, 8])
+    expect(found.facts.list?.count).toBe(`2 of ${grid.ranked.length} rows match`)
+  })
+  it('a search on a per-batch metric: the pick while it is listed, else the first match; without the search the pick is back (A11)', () => {
+    const l = byName('six: tps, two counts x8')
+    const picked = (q?: string) => ready(l, { ...l.settings, show: 'all', ...(q === undefined ? {} : { q }) })
+    expect(picked().perBatch?.pick).toBe('s6-two-counts|8')
+    expect(picked('two').perBatch?.pick).toBe('s6-two-counts|8')
+    const other = picked('batches').perBatch
+    expect(other?.pick).toBe(other?.tiles[0]?.id)
+    expect(other?.tiles.some((t) => t.title === 's6-two-counts')).toBe(false)
+    expect(picked('zzz').perBatch).toBeUndefined()
+    // The tile already shown is written too.
+    expect(pickPatch(other, other?.pick as string)).toEqual({ pick: other?.pick })
   })
   it('no shape: "no-results", whatever the files', () => {
     const s: ReleasesScenario = resolveReleases({ generated: '', runs: [] }, {}, {}, {})

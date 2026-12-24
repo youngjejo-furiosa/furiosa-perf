@@ -55,7 +55,7 @@ export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsPr
       <TableBody>
         {rows.map((r) => (
           <TableRow key={r.model}>
-            {/* tabIndex -1 and data-shown-row: the page sends focus here when a last "more" step shows this row first. */}
+            {/* tabIndex -1 and data-shown-row: Down in the model search sends focus to the first row (focusList). */}
             {/* row-title: the model name is the row's main information, 16 px medium (F19); its notes keep their own type. */}
             {/* F28: the notes on a line of their own under the name, with a comma between two, inside the
                 wrapper (Codex #2). The space keeps the name and the

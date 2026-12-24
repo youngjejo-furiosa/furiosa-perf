@@ -25,10 +25,12 @@ export interface ReleasesAsked {
   metric?: string
   sort?: string
   show?: string
+  /** The model search, as typed (A10; layout plan, task 3). */
+  q?: string
   pick?: string
   view?: string
 }
-const KEYS = ['task', 'dev', 'scen', 'metric', 'sort', 'show', 'pick', 'view'] as const
+const KEYS = ['task', 'dev', 'scen', 'metric', 'sort', 'show', 'q', 'pick', 'view'] as const
 
 export function readReleases(settings: RawSettings): ReleasesAsked {
   const asked: ReleasesAsked = {}
@@ -78,6 +80,8 @@ export interface ReleasesScenario {
   newest: string | undefined
   featured: readonly string[]
   show: Show
+  /** The model search, as typed; '' with none. */
+  q: string
   slo: number
   rackKw: number
   power: ServerPower
@@ -138,6 +142,7 @@ export function resolveReleases(index: SiteIndex, featured: Featured, asked: Rel
     newest,
     featured: list,
     show: showOf(asked.show, list),
+    q: asked.q ?? '',
     slo: sloOf(settings.slo),
     rackKw: rackPower(settings),
     power: serverPower(settings),

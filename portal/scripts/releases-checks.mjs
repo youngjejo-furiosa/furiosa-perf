@@ -6,7 +6,7 @@
 //             the value selected, on four links (the default, a per-batch metric, Image + text, the arrows view); in the
 //             arrows view Sort by is disabled on "Total" and described by its reason: the blob is what parity compares
 //             with the old page
-//   address   every control, set from the page after arriving from Explorer by the tab: "more", Show, Sort by, the view
+//   address   every control, set from the page after arriving from Explorer by the tab: Featured and All, the model search, Sort by, the view
 //             switch (both ways), Metric, SLO, Rack power, server power, Devices, Shape, Task. Each replaces the address
 //             (no Back step, D130), writes exactly its key and raw value (decoded), and survives a reload on its own;
 //             then one Back leaves the page for Explorer
@@ -32,27 +32,22 @@
 //   race      the late-file race (slice 5's, pointed here): a run file of selection A held, B chosen and drawn, then A
 //             answers late, fails late, or Back is pressed while A loads: the page holds B as opened fresh the whole time;
 //             with the table drawn, and again with the arrows (Releases task 8)
-//   keyboard  Tab reaches Devices, the Task chips, Shape, SLO, RNGD's server power, Metric, Sort by, Models (and Show and the
-//             step at Top 10; F17), the view switch, "How this is calculated", in order, each with a visible ring
+//   keyboard  Tab reaches Devices, the Task chips, Shape, SLO, RNGD's server power, Metric, Sort by, the view switch,
+//             "How this is calculated", the model search and Featured or All, in order, each with a visible ring; the
+//             same on the arrows and on a per-batch metric, whose tiles and chart follow
 //   note      the method note as a hover-and-press panel (feedback round 1 task 5, F13; Codex #11), by pointer, keyboard
 //             and touch: harness.mjs noteChecks, shared with RNGD vs GPU
-//   models    feedback round 1 task 8 (F17, F18): the Models chips pressed by pointer, Show comes and goes after them
-//             with Metric, Sort by and Models unmoved, at 1440 and 375; the Featured line in rows exactly under
-//             Featured (Codex #16: a model at two counts is two rows; the main set has none, so page.test.ts and the six
-//             pass hold that case); "Show all models" on the line where Featured hides every row writes show=all (Codex
-//             #14), focus then on the first row; under Top 10, "more" focused once and pressed by Enter alone until it
-//             goes, focus judged where the page left it: on the button while it stays, then on the first row the last
-//             step showed, against the rows shown just before that press (Releases task 7; plan review Codex #13;
-//             slice 6 review #12), in the table, the arrows (task 8) and the tiles (task 9)
+//   search    layout plan task 3: the model search, Featured or All and the count under them: search-checks.mjs, shared
+//             with RNGD vs GPU
 //   narrow    at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or
 //             the body runs past it, except inside a kit table's scroll box that is itself inside the window, named and
 //             a tab stop while it overflows, whose last cell is whole once it is scrolled to its end (Releases task 7;
 //             plan review Codex #1): the default, a changed server power figure, the method note open, the arrows view,
-//             a per-batch metric, the empty lines, every row, Top 10 with its step button, loading and a failed file
+//             a per-batch metric, the empty lines, every row, two searches, loading and a failed file
 //   table     Releases task 7, step C: the table as drawn against the grid in the blob (heads, the counts row first,
 //             each row's header said with its count, every value, step, class and glyph, Total and its span), a rule
 //             beside every ▼ step and nowhere else, each mark's colour its class's, no red and no fill, the type of
-//             Model, Total, steps and counts at 1440 and 375, the counts equal to the glyphs under Show on All, only
+//             Model, Total, steps and counts at 1440 and 375, the counts equal to the glyphs on every link, only
 //             Total marked sorted and only under the Total sort. Releases task 9b: past the band the glyph alone in the
 //             kit's status mark colour (▲ success, ▼ danger) in steps, Total and counts; inside the band and on a zero
 //             count, muted, glyph too; the counts row's label as worded, in at most two lines at 1440; the ▼ glyph the
@@ -87,8 +82,7 @@
 //   perbatch  as on main, on the six set's per-batch links; and the six-series chart drawing every bar at 1440 and its
 //             readings as text at 375, a chart of one batch (Codex #11), the two-count model's tiles named with
 //             "RNGD ×4" and "RNGD ×8" and told apart by pick
-//   models    the Top 10 journey alone, as on main (slice 6 review #12): 37 rows, so "more" takes two presses, Top 20
-//             with focus kept on the button, then all with focus on row 21, the first the second press showed
+//   search    a model at two counts is two rows: the search finds both, the line counts both, under All and Featured
 //
 //   node scripts/releases-checks.mjs                       every check, on the dev server
 //   node scripts/releases-checks.mjs --base <url>          against an app already served there
@@ -99,13 +93,14 @@ import { dividerOf, shadowStrokes, transparentColour } from './measure-lib.mjs'
 import { readReleasesLinks, RELEASES_LINK_COUNT } from './releases-old.mjs'
 import { drawnReleases, NEW_READY } from './releases-page.mjs'
 import { readBatches } from './summary-page.mjs'
+import { searchChecks } from './search-checks.mjs'
 import { sentinelHolds, setOfIndex } from './site-sets.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'models', 'table', 'arrows', 'perbatch']
+const PARTS = ['selects', 'address', 'bodies', 'oldlinks', 'arrival', 'metric', 'power', 'back', 'states', 'stale', 'race', 'keyboard', 'note', 'narrow', 'search', 'table', 'arrows', 'perbatch']
 // The six set's pass (--set six): its own parts, on its own site.
-const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch', 'models']
+const SIX_PARTS = ['identity', 'witness', 'table', 'arrows', 'perbatch', 'search']
 // The default selection's run files (Text, RNGD): held back where a check needs them late. Image + text's are other files.
 const TEXT_FILE = /RNGD_[^/]*--text--[^/]*\.json$/
 const IMAGE_FILE = /RNGD_[^/]*--image-text--[^/]*\.json$/
@@ -191,10 +186,10 @@ await run(async () => {
     await page.getByRole('combobox', { name, exact: true }).click()
     await page.getByRole('option', { name: option, exact: true }).click()
   }
-  /** A Models chip (F17), scrolled to where out of sight and pressed by the pointer at its centre, as a reader presses.
+  /** Featured or All, scrolled to where out of sight and pressed by the pointer at its centre, as a reader presses.
    *  @param {Page} page @param {string} name */
   const chip = async (page, name) => {
-    const target = page.locator('[data-models-switch]').getByRole('radio', { name, exact: true })
+    const target = page.locator('[data-control="show"]').getByRole('radio', { name, exact: true })
     await target.scrollIntoViewIfNeeded()
     const box = await target.boundingBox()
     if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
@@ -206,7 +201,7 @@ await run(async () => {
     await field.press('Enter')
   }
   /** What a reader sees of a drawn page: the blob's controls, state and words, and the panel as drawn. @param {import('./releases-page.mjs').DrawnReleases} d */
-  const drawnOf = (d) => ({ state: d.blob.state, controls: d.blob.controls, words: d.blob.words, total: d.blob.total, more: d.blob.more, rows: d.blob.rows, panel: d.panel, view: d.view, bar: d.bar, controlsDrawn: d.controls })
+  const drawnOf = (d) => ({ state: d.blob.state, controls: d.blob.controls, words: d.blob.words, total: d.blob.total, list: d.blob.list, rows: d.blob.rows, panel: d.panel, view: d.view, bar: d.bar, controlsDrawn: d.controls })
   // A drawn result of any kind (Releases task 7, step B; plan review Codex #7): the body the page marks as its result,
   // whatever it is (the table, the arrows, the tiles and chart, an empty line).
   const RESULT = '[data-view] [data-releases-result]'
@@ -218,17 +213,16 @@ await run(async () => {
       const bad = []
       let opened = 0
       let fixedSeen = null
-      for (const hash of ['#releases', '#releases?show=10', '#releases?metric=tps', '#releases?task=image-text', '#releases?view=arrows&sort=abs']) {
+      for (const hash of ['#releases', '#releases?show=all', '#releases?metric=tps', '#releases?task=image-text', '#releases?view=arrows&sort=abs']) {
         const page = await open(hash)
         const b = await blob(page)
         const c = b.controls
-        // F17: Show is drawn unless Models is Featured; the Models chips with a featured list, as the blob's.
-        const showDrawn = c.models?.value !== 'featured'
-        const chips = await page.locator('[data-models-switch] [role="radio"]').evaluateAll((xs) => xs.map((x) => [x.textContent, x.getAttribute('aria-checked')]))
-        const wantChips = (c.models?.options ?? []).map((/** @type {any} */ o) => [o.label, String(o.value === c.models.value)])
+        // Featured or All is drawn with a featured list, as the blob's; nothing is left of the old Show select.
+        const chips = await page.locator('[data-control="show"] [role="radio"]').evaluateAll((xs) => xs.map((x) => [x.textContent, x.getAttribute('aria-checked')]))
+        const wantChips = (c.show?.options ?? []).map((/** @type {any} */ o) => [o.label, String(o.value === c.show.value)])
         const showCount = await page.getByRole('combobox', { name: 'Show', exact: true }).count()
-        if (JSON.stringify(chips) !== JSON.stringify(wantChips) || showCount !== (showDrawn ? 1 : 0)) bad.push({ hash, chips, wantChips, showCount, showDrawn })
-        for (const control of [c.dev, c.shape, c.metric, c.sort, ...(showDrawn ? [c.show] : [])]) {
+        if (JSON.stringify(chips) !== JSON.stringify(wantChips) || showCount !== 0) bad.push({ hash, chips, wantChips, showCount })
+        for (const control of [c.dev, c.shape, c.metric, c.sort]) {
           const trigger = page.getByRole('combobox', { name: control.label, exact: true })
           if (control.key === 'sort' && c.sort.fixed) {
             // Fixed in the arrows view: disabled on "Total", described by its reason (plan review Codex #8).
@@ -251,7 +245,7 @@ await run(async () => {
         }
         await page.close()
       }
-      verdict('selects every select, opened, lists the blob\'s options in order with its value selected (5 links); in the arrows view Sort by is disabled on "Total", described by its reason; the Models chips as the blob\'s, and Show only while Models is not Featured (F17)', bad.length === 0 && opened === 20 && fixedSeen !== null, { opened, fixed: fixedSeen, bad })
+      verdict('selects every select, opened, lists the blob\'s options in order with its value selected (5 links); in the arrows view Sort by is disabled on "Total", described by its reason; Featured or All as the blob\'s', bad.length === 0 && opened === 19 && fixedSeen !== null, { opened, fixed: fixedSeen, bad })
     }
 
     // ---- address ------------------------------------------------------------------------------------------------
@@ -263,8 +257,8 @@ await run(async () => {
       await page.getByRole('tab', { name: 'Releases' }).click()
       await settle(page)
       const start = await at(page)
-      /** What a reload must keep: the controls, the state, the total and "more". @param {Record<string, any>} b */
-      const kept = (b) => JSON.stringify([b.controls, b.state, b.total, b.more])
+      /** What a reload must keep: the controls, the state, the total and the list's line. @param {Record<string, any>} b */
+      const kept = (b) => JSON.stringify([b.controls, b.state, b.total, b.list])
       /** @type {{ step: string, hash: string, added: number, wrote: boolean, reloaded: boolean }[]} */
       const steps = []
       // `pair` is the exact key and value the control must write, decoded.
@@ -283,15 +277,9 @@ await run(async () => {
         const wrote = holds(now.hash, pair) && others.every(([k, v]) => valueIn(now.hash, k) === v)
         steps.push({ step: name, hash: now.hash, added: now.length - start.length, wrote, reloaded: again.hash === now.hash && kept(await blob(page)) === was })
       }
-      // F17: each of the five values of `show`, reached by Models, Show or the step, and written exactly.
-      await step('Models: All', 'show=all', () => chip(page, 'All'))
-      await step('Show: Top 50', 'show=50', () => choose(page, 'Show', 'Top 50'))
-      await step('Show: Top 20', 'show=20', () => choose(page, 'Show', 'Top 20'))
-      await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
-      await step('"more"', 'show=all', () => page.locator('.releases-more').click())
-      await step('Models: Featured', 'show=featured', () => chip(page, 'Featured'))
-      await step('Models: All, again', 'show=all', () => chip(page, 'All'))
-      await step('Show', 'show=10', () => choose(page, 'Show', 'Top 10'))
+      await step('Featured, already shown', 'show=featured', () => chip(page, 'Featured'))
+      await step('All', 'show=all', () => chip(page, 'All'))
+      await step('the model search', 'q=-', () => page.locator('[data-control="q"]').fill('-'))
       await step('Sort by', 'sort=latest', () => choose(page, 'Sort by', 'Latest release'))
       await step('the view switch, to Arrows', 'view=arrows', () => page.getByRole('radio', { name: 'Arrows', exact: true }).click())
       await step('the view switch, back to Table', 'view=table', () => page.getByRole('radio', { name: 'Table', exact: true }).click())
@@ -307,10 +295,10 @@ await run(async () => {
       await page.goBack()
       await page.waitForTimeout(800)
       const back = await at(page)
-      const all = ['show=10', 'sort=latest', 'view=table', 'metric=rack', 'slo=15', 'rack=13.5', 'kw_rngd=4', 'dev=4', 'scen=128/128', 'task=image-text'].every((k) => holds(end.hash, k))
+      const all = ['show=all', 'q=-', 'sort=latest', 'view=table', 'metric=rack', 'slo=15', 'rack=13.5', 'kw_rngd=4', 'dev=4', 'scen=128/128', 'task=image-text'].every((k) => holds(end.hash, k))
       verdict(
         'address every control replaces the address (no Back step), writes exactly its key and raw value, and survives a reload; one Back then leaves for Explorer',
-        steps.length === 18 && steps.every((x) => x.added === 0 && x.wrote && x.reloaded) && all && back.hash.startsWith('#explorer'),
+        steps.length === 13 && steps.every((x) => x.added === 0 && x.wrote && x.reloaded) && all && back.hash.startsWith('#explorer'),
         { steps: steps.map((x) => `${x.step}: ${x.added === 0 ? 'replace' : `+${x.added}`}, ${x.wrote ? 'its key alone' : 'NOT its key alone'}, ${x.reloaded ? 'kept on reload' : 'NOT kept on reload'}`), end: end.hash, back: back.hash },
       )
       await page.close()
@@ -386,7 +374,7 @@ await run(async () => {
     if (parts.includes('arrival')) {
       const page = await open('#releases?sentinel=1&kw_rngd=4')
       const arrived = await at(page)
-      // A control change: Models' All (F17; under Featured, Show is not drawn).
+      // A control change: All.
       await chip(page, 'All')
       await waitPair(page, 'show=all')
       const changed = await at(page)
@@ -606,7 +594,7 @@ await run(async () => {
       const ok =
         JSON.stringify(s.indexLoading.h1) === '["Releases"]' && !s.indexLoading.column && s.indexLoading.spinner && s.indexLoading.state === null &&
         JSON.stringify(s.indexFailed.h1) === '["Releases"]' && !s.indexFailed.column && /^Could not load the data: /.test(s.indexFailed.alert) &&
-        s.runsLoading.column && s.runsLoading.state === 'loading' && s.runsLoading.spinner && s.runsLoading.bar.join() === 'Metric,Sort by,Models,View' && s.runsLoading.title !== '' && s.runsLoading.result === null && s.runsLoading.line === '' &&
+        s.runsLoading.column && s.runsLoading.state === 'loading' && s.runsLoading.spinner && s.runsLoading.bar.join() === 'Metric,Sort by,View' && s.runsLoading.title !== '' && s.runsLoading.result === null && s.runsLoading.line === '' &&
         s.runFailed.column && s.runFailed.state === 'failed' && /^Could not load the data: /.test(s.runFailed.alert) && s.runFailed.result === null && !s.runFailed.spinner &&
         s.afterFailure.state === 'ready' && s.afterFailure.alert === '' && s.afterFailure.result !== null && /measured/.test(s.afterFailure.line)
       verdict('states the index loading (the title and the line, no column) and refused (the failure line, no column); run files loading (the column, the bar and head, the spinner, no result); a run file refused (the failure line in the panel; the column works)', ok, seen)
@@ -626,7 +614,7 @@ await run(async () => {
       await page.waitForTimeout(1500)
       const state = async () => {
         const b = await blob(page)
-        return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: await page.locator(RESULT).count(), more: await page.locator('.releases-more').count(), spinner: await page.locator('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').count() }
+        return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: await page.locator(RESULT).count(), count: ((await page.locator('[data-model-count]').textContent()) ?? '').length, spinner: await page.locator('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').count() }
       }
       const waiting = await state()
       await choose(page, 'Metric', 'Output TPS')
@@ -642,7 +630,7 @@ await run(async () => {
       await page.waitForTimeout(1000)
       const textAgain = await state()
       await page.close()
-      const none = (/** @type {any} */ s) => s.state === 'loading' && s.total === null && s.rows === 0 && s.line === 0 && s.more === 0 && s.spinner > 0
+      const none = (/** @type {any} */ s) => s.state === 'loading' && s.total === null && s.rows === 0 && s.line === 0 && s.count === 0 && s.spinner > 0
       verdict('stale with the run files held back the column works and the panel waits; no result worked out for other controls is drawn', asked.length > 0 && none(waiting) && none(otherMetric) && imageText.state === 'ready' && imageText.line > 0 && none(textAgain), { held: asked.length, waiting, otherMetric, imageText, textAgain })
       // A slow file: it answers 2.5 s late. Until it lands the spinner alone; then the page as opened with every file.
       /** @type {unknown[]} */
@@ -664,7 +652,7 @@ await run(async () => {
         await p.waitForTimeout(1200)
         const during = await p.evaluate(() => {
           const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
-          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-view] [data-releases-result]').length, more: document.querySelectorAll('.releases-more').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
+          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-view] [data-releases-result]').length, count: (document.querySelector('[data-model-count]')?.textContent ?? '').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
         })
         await settle(p)
         const got = JSON.stringify(drawnOf(await p.evaluate(drawnReleases)))
@@ -687,7 +675,7 @@ await run(async () => {
         await p.waitForTimeout(1200)
         const during = await p.evaluate(() => {
           const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
-          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-view] [data-releases-result]').length, more: document.querySelectorAll('.releases-more').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
+          return { state: b.state, total: b.total, rows: (b.rows ?? []).length, line: document.querySelectorAll('[data-view] [data-releases-result]').length, count: (document.querySelector('[data-model-count]')?.textContent ?? '').length, spinner: document.querySelectorAll('[data-view] [data-slot="spinner"], [data-view] .ui-spinner').length }
         })
         const n = held.length
         for (const r of held) await r.continue()
@@ -826,11 +814,11 @@ await run(async () => {
 
     // ---- keyboard -----------------------------------------------------------------------------------------------
     if (parts.includes('keyboard')) {
-      // F17: under Featured the bar's stops are Metric, Sort by, the Models chips (one stop) and the view switch, and no
-      // step follows the note; under Top N, Models, Show, and the step after the note.
+      // After the bar's Metric, Sort by and view switch: the note, the search, Featured or All (one stop, the chosen one).
+      // With a search, its clear button after it, and "N more in All" after the switch.
       for (const [hash, tail] of /** @type {[string, string[]][]} */ ([
-        ['#releases', ['radio Featured', 'radio Table', 'button How this is calculated']],
-        ['#releases?show=10', ['radio All', 'combobox Show', 'radio Table', 'button How this is calculated', 'step']],
+        ['#releases', ['radio Table', 'button How this is calculated', 'input Search models', 'radio Featured']],
+        ['#releases?q=-3', ['radio Table', 'button How this is calculated', 'input Search models', 'button Clear search', 'radio Featured', 'button 2 more in All']],
       ])) {
       const page = await open(hash)
       // From the bar's current page tab, just before the column (feedback round 1: the title is now in the main area,
@@ -857,29 +845,27 @@ await run(async () => {
         )
       }
       const stops = all.filter((x) => !x.region)
-      const more = (await blob(page)).more?.text
       const want = [
         'combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)', 'spinbutton RNGD',
-        'combobox Metric', 'combobox Sort by', ...tail.map((x) => (x === 'step' ? `button ${more}` : x)),
+        'combobox Metric', 'combobox Sort by', ...tail,
       ]
       const got = stops.slice(0, want.length)
-      const panelAfter = stops[want.length]?.what ?? null
-      verdict(`keyboard ${hash}: Tab reaches the column's controls, then Metric, Sort by, ${tail.join(', ').replace(/(radio|combobox|button) /g, '')}, in order, each with a ring (F17)`, JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want) && got.every((s) => s.ring) && (tail.includes('step') || !/^button Show /.test(panelAfter ?? '')), stops)
+      verdict(`keyboard ${hash}: Tab reaches the column's controls, then Metric, Sort by, ${tail.join(', ').replace(/(radio|input|button) /g, '')}, in order, each with a ring`, JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want) && got.every((s) => s.ring), stops)
       await page.close()
       }
-      // Releases task 10 (plan §7): the other two bodies under Top 10. The arrows: no Sort by stop (disabled there, with
-      // its reason), the view switch, the note, the step. A per-batch metric: no number field in the column, no view
-      // switch; after the note each tile in the tiles' order, the chart (one stop, read by keyboard), then the step.
+      // Releases task 10 (plan §7): the other two bodies under All. The arrows: no Sort by stop (disabled there, with its
+      // reason), the view switch, the note, the search, Featured or All. A per-batch metric: no number field in the
+      // column, no view switch; after Featured or All each tile in the tiles' order, then the chart (one stop).
       for (const [hash, body] of /** @type {[string, 'arrows' | 'per-batch'][]} */ ([
-        ['#releases?show=10&view=arrows', 'arrows'],
-        ['#releases?metric=tps&show=10', 'per-batch'],
+        ['#releases?show=all&view=arrows', 'arrows'],
+        ['#releases?metric=tps&show=all', 'per-batch'],
       ])) {
         const page = await open(hash)
         const b = await blob(page)
         await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
         /** @type {{ what: string, ring: boolean, region: boolean }[]} */
         const all = []
-        for (let i = 0; i < 26; i++) {
+        for (let i = 0; i < 28; i++) {
           await page.keyboard.press('Tab')
           await page.waitForTimeout(150)
           all.push(
@@ -900,15 +886,14 @@ await run(async () => {
           )
         }
         const stops = all.filter((x) => !x.region)
-        const more = b.more?.text
         const want =
           body === 'arrows'
-            ? ['combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)', 'spinbutton RNGD', 'combobox Metric', 'radio All', 'combobox Show', 'radio Arrows', 'button How this is calculated', `button ${more}`]
-            : ['combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'combobox Metric', 'combobox Sort by', 'radio All', 'combobox Show', 'button How this is calculated', ...(b.perBatch?.tiles ?? []).map((/** @type {any} */ t) => `tile ${t.id}`), 'chart', `button ${more}`]
+            ? ['combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)', 'spinbutton RNGD', 'combobox Metric', 'radio Arrows', 'button How this is calculated', 'input Search models', 'radio All']
+            : ['combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'combobox Metric', 'combobox Sort by', 'button How this is calculated', 'input Search models', 'radio All', ...(b.perBatch?.tiles ?? []).map((/** @type {any} */ t) => `tile ${t.id}`), 'chart']
         const got = stops.slice(0, want.length)
         verdict(
-          `keyboard ${hash}: on the ${body === 'arrows' ? 'arrows' : 'per-batch body'}, Tab reaches the column's controls, then ${body === 'arrows' ? 'Metric, Models, Show, View (no Sort by: disabled), the note and the step' : 'Metric, Sort by, Models, Show, the note, each tile in order, the chart and the step'}, each with a ring (Releases task 10)`,
-          !!more && b.body === body && JSON.stringify(got.map((x) => x.what)) === JSON.stringify(want) && got.every((x) => x.ring),
+          `keyboard ${hash}: on the ${body === 'arrows' ? 'arrows' : 'per-batch body'}, Tab reaches the column's controls, then ${body === 'arrows' ? 'Metric, View (no Sort by: disabled), the note, the search and Featured or All' : 'Metric, Sort by, the note, the search, Featured or All, each tile in order and the chart'}, each with a ring (Releases task 10)`,
+          b.body === body && JSON.stringify(got.map((x) => x.what)) === JSON.stringify(want) && got.every((x) => x.ring),
           { body: b.body, want, got },
         )
         await page.close()
@@ -933,7 +918,7 @@ await run(async () => {
         await page.evaluate((h) => { location.hash = h }, hash)
         await settle(page)
         const start = await at(page)
-        const kept = (/** @type {Record<string, any>} */ b) => JSON.stringify([b.controls, b.state, b.total, b.more, b.body, b.perBatch?.pick ?? null])
+        const kept = (/** @type {Record<string, any>} */ b) => JSON.stringify([b.controls, b.state, b.total, b.list, b.body, b.perBatch?.pick ?? null])
         /** @type {{ step: string, added: number, wrote: boolean, body: unknown, reloaded: boolean }[]} */
         const steps = []
         const step = async (/** @type {string} */ name, /** @type {string} */ pair, /** @type {() => Promise<void>} */ act) => {
@@ -952,9 +937,9 @@ await run(async () => {
           steps.push({ step: name, added: now.length - start.length, wrote, body: b.body, reloaded: again.hash === now.hash && kept(await blob(page)) === was })
         }
         if (body === 'arrows') {
-          await step('Models: All', 'show=all', () => chip(page, 'All'))
-          await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
-          await step('"more"', 'show=all', () => page.locator('.releases-more').click())
+          await step('Featured, already shown', 'show=featured', () => chip(page, 'Featured'))
+          await step('All', 'show=all', () => chip(page, 'All'))
+          await step('the model search', 'q=-', () => page.locator('[data-control="q"]').fill('-'))
           await step('Metric', 'metric=rack', () => choose(page, 'Metric', 'Users per rack at SLO'))
           await step('SLO', 'slo=15', () => type(page, 'SLO (tok/s per user)', '15'))
           await step('server power, RNGD', 'kw_rngd=4', () => type(page, 'RNGD', '4'))
@@ -965,9 +950,9 @@ await run(async () => {
           const id = (await tile.getAttribute('data-shown-row')) ?? ''
           await step('a tile', `pick=${id}`, () => tile.click())
           await step('Sort by', 'sort=latest', () => choose(page, 'Sort by', 'Latest release'))
-          await step('Models: All', 'show=all', () => chip(page, 'All'))
-          await step('Show: Top 10', 'show=10', () => choose(page, 'Show', 'Top 10'))
-          await step('"more"', 'show=all', () => page.locator('.releases-more').click())
+          await step('Featured, already shown', 'show=featured', () => chip(page, 'Featured'))
+          await step('All', 'show=all', () => chip(page, 'All'))
+          await step('the model search', 'q=-', () => page.locator('[data-control="q"]').fill('-'))
           await step('Metric', 'metric=out', () => choose(page, 'Metric', 'Output TPS per 8-card server'))
           await step('Devices', 'dev=4', () => choose(page, 'Devices', 'RNGD ×4'))
           await step('Shape', 'scen=128/128', () => choose(page, 'Shape (ISL / OSL)', '128/128'))
@@ -991,22 +976,20 @@ await run(async () => {
         browser,
         base: app.base,
         ready: NEW_READY,
-        // Under Top N, so a control (the step) follows the note: its Esc check Tabs on past a pinned note to it. Under
-        // Featured nothing follows the note in the panel (F17: no step).
-        hash: '#releases?show=10',
-        // Under Top N: with its step the main area still scrolls at 1440×520 (under Featured it no longer does, F17).
-        scrollHash: '#releases?show=10',
+        hash: '#releases',
+        // Every row: the main area scrolls at 1440×520.
+        scrollHash: '#releases?show=all',
         field: 'SLO (tok/s per user)',
         lines: async (page) => (await blob(page)).words?.method ?? [],
         verdict,
         errors,
       })
       // Releases task 10 (plan §7): the same checks on the arrows and on a per-batch metric, each under its prefix (the
-      // table's keep their names). The arrows under Top 10 keep the step after the note and the SLO field.
+      // table's keep their names).
       for (const [prefix, hash, field, fieldRole] of /** @type {[string, string, string, 'radio' | undefined][]} */ ([
-        ['arrows', '#releases?show=10&view=arrows', 'SLO (tok/s per user)', undefined],
-        // A per-batch metric draws no number field (no SLO, no Server power): the Models chip under Top 10 instead.
-        ['per-batch', '#releases?metric=tps&show=10', 'All', 'radio'],
+        ['arrows', '#releases?show=all&view=arrows', 'SLO (tok/s per user)', undefined],
+        // A per-batch metric draws no number field (no SLO, no Server power): the switch's All instead.
+        ['per-batch', '#releases?metric=tps&show=all', 'All', 'radio'],
       ])) {
         await noteChecks({ prefix, fieldRole, browser, base: app.base, ready: NEW_READY, hash, scrollHash: hash, field, lines: async (page) => (await blob(page)).words?.method ?? [], verdict, errors })
       }
@@ -1030,11 +1013,12 @@ await run(async () => {
         ['nothing ranked', '#releases?dev=2', null],
         ['featured hides every ranked row', '#releases?task=image-text', null],
         ['Users per rack, every row', '#releases?metric=rack&show=all', null],
-        ['Top 10, the step button under the table', '#releases?show=10', null],
+        ['a search with "more in All"', '#releases?q=-3', null],
+        ['a search that finds nothing', '#releases?show=all&q=no%20such%20model%20in%20a%20long%20text', null],
       ]
       const measure = (/** @type {Page} */ page) =>
         page.evaluate(() => {
-          const regions = ['.side-page-column', '[role="toolbar"]', '.method-note', '.side-page-main h2', '[data-releases-caption]', '[data-view]']
+          const regions = ['.side-page-column', '[role="toolbar"]', '.method-note', '.side-page-main h2', '[data-model-search]', '[data-releases-caption]', '[data-view]']
           const W = window.innerWidth
           const named = (/** @type {Element} */ e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`
           const boxes = [...document.querySelectorAll('[data-view] [data-slot="table-container"]')]
@@ -1070,7 +1054,7 @@ await run(async () => {
           const past = regions.flatMap((sel) => [...document.querySelectorAll(sel)].flatMap((r) => [r, ...r.querySelectorAll('*')]))
             .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > W + 0.5 && !okBoxes.some((b) => b.contains(e) && b !== e) && !unseen(e))
             .map((e) => `${named(e)} ${Math.round(e.getBoundingClientRect().right)}`)
-          return { width: document.documentElement.scrollWidth, past: [...new Set(past)].slice(0, 4), boxes: box, note: document.querySelector('.method-note [aria-expanded]')?.getAttribute('aria-expanded') ?? null, power: !!document.querySelector('.control-groups-card[data-group="power"] .server-power-unit'), step: !!document.querySelector('.releases-more') }
+          return { width: document.documentElement.scrollWidth, past: [...new Set(past)].slice(0, 4), boxes: box, note: document.querySelector('.method-note [aria-expanded]')?.getAttribute('aria-expanded') ?? null, power: !!document.querySelector('.control-groups-card[data-group="power"] .server-power-unit'), line: document.querySelector('[data-model-count]')?.textContent ?? '' }
         })
       for (const [name, hash, act] of states) {
         const page = await open(/** @type {string} */ (hash), 375, 800)
@@ -1089,139 +1073,46 @@ await run(async () => {
       }
       const all = /** @type {any[]} */ (seen)
       const opened = all.filter((s) => s.note === 'true').length === 2 && all.some((s) => s.power === true)
-      const top10 = all.find((s) => s.name === 'Top 10, the step button under the table')
+      const searched = all.some((s) => /more in All$/.test(s.line)) && all.some((s) => s.line === 'No model matches')
       const scrolled = all.filter((s) => s.boxes.some((/** @type {any} */ b) => b.overflows)).length
       verdict(
-        'narrow at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or the body runs past it outside a table\'s scroll box, which is inside the window, named and a tab stop while it overflows, its last cells whole at its end (11 states: default, a changed server power figure, method note open, arrows, per-batch, both empty lines, every row, Top 10 with its step button, loading, a failed file)',
-        all.every((s) => s.width <= 375 && !s.past.length && s.boxes.every((/** @type {any} */ b) => b.inside && (!b.overflows || (b.region && b.name.trim() !== '' && b.tab)) && b.cut === 0)) && opened && all.length === 11 && !!top10?.step && scrolled > 0,
-        { states: all.length, tablesScrolling: scrolled, seen: all.map((s) => ({ name: s.name, width: s.width, past: s.past, boxes: s.boxes, step: s.step })) },
+        'narrow at 375 px nothing is wider than the window, and nothing in the column, the bar, the head, the caption or the body runs past it outside a table\'s scroll box, which is inside the window, named and a tab stop while it overflows, its last cells whole at its end (12 states: default, a changed server power figure, method note open, arrows, per-batch, both empty lines, every row, a search with "more in All" and one that finds nothing, loading, a failed file)',
+        all.every((s) => s.width <= 375 && !s.past.length && s.boxes.every((/** @type {any} */ b) => b.inside && (!b.overflows || (b.region && b.name.trim() !== '' && b.tab)) && b.cut === 0)) && opened && all.length === 12 && searched && scrolled > 0,
+        { states: all.length, tablesScrolling: scrolled, seen: all.map((s) => ({ name: s.name, width: s.width, past: s.past, boxes: s.boxes, line: s.line })) },
       )
     }
-    // ---- models (feedback round 1 task 8, F17, F18; Codex #14, #15, #16) -----------------------------------------
-    // On the main set only: the six set's pass runs the Top 10 journey (topTenPart, below) and nothing else of this part.
-    if (parts.includes('models') && set === 'main') {
-      // Models and Show: pressing the chips by pointer, Show comes and goes after Models and nothing before it on the bar
-      // moves (Metric, Sort by and Models equal to 0.5 px), at 1440 and 375. The Featured line exactly while Models is
-      // Featured, counting rows as the page groups them (a model at each device count). No step under Featured.
-      /** @param {Page} page */
-      const read = (page) =>
-        page.evaluate(() => {
-          const box = (/** @type {Element | null | undefined} */ e) => {
-            const b = e?.getBoundingClientRect()
-            return b ? [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100) : null
-          }
-          const items = [...document.querySelectorAll('[role="toolbar"] .view-bar-item')]
-          const named = (/** @type {string} */ n) => items.find((i) => i.querySelector('label')?.textContent === n)
-          const b = JSON.parse(document.querySelector('[data-releases]')?.getAttribute('data-facts') ?? '{}')
-          const line = document.querySelector('[data-featured-line]')
-          return {
-            hash: location.hash,
-            metric: box(named('Metric')),
-            sort: box(named('Sort by')),
-            models: box(document.querySelector('[data-models-switch]')),
-            show: !!named('Show'),
-            line: line && line.getAttribute('aria-hidden') !== 'true' ? line.textContent : null,
-            featured: b.featured ?? null,
-            rows: (b.rows ?? []).length,
-            models_: new Set((b.rows ?? []).map((/** @type {any} */ r) => r.model)).size,
-            total: b.total,
-            step: document.querySelectorAll('.releases-more').length,
-          }
-        })
-      for (const [w, h] of [[1440, 1000], [375, 800]]) {
-        const page = await open('#releases', w, h)
-        await page.locator('[data-models-switch]').scrollIntoViewIfNeeded()
-        const seen = [await read(page)]
-        for (const [name, pair] of [['All', 'show=all'], ['Featured', 'show=featured']]) {
-          await chip(page, name)
-          await waitPair(page, pair).catch(() => {})
-          await settle(page)
-          seen.push(await read(page))
-        }
-        const [f1, all, f2] = /** @type {any[]} */ (seen)
-        const same = (/** @type {any} */ a, /** @type {any} */ b) => !!a && !!b && a.every((/** @type {number} */ v, /** @type {number} */ i) => Math.abs(v - b[i]) <= 0.5)
-        const ok =
-          seen.every((x) => same(x.metric, f1.metric) && same(x.sort, f1.sort) && same(x.models, f1.models)) &&
-          !f1.show && all.show && !f2.show &&
-          f1.line === `${f1.rows} featured ${f1.rows === 1 ? 'row' : 'rows'} of ${f1.total} ranked.` && f1.line === f1.featured && f2.line === f1.line && all.line === null &&
-          f1.step === 0 && f2.step === 0
-        verdict(`models at ${w}: Show comes and goes after Models with Metric, Sort by and Models unmoved; the Featured line, in rows, exactly under Featured; no step under Featured (F17, F18)`, ok, seen)
+    // ---- the model search (layout plan, task 3): the shared checks in search-checks.mjs --------------------------------
+    if (parts.includes('search') && set === 'main') {
+      await searchChecks({
+        browser,
+        base: app.base,
+        name: 'releases',
+        ready: NEW_READY,
+        held: TEXT_FILE,
+        pick: 's3-releases|4',
+        hides: '?task=image-text',
+        views: [
+          ['the arrows', async (page) => page.getByRole('radio', { name: 'Arrows', exact: true }).click()],
+          ['the tiles and the chart', (page) => choose(page, 'Metric', 'Output TPS')],
+          ['the arrows again', (page) => choose(page, 'Metric', 'TPS per kW at SLO')],
+          ['the table again', async (page) => page.getByRole('radio', { name: 'Table', exact: true }).click()],
+        ],
+        verdict,
+        errors,
+      })
+    }
+    if (parts.includes('search') && set === 'six') {
+      // A model at two counts is two rows (Codex #16): the search finds both, and the line counts both.
+      /** @type {unknown[]} */
+      const seen = []
+      for (const [hash, line] of [['#releases?show=all&q=two-counts', '2 of 37 rows match'], ['#releases?q=two-counts', '2 of 8 featured match'], ['#releases', '8 of 37 rows']]) {
+        const page = await open(hash ?? '')
+        const l = await page.evaluate((m) => ({ line: document.querySelector('[data-model-count]')?.textContent ?? '', keys: [...document.querySelectorAll('[data-view] [data-shown-row]')].map((r) => r.getAttribute('data-shown-row') ?? '').filter((k) => k.startsWith(`${m}|`)).sort() }), TWO_COUNTS)
+        seen.push({ hash, ...l, ok: l.line === line && JSON.stringify(l.keys) === JSON.stringify([`${TWO_COUNTS}|4`, `${TWO_COUNTS}|8`]) })
         await page.close()
       }
-      // Codex #16: every device count: the line counts rows. On the main set each featured model is one row; the six set's
-      // s6-two-counts (×4 and ×8, two rows) is held by page.test.ts and by the six set's parity (six: default).
-      const p = await open('#releases?dev=all')
-      const d = await read(p)
-      verdict('models the Featured line counts rows, a model at each device count, as the page groups them (Codex #16)', d.line === `${d.rows} featured ${d.rows === 1 ? 'row' : 'rows'} of ${d.total} ranked.` && d.line === d.featured, { line: d.line, rows: d.rows, distinctModels: d.models_, total: d.total })
-      await p.close()
-      // Codex #14: Featured hiding every ranked row keeps one button, "Show all models", writing exactly show=all.
-      const e = await open('#releases?task=image-text')
-      const base = await at(e)
-      const buttons = await e.locator('.releases-more').count()
-      const words = buttons ? ((await e.locator('.releases-more').textContent()) ?? '').trim() : null
-      const line0 = await read(e)
-      if (buttons) {
-        await e.locator('.releases-more').focus()
-        await e.keyboard.press('Enter')
-        await waitPair(e, 'show=all').catch(() => {})
-        await settle(e)
-      }
-      const end = await at(e)
-      const after = await read(e)
-      // Codex #15, gated now that the table draws rows (Releases task 7): after "Show all models" focus is on the first
-      // row, the first one it showed.
-      const focus = await e.evaluate(() => ({ tag: document.activeElement?.tagName ?? null, row: document.activeElement?.getAttribute('data-shown-row') ?? null, first: document.querySelector('[data-view] [data-shown-row]')?.getAttribute('data-shown-row') ?? null, rows: document.querySelectorAll('[data-view] [data-shown-row]').length }))
-      verdict(
-        'models Featured hiding every ranked row: one button, "Show all models", writes show=all (replacing), the rows follow; the line said "0 featured rows of N ranked." (F17, F18; Codex #14)',
-        buttons === 1 && words === 'Show all models' && holds(end.hash, 'show=all') && end.length === base.length && after.rows === after.total && after.total > 0 && after.step === 0 && line0.line === `0 featured rows of ${line0.total} ranked.`,
-        { buttons, words, hash: end.hash, added: end.length - base.length, rows: after.rows, total: after.total, line: line0.line },
-      )
-      verdict('models Featured hiding every ranked row: after "Show all models", focus is on the first row it showed (Codex #15)', buttons === 1 && focus.rows > 0 && focus.row !== null && focus.row === focus.first, focus)
-      await e.close()
+      verdict('search a model at two counts is two rows: the search finds both and the line counts both, under All and Featured (Codex #16)', seen.every((x) => /** @type {any} */ (x).ok), seen)
     }
-    // Top 10 (Releases task 7; plan review Codex #13; tooling 4, slice 6 review #12), the whole of `models` on the six
-    // set, where it runs last so the six pass's earlier verdicts keep their places in the list.
-    const topTenPart = async () => {
-      // "more" is focused once, as a reader tabbing to it would, then pressed with Enter alone until it goes, focus
-      // never put back. Each press is judged where the page left focus: while the button stays (Top 20 on the six set),
-      // on the button; once it goes, on the first row or tile not shown just before that press. A press is made only
-      // while focus is on the button, so a step that drops focus ends the journey there. The main set (13 rows) takes
-      // one press, the six set (37 rows) two, which it must reach.
-      const least = set === 'six' ? 2 : 1
-      /** @param {Page} t */
-      const shown = (t) => t.evaluate(() => [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? ''))
-      const topTen = async (/** @type {string} */ hash) => {
-        const t = await open(hash)
-        const first = await shown(t)
-        if ((await t.locator('.releases-more').count()) > 0) await t.locator('.releases-more').focus()
-        /** @type {{ before: number, shown: number, more: boolean, onButton: boolean, focused: string | null, firstNew: string | null, ok: boolean }[]} */
-        const steps = []
-        while (steps.length < 5 && (await t.locator('.releases-more').count()) > 0 && (await t.evaluate(() => !!document.activeElement?.classList.contains('releases-more')))) {
-          const before = await shown(t)
-          await t.keyboard.press('Enter')
-          await settle(t)
-          const after = await t.evaluate((before) => {
-            const keys = [...document.querySelectorAll('[data-view] [data-shown-row]')].map((x) => x.getAttribute('data-shown-row') ?? '')
-            const more = document.querySelector('.releases-more')
-            const a = document.activeElement
-            return { shown: keys.length, more: !!more, onButton: !!more && a === more, focused: a?.getAttribute('data-shown-row') ?? a?.tagName ?? null, firstNew: keys.find((k) => !before.includes(k)) ?? null }
-          }, before)
-          const ok = after.shown > before.length && (after.more ? after.onButton : after.firstNew !== null && after.focused === after.firstNew)
-          steps.push({ before: before.length, ...after, ok })
-        }
-        const hashNow = await t.evaluate(() => location.hash)
-        await t.close()
-        const last = steps[steps.length - 1]
-        return { ok: first.length > 0 && steps.length >= least && steps.every((s) => s.ok) && !!last && !last.more, saw: { first: first.length, least, steps, hash: hashNow } }
-      }
-      const rows = await topTen('#releases?show=10')
-      verdict('models Top 10: "more" pressed by Enter alone, focus judged where the page left it: on the button while it stays, then on the first row the last step showed (plan review Codex #13; slice 6 review #12)', rows.ok, rows.saw)
-      const arrows = await topTen('#releases?show=10&view=arrows')
-      verdict('models Top 10 in the arrows view: "more" pressed by Enter alone, focus on the button while it stays, then on the first row the last step showed (Releases task 8; slice 6 review #12)', arrows.ok && /view=arrows/.test(String(arrows.saw.hash)), arrows.saw)
-      const tiles = await topTen('#releases?show=10&metric=tps')
-      verdict('models Top 10 with tiles: "more" pressed by Enter alone, focus on the button while it stays, then on the first tile the last step showed (Releases task 9; slice 6 review #12)', tiles.ok && /metric=tps/.test(String(tiles.saw.hash)), tiles.saw)
-    }
-    if (parts.includes('models') && set === 'main') await topTenPart()
     // ---- the six set's identity and witnesses (Releases task 7, step B; plan review Codex #8) ------------------------
     if (parts.includes('identity')) {
       // What the site serves, by its own index (site-sets.mjs): the six set's models only, and its sentinel.
@@ -1518,7 +1409,7 @@ await run(async () => {
         : /** @type {[string, string][]} */ ([
             ['default (Featured)', '#releases'],
             ['every row', '#releases?show=all'],
-            ['Top 10', '#releases?show=10'],
+            ['a search', '#releases?q=-3&show=all'],
             ['sorted by the latest release, every row', '#releases?sort=latest&show=all'],
             ['sorted by the biggest change, every row', '#releases?sort=abs&show=all'],
             ['Users per rack, every row', '#releases?metric=rack&show=all'],
@@ -1592,11 +1483,10 @@ await run(async () => {
         tables.length > 0 && tables.every((r) => r.forbidden >= 6 && r.fills.length === 0 && r.red.length === 0),
         { brandAndDangerColours: tables[0]?.forbidden, fills: tables.flatMap((r) => r.fills).slice(0, 4), red: tables.flatMap((r) => r.red).slice(0, 4) },
       )
-      const showAll = tables.filter((r) => r.show === 'all')
       verdict(
-        'table with Show on All, each release\'s counts equal the ▲ and ▼ drawn in its column',
-        showAll.length > 0 && showAll.every((r) => JSON.stringify(r.glyphs) === JSON.stringify(r.counts)),
-        showAll.filter((r) => JSON.stringify(r.glyphs) !== JSON.stringify(r.counts)).map((r) => ({ link: r.name, glyphs: r.glyphs, counts: r.counts })).slice(0, 3),
+        'table each release\'s counts equal the ▲ and ▼ drawn in its column, under Featured, All and a search',
+        tables.length > 0 && tables.some((r) => r.show !== 'all') && tables.every((r) => JSON.stringify(r.glyphs) === JSON.stringify(r.counts)),
+        tables.filter((r) => JSON.stringify(r.glyphs) !== JSON.stringify(r.counts)).map((r) => ({ link: r.name, glyphs: r.glyphs, counts: r.counts })).slice(0, 3),
       )
       verdict(
         'table only Total is marked sorted, descending, and only under the Total sort',
@@ -1673,7 +1563,7 @@ await run(async () => {
       // The old page's values for the {arrows} links (task 1's reader, src/data/samples/releases.sample.json) and the
       // oracle that places every mark from them on its own (arrow-oracle.testing.ts, Codex #9): nothing here is read from
       // the blob that fed the renderer, except where a verdict says it compares with the blob.
-      const { LINKS } = await app.load('/src/domain/releases/releases.testing.ts')
+      const { LINKS, withoutTopN } = await app.load('/src/domain/releases/releases.testing.ts')
       const { oraclePlaces } = await app.load('/src/domain/releases/arrow-oracle.testing.ts')
       const { comparisonMultipleText } = await app.load('/src/domain/multiple.ts')
       /** @type {any[]} */
@@ -1844,7 +1734,8 @@ await run(async () => {
           off.push(`${name}: no arrows drawn (${d.kind})`)
           continue
         }
-        const g = link.facts.grid
+        // A link that asks for an old Top N opens on Featured (layout plan, task 3).
+        const g = withoutTopN(link).facts.grid
         const higher = link.facts.settings.higher
         const old = g.order.after.map((/** @type {string} */ key) => {
           const r = g.ranked.find((/** @type {any} */ x) => x.key === key)
@@ -2398,7 +2289,6 @@ await run(async () => {
         }
       }
     }
-    if (parts.includes('models') && set === 'six') await topTenPart()
   } finally {
     if (errors.length) verdict('no page error', false, errors.slice(0, 5))
   }

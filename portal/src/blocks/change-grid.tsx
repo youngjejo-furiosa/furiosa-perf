@@ -9,7 +9,7 @@
 //     zero muted, glyph too; empty under a release with no step (the first) and under Total. Said as the count's words.
 //     The ▲ and ▼, in the label and the counts, take their status colours as in the steps (ChangeGlyph).
 //   - A row: the Model cell is its header, in the shared row title (F19), flush with the panel title (K52), its name
-//     said with its count ("Qwen, RNGD ×4") and focusable by the page after "more" (data-shown-row, tabIndex -1). Then
+//     said with its count ("Qwen, RNGD ×4") and focusable from the model search (data-shown-row, tabIndex -1). Then
 //     the count, then per release the value with its "≥" and under it the step through ChangeMark (K60); a dash where
 //     the row lacks the release. A worse step's cell carries data-regression and a 2 px rule at its start edge.
 //   - Total: ChangeMark in the shared row figure (F29), the span ("4.0 → 5.0b5") under it. No rule on Total (D136).
@@ -46,7 +46,7 @@ export function TotalHead({ sorted }: { sorted: boolean }): React.JSX.Element {
   )
 }
 // The row's header: the model, said with its count ("Qwen, RNGD ×4"), in the shared row title, flush with the panel
-// title; tabIndex -1 and data-shown-row: the page sends focus here when a last "more" step shows this row first.
+// title; tabIndex -1 and data-shown-row: Down in the model search sends focus to the first row (focusList).
 export function RowHead({ row }: { row: Pick<ReleaseRow, 'key' | 'model' | 'said'> }): React.JSX.Element {
   return (
     <TableHead scope="row" className="table-flush row-title change-grid-model" tabIndex={-1} data-shown-row={row.key}>

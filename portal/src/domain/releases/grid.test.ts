@@ -1,6 +1,6 @@
 // The Releases grid (slice 6, plan task 4; D132-D138, D143): rows and values, steps each against the release it is
 // taken against, Total, order, Show, the band classes and their glyphs, the counts row and the heads. Expected values:
-// on every reference link of both sets, the order, Show and "more" the old page worked out (task 1's reader, through
+// on every reference link of both sets, the order and Show the old page worked out (task 1's reader, through
 // releases.sample.json; every other fact of those links is held to the source data in source.test.ts, 21 Dec); for
 // made-up indexes, the old page's own code run on them (old-viewer.testing.ts), and the rules where the portal differs
 // on purpose, each said where it is.
@@ -12,26 +12,17 @@ import type { RunMetric } from '../run-metrics'
 import { madeFile, madeIndex, madeRun, type MadeSite } from '../summary/summary.testing'
 import { releaseGrid, shortRelease, type ReleaseGrid } from './grid'
 import type { OldReleases } from '../old-viewer.testing'
-import { LINKS, loadedFor, oldOnFiles, oldOnReference, oldState, SETS, settingsOf, type OldGrid, type ReleasesLink } from './releases.testing'
+import { LINKS, loadedFor, oldOnFiles, oldOnReference, oldState, SETS, settingsOf, withoutTopN, type OldGrid, type ReleasesLink } from './releases.testing'
 import { readReleases, resolveReleases, type ReleasesScenario } from './state'
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
 
 // Every fact of the old grid against the new one: a list of what differs, and how many facts were compared.
-// F17 (feedback round 1 task 8): the step the new grid draws, from the old one's: under Featured none, but "Show all
-// models" (writing all) where Featured hid every ranked row; the old step under Top N and All.
-function stepFrom(old: { value: string; text: string } | null, featured: boolean, shown: number): [string, string] | null {
-  if (!featured) return old && [old.value, old.text]
-  return old && shown === 0 ? ['all', 'Show all models'] : null
-}
-
-// The facts of the old grid the source data cannot settle against the new one: the order before and after Show, how
-// many rows were ranked and shown, and "more". Each row's model, count, releases, values, bounds, texts, steps, Total,
+// The facts of the old grid the source data cannot settle against the new one: the order before and after Show, and
+// how many rows were ranked and shown. Each row's model, count, releases, values, bounds, texts, steps, Total,
 // the heads, the counts row and the rows measured once are held to the source data instead (source.test.ts, 21 Dec).
 // A list of what differs, and how many facts were compared.
-// The old button's words after the writing rule (separator.ts): "Show all 13, 3 more".
-const inComma = (text: string) => text.replace(' · ', ', ')
-function compareGrid(old: OldGrid, now: ReleaseGrid, featured: boolean): { counted: number; found: string[] } {
+function compareGrid(old: OldGrid, now: ReleaseGrid): { counted: number; found: string[] } {
   const found: string[] = []
   let counted = 0
   const same = (fact: string, a: unknown, b: unknown) => {
@@ -41,7 +32,6 @@ function compareGrid(old: OldGrid, now: ReleaseGrid, featured: boolean): { count
   same('order before Show', old.order.before, now.ranked.map((r) => r.key))
   same('order after Show', old.order.after, now.rows.map((r) => r.key))
   same('total and shown', [old.total, old.shown], [now.ranked.length, now.rows.length])
-  same('more (F17 under Featured)', stepFrom(old.more && { ...old.more, text: inComma(old.more.text) }, featured, old.shown), now.more ? [now.more.value, now.more.text] : null)
   return { counted, found }
 }
 
@@ -53,16 +43,16 @@ const gridOf = (l: ReleasesLink) => {
 const FEATURED_HIDES_ALL = 'D143, D149 (8): rows are ranked and the featured list hides them all; the old page said no model was measured'
 const GRID_LINKS = LINKS.filter((l) => l.facts.grid !== null)
 
-describe('every reference link of both sets: the grid\'s order, Show and "more" equal the old page\'s', () => {
+describe('every reference link of both sets: the grid\'s order and Show equal the old page\'s', () => {
   it('reads every link but the one where the old page failed', () => {
     expect(GRID_LINKS.length).toBe(LINKS.length - 1)
     expect(LINKS.filter((l) => l.facts.grid === null).map((l) => l.name)).toEqual(['metric constructor {old-fails}'])
   })
   for (const link of GRID_LINKS) {
     it(`${link.set}: ${link.name}`, () => {
-      const { s, grid } = gridOf(link)
-      const old = link.facts.grid as OldGrid
-      const { counted, found } = compareGrid(old, grid, s.show === 'featured')
+      const { grid } = gridOf(link)
+      const old = withoutTopN(link).facts.grid as OldGrid
+      const { counted, found } = compareGrid(old, grid)
       expect(counted).toBeGreaterThan(0)
       expect(found).toEqual([])
       // The empty line: the old one, but where Show's featured list hides every ranked row (D143).
@@ -75,7 +65,7 @@ describe('every reference link of both sets: the grid\'s order, Show and "more" 
 })
 
 describe('the comparison covers the gate\'s cases', () => {
-  const all = GRID_LINKS.map((l) => ({ link: l, ...gridOf(l), ...compareGrid(l.facts.grid as OldGrid, gridOf(l).grid, gridOf(l).s.show === 'featured') }))
+  const all = GRID_LINKS.map((l) => ({ link: l, ...gridOf(l), ...compareGrid(withoutTopN(l).facts.grid as OldGrid, gridOf(l).grid) }))
   it('compares a fixed number of facts (a skipped link or fact changes it)', () => {
     expect(all.reduce((n, x) => n + x.counted, 0)).toBe(COUNTED)
   })
@@ -91,8 +81,9 @@ describe('the comparison covers the gate\'s cases', () => {
   })
 })
 // The number of facts compared over every grid link (see the test above); set from a run, changed only with a reason.
-// 29119 until the source-data checks (21 Dec) took over every fact but the four compareGrid keeps: 115 links × 4.
-const COUNTED = 460
+// 29119 until the source-data checks (21 Dec) took over every fact but the four compareGrid kept: 115 links × 4, 460.
+// Three a link since layout plan task 3 took "more" away.
+const COUNTED = 345
 
 describe('builder question 4: the old releases.js runs in Node and reproduces the page the reader read', () => {
   // Before made-up indexes rely on it: on every link, the old code in Node (old-viewer.testing.ts) at the old address
@@ -153,7 +144,7 @@ function siteOf(cells: readonly Cell[], featured: MadeSite['featured'] = {}): Ma
 }
 // Every made-up site a test below draws a grid on is kept, and the last test compares each with the old page's own code
 // on the same site: so every made-up case is held to the old rules, but for what it names as differing on purpose.
-type Except = { heads?: boolean; rows?: boolean; empty?: boolean; more?: boolean }
+type Except = { heads?: boolean; rows?: boolean; empty?: boolean }
 const DRAWN: { test: string; site: MadeSite; settings: Record<string, string>; metric: Made | null; except: Except }[] = []
 function gridOn(site: MadeSite, settings: Record<string, string> = {}, metric: Made | null = made(true), except: Except = {}): { s: ReleasesScenario; grid: ReleaseGrid } {
   DRAWN.push({ test: expect.getState().currentTestName ?? '', site, settings, metric, except })
@@ -174,8 +165,8 @@ function oldOn(site: MadeSite, settings: Record<string, string> = {}, metric: Ma
   return old.releases({ ...oldState(settings), metric: 'made' })
 }
 // The new grid against what the old page worked out and drew on a made-up site: the rows before and after Show with
-// each release's value, every step and Total; the heads; "more"; the empty line. `except` names what differs on purpose.
-function againstOld(old: OldReleases, grid: ReleaseGrid, except: Except = {}, featured = false): string[] {
+// each release's value, every step and Total; the heads; the empty line. `except` names what differs on purpose.
+function againstOld(old: OldReleases, grid: ReleaseGrid, except: Except = {}): string[] {
   const found: string[] = []
   const same = (fact: string, a: unknown, b: unknown) => {
     if (JSON.stringify(a) !== JSON.stringify(b)) found.push(`${fact}: old ${JSON.stringify(a)}, new ${JSON.stringify(b)}`)
@@ -194,7 +185,6 @@ function againstOld(old: OldReleases, grid: ReleaseGrid, except: Except = {}, fe
   }
   // The heads where the old page drew its table (not under an empty line, nor for a per-batch metric's tiles).
   if (!except.heads && old.html.includes('class="heat"')) same('heads', old.heads.map((h) => [h.text.replace(/ ▼$/, ''), h.sub]), grid.heads.map((h) => [h.short, [h.month, ...(h.added.length ? [h.added.join(' ')] : [])].join('  ')]))
-  if (!except.more) same('more (F17 under Featured)', featured ? (old.more && !old.shown?.length ? 'Show all models' : null) : old.more && inComma(old.more), grid.more?.text ?? null)
   if (!except.empty) same('empty line', old.empty ?? old.status, grid.empty ?? null)
   return found
 }
@@ -270,7 +260,7 @@ describe('rows and values (releases.js:44-55, D132)', () => {
   it('Codex #19: a model name holding "|" keeps its name and count; the old page split the key and lost both', async () => {
     const site = siteOf([{ id: 'x1', model: 'foo|bar', ver: '2026.2.0', v: 100 }, { id: 'x2', model: 'foo|bar', ver: '2026.3.0', v: 120 }], { default: ['foo|bar'] })
     // The old page split the key: model "foo", count NaN, so the featured list hid the row (D149, a listed difference).
-    const { grid } = gridOn(site, {}, made(true), { rows: true, empty: true, more: true })
+    const { grid } = gridOn(site, {}, made(true), { rows: true, empty: true })
     expect(grid.ranked.map((r) => [r.key, r.model, r.n, r.said])).toEqual([['foo|bar|4', 'foo|bar', 4, 'foo|bar, RNGD ×4']])
     // The featured list names the whole model, so the row is shown.
     expect(grid.rows.map((r) => r.key)).toEqual(['foo|bar|4'])
@@ -302,7 +292,7 @@ describe('order and Show (releases.js:76-83)', () => {
     // a and d have no 4.0 step: last, by name.
     expect(gridOn(s, { sort: 'latest' }).grid.ranked.map((r) => r.model)).toEqual(['c', 'b', 'a', 'd'])
   })
-  it('Show: featured keeps both counts of a featured model in ranked order; Top 10; "more"; every row before Show is ranked', () => {
+  it('Show and the search: the rows listed, in ranked order; every row before them is ranked', () => {
     const many = siteOf(
       Array.from({ length: 12 }, (_, i) => [
         { id: `m${i}a`, model: `m${String(i).padStart(2, '0')}`, ver: '2026.2.0', v: 100 },
@@ -312,13 +302,17 @@ describe('order and Show (releases.js:76-83)', () => {
     )
     const f = gridOn(many).grid
     expect(f.rows.map((r) => r.model)).toEqual(['m07', 'm03'])
-    // F17: no step under Featured (the old page offered "Show all 12, 10 more").
-    expect(f.more).toBeUndefined()
-    const ten = gridOn(many, { show: '10' }).grid
-    expect(ten.rows).toHaveLength(10)
-    expect(ten.more).toEqual({ value: 'all', text: 'Show all 12, 2 more' })
-    expect(gridOn(many, { show: '50' }).grid.rows).toHaveLength(12)
-    expect(gridOn(many, { show: '50' }).grid.more).toBeUndefined()
+    expect(f.list).toEqual({ count: '2 of 12 rows', inAll: undefined, empty: undefined })
+    const all = gridOn(many, { show: 'all' }).grid
+    expect([all.rows.length, all.list.count]).toEqual([12, '12 rows'])
+    // An old Top N link is Featured.
+    for (const show of ['10', '20', '50', '010', '1e1']) expect(draw(many, { show }, made(true)).grid.rows.map((r) => r.model), show).toEqual(['m07', 'm03'])
+    // The search (the old page had none).
+    const find = (settings: Record<string, string>) => draw(many, settings, made(true)).grid
+    expect(find({ q: 'M0' }).list).toEqual({ count: '2 of 2 featured match', inAll: { count: 8, text: '8 more in All' }, empty: undefined })
+    expect(find({ q: 'm1', show: 'all' }).rows.map((r) => r.model)).toEqual(['m11', 'm10'])
+    const none = find({ q: 'zzz' })
+    expect([none.rows.length, none.ranked.length, none.list.count, none.empty]).toEqual([0, 12, 'No model matches', undefined])
   })
 })
 
@@ -331,19 +325,27 @@ describe('the counts row (D137)', () => {
     ],
     { default: ['a'] },
   )
-  it('counts every step of each column over every row before Show, each against its own previous release', () => {
+  it('counts the steps of each column over the rows listed, each against its own previous release, and keeps the figures over every row', () => {
     const { grid } = gridOn(s)
     expect(grid.rows.map((r) => r.key)).toEqual(['a|4'])
-    expect(grid.counts.map(({ version, up, down, compared }) => [version, up, down, compared])).toEqual([
-      ['2026.2.0', 0, 0, 0],
-      ['2026.3.0', 1, 1, 2],
-      ['2026.4.0', 0, 1, 2],
+    const all = [
+      { up: 0, down: 0, compared: 0 },
+      { up: 1, down: 1, compared: 2 },
+      { up: 0, down: 1, compared: 2 },
+    ]
+    expect(grid.counts).toEqual([
+      { version: '2026.2.0', up: 0, down: 0, compared: 0, said: '', all: all[0] },
+      { version: '2026.3.0', up: 1, down: 0, compared: 1, said: '3.0: 1 better, 0 worse, of 1 compared', all: all[1] },
+      { version: '2026.4.0', up: 0, down: 1, compared: 1, said: '4.0: 0 better, 1 worse, of 1 compared', all: all[2] },
     ])
-    expect(grid.counts.map((c) => c.said)).toEqual(['', '3.0: 1 better, 1 worse, of 2 compared', '4.0: 0 better, 1 worse, of 2 compared'])
+    // Under All the two are the same; a search counts what it finds.
+    expect(gridOn(s, { show: 'all' }).grid.counts.map(({ up, down, compared }) => ({ up, down, compared }))).toEqual(all)
+    const c = draw(s, { show: 'all', q: 'C' }, made(true)).grid
+    expect(c.counts.map((x) => [x.up, x.down, x.compared])).toEqual([[0, 0, 0], [0, 1, 1], [0, 0, 0]])
+    expect(c.counts.map((x) => x.all)).toEqual(all)
   })
-  it('with Show on All, the counts equal the glyphs drawn in each column', () => {
-    const { grid } = gridOn(s, { show: 'all' })
-    for (const c of grid.counts) {
+  it('the counts equal the glyphs drawn in each column, under Featured, All and a search', () => {
+    for (const settings of [{}, { show: 'all' }, { show: 'all', q: 'b' }] as Record<string, string>[]) for (const { grid } of [draw(s, settings, made(true))]) for (const c of grid.counts) {
       const marks = grid.rows.map((r) => r.cells.get(c.version)?.step?.glyph).filter((g) => g !== undefined)
       expect([marks.filter((g) => g === '▲').length, marks.filter((g) => g === '▼').length, marks.length]).toEqual([c.up, c.down, c.compared])
     }
@@ -430,8 +432,8 @@ describe('the empty lines (D143)', () => {
     expect(one.grid.empty).toBe('No RNGD model was measured on two or more releases for this selection.')
     // D143, D149 (8): the old page said "No RNGD model…" here.
     const hidden = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }, { id: 'a2', model: 'a', ver: '2026.3.0', v: 100 }], { default: ['b'] }), {}, made(true), { empty: true })
-    // F17, Codex #14: the line keeps one button, "Show all models" (the old page's "Show all 1, 1 more").
-    expect([hidden.grid.empty, hidden.grid.rows, hidden.grid.more]).toEqual(['No featured model was measured on two or more releases for this selection.', [], { value: 'all', text: 'Show all models' }])
+    // Codex #14: a way to All is kept, in the line under the search (the old page's "Show all 1, 1 more").
+    expect([hidden.grid.empty, hidden.grid.rows, hidden.grid.list]).toEqual(['No featured model was measured on two or more releases for this selection.', [], { count: '0 of 1 row', inAll: { count: 1, text: '1 more in All' }, empty: 'no-featured' }])
   })
 })
 
@@ -440,11 +442,10 @@ describe('D147\'s other made-up cases', () => {
     { id: `${model}-1`, model, ver: '2026.2.0', v: a, extra },
     { id: `${model}-2`, model, ver: '2026.3.0', v: b, extra },
   ]
-  it('Top 50 of 55 rows, with "more"', () => {
+  it('55 rows with no featured list: all of them, whatever Show asks', () => {
     const many = siteOf(Array.from({ length: 55 }, (_, i) => two(`m${String(i).padStart(2, '0')}`, 100, 100 + i)).flat())
-    const { grid } = gridOn(many, { show: '50' })
-    expect([grid.rows.length, grid.more]).toEqual([50, { value: 'all', text: 'Show all 55, 5 more' }])
-    expect(gridOn(many, { show: '20' }).grid.more).toEqual({ value: '50', text: 'Show top 50, 35 more' })
+    expect(gridOn(many).grid.rows).toHaveLength(55)
+    for (const show of ['50', 'featured', '1e1']) expect(draw(many, { show }, made(true)).grid.rows, show).toHaveLength(55)
   })
   it('a featured list for the newest version alone; another version\'s list is not read', () => {
     const s = siteOf([...two('a', 100, 110), ...two('b', 100, 120), { id: 'b-3', model: 'b', ver: '2026.4.0', v: 130 }], { default: ['a'], '2026.4.0': ['b'], '2026.3.0': ['a'] })
@@ -483,13 +484,13 @@ describe('D147\'s other made-up cases', () => {
 })
 
 describe('every made-up site above against the old page\'s own code (releases.js in Node; builder question 4)', () => {
-  it('the old page ran on each, and gave the same rows, values, steps, Totals, heads, "more" and empty line, but for what each names', async () => {
+  it('the old page ran on each, and gave the same rows, values, steps, Totals, heads and empty line, but for what each names', async () => {
     expect(DRAWN.length).toBeGreaterThanOrEqual(30)
     let tables = 0
     for (const d of DRAWN) {
-      const { s, grid } = draw(d.site, d.settings, d.metric)
+      const { grid } = draw(d.site, d.settings, d.metric)
       const old = await oldOn(d.site, d.settings, d.metric)
-      expect(againstOld(old, grid, d.except, s.show === 'featured'), d.test).toEqual([])
+      expect(againstOld(old, grid, d.except), d.test).toEqual([])
       if (old.html.includes('class="heat"')) tables++
     }
     expect(tables).toBeGreaterThanOrEqual(20)

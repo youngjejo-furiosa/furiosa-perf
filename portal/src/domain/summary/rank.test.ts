@@ -1,5 +1,5 @@
 // RNGD vs GPU's ranking and its rows (slice 5, plan task 5; D86, D92, D95, D97; Codex #4): the order, each row's
-// multiple, bound, values, notes and bars, Show and "more". Expected values: the old rules by hand (summary.js:89-127),
+// multiple, bound, values, notes and bars, Show and the search. Expected values: the old rules by hand (summary.js:89-127),
 // and the old page's own code on made-up sites (old-viewer.testing.ts). Every reference link is in links.test.ts.
 import { describe, expect, it } from 'vitest'
 import type { RunSummary } from '../../data/types'
@@ -172,27 +172,44 @@ describe('rank on made-up sites: the same rows as the old page\'s code', () => {
   // One batch, faster than 20 tok/s per user: TPS per kW at SLO is that batch's figure on both sides, a lower bound each,
   // so the multiple is unmarked. At ×2: RNGD out × 4 ÷ 3 kW, the GPU out × 4 ÷ 6.5 kW.
   const one = (out: number) => madeFile([{ conc: 1, out }])
-  it('equal multiples by name; the scale over the rows Show keeps, not every row ranked (D95)', async () => {
-    // Twelve models: m01 to m11 at 3.25×, "big" at 13×. Top 10 shows big and the first nine by name.
+  it('equal multiples by name; the scale over every row ranked, whatever Show or the search leaves out (D95; A18)', async () => {
+    // Twelve models: m01 to m11 at 3.25×, "big" at 13×.
     const names = ['big', ...Array.from({ length: 11 }, (_, i) => `m${String(i + 1).padStart(2, '0')}`)]
     const runs = names.flatMap((m) => [model(m, 'RNGD', 2), model(m, 'RTX-PRO-6000', 2)])
     const files = Object.fromEntries(names.flatMap((m) => [[`RNGD-2-${m}`, one(m === 'big' ? 600 : 150)], [`RTX-PRO-6000-2-${m}`, one(100)]]))
     const site: MadeSite = { runs, files }
     const all = await both(site, { show: 'all' })
     expect(all.now).toEqual(all.old)
-    const top = await both(site, { show: '10' })
-    expect(top.now).toEqual(top.old)
-    expect(top.ranking.rows.map((r) => r.model)).toEqual(names.slice(0, 10))
-    expect(top.ranking.scale.maxRatio).toBeCloseTo(13, 12)
-    expect(top.ranking.scale.gpuLen).toBe(25)
-    expect(top.ranking.rows[0]?.bars).toEqual({ rngd: 88, gpu: 25 })
-    expect(top.ranking.total).toBe(12)
-    expect(top.ranking.more).toEqual({ value: 'all', text: 'Show all 12, 2 more' })
-    // Without "big" among the rows shown, the scale is the shown rows' own.
-    const tail = await both({ runs: runs.slice(2), files }, { show: '10' })
+    expect(all.ranking.rows.map((r) => r.model)).toEqual(names)
+    expect(all.ranking.scale.maxRatio).toBeCloseTo(13, 12)
+    expect(all.ranking.scale.gpuLen).toBe(25)
+    expect(all.ranking.rows[0]?.bars).toEqual({ rngd: 88, gpu: 25 })
+    // "big" left out by the featured list, or by the search: every row that stays keeps its bars.
+    const barsOf = (r: typeof all.ranking) => Object.fromEntries(r.rows.map((x) => [x.model, x.bars]))
+    const kept = (models: string[]) => Object.fromEntries(models.map((m) => [m, barsOf(all.ranking)[m]]))
+    const watched = newRows({ ...site, featured: { default: ['m03', 'm02'] } }, {})
+    expect(barsOf(watched)).toEqual(kept(['m02', 'm03']))
+    expect(barsOf(newRows(site, { q: 'M1' }))).toEqual(kept(['m10', 'm11']))
+    expect([watched.scale, watched.total]).toEqual([all.ranking.scale, 12])
+    // Without it in the ranking, the scale is the others' own.
+    const tail = await both({ runs: runs.slice(2), files }, { show: 'all' })
     expect(tail.now).toEqual(tail.old)
     expect(tail.ranking.scale.maxRatio).toBeCloseTo(3.25, 12)
     expect(tail.ranking.scale.gpuLen).toBeCloseTo(85 / 3.25, 12)
+  })
+  it('a model with no multiple is listed and found, not counted as ranked, and does not touch the scale (Codex #7)', () => {
+    const slow = madeFile([{ conc: 1, out: 10 }, { conc: 8, out: 40 }])
+    const pair = (m: string) => [model(m, 'RNGD', 2), model(m, 'RTX-PRO-6000', 2)]
+    const files = { 'RNGD-2-a-none': slow, 'RTX-PRO-6000-2-a-none': two(100, 400), 'RNGD-2-z': two(100, 400), 'RTX-PRO-6000-2-z': two(100, 400) }
+    const site: MadeSite = { runs: [...pair('a-none'), ...pair('z')], files }
+    expect(newRows(site, {}).list.count).toBe('1 model and 1 with no multiple')
+    const found = newRows(site, { q: 'none' })
+    expect(found.rows.map((r) => [r.model, r.multiple])).toEqual([['a-none', '—']])
+    expect(found.list).toEqual({ count: '1 model matches, with no multiple', inAll: undefined, empty: undefined })
+    expect(found.scale).toEqual(newRows(site, {}).scale)
+    // A result of nothing else.
+    const alone = newRows({ runs: pair('a-none'), files }, {})
+    expect([alone.rows.length, alone.list.count, alone.list.empty]).toEqual([1, '1 model, with no multiple', undefined])
   })
   it('the multiple below 1× is dimmed; at 1× and above it is not (D95; the old page\'s accent from 1×)', async () => {
     const pairs: [string, number, number][] = [['up', 100, 100], ['even', 30, 65], ['down', 29.88, 65]]

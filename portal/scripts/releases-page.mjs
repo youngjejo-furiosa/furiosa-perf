@@ -7,7 +7,7 @@
 //          value its trigger, chip or field shows; the Server power card (always open, feedback round 1 F11: its title,
 //          whether its field is drawn, its name and figure, and the unit after it); the bar's selects (label, value shown, whether it can be chosen, and what describes it)
 //          and the view switch at its end (its label, chips and the pressed one); the panel's title, the method note's
-//          lines, the caption's lines, the body line, the empty line, the "more" button, a failure alert, a spinner, and
+//          lines, the caption's lines, the body line, the empty line, the search row, a failure alert, a spinner, and
 //          the result drawn by its marker (data-releases-result; Releases task 7), its kind and its table's rows.
 // The kit's Select draws its list only once opened, so the option lists come from the blob; releases-checks.mjs opens
 // every select and holds the drawn lists to the blob.
@@ -30,10 +30,11 @@
  *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
  *   bar: DrawnControl[],
  *   view: { label: string, options: string[], pressed: string[] } | null,
- *   panel: { title: string, description: string | null, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean, result: DrawnResult | null } | null,
+ *   panel: { title: string, description: string | null, search: { q: string | null, show: string[] | null, count: string } | null, method: string[], caption: string[], body: string | null, empty: string | null, view: string | null, failed: string | null, spinner: boolean, result: DrawnResult | null } | null,
  *   more: string | null,
  *   failed: string | null,
  * }} DrawnReleases
+ * `more` and `panel.description` are always null since layout plan task 3: only the retired parity scripts read them.
  */
 
 /** Whether the new page is drawn for its address: the blob is there and no run file is on its way, or it failed. */
@@ -129,7 +130,7 @@ export function drawnReleases() {
   const card = side?.querySelector('.ui-card')
   const toolbar = card?.querySelector('[role="toolbar"]')
   const end = toolbar?.querySelector('.view-bar-end')
-  // The bar's controls, in order: the selects and the Models chips (F17); the view switch at its end is read on its own.
+  // The bar's controls, in order: the selects; the view switch at its end is read on its own.
   const bar = [...(toolbar?.querySelectorAll('.ui-field') ?? [])].filter((f) => !f.closest('.view-bar-end')).flatMap((f) => {
     const c = control(f)
     return c ? [c] : []
@@ -142,9 +143,19 @@ export function drawnReleases() {
   const panel = card
     ? {
         title: t(card.querySelector('h2')),
-        // The Featured line (feedback round 1, F18): the panel's description while Models is Featured; not its held
-        // blank place while the runs load.
-        description: card.querySelector('[data-featured-line]:not([aria-hidden="true"])') ? t(card.querySelector('[data-featured-line]')) : null,
+        description: null,
+        // The model search, the switch beside it (null where none is drawn) and the line under them, blank while the runs
+        // load (layout plan, task 3).
+        search: (() => {
+          const row = card.querySelector('[data-model-search]')
+          if (!row) return null
+          const items = [...row.querySelectorAll('[data-control="show"] [data-value]')]
+          return {
+            q: /** @type {HTMLInputElement | null} */ (row.querySelector('[data-control="q"]'))?.value ?? null,
+            show: items.length ? items.map((i) => `${t(i)}${i.getAttribute('data-state') === 'on' ? ' (on)' : ''}`) : null,
+            count: t(row.querySelector('[data-model-count]')),
+          }
+        })(),
         method: [...card.querySelectorAll('.method-note-body > *')].map((e) => t(e)),
         caption: [...card.querySelectorAll('[data-releases-caption] p')].map((p) => t(p)),
         body: card.querySelector('[data-releases-body]') ? t(card.querySelector('[data-releases-body]')) : null,
@@ -211,7 +222,6 @@ export function drawnReleases() {
         })(),
       }
     : null
-  const moreButton = card?.querySelector('.releases-more')
   return {
     blob,
     h1,
@@ -221,7 +231,7 @@ export function drawnReleases() {
     bar,
     view,
     panel,
-    more: moreButton ? t(moreButton) : null,
+    more: null,
     // The page's failure line where no page is drawn (the index failed).
     failed: host ? null : alertOf(main),
   }

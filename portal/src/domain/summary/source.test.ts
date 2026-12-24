@@ -7,7 +7,8 @@
 // Taken from the page, as control and selection facts held elsewhere (pick.test.ts, state.test.ts, links.test.ts): the
 // scenario (task, shape, metric, the platforms compared, the Devices rule applied, the pool of runs) and the order of
 // the rows. The count each side is read at is worked out here from the pool (tooling 4; slice 6 review #14: `sideCounts`,
-// not pick.ts), and so is everything drawn from those runs.
+// not pick.ts), and so is everything drawn from those runs. So are the models listed and the line that counts them: from
+// the address's `show`, the featured file and each model's name (layout plan, task 3), not from show.ts or model-list.ts.
 import { describe, expect, it } from 'vitest'
 import type { LoadedRun, Point, RunSummary } from '../../data/types'
 import {
@@ -31,7 +32,7 @@ import {
   type SourceMetric,
   type Valued,
 } from '../source-oracle.testing'
-import { featuredCount, perBatchBody, rankedBarRows } from './page'
+import { perBatchBody, rankedBarRows } from './page'
 import { rank, type Ranking } from './rank'
 import { LINKS, INDEX, sampleFile } from './summary.testing'
 import { readSummary, resolveSummary, type SummaryScenario } from './state'
@@ -55,6 +56,7 @@ const HINT_OLDER = 'not measured on the newest version'
 interface Case {
   label: string
   settings: Readonly<Record<string, string>>
+  featured: Readonly<Record<string, readonly string[]>>
   s: SummaryScenario
   loaded: ReadonlyMap<string, LoadedRun>
   ranking: Ranking
@@ -85,7 +87,7 @@ const CASES: Case[] = []
       const pts = points(run)
       return m.value(pts, run, { slo, rackKw, serverKw })
     }
-    CASES.push({ label: l.name, settings: l.settings, s, loaded, ranking, m, slo, rackKw, serverKw, points, value })
+    CASES.push({ label: l.name, settings: l.settings, featured: l.featured as Case['featured'], s, loaded, ranking, m, slo, rackKw, serverKw, points, value })
   }
 }
 const ratioOf = (c: Case, rngd: RunSummary, gpu: RunSummary): number | null => {
@@ -129,6 +131,38 @@ function sideCounts(c: Case): Map<string, { rngd?: number; gpu?: number }> {
     }
   }
   return out
+}
+// The models the page should list for a search, and the line under it. A list applies to a generation task alone: the RNGD
+// version's own, else the default. Only `all` lists every model; every other `show`, an old Top N included, the featured
+// ones, or every one with no list. A model with no multiple is listed and found but not counted as ranked.
+const SEARCHES = ['', 's5-', 'QWEN', 'no such model'] as const
+function listedFor(c: Case, ranked: readonly { model: string; ranks: boolean }[], q: string): { models: string[]; line: string; more: number | null } {
+  const pooling = c.s.task === 'embedding' || c.s.task === 'rerank'
+  const version = c.s.rngd?.split('|')[2] ?? ''
+  const file = pooling ? [] : ((Object.hasOwn(c.featured, version) ? c.featured[version] : c.featured.default) ?? [])
+  const watched = file.length > 0 && c.settings.show !== 'all'
+  const hit = ranked.filter((x) => x.model.toLowerCase().indexOf(q.toLowerCase()) >= 0)
+  const shown = watched ? hit.filter((x) => file.includes(x.model)) : hit
+  const plural = (n: number, one: string) => (n === 1 ? one : `${one}s`)
+  const n = shown.filter((x) => x.ranks).length
+  const without = shown.length - n
+  const all = ranked.filter((x) => x.ranks).length
+  const pool = watched ? ranked.filter((x) => x.ranks && file.includes(x.model)).length : all
+  const beyond = hit.length - shown.length
+  const more = watched && beyond > 0 && (q !== '' || shown.length === 0) ? beyond : null
+  let line: string
+  if (ranked.length === 0) return { models: [], line: '', more: null }
+  if (shown.length === 0) line = q === '' ? `0 of ${all} ${plural(all, 'model')}` : more ? 'No featured model matches' : 'No model matches'
+  else {
+    const verb = (k: number) => (q === '' ? '' : k === 1 ? ' matches' : ' match')
+    if (n === 0) line = `${without} ${q !== '' && watched ? 'featured ' : ''}${plural(without, 'model')}${verb(without)}, ${without === 1 ? 'with no multiple' : 'none with a multiple'}`
+    else {
+      if (q === '') line = watched ? `${n} of ${all} ${plural(all, 'model')}` : `${all} ${plural(all, 'model')}`
+      else line = watched ? `${n} of ${pool} featured` : `${n} of ${all} ${plural(all, 'model')}`
+      line += verb(n) + (without ? ` and ${without} with no multiple` : '')
+    }
+  }
+  return { models: shown.map((x) => x.model), line, more }
 }
 const markOf = (rngd: Valued, gpu: Valued) => (rngd.ge && !gpu.ge ? '≥' : gpu.ge && !rngd.ge ? '≤' : '')
 
@@ -198,7 +232,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
     expect(found).toEqual([])
   })
 
-  it('counts: every model with a value on both sides is ranked, and the Featured line counts the featured ones of them', () => {
+  it('counts: every model with a value on both sides is ranked; the models listed, the line that counts them and "more in All", with no search and with three', () => {
     const found = family((c, same) => {
       // Each side's run: the last of the pool at the side's count whose metric gives a value (D91; summary.js:80-86).
       const counts = sideCounts(c)
@@ -212,8 +246,14 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       same('the models ranked', c.ranking.ranked.map((x) => x.model).sort(), [...both].sort())
       same('the ranked total', c.ranking.total, both.length)
       for (const x of c.ranking.ranked) same(`${x.model}: the run compared on each side, at its count`, [x.rngd.run.id, x.gpu.run.id], [sides.get(x.model)?.rngd, sides.get(x.model)?.gpu])
-      const featured = both.filter((m) => c.s.featured.includes(m)).length
-      same('the Featured line', featuredCount(c.s, c.ranking), c.s.show === 'featured' && both.length ? `${featured} featured model${featured === 1 ? '' : 's'} of ${both.length} ranked.` : undefined)
+      const ranked = c.ranking.ranked.map((x) => ({ model: x.model, ranks: ratioOf(c, x.rngd.run, x.gpu.run) !== null }))
+      for (const q of SEARCHES) {
+        const want = listedFor(c, ranked, q)
+        const got = q === '' ? c.ranking : (rank({ ...c.s, q }, c.loaded) as Ranking)
+        same(`"${q}": the models listed`, got.rows.map((r) => r.model), want.models)
+        same(`"${q}": the line under the search`, got.list.count, want.line)
+        same(`"${q}": more in All`, got.list.inAll?.count ?? null, want.more)
+      }
     })
     expect(found).toEqual([])
   })
@@ -343,15 +383,18 @@ describe('the source-data checks cover the cases', () => {
   })
 })
 // The facts each family compared over every address; set from a run, changed only with a reason.
+// Layout plan, task 3: the five Top N addresses now list Featured's five models, 57 rows fewer in all (two facts a row in
+// precision, spoken labels and device counts), and the one on TPS draws Featured's first model, with two more batches of
+// four facts each. The Featured line's 121 facts gave way to three for each of four searches on each address.
 const FACTS: Record<string, number> = {
   values: 8692,
-  precision: 2950,
-  'spoken labels': 2950,
+  precision: 2836,
+  'spoken labels': 2836,
   // 363 before tooling 4, which added one fact per ranked model (2173 over every address): the run compared on each side.
-  counts: 2536,
-  'device counts': 3071,
+  counts: 3867,
+  'device counts': 2957,
   titles: 121,
   captions: 121,
   notes: 121,
-  'axis ticks': 1333,
+  'axis ticks': 1341,
 }

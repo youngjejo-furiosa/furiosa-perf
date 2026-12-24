@@ -88,7 +88,7 @@ describe('RankedBars', () => {
     ])
     expect(rows[1]).toMatch(/<span class="ranked-bars-note">GPU ×4 not measured<\/span>/)
   })
-  it('each row header can take focus from the page (not a tab stop), so "more" can send it to the first row it showed (portal-orch, task 8)', () => {
+  it('each row header can take focus from the page (not a tab stop), so Down in the model search can go to the first row', () => {
     const heads = [...html.matchAll(/<th ([^>]*scope="row"[^>]*)>/g)].map((m) => m[1] ?? '')
     expect(heads).toHaveLength(ROWS.length)
     expect(heads.every((h) => /tabindex="-1"/.test(h))).toBe(true)

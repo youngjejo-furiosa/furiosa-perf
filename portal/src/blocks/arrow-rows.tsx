@@ -1,8 +1,8 @@
 // Releases' arrows view (slice 6 D141; Releases task 8): a kit Table at its default size with a portal-drawn track
 // cell, as RNGD vs GPU's ranked bars are (K14). Columns: Model, RNGD, the track, Total.
 //   - The rows are the grid's (model, count, words, Total) joined by key to the arrows' places (arrowPairs; plan review
-//     Codex #14). The row header, the count and Total are the table's own parts (change-grid.tsx), so focus after the
-//     last "more" step lands on a row header here too (data-shown-row, tabIndex -1).
+//     Codex #14). The row header, the count and Total are the table's own parts (change-grid.tsx), so Down in the
+//     model search lands on a row header here too (data-shown-row, tabIndex -1).
 //   - The track draws the places arrowRows gives, as shares of its width (0 to 100), on one shared log axis: the light
 //     strip from 0.98× to 1.02× behind every row, a dot at 1×, a shaft to the head at Total, an arrowhead there pointing
 //     the way Total moved (none at exactly 1×: equal endpoints), and a short tick per release between, which may sit off

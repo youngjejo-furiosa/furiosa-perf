@@ -99,8 +99,8 @@
 //               reload with no Back step; arriving writes nothing (sentinel=1, kw_rngd=4); SLO, Rack power and server
 //               power only for their metrics; Server power always open with "kW" (F11), a typed figure kept; dev=best kept across
 //               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units;
-//               Models and Show (F17): Show only under All, the bar unmoved as it comes and goes, the Featured line (F18),
-//               no step under Featured, "Show all models" on the empty line; model names 16 px medium on the rows and
+//               the model search, Featured or All and the count (layout plan task 3, search-checks.mjs): the rows and the
+//               line in every state, focus, no Back step, 0 px; model names 16 px medium on the rows and
 //               tiles, none cut at 1440 (F19); the notes without their dot on their own line (F28) and every multiple
 //               16 px mono, the tiles' as their last line (F29); each ranked track its length in px (task 11c)
 //
@@ -118,8 +118,8 @@
 //               arrows view; each control through a reload with no Back step, writing exactly its key; every main-set
 //               old link arriving unchanged; arrival writing nothing; SLO, Rack power, Server power and the view switch only
 //               for their metrics; Server power always open with "kW" (F11); carried power on Back and pending edits (Codex #13); the index and run files
-//               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px; Models and Show
-//               (F17) and the Featured line in rows (F18); the table view (Releases task 7)
+//               loading and failing; a held, a late and a racing run file; Tab order with rings; 375 px; the model
+//               search, Featured or All and the count in rows (layout plan task 3); the table view (Releases task 7)
 //   releases-six      scripts/releases-checks.mjs --set six (Releases task 7, step B): on the six set's site, served
 //               beside the main one on the preview port (5182, which no check uses) once site-sets.mjs confirms the
 //               folder holds the six set and its sentinel; every verdict starts "six: "

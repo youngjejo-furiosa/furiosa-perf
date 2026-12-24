@@ -1,7 +1,7 @@
 // The view bar (chart controls placement, option A; designer, 14 Dec): the controls of how a result is shown, as a row
 // on the result's own panel, above its title, so what is exported under it stays one block. Explorer's chart card
 // holds one (Metric, X axis, Y scale, Rack chart; then Server power, and Export at the end); RNGD vs GPU's and
-// Releases' result panels take the same part for their view controls (Metric, Show, Sort by).
+// Releases' result panels take the same part for their view controls (Metric, Sort by).
 //
 // Built on the kit's Toolbar pattern (dist/patterns/toolbar.tsx, @furiosa-ai/ui-kit 0.1.0), kept as it is:
 //   - `role="toolbar"` and an `aria-label` on the row, the kit's Stack, a row that wraps;
@@ -87,14 +87,12 @@ export interface ViewBarChipsProps {
   // The chips in a sideways scroll area of this name, for a row that may be wider than the bar (a narrow window, long
   // choices): it scrolls in place of widening the page. Without it the row keeps its width and the bar wraps around it.
   scrollLabel?: string
-  // A marker the checks read on the item, such as data-models-switch (RNGD vs GPU's and Releases' Models, F17).
-  [data: `data-${string}`]: string | undefined
 }
 
 // A few choices, one pressed: the portal's chip row (the kit's ToggleGroup), its label above it.
-export function ViewBarChips({ label, options, value, onChange, disabled = false, reason, scrollLabel, ...data }: ViewBarChipsProps): React.JSX.Element {
+export function ViewBarChips({ label, options, value, onChange, disabled = false, reason, scrollLabel }: ViewBarChipsProps): React.JSX.Element {
   return (
-    <div className="view-bar-item" {...data}>
+    <div className="view-bar-item">
       <ChipRow label={label} options={options} value={value} disabled={disabled} note={reason} scrollLabel={scrollLabel} onChange={onChange} />
     </div>
   )

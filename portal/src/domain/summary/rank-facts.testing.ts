@@ -1,5 +1,5 @@
 // For tests and parity only (slice 5, plan task 5): what RNGD vs GPU ranks, draws and writes, as facts in one shape for
-// the old page and the new modules, and their comparison: the ranked list with its ratios, Show and "more", the bar
+// the old page and the new modules, and their comparison: the ranked list with its ratios, the rows Show keeps, the bar
 // scale and lengths, each row's notes, values, multiple, bound and colour, the tiles, the picked model and its per-batch
 // chart, the title, caption, method and key, and the empty lines (plan section 3). The old facts come from task 1's
 // reader (scripts/summary-old.page.js), live in `npm run parity -- --only summary` or through the committed sample in the
@@ -46,8 +46,8 @@ export interface GroupFact {
   label: string
 }
 export interface RankFacts {
-  /** The old page's Show for the address (feedback round 1 task 8, F17: what the step button is held to). Only the old
-   *  page's facts carry it, so what the new page worked out, which the record digests, is as before. */
+  /** The old page's Show for the address: "10", "20" and "50" are gone from the new page (links.test.ts pairs them).
+   *  Only the old page's facts carry it. */
   show?: string
   /** What the expectations of the listed differences read: the old page's settings for the address. */
   context: {
@@ -65,7 +65,6 @@ export interface RankFacts {
   noResults: boolean
   ranked: readonly { model: string; rngd: SideFact; gpu: SideFact; perBatch: number | null; single: number | null; ratio: number | null }[]
   total: number | null
-  more: { text: string; value: string } | null
   scale: readonly [number, number] | null
   rows: readonly RowFact[]
   words: { title: string; caption: string; method: readonly string[]; key: readonly string[] } | null
@@ -111,7 +110,6 @@ export function oldRankFacts(f: any): RankFacts {
     noResults: f.empty === NO_RESULTS,
     ranked: (f.ranked ?? []).map((x: any) => ({ model: x.model, rngd: side(x.rngd), gpu: side(x.gpu), perBatch: x.perBatch, single: x.single, ratio: x.ratio })),
     total: f.total ?? null,
-    more: f.more ?? null,
     scale: f.scale ? [f.scale.maxRatio, f.scale.gpuLen] : null,
     rows: (f.rows ?? []).map((r: any) => ({
       model: r.model,
@@ -179,7 +177,6 @@ export function newRankFacts(index: SiteIndex, featured: Featured, settings: Raw
     noResults: s.noResults,
     ranked: ranking.ranked.map((x) => ({ model: x.model, rngd: side(x.rngd), gpu: side(x.gpu), perBatch: x.perBatch, single: x.single, ratio: x.ratio })),
     total: ranking.total,
-    more: ranking.more ?? null,
     scale: [ranking.scale.maxRatio, ranking.scale.gpuLen],
     rows: ranking.rows.map((r) => ({
       model: r.model,
@@ -198,9 +195,6 @@ export function newRankFacts(index: SiteIndex, featured: Featured, settings: Raw
 
 // ---- the comparison --------------------------------------------------------------------------------------------------
 
-// The step button's fact (feedback round 1 task 8): renamed from 'the "more" step', which it replaces in the record.
-export const STEP_FACT = 'the step button: "more" under Top N as before; none under Featured, or "Show all models" where Featured hides every ranked model (F17)'
-
 // The listed differences (plan D100), by the reason printed with each.
 export const REASONS = {
   space: 'D100 (10): one space, not two, between a value and its count',
@@ -211,7 +205,8 @@ export const REASONS = {
   series: "D100 (3), D96: the chart's series are named with their platform and version, the chart's legend being the body's key",
   legend: 'D100 (3), (4), D96: the legend is the two series; the "× = A vs B" item goes and "lower is better" moves to the caption',
   label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 (2.30×)")',
-  step: 'F17 (feedback round 1 task 8; the designer, 15 Dec): no step button under Featured, since "Show all 32 · 27 more" led from the hand-picked list to another list; where Featured hides every ranked model, the line keeps one button, "Show all models", writing show=all (Codex #14). Under Top N the step is as before',
+  scale: 'A18 (layout plan, task 3): the bars are scaled over every model ranked, not over the rows shown, so none changes length as a reader searches or goes from Featured to All',
+  noneFeatured: 'layout plan, task 3: where no featured model is among those ranked, the line says that, not that RNGD has no points',
   method:
     '"How this is calculated" says how a per-batch metric is ranked: the old "Ranked at batch 1" was wrong, the ranking uses the geometric mean over the batches where both sides have a value above zero (wording of task 10, Codex code review 4; slice 5 task 5\'s open item; portal-orch, 14 Dec)',
 } as const
@@ -269,7 +264,8 @@ export interface RankDifference {
 }
 
 // Every fact of the two compared: the number of facts and the differences, each accepted with its reason where the new
-// value is the old one after a listed change. `runOf` gives a run of the index by ID (the series' names); `hardware`
+// value is the old one after a listed change. The old bars are worked out again over every ratio the old page ranked
+// (A18). `runOf` gives a run of the index by ID (the series' names); `hardware`
 // every hardware of the index (D87's renaming).
 export function compareRankFacts(
   old: RankFacts,
@@ -279,13 +275,13 @@ export function compareRankFacts(
 ): { counted: number; found: RankDifference[]; facts: ComparedFact<RankDifference>[] } {
   const { fact, add, done } = rankTally()
   const rn = (t: string) => renamedOld(t, hardware)
-  fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.")', old.empty, now.empty)
+  fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.")', old.empty, now.empty, old.ranked.length && !old.rows.length ? { to: 'No featured model was measured on both sides for this selection.', reason: REASONS.noneFeatured } : undefined)
   if (old.noResults || now.noResults) {
     fact('"No RNGD results for this task."', old.noResults, now.noResults)
     return done()
   }
 
-  // The ranking (summary.js:89-99): the order, each model's two sides and its ratios, Show and "more".
+  // The ranking (summary.js:89-99): the order, each model's two sides and its ratios, and Show.
   fact('the ranked list before Show: the models in order (ratio, highest first; none last; then by name)', old.ranked.map((x) => x.model), now.ranked.map((x) => x.model))
   for (const o of old.ranked) {
     const n = now.ranked.find((x) => x.model === o.model)
@@ -294,10 +290,13 @@ export function compareRankFacts(
   }
   fact('the ranked total', old.total, now.total)
   fact('the models shown after Show', old.rows.map((r) => r.model), now.rows.map((r) => r.model))
-  // F17: under Featured no step; "Show all models" where Featured hid every ranked model. The old step elsewhere.
-  const featuredStep = old.show === 'featured' && old.more ? (old.rows.length === 0 ? { text: 'Show all models', value: 'all' } : null) : undefined
-  fact(STEP_FACT, old.more && { ...old.more, text: rn(old.more.text) }, now.more, featuredStep === undefined ? undefined : { to: featuredStep, reason: REASONS.step }, true)
-  fact('the bar scale over the rows shown: the largest multiple and the GPU bar (within 1e-9)', old.scale, now.scale)
+  // The old rule (summary.js:102-103, :115) over every ratio ranked: 85 % over the largest multiple, at least 1, kept
+  // between 25 % and 60 %; RNGD's bar that times the multiple, kept between 0.2 % and 88 %.
+  const most = Math.max(1, ...old.ranked.map((x) => x.ratio ?? 0))
+  const gpuLen = Math.min(60, Math.max(25, 85 / most))
+  const lengths = (ratio: number | null) => (ratio === null ? [0, 0] : [Math.max(0.2, Math.min(88, gpuLen * ratio)), gpuLen])
+  const moved = old.scale !== null && !alike(old.scale, [most, gpuLen])
+  fact('the bar scale over every model ranked: the largest multiple and the GPU bar (within 1e-9)', old.scale, now.scale, moved ? { to: [most, gpuLen], reason: REASONS.scale } : undefined)
 
   // Each row shown (summary.js:105-127), in order.
   for (const [i, o] of old.rows.entries()) {
@@ -308,7 +307,7 @@ export function compareRankFacts(
     fact(`${at}: the multiple with its mark`, o.multiple, n?.multiple, o.multiple === null ? { to: '—', reason: REASONS.dash } : undefined)
     fact(`${at}: the bound ("≥", "≤" or none; none on both sides' bounds, question 1)`, o.bound, n?.bound)
     fact(`${at}: the multiple at 1× and above (old accent, new text colour; below 1× dimmed, D100 (2))`, o.fromOne, n?.fromOne)
-    fact(`${at}: both bars' lengths (within 1e-9)`, o.bars, n?.bars)
+    fact(`${at}: both bars' lengths (within 1e-9)`, o.bars, n?.bars, moved ? { to: lengths(old.ranked.find((x) => x.model === o.model)?.ratio ?? null), reason: REASONS.scale } : undefined)
     fact(`${at}: the tile line`, rn(o.tile), n?.tile)
   }
 

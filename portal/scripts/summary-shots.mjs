@@ -42,20 +42,18 @@ const failOne = async (/** @type {Page} */ page) => {
 
 /** @type {State[]} */
 const STATES = [
-  { name: 'default', hash: '#summary', shows: 'The default: TPS per kW at SLO 20, featured models (Models on Featured, the count line, no step; F17, F18), RTX PRO 6000 newest per model, Same as RNGD; the nearest-count notes ("· GPU ×8 not measured"), "≥" on four multiples' },
-  { name: 'show-all', hash: '#summary?show=all', shows: 'Every model (Show: All models): 32 rows, a dash where a row has no multiple' },
+  { name: 'default', hash: '#summary', shows: 'The default: TPS per kW at SLO 20, featured models (the search, Featured or All and the count over them), RTX PRO 6000 newest per model, Same as RNGD; the nearest-count notes ("· GPU ×8 not measured"), "≥" on four multiples' },
+  { name: 'show-all', hash: '#summary?show=all', shows: 'Every model (All): 32 rows, a dash where a row has no multiple' },
   { name: 'bounds-older-version', hash: '#summary?gpu=hw%3AH100-80GB-HBM3&show=all', shows: 'H100 newest per model, every model: "≥" (RNGD a bound), "≤" (the GPU a bound), both bounds unmarked, the older-version notes ("· vLLM 0.11.0"), a multiple below 1' },
   { name: 'no-multiple', hash: '#summary?slo=200&show=all', shows: 'SLO 200: no row has a multiple; dashes, bars at zero, values still shown' },
   { name: 'all-below-1', hash: '#summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.11.0&metric=users&show=all', shows: 'Users at SLO against H100 0.11.0: every multiple below 1×, all muted' },
-  { name: 'cap-88', hash: '#summary?show=10', shows: 'Top 10: two rows whose RNGD bar is capped at 88 %' },
-  { name: 'show-open', hash: '#summary?show=10', shows: 'The Show list open on the bar under Models: All (the selected value marked; F17)', window: true, act: async (page) => {
-    await page.getByRole('combobox', { name: 'Show', exact: true }).click()
-    await page.waitForTimeout(400)
-  } },
+  { name: 'cap-88', hash: '#summary?show=all', shows: 'Two rows whose RNGD bar is capped at 88 %' },
+  { name: 'search', hash: '#summary?q=-3', shows: 'A search under Featured: some of the featured match, "2 more in All"', old: false },
+  { name: 'search-none', hash: '#summary?q=no%20such%20model', shows: 'A search nothing matches', old: false },
   { name: 'tps-picked', hash: '#summary?metric=tps&pick=Qwen3.6-27B-FP8', shows: 'Output TPS: the tiles with Qwen3.6-27B-FP8 picked (selected), its per-batch chart, labels "b64 · 2.47×"' },
   { name: 'tpot', hash: '#summary?metric=tpot', shows: 'TPOT p50, lower is better: labels "… faster/slower", "Lower is better." in the caption' },
   { name: 'tpot-nearest-count', hash: '#summary?metric=tpot&show=all&pick=explorer-closest', shows: 'TPOT, every model, a tile with a nearest count picked ("(×8 not measured)" in its line and heading)' },
-  { name: 'embedding', hash: '#summary?task=embedding', shows: 'Embedding: Total TPS, two tiles, the chart; Show has no Featured' },
+  { name: 'embedding', hash: '#summary?task=embedding', shows: 'Embedding: Total TPS, two tiles, the chart; the search without the switch' },
   { name: 'rerank', hash: '#summary?task=rerank', shows: 'Rerank: Pairs / s' },
   { name: 'one-batch', hash: '#summary?task=embedding&scen=128%2F0%231&pick=s5-one-batch', shows: 'A chart of one batch: the kit names the two bars by series, no legend; the per-batch line names b1 and its multiple (K54)' },
   { name: 'fold-open-changed', hash: '#summary?kw_rtx=8', shows: 'Server power open by itself: the RTX PRO 6000 figure changed to 8 kW; the caption names it' },
@@ -64,7 +62,7 @@ const STATES = [
   { name: 'fold-and-note-open', hash: '#summary?kw_rtx=8&show=all', shows: 'The fold open (a changed figure) and the method note open, every model: the most the page holds at once', act: note, window: true },
   { name: 'empty-no-rngd', hash: '#summary?task=embedding&scen=256%2F0%234', shows: 'No RNGD result at the shape: "No RNGD results for this task."; the RNGD select disabled, reading "None"' },
   { name: 'empty-nothing-ranked', hash: '#summary?gpu=hw:MI300X', shows: 'MI300X: nothing ranked, "No RNGD points for this task and ISL/OSL."' },
-  { name: 'empty-nothing-ranked-more', hash: '#summary?gpu=hw%3AMI300X&metric=tps', shows: 'Featured, none ranked: the empty line with "Show all models" under it (F17), the count line "0 featured models of 1 ranked."' },
+  { name: 'empty-nothing-ranked-more', hash: '#summary?gpu=hw%3AMI300X&metric=tps', shows: 'Featured, none ranked: "0 of 1 model, 1 more in All", and why under it' },
   { name: 'loading', hash: '#summary', shows: 'Run files loading (Text files held): the column usable, the kit spinner in the panel', route: holdText, ready: 'blob', old: false },
   { name: 'failed', hash: '#summary', shows: 'A run file failed (500): the shared failure alert in the panel', route: failOne, ready: 'blob', old: false },
   { name: 'focus-tile', hash: '#summary?metric=tps', shows: 'Keyboard focus on a tile (its ring), reached with Tab', window: true, old: false, act: async (page) => {
@@ -73,12 +71,10 @@ const STATES = [
     await page.keyboard.press('Tab')
     await page.waitForTimeout(300)
   } },
-  { name: 'focus-after-more', hash: '#summary?show=10', shows: 'After the last "more" step (Top 10 → 20 → All, by keyboard): focus on the first row not shown before', window: true, old: false, act: async (page) => {
-    for (let i = 0; i < 2; i++) {
-      await page.locator('.summary-more').focus()
-      await page.keyboard.press('Enter')
-      await page.waitForTimeout(900)
-    }
+  { name: 'focus-after-more', hash: '#summary?q=-3', shows: 'After "2 more in All", by keyboard: All, the text kept, focus in the search', window: true, old: false, act: async (page) => {
+    await page.locator('[data-model-count] button').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(900)
   } },
 ]
 

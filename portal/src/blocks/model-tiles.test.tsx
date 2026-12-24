@@ -41,7 +41,7 @@ describe('ModelTiles', () => {
     expect(buttons.map((b) => /aria-pressed="(true|false)"/.exec(b[1] ?? '')?.[1])).toEqual(['false', 'true'])
     expect(buttons.map((b) => /data-selected="true"/.test(b[1] ?? ''))).toEqual([false, true])
   })
-  it('each tile is marked with its model as a row shown, so focus can be sent to one after "more" (portal-orch, task 8)', () => {
+  it('each tile is marked with its model as a row shown, so Down in the model search can go to one', () => {
     expect(buttons.map((b) => /data-shown-row="([^"]*)"/.exec(b[1] ?? '')?.[1])).toEqual(['a', 'b'])
   })
 })

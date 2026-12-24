@@ -34,6 +34,8 @@ const VALUES: Record<string, readonly string[]> = {
   dev: ['match', 'best', '4', '04', '4.0', '16'],
   metric: ['tpkw', 'e2el99', 'epairs'],
   show: ['featured', '10', '010', '1e1', '50', 'all'],
+  // The model search (layout plan, task 3), as typed; the old page keeps the key and does nothing with it.
+  q: ['qwen', ' 27B ', 'a+b&c=d#e?f%g', '한글'],
   pick: ['Qwen3.6-27B-FP8', 'gemma-4-31B-it-FP8-block', 'org/model a+b&c=d#e?f%g'],
   slo: ['20', '2.5', '015', '1e2'],
   rack: ['15', '13.5', '020'],
@@ -98,7 +100,8 @@ describe('written by hand: raw "|", "#", "/" and ":"', () => {
 })
 
 // The page's own readings of the numbers and of Show, on what each router read: the old page's (summary.js:13, 37;
-// common.js:148) against the portal's (sloOf, rackPower, serverPower, showOf).
+// common.js:148) against the portal's (sloOf, rackPower, serverPower, showOf). Where the old page showed Top 10, 20 or
+// 50, the portal shows Featured (layout plan, task 3).
 function readings(old: OldViewer, st: Record<string, unknown>, settings: Record<string, string>) {
   old.setState(st)
   const featured = ['a']
@@ -107,7 +110,7 @@ function readings(old: OldViewer, st: Record<string, unknown>, settings: Record<
       slo: (st.slo as number) > 0 ? st.slo : 20,
       rack: +(st.rack as string) > 0 ? +(st.rack as string) : 15,
       kw: ['RNGD', 'RTX-PRO-6000', 'H100-80GB-HBM3', 'H200', 'MI300X'].map((hw) => old.serverKw(hw)),
-      show: old.showOf(st, featured),
+      show: typeof old.showOf(st, featured) === 'number' ? 'featured' : old.showOf(st, featured),
     },
     new: {
       slo: sloOf(settings.slo),

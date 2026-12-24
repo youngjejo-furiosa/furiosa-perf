@@ -4,15 +4,17 @@
 // the arrows (arrows.ts), the per-batch body (batches.ts) and the words (words.ts), and draws from these.
 //
 // The controls are the old page's (releases.js:34-37) with the shared names and labels (D149 (11)): RNGD (Devices) and
-// Scenario (Task, Shape, SLO, Rack power, the server power card) in the column; Metric, Sort by and Show on the result
-// panel's bar, and the view switch at its end (D128, D140).
+// Scenario (Task, Shape, SLO, Rack power, the server power card) in the column; Metric and Sort by on the result panel's
+// bar, and the view switch at its end (D128, D140); the model search and the Featured or All switch above the result
+// (layout plan, task 3).
 import type { NumberControl, SelectControl } from '../controls'
+import { listFacts, type ListFacts } from '../model-list'
 import { batchLine } from '../batch-chart'
 import { shapeChoices, shapeControlLabel } from '../run-method'
 import { taskName } from '../scenario'
 import { SLO_LABEL } from '../slo'
 import { powerCard, type PowerCard } from '../server-power'
-import { featuredLine, listChoices, listOf, rowChoices, showChoices } from '../show'
+import { showChoices } from '../show'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { Arrows } from './arrows'
 import type { ReleasePerBatch, ReleaseTile } from './batches'
@@ -35,10 +37,8 @@ export interface ReleasesControls {
   metric: SelectControl<'metric'>
   /** Fixed to Total in the arrows view, with the reason (plan review Codex #8); the asked sort stays in the address. */
   sort: SelectControl<'sort'> & { fixed: string | undefined }
-  /** Models (F17): Featured or All, as chips; only with a featured list. Writes `show`. */
-  models: SelectControl<'show'> | undefined
-  /** Show (F17): Top 10, 20, 50 or All models; drawn while Models is All, or alone with no featured list (show.ts showDrawn). */
-  show: SelectControl<'show'>
+  /** The switch beside the search: Featured or All (layout plan, task 3); only with a featured list (A9). */
+  show: SelectControl<'show'> | undefined
   /** The view switch at the bar's end, for the metrics with one value per run (D140). */
   view: SelectControl<'view'> | undefined
 }
@@ -66,29 +66,19 @@ export function releasesControls(s: ReleasesScenario, settings: RawSettings): Re
     power: powerCard(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
     sort: { key: 'sort', label: 'Sort by', value: s.sort.fixed ? s.sort.applied : s.sort.shown, options: RELEASE_SORTS, fixed: s.sort.fixed ? SORT_FIXED : undefined },
-    models: s.featured.length ? { key: 'show', label: 'Models', value: listOf(s.show), options: listChoices() } : undefined,
-    show: { key: 'show', label: 'Show', value: String(s.show), options: rowChoices() },
+    show: s.featured.length ? { key: 'show', label: 'Models', value: s.show, options: showChoices(s.featured) } : undefined,
     view: s.view.offered ? { key: 'view', label: 'View', value: s.view.applied as ReleaseView, options: VIEWS } : undefined,
   }
 }
 
 // A select, the Task chips or the view switch (D130): the key and the raw value every time, the default included, so
 // a link says what was chosen. A value not among the control's options writes nothing; nor does Sort by while the
-// arrows view fixes it, nor a view switch that is not offered.
+// arrows view fixes it, nor a switch that is not offered.
 export function selectPatch(s: ReleasesScenario, key: ReleasesKey, value: string): Patch | undefined {
   const c = releasesControls(s, {})
-  // Show: the values Models and Show write together, the old select's (F17).
-  const options = key === 'show' ? showChoices(s.featured) : (key === 'scen' ? c.shape : c[key])?.options
+  const options = (key === 'scen' ? c.shape : c[key])?.options
   if (!options || (key === 'sort' && c.sort.fixed)) return undefined
   return options.some((o) => o.value === value) ? { [key]: value } : undefined
-}
-
-// The panel's description while Models is Featured (F18): the featured rows shown of every row ranked. A row is a model
-// at a device count, so a featured model measured at ×4 and ×8 is two rows, as the page draws it (Codex #16). None
-// under Top N and All, before the grid is worked out, and with nothing ranked.
-export function featuredCount(s: ReleasesScenario, grid: Pick<ReleaseGrid, 'rows' | 'ranked'> | undefined): string | undefined {
-  if (s.show !== 'featured' || !grid || !grid.ranked.length) return undefined
-  return featuredLine(grid.rows.length, grid.ranked.length, 'row')
 }
 
 // A tile (D130): `pick` and the tile's id, `model|n`, every time; an id not among the tiles writes nothing.
@@ -111,16 +101,15 @@ export interface ReleasesFacts {
   controls: ReleasesControls
   words: ReleaseWords | undefined
   heads: readonly ReleaseHead[]
-  /** The order the rows follow, and the keys before and after Show; null column where no column is sorted. */
+  /** The order the rows follow, and the keys before and after Show and the search; null column where no column is sorted. */
   order: { sort: ReleaseSort; column: 'total' | null; before: readonly string[]; after: readonly string[] } | null
-  /** Every row ranked, before Show; null until the grid is worked out. */
+  /** Every row ranked, before Show and the search; null until the grid is worked out. */
   total: number | null
-  /** The step button: "more" while Top N hides rows, or "Show all models" where Featured hides every ranked row (F17). */
-  more: { value: string; text: string } | null
-  /** The Featured line (F18), the panel's description while Models is Featured; null otherwise. */
-  featured: string | null
-  counts: readonly { version: string; up: number; down: number; compared: number }[]
-  /** The rows Show keeps: per release the run, the unrounded value, its bound and text, and the step with the release it
+  /** The search and the line under it (model-list.ts); null until the grid is worked out. */
+  list: ListFacts | null
+  /** Over the rows listed, and over every row (`all`). */
+  counts: readonly { version: string; up: number; down: number; compared: number; all: { up: number; down: number; compared: number } }[]
+  /** The rows listed: per release the run, the unrounded value, its bound and text, and the step with the release it
    *  is against, its class, glyph, text and words; Total with its first and last release. */
   rows: readonly {
     key: string
@@ -172,9 +161,8 @@ export function pageFacts(
     heads: grid?.heads ?? [],
     order: grid ? { sort: grid.order.sort, column: grid.order.column ?? null, before: grid.ranked.map((r) => r.key), after: grid.rows.map((r) => r.key) } : null,
     total: grid ? grid.ranked.length : null,
-    more: grid?.more ?? null,
-    featured: featuredCount(s, grid) ?? null,
-    counts: (grid?.counts ?? []).map(({ version, up, down, compared }) => ({ version, up, down, compared })),
+    list: grid ? listFacts(s.q, grid.list) : null,
+    counts: (grid?.counts ?? []).map(({ version, up, down, compared, all }) => ({ version, up, down, compared, all })),
     rows: (grid?.rows ?? []).map((r) => ({
       key: r.key,
       model: r.model,

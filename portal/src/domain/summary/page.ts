@@ -4,12 +4,14 @@
 //
 // The controls are the old page's (summary.js:43-51) with the shared names and labels (D87): Compare (RNGD, Compare
 // with, Devices) and Scenario (Task, Shape, SLO, Rack power, server power) in the column; Metric on the result panel's
-// bar (chart controls placement, option A; layout B2), and Show beside it (task 7).
+// bar (chart controls placement, option A; layout B2); the model search and the Featured or All switch above the result
+// (layout plan, task 3).
 import { batchLine } from '../batch-chart'
 import type { NumberControl, SelectControl as SharedSelectControl } from '../controls'
 import { formatNumber } from '../format'
+import { listFacts, type ListFacts } from '../model-list'
 import { shapeChoices, shapeControlLabel } from '../run-method'
-import { featuredLine, listChoices, listOf, rowChoices, showChoices } from '../show'
+import { showChoices } from '../show'
 import { taskName } from '../scenario'
 import { SLO_LABEL } from '../slo'
 import { powerCard, type PowerCard } from '../server-power'
@@ -37,11 +39,8 @@ export interface SummaryControls {
   /** Server power (D99), always open (feedback round 1, F11): the shared card (server-power.ts) over the families in use. */
   power: PowerCard | undefined
   metric: SelectControl
-  /** Models (F17), after Metric on the bar: Featured or All, as chips; only with a featured list. Writes `show`. */
-  models: SelectControl | undefined
-  /** Show (D94; F17), after Models: Top 10, 20, 50 or All models; drawn while Models is All, or alone with no featured
-   *  list (show.ts showDrawn). Its value is the address's Show, `featured` included while it is not drawn. */
-  show: SelectControl
+  /** The switch beside the search: Featured or All (layout plan, task 3); only with a featured list (A9). */
+  show: SelectControl | undefined
 }
 
 export function summaryControls(s: SummaryScenario, settings: RawSettings): SummaryControls {
@@ -65,24 +64,15 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
     // The families in use as the scenario resolved them (state.ts): none, one or two (Codex #16 on the slice 6 plan).
     power: powerCard(s.powerFamilies, settings),
     metric: { key: 'metric', label: 'Metric', value: s.metric.id, options: s.metrics.map((m) => ({ value: m.id, label: m.label })) },
-    models: s.featured.length ? { key: 'show', label: 'Models', value: listOf(s.show), options: listChoices() } : undefined,
-    show: { key: 'show', label: 'Show', value: String(s.show), options: rowChoices() },
+    show: s.featured.length ? { key: 'show', label: 'Models', value: s.show, options: showChoices(s.featured) } : undefined,
   }
-}
-
-// The panel's description while Models is Featured (F18): the featured models shown of every model ranked; none under
-// Top N and All, before the ranking is worked out, and with nothing ranked.
-export function featuredCount(s: SummaryScenario, ranking: Pick<Ranking, 'rows' | 'total'> | undefined): string | undefined {
-  if (s.show !== 'featured' || !ranking || !ranking.total) return undefined
-  return featuredLine(ranking.rows.length, ranking.total)
 }
 
 // A select or the Task chips (D83): the key and the value every time, the default included, so a link says what was
 // chosen (common.js:464-467). A value that is not among the control's options writes nothing.
 export function selectPatch(s: SummaryScenario, key: SelectKey, value: string): Patch | undefined {
   const c = summaryControls(s, {})
-  // Show: the values Models and Show write together, the old select's (F17).
-  const options = key === 'show' ? showChoices(s.featured) : (key === 'task' ? c.task : key === 'scen' ? c.shape : key === 'metric' ? c.metric : c.compare.find((x) => x.key === key))?.options
+  const options = (key === 'task' ? c.task : key === 'scen' ? c.shape : key === 'metric' ? c.metric : key === 'show' ? c.show : c.compare.find((x) => x.key === key))?.options
   return options?.some((o) => o.value === value) ? { [key]: value } : undefined
 }
 
@@ -105,7 +95,7 @@ function valueSaid(name: string, x: { n: number; v: number | null; ge: boolean }
   return `${name} ×${x.n}: ${x.v === null ? 'no value' : `${x.ge ? 'at least ' : ''}${formatNumber(x.v)}`}`
 }
 
-// The rows of the ranked bars, from the rows Show keeps; `gpuName` is the compared hardware's shared name.
+// The rows of the ranked bars, from the rows listed; `gpuName` is the compared hardware's shared name.
 export function rankedBarRows(rows: readonly RankedRow[], gpuName: string): RankedBarRow[] {
   return rows.map((r) => ({
     model: r.model,
@@ -129,7 +119,7 @@ export interface PerBatchTile extends ModelTile {
   /** The picked tile: drawn selected, and said pressed (aria-pressed; Codex #23). */
   pressed: boolean
 }
-// The body for a metric with a per-batch reading: a tile per row Show keeps, the picked model, and its chart. One object,
+// The body for a metric with a per-batch reading: a tile per row listed, the picked model, and its chart. One object,
 // so the chart and the facts blob are given the same groups (Codex #7).
 export interface PerBatchBody {
   tiles: readonly PerBatchTile[]
@@ -172,13 +162,11 @@ export interface PageFacts {
   state: 'loading' | 'failed' | 'no-results' | 'ready'
   controls: SummaryControls
   words: Pick<PanelWords, 'title' | 'caption' | 'method' | 'empty'> | undefined
-  /** Every model ranked, before Show; null until the ranking is worked out. */
+  /** Every model with a value on both sides, before Show and the search; null until the ranking is worked out. */
   total: number | null
-  /** The step button: "more" while Top N hides rows, or "Show all models" where Featured hides every ranked model (D94;
-   *  F17): what it says and the Show it writes. */
-  more: { value: string; text: string } | null
-  /** The Featured line (F18), the panel's description while Models is Featured; null otherwise. */
-  featured: string | null
+  /** The search and the line under it (model-list.ts): the text asked, the count, the button that goes to All, and why
+   *  nothing is listed; null until the ranking is worked out. */
+  list: ListFacts | null
   /** The per-batch body as the page draws it (task 8): the tiles, the picked model, its heading, the chart's series with
    *  their runs and every group it is given, and the per-batch line; null for an at-SLO metric or nothing to draw. */
   perBatch: {
@@ -193,7 +181,7 @@ export interface PageFacts {
     empty: string | null
     line: string
   } | null
-  /** The rows Show keeps: each side's run, count and unrounded value with its bound, the unrounded ratio, the bound,
+  /** The rows listed: each side's run, count and unrounded value with its bound, the unrounded ratio, the bound,
    *  the multiple's text and both bar lengths. */
   rows: readonly {
     model: string
@@ -221,8 +209,7 @@ export function pageFacts(
     controls: summaryControls(s, settings),
     words: at.words && { title: at.words.title, caption: at.words.caption, method: at.words.method, empty: at.words.empty },
     total: ranking?.total ?? null,
-    more: ranking?.more ?? null,
-    featured: featuredCount(s, ranking) ?? null,
+    list: ranking ? listFacts(s.q, ranking.list) : null,
     perBatch: state === 'ready' && at.perBatch ? perBatchFacts(at.perBatch) : null,
     rows: (ranking?.rows ?? []).map((r) => ({
       model: r.model,

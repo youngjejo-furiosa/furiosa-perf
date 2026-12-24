@@ -27,9 +27,11 @@ export interface SummaryAsked {
   dev?: string
   metric?: string
   show?: string
+  /** The model search, as typed (A10; layout plan, task 3). */
+  q?: string
   pick?: string
 }
-const KEYS = ['task', 'scen', 'rngd', 'gpu', 'dev', 'metric', 'show', 'pick'] as const
+const KEYS = ['task', 'scen', 'rngd', 'gpu', 'dev', 'metric', 'show', 'q', 'pick'] as const
 
 export function readSummary(settings: RawSettings): SummaryAsked {
   const asked: SummaryAsked = {}
@@ -79,6 +81,8 @@ export interface SummaryScenario {
   metric: RunMetric
   featured: readonly string[]
   show: Show
+  /** The model search, as typed; '' with none. */
+  q: string
   pick: string | undefined
   slo: number
   rackKw: number
@@ -223,6 +227,7 @@ export function resolveSummary(index: SiteIndex, featured: Featured, asked: Summ
     metric,
     featured: list,
     show: showOf(asked.show, list),
+    q: asked.q ?? '',
     pick: asked.pick,
     slo: sloOf(settings.slo),
     rackKw: rackPower(settings),

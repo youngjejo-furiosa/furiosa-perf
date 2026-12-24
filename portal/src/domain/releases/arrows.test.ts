@@ -8,7 +8,7 @@ import { arrowPairs, arrowRows, trackPlace, type Arrows } from './arrows'
 import { oraclePlaces, type OraclePlaces, type OracleRow } from './arrow-oracle.testing'
 import type { ReleaseCell, ReleaseHead, ReleaseRow } from './grid'
 import { releaseGrid } from './grid'
-import { LINKS, loadedFor, SETS, type OldGrid, type ReleasesLink } from './releases.testing'
+import { LINKS, loadedFor, SETS, type OldGrid, type ReleasesLink, withoutTopN } from './releases.testing'
 import { sourceOf, type Expected } from './source.testing'
 import { readReleases, resolveReleases } from './state'
 
@@ -188,7 +188,7 @@ describe('no rows: no marks, the least range', () => {
 // The links whose old page ranks by Total and draws a table: there, the rows the arrows view shows are the old page's rows
 // after Show, in its order. The {arrows} links are among them (their old address has no `sort`, D140 and #8).
 const arrowLinks = LINKS.filter((l) => {
-  const g = l.facts.grid
+  const g = withoutTopN(l).facts.grid
   return g !== null && !l.facts.settings.point && l.facts.settings.sort === 'total' && g.order.after.length > 0
 })
 // Each row shown, in the old page's order, with the values the source data gives it (source.testing.ts; 21 Dec: the
@@ -212,12 +212,12 @@ describe('every reference link ranked by Total: the arrows equal the oracle\'s p
     const arrowsTagged = LINKS.filter((l) => l.tags.arrows && !l.facts.settings.point)
     expect(arrowsTagged.length).toBe(10)
     for (const l of arrowsTagged) expect(arrowLinks).toContain(l)
-    const keys = new Set(arrowLinks.flatMap((l) => (l.facts.grid as OldGrid).order.after))
+    const keys = new Set(arrowLinks.flatMap((l) => (withoutTopN(l).facts.grid as OldGrid).order.after))
     for (const k of ['s6-excursion|8', 's6-round-trip|8', 's6-same-ticks|8', 's6-down|8', 's6-up|8', 's6-six|8']) expect(keys.has(k), k).toBe(true)
   })
   for (const link of arrowLinks) {
     it(`${link.set}: ${link.name}`, () => {
-      const g = link.facts.grid as OldGrid
+      const g = withoutTopN(link).facts.grid as OldGrid
       const { arrows, applied, sort, x } = arrowsOf(link)
       expect([applied, sort]).toEqual(['arrows', 'total'])
       const o = oraclePlaces(oracleRowsOf(g, x), x.m.higher)

@@ -668,6 +668,21 @@ describe('Batches of the pair (plan task 9)', () => {
     expect(key({ ...G, rn: '8' })).not.toBe(key({ ...G, rn: '8', gn: '1' }))
     expect(key({ ...G, rn: '8' })).not.toBe(key({ ...G, rn: '4', gn: '2' }))
   })
+  it('the swap note stays when the press drops the count of a side with no run, on either side', () => {
+    const key = (index: SiteIndex, settings: Record<string, string>) => {
+      const s = resolveScenario(index, FEATURED, readExplorer(settings), settings)
+      return swapNoteKey(settings, compareOf(index, s, readExplorer(settings), undefined, CTX))
+    }
+    // ×8 asked, rewritten to ×4, the one RNGD has; ×4 pressed: gn goes, since RTX PRO 6000 has no run.
+    const N = { model: 'no-client-command', counts: 'hand' }
+    expect(key(INDEX, { ...N, rn: '4', gn: '2' })).toBe(key(INDEX, { ...N, rn: '4' }))
+    // The other way round: a model with no RNGD run.
+    const noRngd: SiteIndex = { ...INDEX, runs: INDEX.runs.filter((r) => !(r.model === 'gemma-4-31B-it-FP8-block' && r.hw === 'RNGD')) }
+    const G = { model: 'gemma-4-31B-it-FP8-block', counts: 'hand' }
+    expect(key(noRngd, { ...G, rn: '8', gn: '2' })).toBe(key(noRngd, { ...G, gn: '2' }))
+    // The count of the side that has a run still counts.
+    expect(key(noRngd, { ...G, rn: '8', gn: '2' })).not.toBe(key(noRngd, { ...G, gn: '1' }))
+  })
   it('a swapped count is said in line 2 and in the column; after the rewrite, from the swaps the page keeps; "copy all metrics" carries it (13 Dec)', () => {
     const asked = { model: 'gemma-4-31B-it-FP8-block', counts: 'hand', rn: '16', gn: '2' }
     const written = { ...asked, rn: '8' }

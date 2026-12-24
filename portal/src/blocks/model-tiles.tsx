@@ -24,7 +24,7 @@ export function ModelTiles({ tiles, label, figureRoom = false, onPick }: ModelTi
   return (
     <Grid role="group" aria-label={label} className="model-tiles" columns={{ minWidth: 210 }} gap="sm">
       {tiles.map((t) => (
-        // data-shown-row: the page sends focus to the first tile a "more" step shows when the button goes.
+        // data-shown-row: Down in the model search sends focus to the pressed tile (focusList).
         // Read aloud, the figure follows the line at once, and the line can end in a release or a version ("releases 3.0,
         // 4.0" then "1.18×"): the name parts them.
         <Item

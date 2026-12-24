@@ -39,10 +39,10 @@ const arrows = (/** @type {string} */ hash) => hash.replace(/[?&]view=arrows/, '
 /** @type {State[]} */
 const STATES = [
   { name: 'default', hash: '#releases', shows: 'The default: TPS per kW, Featured, the table by Total, the counts row first' },
-  { name: 'show-all', hash: '#releases?show=all', shows: 'Models: All, Show: All models: every ranked row' },
+  { name: 'show-all', hash: '#releases?show=all', shows: 'All: every ranked row' },
   { name: 'sort-latest', hash: '#releases?sort=latest&show=all', shows: 'Sort by Latest release, every row: rows ordered by the newest step, rows with none last' },
   { name: 'slo-1', hash: '#releases?slo=1', shows: 'SLO 1 tok/s per user' },
-  { name: 'step-top10', hash: '#releases?show=10', shows: 'Top 10: the step button under the table' },
+  { name: 'search', hash: '#releases?q=-3', shows: 'A search under Featured: some of the featured match, "2 more in All"', old: false },
   { name: 'server-power', hash: '#releases?kw_rngd=5', shows: 'Server power changed: RNGD 5 kW' },
   { name: 'arrows', hash: '#releases?view=arrows', shows: 'The arrows, Featured', old: '#releases' },
   { name: 'arrows-show-all', hash: '#releases?show=all&view=arrows', shows: 'The arrows, every row', old: '#releases?show=all' },
@@ -54,8 +54,8 @@ const STATES = [
   { name: 'perbatch-one-point', hash: '#releases?metric=tps&show=all&pick=s3-releases-one-point%7C4', shows: 'A multiple on one batch only' },
   { name: 'empty-none-ranked', hash: '#releases?dev=2', shows: 'The empty line: "No RNGD model was measured on two or more releases for this selection."' },
   { name: 'empty-featured', hash: '#releases?task=image-text', shows: 'Featured hides every ranked row: "No featured model was measured on two or more releases for this selection."' },
-  { name: 'note-table', hash: '#releases?show=10', shows: 'The method note open on the table (a click pins it)', window: true, act: openNote, old: false },
-  { name: 'note-arrows', hash: '#releases?show=10&view=arrows', shows: 'The method note open on the arrows', window: true, act: openNote, old: false },
+  { name: 'note-table', hash: '#releases', shows: 'The method note open on the table (a click pins it)', window: true, act: openNote, old: false },
+  { name: 'note-arrows', hash: '#releases?view=arrows', shows: 'The method note open on the arrows', window: true, act: openNote, old: false },
   { name: 'note-perbatch', hash: '#releases?metric=tps', shows: 'The method note open on a per-batch metric', window: true, act: openNote, old: false },
   {
     name: 'loading', hash: '#releases', shows: 'Run files loading: the column, the bar and head, the spinner, no result', window: true, old: false, ready: 'head',

@@ -17,12 +17,14 @@ export interface PanelWords {
   method: readonly string[]
   /** The two-colour key: RNGD's platform, then the GPU compared. */
   key: readonly [string, string]
-  /** "No RNGD results for this task." or "No RNGD points for this task and ISL/OSL."; none while something is ranked. */
+  /** "No RNGD results for this task.", "No RNGD points for this task and ISL/OSL." or, with no featured model among those
+   *  ranked, NONE_FEATURED; none where the search finds nothing, which the line under it says. */
   empty: string | undefined
 }
 
 const NO_RESULTS = 'No RNGD results for this task.'
 const NOTHING_RANKED = 'No RNGD points for this task and ISL/OSL.'
+const NONE_FEATURED = 'No featured model was measured on both sides for this selection.'
 
 // The old hover hints of a row's notes (summary.js:123-124), said once in the method note so nothing depends on hover.
 const HINTS: Readonly<Record<RowNote['kind'], string>> = {
@@ -94,6 +96,6 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
     ...(captionRoom === undefined ? {} : { captionRoom }),
     method: [how + rankedAt + bound, ...hints],
     key: [s.rngd === undefined ? '' : platformLabel(s.rngd), gpu],
-    empty: s.noResults ? NO_RESULTS : ranking && !ranking.rows.length ? NOTHING_RANKED : undefined,
+    empty: s.noResults ? NO_RESULTS : ranking?.list.empty === 'none-ranked' ? NOTHING_RANKED : ranking?.list.empty === 'no-featured' ? NONE_FEATURED : undefined,
   }
 }

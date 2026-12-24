@@ -38,7 +38,8 @@ function settled(s: ReleasesScenario) {
 }
 function oldSettled(o: OldSettings) {
   const { tasks, task, devs, shapes, shape, metrics, higher, point, uses, show, featured, newestVer, slo, rackKw, serverKw } = o
-  return { tasks, task, devs, shapes, shape, metrics, higher, point, uses, show, featured, newestVer, slo, rackKw, serverKw }
+  // Top 10, 20 and 50 are gone (layout plan, task 3): such a link opens on Featured, or on All with no list.
+  return { tasks, task, devs, shapes, shape, metrics, higher, point, uses, show: typeof show === 'number' ? (featured.length ? 'featured' : 'all') : show, featured, newestVer, slo, rackKw, serverKw }
 }
 
 describe('every reference link of both sets: what the old page settled on and the runs it loaded', () => {
@@ -234,10 +235,15 @@ describe('metric, Sort by, featured and Show (releases.js:25-33)', () => {
     expect(resolve(d).featured).toEqual(['d'])
     expect(resolve(site([rngd('a-4', 4)])).featured).toEqual([])
   })
-  it('Show: featured by default with a list, Top 10, 20 or 50 read as a number, all; no list gives all (common.js:400-403)', () => {
-    for (const [show, want] of [[undefined, 'featured'], ['010', 10], ['20', 20], ['50', 50], ['all', 'all'], ['5', 'featured'], ['nope', 'featured']] as const)
-      expect(resolve(s, show === undefined ? {} : { show }).show).toBe(want)
+  it('Show: featured by default with a list, and for an old Top N link however its number is written; all; no list gives all', () => {
+    for (const [show, want] of [[undefined, 'featured'], ['10', 'featured'], ['010', 'featured'], ['1e1', 'featured'], ['20', 'featured'], ['50', 'featured'], ['all', 'all'], ['5', 'featured'], ['nope', 'featured']] as const)
+      expect(resolve(s, show === undefined ? {} : { show }).show, String(show)).toBe(want)
+    for (const show of ['featured', '10', '1e1']) expect(resolve(site([rngd('a-4', 4)]), { show }).show, show).toBe('all')
     expect(resolve(site([rngd('a-4', 4)])).show).toBe('all')
+  })
+  it('the model search: as typed, spaces included; none is \'\'', () => {
+    expect(resolve(s).q).toBe('')
+    expect(resolve(s, { q: ' Qwen' }).q).toBe(' Qwen')
   })
 })
 
@@ -350,7 +356,10 @@ describe('made-up indexes against the old page in Node: the selects as drawn and
         expect(old.selects.dev?.value, label).toBe(settings.dev === '04' ? 'all' : x.dev.shown)
         expect(old.selects.scen?.options, label).toEqual(x.shapes)
         expect(old.selects.scen?.value, label).toBe(x.shape)
-        expect([old.selects.metric?.value, old.selects.sort?.value, old.selects.show?.value], label).toEqual([x.metric.id, x.sort.shown, String(x.show)])
+        expect([old.selects.metric?.value, old.selects.sort?.value], label).toEqual([x.metric.id, x.sort.shown])
+        // An old Top N link opens on Featured, or on All with no list (layout plan, task 3).
+        const oldShow = old.selects.show?.value
+        expect(x.show, label).toBe(oldShow === '10' ? (x.featured.length ? 'featured' : 'all') : oldShow)
         expect(old.loaded, label).toEqual(x.runs.map((r) => r.id))
       }
     })

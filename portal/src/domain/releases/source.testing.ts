@@ -40,7 +40,14 @@ export interface Expected {
   dropped: string[]
   /** Every run loaded (its index entry lists the shape): its value at the shape, null for none. */
   values: Map<string, Valued | null>
+  /** The rows listed, in no order: Featured's or every one, and of those the ones whose model holds the search's text. */
+  listed: Set<string>
+  /** The line under the search, and how many rows All would add (null: no button). */
+  line: string
+  more: number | null
+  /** Each release's marks over the rows listed, and over every row. */
   counts: { version: string; up: number; down: number; compared: number }[]
+  countsAll: { version: string; up: number; down: number; compared: number }[]
   points(run: RunSummary): Point[]
 }
 
@@ -150,9 +157,36 @@ export function sourceOf(set: SetName, settings: RawSettings): Expected {
     const added = [...(flags.get(v) ?? [])].sort().filter((f) => !before.has(f)).map((f) => `+${FLAG_NAME[f] ?? f}`)
     return { version: v, short: name(v), month: (earliest.get(v) ?? '').slice(0, 7), added }
   })
-  const countRows = versions.map((v) => {
-    const marks = [...rows.values()].flatMap((r) => (r.steps.has(v) ? [bandOf((r.steps.get(v) as { k: number }).k)] : []))
+  // The rows listed (layout plan, task 3): the task's newest release's own featured list, else the default; `show=all`,
+  // or no list, is every row, and any other `show`, an old Top N included, the featured ones.
+  const newest = [...new Set(ofTask.map((r) => r.ver))].sort(olderFirst).pop()
+  const lists = SETS[set].featured as Readonly<Record<string, readonly string[]>>
+  const watch = (newest !== undefined && Object.hasOwn(lists, newest) ? lists[newest] : lists.default) ?? []
+  const onlyWatched = watch.length > 0 && own(settings, 'show') !== 'all'
+  const text = (own(settings, 'q') ?? '').toLowerCase()
+  const hits = [...rows.values()].filter((r) => r.model.toLowerCase().indexOf(text) >= 0)
+  const here = onlyWatched ? hits.filter((r) => watch.includes(r.model)) : hits
+  const beyond = hits.length - here.length
+  const more = beyond > 0 && (text !== '' || here.length === 0) ? beyond : null
+  const said = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+  const verb = here.length === 1 ? 'matches' : 'match'
+  const line =
+    rows.size === 0
+      ? ''
+      : text === ''
+        ? onlyWatched
+          ? `${here.length} of ${said(rows.size, 'row')}`
+          : said(rows.size, 'row')
+        : here.length === 0
+          ? more
+            ? 'No featured model matches'
+            : 'No model matches'
+          : onlyWatched
+            ? `${here.length} of ${[...rows.values()].filter((r) => watch.includes(r.model)).length} featured ${verb}`
+            : `${here.length} of ${said(rows.size, 'row')} ${verb}`
+  const countRows = (list: readonly Row[]) => versions.map((v) => {
+    const marks = list.flatMap((r) => (r.steps.has(v) ? [bandOf((r.steps.get(v) as { k: number }).k)] : []))
     return { version: v, up: marks.filter((x) => x === 'up').length, down: marks.filter((x) => x === 'down').length, compared: marks.length }
   })
-  return { task, dev, shape, metric, m, slo, rackKw, kw, view, versions, name, heads, rows, dropped, values, counts: countRows, points }
+  return { task, dev, shape, metric, m, slo, rackKw, kw, view, versions, name, heads, rows, dropped, values, listed: new Set(here.map((r) => r.key)), line, more, counts: countRows(here), countsAll: countRows([...rows.values()]), points }
 }

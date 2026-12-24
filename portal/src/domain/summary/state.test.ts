@@ -22,6 +22,9 @@ describe('every reference link: what the old page settled on and the runs it loa
         // D90, D100 (5): the same address on the old page applied Best per side; the new page applies Same as RNGD.
         expect(poolingBestAccepted(link.old, now)).toBe(true)
         expect(found.map((f) => f.fact)).toEqual(['settings: dev'])
+      } else if (typeof link.old.settings.show === 'number') {
+        // Top 10, 20 and 50 are gone (layout plan, task 3): such a link opens on Featured, or on All with no list.
+        expect(found).toMatchObject([{ fact: 'settings: show', old: link.old.settings.show, new: link.old.settings.featured.length ? 'featured' : 'all' }])
       } else expect(found).toEqual([])
     })
   }
@@ -29,8 +32,8 @@ describe('every reference link: what the old page settled on and the runs it loa
 
 describe('readSummary', () => {
   it('reads each key of the page as written, and only those', () => {
-    expect(readSummary({ task: 'text', scen: '512/0#10', rngd: 'RNGD|furiosa-llm|2026.4.0', gpu: 'hw:RTX-PRO-6000', dev: '04', metric: 'tps', show: '010', pick: 'a+b', slo: '15', kw_rngd: '4', sentinel: '1' })).toEqual({
-      task: 'text', scen: '512/0#10', rngd: 'RNGD|furiosa-llm|2026.4.0', gpu: 'hw:RTX-PRO-6000', dev: '04', metric: 'tps', show: '010', pick: 'a+b',
+    expect(readSummary({ task: 'text', scen: '512/0#10', rngd: 'RNGD|furiosa-llm|2026.4.0', gpu: 'hw:RTX-PRO-6000', dev: '04', metric: 'tps', show: '010', q: 'qwen', pick: 'a+b', slo: '15', kw_rngd: '4', sentinel: '1' })).toEqual({
+      task: 'text', scen: '512/0#10', rngd: 'RNGD|furiosa-llm|2026.4.0', gpu: 'hw:RTX-PRO-6000', dev: '04', metric: 'tps', show: '010', q: 'qwen', pick: 'a+b',
     })
   })
   it('reads nothing from a key an object inherits', () => {
@@ -187,9 +190,15 @@ describe('metric, featured and Show, SLO, rack and server power', () => {
     const f = { ...s, featured: { default: ['a'], '2026.4.0': ['b'] } }
     expect(resolve(f).featured).toEqual(['b'])
     expect(resolve(f).show).toBe('featured')
-    expect(resolve(f, { show: '010' }).show).toBe(10)
+    for (const show of ['10', '20', '50', '010', '1e1']) expect(resolve(f, { show }).show, show).toBe('featured')
+    expect(resolve(f, { show: 'all' }).show).toBe('all')
     expect(resolve(f, { task: 'rerank' }).featured).toEqual([])
+    for (const show of ['featured', '10', '1e1']) expect(resolve(f, { task: 'rerank', show }).show, show).toBe('all')
     expect(resolve(f, { task: 'rerank' }).show).toBe('all')
+  })
+  it('the model search: as typed, spaces included; none is \'\'', () => {
+    expect(resolve(s).q).toBe('')
+    expect(resolve(s, { q: ' Qwen' }).q).toBe(' Qwen')
   })
   it('SLO and rack power above zero, else 20 and 15', () => {
     expect(resolve(s, { slo: '15', rack: '13.5' })).toMatchObject({ slo: 15, rackKw: 13.5 })

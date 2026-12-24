@@ -8,8 +8,8 @@
 // its arrows and per-batch verdicts hold the drawing to the same objects, so source → domain here and domain → drawing
 // there make the chain.
 //
-// Not held here, and kept in the tests that compare with the old page: the order of the rows, what Show keeps, "more"
-// and the empty line (grid.test.ts, batches.test.ts, state.test.ts). The shape and the picked tile are worked out here
+// The rows listed and the line that counts them are worked out here too (layout plan, task 3). Not held here, and kept in
+// the tests that compare with the old page: the order of the rows, and the empty line (grid.test.ts, batches.test.ts, state.test.ts). The shape and the picked tile are worked out here
 // from the address (tooling 4; slice 6 review #14): the shape by the oracle, the pick by `pickOf` below, whose only
 // input from the domain is the rows shown, in their order.
 import { describe, expect, it } from 'vitest'
@@ -35,7 +35,7 @@ const TABLE_HOW = (higher: boolean) =>
 const TABLE_KEY =
   'A figure within ±2% of 1× is muted; past that it is marked ▲ (better) or ▼ (worse), and a worse one has a rule beside its cell. ' +
   'The 2% is a convention, not a measured noise level. ' +
-  '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over every row of this selection, including rows Show hides.'
+  '“Models better ▲ / worse ▼ than the previous release” counts the ▲ and ▼ of each release over the rows shown.'
 const ARROWS_KEY =
   'Each arrow runs from a dot at 1×, the first release that measured the model, to its head at Total, the newest release over the first; ' +
   'a tick marks each release between, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
@@ -206,9 +206,16 @@ describe('Releases against the source data: every reference address of both sets
     expect(found).toEqual([])
   })
 
-  it('counts: each release\'s ▲ and ▼ over every row before Show, of the steps compared', () => {
+  it('counts: the rows listed, the line that counts them and "more in All"; each release\'s ▲ and ▼ over them, and over every row, of the steps compared; with no search and with three', () => {
     const { found } = family((c, same) => {
-      same('the counts', c.grid.counts.map(({ version, up, down, compared }) => ({ version, up, down, compared })), c.x.counts)
+      for (const q of ['', 's6-', 'QWEN', 'no such model']) {
+        const { s, grid, x } = q === '' ? c : caseOf(c.label, c.set, { ...c.settings, q })
+        same(`"${q}": the rows listed`, grid.rows.map((r) => r.key).sort(), [...x.listed].sort())
+        same(`"${q}": the line under the search`, s.shape === undefined ? '' : grid.list.count, x.line)
+        same(`"${q}": more in All`, grid.list.inAll?.count ?? null, x.more)
+        same(`"${q}": the counts over them`, grid.counts.map(({ version, up, down, compared }) => ({ version, up, down, compared })), x.counts)
+        same(`"${q}": the counts over every row`, grid.counts.map((n) => ({ version: n.version, ...n.all })), x.countsAll)
+      }
     })
     expect(found).toEqual([])
   })
@@ -416,18 +423,20 @@ describe('the source-data checks cover the cases', () => {
 // The facts each family compared over every address; set from a run, changed only with a reason.
 // Tooling 4 added two: 'values' one per address for the shape (113), 'per-batch' one per per-batch address with a row
 // shown for the pick (33).
+// Layout plan, task 3: 'counts' 113 before the rows listed and their line (five facts for each of four searches on each
+// address), 'axis ticks' 2500 before the Top N addresses listed Featured's rows alone.
 const FACTS: Record<string, number> = {
   values: 33415,
   precision: 9970,
   steps: 14955,
   'spoken labels': 7448,
-  counts: 113,
+  counts: 2260,
   flags: 113,
   'device counts': 339,
   titles: 113,
   captions: 113,
   notes: 113,
-  'axis ticks': 2500,
+  'axis ticks': 2318,
   'per-batch': 2734,
 }
 const MAIN_ADDRESSES = 82
