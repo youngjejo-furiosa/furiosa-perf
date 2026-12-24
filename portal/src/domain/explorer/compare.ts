@@ -293,7 +293,7 @@ export function shortcutPatch(current: Shortcut, clicked: string): Patch | undef
 }
 
 // A press on a count chip: both counts are written and the shortcut becomes "hand" (D21). The other side is written as
-// drawn; a side with no run is left out of the address. The count already drawn is a pick like any other (the user's
+// drawn; a side with no run isn't written at all, so a count the address holds for it stays for the next model. The count already drawn is a pick like any other (the user's
 // rule, 23 Dec: a reader's pick always wins), so it stays when another choice would change the default: it writes the
 // same, until the address says exactly that, and nothing where writing the counts would draw another run (`keeps`). A
 // count the side lacks, or "", does nothing.
@@ -304,7 +304,9 @@ export function countPatch(model: CompareModel, side: Side, clicked: string): Pa
   // While Best per side waits for its scores neither count is known, so both could not be written (Codex, task 11).
   if (model.pending) return undefined
   if (!clicked || !mine.chips.some((x) => x.n === n && x.available) || (mine.picked === n && (model.named || !model.keeps))) return undefined
-  return { counts: 'hand', rn: side === 'rngd' ? n : (r.picked ?? null), gn: side === 'rtx' ? n : (g.picked ?? null) }
+  const rn = side === 'rngd' ? n : r.picked
+  const gn = side === 'rtx' ? n : g.picked
+  return { counts: 'hand', ...(rn === undefined ? {} : { rn }), ...(gn === undefined ? {} : { gn }) }
 }
 
 // The Compare group of a resolved scenario: the task's candidates for the model and shape shown, then the pair and

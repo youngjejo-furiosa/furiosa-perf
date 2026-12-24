@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { Featured, Loadable, LoadedRun, SiteIndex } from '../../data/types'
 import sample from '../../data/samples/explorer-scenario.sample.json'
-import { compareOf, withSwaps, type CompareModel } from '../../domain/explorer/compare'
+import { compareOf, countPatch, withSwaps, type CompareModel } from '../../domain/explorer/compare'
 import { resolveShown } from '../../domain/explorer/shown'
 import { readExplorer, resolveScenario, type ExplorerScenario } from '../../domain/explorer/state'
 import { poolingView, readPooling, resolvePooling } from '../../domain/pooling/state'
@@ -668,20 +668,27 @@ describe('Batches of the pair (plan task 9)', () => {
     expect(key({ ...G, rn: '8' })).not.toBe(key({ ...G, rn: '8', gn: '1' }))
     expect(key({ ...G, rn: '8' })).not.toBe(key({ ...G, rn: '4', gn: '2' }))
   })
-  it('the swap note stays when the press drops the count of a side with no run, on either side', () => {
+  it('the swap note stays when the count shown is pressed beside a side with no run, whose count the address keeps', () => {
     const key = (index: SiteIndex, settings: Record<string, string>) => {
       const s = resolveScenario(index, FEATURED, readExplorer(settings), settings)
       return swapNoteKey(settings, compareOf(index, s, readExplorer(settings), undefined, CTX))
     }
-    // ×8 asked, rewritten to ×4, the one RNGD has; ×4 pressed: gn goes, since RTX PRO 6000 has no run.
-    const N = { model: 'no-client-command', counts: 'hand' }
-    expect(key(INDEX, { ...N, rn: '4', gn: '2' })).toBe(key(INDEX, { ...N, rn: '4' }))
+    const pressed = (index: SiteIndex, settings: Record<string, string>, side: 'rngd' | 'rtx', n: string) => {
+      const s = resolveScenario(index, FEATURED, readExplorer(settings), settings)
+      const patch = countPatch(compareOf(index, s, readExplorer(settings), undefined, CTX) as CompareModel, side, n)
+      return { ...settings, ...Object.fromEntries(Object.entries(patch ?? {}).map(([k, v]) => [k, String(v)])) }
+    }
+    // ×8 asked, rewritten to ×4, the one RNGD has; ×4 pressed: RTX PRO 6000 has no run, and gn stays as it was.
+    const N = { model: 'no-client-command', counts: 'hand', rn: '4', gn: '2' }
+    expect(pressed(INDEX, N, 'rngd', '4')).toEqual(N)
+    expect(key(INDEX, pressed(INDEX, N, 'rngd', '4'))).toBe(key(INDEX, N))
     // The other way round: a model with no RNGD run.
     const noRngd: SiteIndex = { ...INDEX, runs: INDEX.runs.filter((r) => !(r.model === 'gemma-4-31B-it-FP8-block' && r.hw === 'RNGD')) }
-    const G = { model: 'gemma-4-31B-it-FP8-block', counts: 'hand' }
-    expect(key(noRngd, { ...G, rn: '8', gn: '2' })).toBe(key(noRngd, { ...G, gn: '2' }))
-    // The count of the side that has a run still counts.
-    expect(key(noRngd, { ...G, rn: '8', gn: '2' })).not.toBe(key(noRngd, { ...G, gn: '1' }))
+    const G = { model: 'gemma-4-31B-it-FP8-block', counts: 'hand', rn: '8', gn: '2' }
+    expect(pressed(noRngd, G, 'rtx', '2')).toEqual(G)
+    // Another count is another address, on either side.
+    expect(key(noRngd, G)).not.toBe(key(noRngd, { ...G, gn: '1' }))
+    expect(key(noRngd, G)).not.toBe(key(noRngd, { ...G, rn: '4' }))
   })
   it('a swapped count is said in line 2 and in the column; after the rewrite, from the swaps the page keeps; "copy all metrics" carries it (13 Dec)', () => {
     const asked = { model: 'gemma-4-31B-it-FP8-block', counts: 'hand', rn: '16', gn: '2' }

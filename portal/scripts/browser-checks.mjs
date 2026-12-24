@@ -95,14 +95,15 @@
 //               limit's line and the CSV's cells against the served files among them
 //
 // RNGD vs GPU (slice 5 task 6), on the same assembled site:
-//   summary-checks    scripts/summary-checks.mjs: every select's list against the page's blob; each control through a
+//   summary-checks    scripts/summary-checks.mjs: each select's list, name and its label inside it; each control through a
 //               reload with no Back step; arriving writes nothing (sentinel=1, kw_rngd=4); SLO, Rack power and server
-//               power only for their metrics; Server power always open with "kW" (F11), a typed figure kept; dev=best kept across
-//               Embedding; a held run file shows no stale result; Tab order with rings and the method note; 375 px; units;
-//               the model search, Featured or All and the count (layout plan task 3, search-checks.mjs): the rows and the
-//               line in every state, focus, no Back step, 0 px; model names 16 px medium on the rows and
-//               tiles, none cut at 1440 (F19); the notes without their dot on their own line (F28) and every multiple
-//               16 px mono, the tiles' as their last line (F29); each ranked track its length in px (task 11c)
+//               power only where they change something, a typed figure kept; dev=best kept across Embedding; a held run
+//               file shows no stale result; no control, no card and no list moves whatever is chosen, loading included
+//               (layout plan task 4); what the page says when it has nothing to compare; Tab order with rings, the
+//               list's arrow keys and the method note; 375 px; units; the model search, Featured or All and the count
+//               (layout plan task 3, search-checks.mjs); model names 16 px medium in the table and 14 px in the list,
+//               one cut in the list whole in its tooltip; the notes on their own line (F28) and every multiple 16 px
+//               mono (F29); each ranked track its length in px (task 11c)
 //
 // Data (slice 7 task 5), on the same assembled site:
 //   data-checks       scripts/data-checks.mjs: the filters through a reload with no Back step, "All" and an emptied
@@ -1097,7 +1098,7 @@ await run(async () => {
     // holds what they do wherever they are used, before the move and after it. Every hidden text (a status line, a
     // disabled select's reason, the spoken words beside a mark) is a 1 × 1 px box, placed absolutely and clipped; every
     // first column made flush (kit ask K52) has no start padding, and its content starts on its panel title's words'
-    // left edge within 0.5 px. Found by the shared classes and by the names the elements kept, so a place that loses the shared
+    // left edge within 0.5 px (or on its card's content edge, where the title is not drawn). Found by the shared classes and by the names the elements kept, so a place that loses the shared
     // class is still found, and fails.
     const HIDDEN = '.hidden-text, .view-bar-hidden, .ranked-bars-said, .command-block-status, .run-list-status, .batches-hidden, .data-hidden'
     const FLUSH = '.table-flush, .ranked-bars-model, .batches-batch, .runs-first'
@@ -1143,7 +1144,9 @@ await run(async () => {
             // that holds them (Batches' b1… keep their own padding, by design).
             const c = getComputedStyle(e)
             const left = e.getBoundingClientRect().left + parseFloat(c.borderInlineStartWidth) + parseFloat(c.paddingInlineStart)
-            const edge = title ? wordsLeft(title) : null
+            // A title that isn't drawn (RNGD vs GPU's): where the card's content starts.
+            const content = title?.matches('.hidden-text') ? title.closest('[data-slot="card"]')?.querySelector('[data-slot="card-content"]') : null
+            const edge = content ? content.getBoundingClientRect().left + parseFloat(getComputedStyle(content).paddingInlineStart) : title ? wordsLeft(title) : null
             const pad = c.paddingInlineStart
             const ok = pad === '0px' && edge !== null && Math.abs(left - edge) <= 0.5
             return { what: `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${(e.textContent ?? '').trim().slice(0, 20)}"`, ok, saw: ok ? undefined : { pad, left, edge, title: title?.textContent ?? null } }
@@ -1168,7 +1171,7 @@ await run(async () => {
       seen.map((x) => ({ name: x.name, hidden: x.hidden, enough: x.enough, bad: x.badHidden })),
     )
     verdict(
-      'homes each flush first cell has no start padding and starts on its panel title\'s left edge within 0.5 px (Batches, RNGD vs GPU\'s ranked rows, Data\'s runs, Releases\' table)',
+      'homes each flush first cell has no start padding and starts on its panel title\'s left edge, or its card\'s where the title is not drawn, within 0.5 px (Batches, RNGD vs GPU\'s ranked rows, Data\'s runs, Releases\' table)',
       seen.length === links.length && seen.every((x) => x.enough && x.badFlush.length === 0),
       seen.map((x) => ({ name: x.name, flush: x.flush, enough: x.enough, bad: x.badFlush })),
     )

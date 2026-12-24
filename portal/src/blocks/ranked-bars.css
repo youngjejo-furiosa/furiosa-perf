@@ -2,16 +2,26 @@
  * file, put on a kit part with className. The look is the designer's chosen prototype (prototypes/ranked-bars, option
  * A at the kit's default size, roomier rows, the multiple dimmed below 1×; decisions 10 Dec). */
 
-/* ui-kit-gap: a second line under a table row's header cell that the table's automatic column sizing measures as one
- * line (kit ask K81).
- * A row's notes (D97; F28): a line of their own under the name, so the line break, not a dot, sets them apart; mono, in
- * the subtle colour. Two notes on one row keep ", " between them (in this wrapper); each note is kept whole. An inline
- * block the cell's full width, not a block: it always takes a line of its own, while the table still sizes the Model
- * column from the name and the notes as one line, as it did before (a block let the column narrow by about 40 px at
- * 1440 and wrapped the longest name there). */
+/* Fixed columns (layout plan, task 4): the model, the multiple ("≥12.34×"), the values ("≥123,456 ×16"), and the bars the
+ * rest. On a narrow page the table keeps 36rem and scrolls sideways in its box, the multiples in view beside the names. */
+.ranked-bars {
+  min-inline-size: 36rem;
+  table-layout: fixed;
+}
+.ranked-bars-col-model {
+  inline-size: 28%;
+}
+.ranked-bars-col-multiple {
+  inline-size: 6rem;
+}
+.ranked-bars-col-values {
+  inline-size: 8.5rem;
+}
+
+/* A row's notes (D97; F28): a line of their own under the name, so the line break, not a dot, sets them apart; mono, in
+ * the subtle colour. Two notes on one row keep ", " between them (in this wrapper); each note is kept whole. */
 .ranked-bars-notes {
-  display: inline-block;
-  inline-size: 100%;
+  display: block;
   font: var(--ui-text-meta);
   color: var(--ui-color-foreground-subtle);
 }
@@ -29,11 +39,6 @@
   color: var(--ui-color-foreground-muted);
 }
 
-/* ui-kit-gap: paired bars in a table cell, scaled to the row's multiple (kit ask K14). The bars and their values take
- * about the share of the row the prototype's one cell had (55 %): the bars 45 %, the values their own width. */
-.ranked-bars-bars-cell {
-  inline-size: 45%;
-}
 /* More room above and below a row's bars and values (designer, 10 Dec: about 56 px a row), through the kit's own
  * local (K19): 12 px on the two cells whose content sets a row's height. The name cell keeps the kit's 4 px, so a row
  * with notes or a wrapped name is no taller than its content needs (on the whole row, those grew by 16 px). */

@@ -496,8 +496,8 @@ describe('a count picked by hand', () => {
           const before = resolveCompare(c, asked, score)
           for (const row of before.rows) {
             if (row.picked === undefined) continue
-            const patch = countPatch(before, row.side, String(row.picked)) as { rn: number | null; gn: number | null } | undefined
-            const after = patch ? resolveCompare(c, { counts: 'hand', rn: patch.rn ?? undefined, gn: patch.gn ?? undefined }) : before
+            const patch = countPatch(before, row.side, String(row.picked)) as { rn?: number; gn?: number } | undefined
+            const after = patch ? resolveCompare(c, { ...(asked.counts === 'hand' ? asked : {}), counts: 'hand', ...patch }) : before
             const at = JSON.stringify([model, asked, row.side])
             expect([after.rngd?.id, after.rtx?.id], at).toEqual([before.rngd?.id, before.rtx?.id])
             expect(after.rows, at).toEqual(before.rows)
@@ -551,11 +551,15 @@ describe('a count picked by hand', () => {
     expect(countPatch(hand, 'rngd', '4')).toEqual({ counts: 'hand', rn: 4, gn: 2 })
   })
 
-  it('leaves the other side out where it has no run', () => {
+  it('leaves the other side as the address has it where it has no run', () => {
     const alone = resolveCompare(of('no-client-command'), {})
-    expect(countPatch(alone, 'rngd', '4')).toEqual({ counts: 'hand', rn: 4, gn: null })
+    expect(countPatch(alone, 'rngd', '4')).toEqual({ counts: 'hand', rn: 4 })
+    // Its count in the address isn't touched, so the next model takes it (Codex on task 3, #1).
+    const linked = resolveCompare(of('no-client-command'), { counts: 'hand', rn: 4, gn: 1 })
+    expect(countPatch(linked, 'rngd', '4')).not.toHaveProperty('gn')
+    expect(resolveCompare(of(GEMMA), { counts: 'hand', rn: 4, gn: 1 }).rows[1].picked).toBe(1)
     const m = resolveCompare({ ...of(GEMMA), rtx: [] }, {})
-    expect(countPatch(m, 'rngd', '8')).toEqual({ counts: 'hand', rn: 8, gn: null })
+    expect(countPatch(m, 'rngd', '8')).toEqual({ counts: 'hand', rn: 8 })
   })
 })
 

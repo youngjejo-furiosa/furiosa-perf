@@ -27,6 +27,8 @@ export interface ModelSearchProps {
   view: Pick<ModelListView<unknown>, 'count' | 'inAll'> | undefined
   onSearch(q: string): void
   onShow(value: string): void
+  // Under the count, what the list is ordered by; none by default.
+  order?: string | undefined
   // Enter with a text typed: the first match. None where rows are not chosen.
   onFirst?: (() => void) | undefined
   // Down: into the list.
@@ -42,7 +44,7 @@ export function focusList(panel: HTMLElement | null): void {
 const composing = (event: KeyboardEvent) => event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
 const ARROWS = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft']
 
-export function ModelSearch({ q, show, view, onSearch, onShow, onFirst, onEnterList }: ModelSearchProps): React.JSX.Element {
+export function ModelSearch({ q, show, view, order, onSearch, onShow, onFirst, onEnterList }: ModelSearchProps): React.JSX.Element {
   const field = useRef<HTMLInputElement>(null)
   const toField = () => field.current?.focus({ preventScroll: true })
   return (
@@ -107,6 +109,23 @@ export function ModelSearch({ q, show, view, onSearch, onShow, onFirst, onEnterL
           </>
         )}
       </p>
+      {order !== undefined && (
+        <p className="model-search-order" data-model-order="">
+          {order}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// The place of a search that has nothing to search (nothing is ranked): kept, so nothing under it moves when a setting
+// brings the list back.
+export function ModelSearchRoom({ order = false }: { order?: boolean }): React.JSX.Element {
+  return (
+    <div aria-hidden="true" className="model-search" data-not-drawn="q show">
+      <div className="model-search-row model-search-row-room" />
+      <p className="model-search-count" />
+      {order && <p className="model-search-order" />}
     </div>
   )
 }

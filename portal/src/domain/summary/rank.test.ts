@@ -202,14 +202,14 @@ describe('rank on made-up sites: the same rows as the old page\'s code', () => {
     const pair = (m: string) => [model(m, 'RNGD', 2), model(m, 'RTX-PRO-6000', 2)]
     const files = { 'RNGD-2-a-none': slow, 'RTX-PRO-6000-2-a-none': two(100, 400), 'RNGD-2-z': two(100, 400), 'RTX-PRO-6000-2-z': two(100, 400) }
     const site: MadeSite = { runs: [...pair('a-none'), ...pair('z')], files }
-    expect(newRows(site, {}).list.count).toBe('1 model and 1 with no multiple')
+    expect(newRows(site, {}).list.count).toBe('1 model, 1 unranked')
     const found = newRows(site, { q: 'none' })
     expect(found.rows.map((r) => [r.model, r.multiple])).toEqual([['a-none', '—']])
-    expect(found.list).toEqual({ count: '1 model matches, with no multiple', inAll: undefined, empty: undefined })
+    expect(found.list).toEqual({ count: '1 model matches, unranked', inAll: undefined, empty: undefined })
     expect(found.scale).toEqual(newRows(site, {}).scale)
     // A result of nothing else.
     const alone = newRows({ runs: pair('a-none'), files }, {})
-    expect([alone.rows.length, alone.list.count, alone.list.empty]).toEqual([1, '1 model, with no multiple', undefined])
+    expect([alone.rows.length, alone.list.count, alone.list.empty]).toEqual([1, '1 model, unranked', undefined])
   })
   it('the multiple below 1× is dimmed; at 1× and above it is not (D95; the old page\'s accent from 1×)', async () => {
     const pairs: [string, number, number][] = [['up', 100, 100], ['even', 30, 65], ['down', 29.88, 65]]

@@ -206,7 +206,9 @@ export const REASONS = {
   legend: 'D100 (3), (4), D96: the legend is the two series; the "× = A vs B" item goes and "lower is better" moves to the caption',
   label: 'D100 (4): the per-batch multiple is written in the batch\'s label ("b64 (2.30×)")',
   scale: 'A18 (layout plan, task 3): the bars are scaled over every model ranked, not over the rows shown, so none changes length as a reader searches or goes from Featured to All',
-  noneFeatured: 'layout plan, task 3: where no featured model is among those ranked, the line says that, not that RNGD has no points',
+  scenario: 'layout plan, task 4: the scenario is a sentence that says what the numbers are',
+  best: 'layout plan, task 4 (Codex on the plan, #3): "Best per side" names the SLO that chose the counts',
+  empty: 'Codex on layout task 3, #6: the line over an empty list says which two sides no model, or no featured model, has a result for, and at what count and SLO; the old lines blamed RNGD, or the whole task',
   method:
     '"How this is calculated" says how a per-batch metric is ranked: the old "Ranked at batch 1" was wrong, the ranking uses the geometric mean over the batches where both sides have a value above zero (wording of task 10, Codex code review 4; slice 5 task 5\'s open item; portal-orch, 14 Dec)',
 } as const
@@ -263,6 +265,18 @@ export interface RankDifference {
   accepted?: string
 }
 
+// The line over an empty list, where the old page or the new one has one. The count and the SLO in it are not in the old
+// facts, so any are taken as written here; words.test.ts and source.test.ts hold them.
+export function emptyLine(old: RankFacts, got: string | null): string | undefined {
+  if (old.noResults) return 'No RNGD results for this task and shape.'
+  if (old.empty === null && !(old.ranked.length && !old.rows.length)) return undefined
+  const gpu = old.context.gpuHardware
+  if (gpu === null) return 'No GPU has results for this task and shape.'
+  const start = `With these settings, no ${old.ranked.length ? 'featured model' : 'model'} has a result for both RNGD and ${hardwareLabel(gpu)}`
+  const at = got?.startsWith(start) ? got.slice(start.length) : ''
+  return `${start}${/^( at (×\d+|[\d.]+ tok\/s per user|×\d+ and [\d.]+ tok\/s per user))?\.$/.test(at) ? at : '.'}`
+}
+
 // Every fact of the two compared: the number of facts and the differences, each accepted with its reason where the new
 // value is the old one after a listed change. The old bars are worked out again over every ratio the old page ranked
 // (A18). `runOf` gives a run of the index by ID (the series' names); `hardware`
@@ -275,7 +289,8 @@ export function compareRankFacts(
 ): { counted: number; found: RankDifference[]; facts: ComparedFact<RankDifference>[] } {
   const { fact, add, done } = rankTally()
   const rn = (t: string) => renamedOld(t, hardware)
-  fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.")', old.empty, now.empty, old.ranked.length && !old.rows.length ? { to: 'No featured model was measured on both sides for this selection.', reason: REASONS.noneFeatured } : undefined)
+  const line = emptyLine(old, now.empty)
+  fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.")', old.empty, now.empty, line === undefined ? undefined : { to: line, reason: REASONS.empty })
   if (old.noResults || now.noResults) {
     fact('"No RNGD results for this task."', old.noResults, now.noResults)
     return done()
@@ -365,6 +380,13 @@ function rankTally() {
   return { found, facts, fact, add, done: () => ({ counted, found, facts }) }
 }
 
+// The old caption's first words ("Text, 1024/1024 ISL/OSL.") as the sentence the new one starts with.
+export function sentenceOf(caption: string): string {
+  return caption
+    .replace(/, (\d+)\/(\d+) ISL\/OSL(?: with a (\S+) image)?\./, (_, isl, osl, img) => `, ${isl} input and ${osl} output tokens${img ? `, with a ${img.replace(/^(\d+)²$/, '$1×$1')} image` : ''}.`)
+    .replace(/, ISL (\d+), (\d+) (texts?|documents) \/ (request|query)\./, ', $1 input tokens, $2 $3 per $4.')
+}
+
 // The panel's words, old against new (summary.js:131-138, common.js:419-438): the title, the caption, the method's
 // how-line (corrected, REASONS.method) and its hint sentences, and, with `key`, the two-colour key. Shared by the
 // domain's comparison (task 5) and the page's (task 6), which reads the words as drawn.
@@ -390,6 +412,16 @@ export function comparePanelWords(
   if (caption !== undefined && !c.higher) {
     caption += ' Lower is better.'
     reasons.push(REASONS.lower)
+  }
+  if (caption !== undefined) {
+    caption = sentenceOf(caption)
+    reasons.push(REASONS.scenario)
+    // The SLO's figure is not in the old facts: the one written, whatever it is (source.test.ts holds it).
+    const slo = / by TPS per kW at ([\d.]+ tok\/s per user),/.exec(n?.caption ?? '')?.[1]
+    if (slo && caption.includes('at the SLO, the same')) {
+      caption = caption.replace('at the SLO, the same', `at ${slo}, the same`)
+      reasons.push(REASONS.best)
+    }
   }
   fact('the caption', o && rn(o.caption), n?.caption, reasons.length ? { to: caption && rn(caption), reason: reasons.join('; ') } : undefined)
   const how = o?.method[0]

@@ -1,40 +1,35 @@
 /// <reference lib="dom" />
-// RNGD vs GPU in the browser (slice 5 tasks 6 and 7): the column, the panel's head and the states, the ranked bars,
-// the model search and Featured or All, on the dev server (5181, strictPort) or, with --base, on the site `npm run checks` serves. Exit 1 on
+// RNGD vs GPU in the browser (slice 5 tasks 6 and 7; layout plan, task 4): the band, the card's bar and the states, the
+// ranked bars, the list and its chart, the model search and Featured or All, on the dev server (5181, strictPort) or, with --base, on the site `npm run checks` serves. Exit 1 on
 // any FAIL.
 //
-//   selects   every select of the column and the bar, opened, lists exactly the options of the page's blob, in order,
-//             on four links (the default, Embedding, an exact GPU platform, a shape no RNGD measured): the blob is
-//             what parity compares with the old page
-//   address   every control, set from the page after arriving from Explorer by the tab (task 9): RNGD, Compare with,
-//             Devices, Featured and All, the model search, Metric, SLO, Rack power, both server power fields, Shape, Task, and a tile. Each
-//             replaces the address (no Back step, D84) and survives a reload on its own; then one Back leaves the page
-//             for Explorer
+//   selects   every select of the band and Metric, opened, lists exactly the options of the page's blob, in order, on five
+//             links, the GPU split into its hardware and its version; one with nothing to choose keeps its place; and the
+//             name and value a browser gives assistive technology for each
+//   address   every control, set from the page after arriving from Explorer by the tab: the band's selects, Featured and
+//             All, the model search, Metric, SLO, Server power's fields and Rack power, and a row of the list. Each
+//             replaces the address (no Back step, D84) and survives a reload on its own; then one Back leaves for Explorer
 //   oldlinks  every link of tests/links/summary.txt opened at its old address (task 9): arriving rewrites nothing; the
 //             page settles on the controls its new address gives; a Metric change keeps every other key and value
 //   arrival   arriving writes nothing (`sentinel=1` and `kw_rngd=4` stay as written), and both survive a control change;
 //             from Explorer, the RNGD vs GPU tab carries the kw_ keys and nothing else
-//   metric    SLO only for an SLO metric, Rack power only for the rack metric, server power only for a metric that
-//             divides by it, on every Text metric and an Embedding one (D99)
-//   power     Server power always open (feedback round 1 task 3, F11): a plain card, every field drawn, each figure
-//             followed by "kW", no button or caret; a typed figure shows in its field and survives a reload; still open
-//             after a metric change that keeps it
+//   metric    the SLO for an SLO metric and under Best per side, Rack power only for the rack metric, server power only
+//             for a metric that divides by it, on every Text metric and an Embedding one
+//   power     Server power on the bar: what its button shows and says, its panel's fields, a typed figure, the rack
 //   pooling   Text → Embedding → Text with Best per side keeps dev=best in the address and shows "Same as RNGD" on
 //             Embedding (D90)
 //   opens     Embedding opens at 16 texts a request on Total TPS and writes nothing; a shape in the address wins, one
 //             text included; the shape already shown, picked, is written and stays; Rerank opens where it did
-//   stale     the slow-file check. With one run file held back, the column works (Metric, Task) and no result worked
-//             out for other controls is ever drawn, no row, tile or chart: the panel waits under the controls it is
-//             for. With one run file answering 2.5 s late, on both bodies, the spinner shows until it lands, and then
-//             the page is the one opened with every file at hand (task 9)
-//   keyboard  Tab reaches every control of the column, then Metric, "How this is calculated", the model search and
-//             Featured or All (one stop), and with a search the clear button and "N more in All", in order, each with a
-//             visible ring; on the per-batch body (task 9), after the switch, every tile, then the chart
+//   stale     the slow-file check. With one run file held back, the settings work and no result worked out for others is
+//             ever drawn, no row or chart. With one run file answering 2.5 s late, on both bodies, the spinner shows until
+//             it lands, and then the page is the one opened with every file at hand (task 9)
+//   keyboard  Tab reaches the band's selects, the bar, the note, the model search and Featured or All (one stop), and with
+//             a search the clear button and "N more in All", in order, each with a visible ring; on the per-batch body the
+//             list is one stop, then the chart; Down, Up, Home and End pick
 //   note      the method note as a hover-and-press panel (feedback round 1 task 5, F13; Codex #11), by pointer, keyboard
 //             and touch: harness.mjs noteChecks, shared with Releases
-//   narrow    at 375 px nothing is wider than the window: the default, a changed server power figure, the method note
-//             open, Embedding, both empty states, and run files loading; and (task 9) both bodies with the method note
-//             open, the ranked one with Server power beside it, and the per-batch chart of one batch
+//   narrow    at 375 px nothing is wider than the window in any state; the settings are two lines with "Change", whose
+//             sheets work; the list is one select over the chart
 //   units     every number written with a unit on the panel is joined to it (U+202F), on four addresses
 //   ranked    the ranked bars for assistive technology (Codex #22): the table named by the title; three column heads;
 //             each model a row header; the bars and swatches hidden; each value said with its side, count and bound,
@@ -42,25 +37,22 @@
 //             and the arrow keys scroll it
 //   search    layout plan task 3: the model search, Featured or All and the count under them: search-checks.mjs, shared
 //             with Releases
-//   names     feedback round 1 task 9 (F19): at 1440 and 375, every ranked row's model name and every tile's title is
-//             16 px medium in the kit's sans (rows: the shared row-title class, 16/24; tiles: the kit Item's title at
-//             the md size, 16/22.4); a row's notes stay 12 px mono, regular; at 1440 no name is cut and the table
-//             doesn't scroll sideways. Names that wrap are listed, not failed. Task 11c (F28, F29): no note starts
-//             with "·", each row's notes on a line of their own under its name, whole, ", " between two; every
-//             multiple on the rows and the tiles 16 px mono regular at 20.8 px, in the text colour from 1× and muted
-//             below; each tile's figure seen as its last line, inside every box that clips it; none without a multiple
+//   names     the model names' type on the rows and in the list, none cut on the rows, one cut in the list whole in a
+//             tooltip; the rows' notes on a line of their own, with no "·"; every multiple 16 px mono, in the text colour
+//             from 1× and muted below, those of the list at one edge; none where there is no multiple (F19, F28, F29)
 //   rows      kit 0.1.2 upgrade (K19): at 1440 and 375 every ranked row whose name is one line is 56 to 57 px (within
-//             0.5), none shorter, and the head row keeps the kit's height; task 11c (Codex #11): every track is its
-//             measured length in px, each bar its share of it
+//             0.5), none shorter, and the head row keeps the kit's height; every track is its measured length in px, each
+//             bar its share of it
 //   race      the stale-result race (Codex #24): a run file of comparison A held, B chosen and drawn, then A answers
 //             late (or fails late, or Back is pressed while A loads): the page ends showing B, its controls, run IDs,
-//             values, tiles and chart those of B opened fresh
-//   perbatch  the tiles and the per-batch chart (task 8; Codex #5-#7, #23): the tiles are buttons in a group, one
-//             pressed; a pick replaces the address, survives a reload, keeps focus on its tile; a pick Show hides gives
-//             the first tile; Tab reaches the chart, whose arrows read the first and last batch and say "no value" for
-//             a gap; "Lower is better." in the caption for TPOT, TTFT and both E2EL; at 1440 every label drawn in full
-//             and no per-batch line; at 375 the labels thinned and the line listing every batch; a chart of one batch
-//             (run files cut to batch 1 on the way in) naming the batch in full under its bars, no line (kit 0.1.3)
+//             values, rows and chart those of B opened fresh
+//   perbatch  the list and the per-batch chart (task 8; Codex #5-#7, #23): buttons in a group, one pressed; a pick replaces
+//             the address, survives a reload, keeps focus on its row; a pick Featured hides gives the first row; the
+//             chart's arrows read the first and last batch and say "no value" for a gap; "Lower is better." in the footer
+//             for TPOT, TTFT and both E2EL; at 1440 every label drawn in full and no per-batch line; at 375 the labels
+//             thinned and the line listing every batch; a chart of one batch
+//   still     nothing moves (0 px) whatever is chosen, at 1440×900 and 1280×720; the bar is one row (layout plan, task 4)
+//   empty     with nothing ranked: no search and no switch, their place kept, and a line that is true by the site's index
 //
 //   node scripts/summary-checks.mjs                       every check, on the dev server
 //   node scripts/summary-checks.mjs --base <url>          against an app already served there
@@ -72,14 +64,77 @@ import { drawnSummary, NEW_READY, readBatches } from './summary-page.mjs'
 
 /** @typedef {import('playwright-core').Page} Page */
 
-const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'opens', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'search', 'names', 'rows', 'perbatch']
+const PARTS = ['selects', 'address', 'retyped', 'oldlinks', 'arrival', 'metric', 'power', 'pooling', 'opens', 'stale', 'race', 'keyboard', 'note', 'narrow', 'units', 'ranked', 'search', 'names', 'rows', 'perbatch', 'still', 'empty']
 // The ranked table's head row, as the kit draws it at its default size, by window width (measured on kit 0.1.0,
 // 17 Dec; at 375 a head wraps): `rows` holds that the room added to the body rows (K19) never reaches the head.
 const RANKED_HEAD = /** @type {Record<number, number>} */ ({ 1440: 36, 375: 39.69 })
-// The ranked rows' track, in px (feedback round 1 task 11c; the addendum's Codex call #11): measured on the committed
-// page before F29 (20 Dec, `333830d`), 407.09 at 1440, and at 375 the track's floor (--ui-space-32), the table scrolling
-// in its own box. A bar's length is a share of the track, so the share alone cannot see the track shrink.
-const RANKED_TRACK = /** @type {Record<number, number>} */ ({ 1440: 407.09, 375: 128 })
+// The ranked rows' track, in px (feedback round 1 task 11c; the addendum's Codex call #11): at 1440 what the three fixed
+// columns leave of a card as wide as the page (layout plan, task 4); at 375 of the table's 36rem, which scrolls in its box. A bar's length is a share of the track, so the share alone cannot see the track shrink.
+const RANKED_TRACK = /** @type {Record<number, number>} */ ({ 1440: 710.25, 375: 158.73 })
+
+/**
+ * In the page: where each part of RNGD vs GPU is, a part not drawn by the place kept for it, and what should be there by
+ * the page's own facts. The region is read at the top of its scroll.
+ */
+function places() {
+  const host = document.querySelector('[data-summary]')
+  const facts = JSON.parse(host?.getAttribute('data-facts') ?? '{}')
+  const c = facts.controls ?? {}
+  const main = document.querySelector('[data-region="main"]')
+  const find = (/** @type {string} */ sel) => host?.querySelector(sel) ?? null
+  /** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+  const boxes = {}
+  /** @type {string[]} */
+  const missing = []
+  /** @type {string[]} */
+  const kept = []
+  const put = (/** @type {string} */ name, /** @type {Element | null | undefined} */ e, needed = true) => {
+    const b = e?.getBoundingClientRect()
+    if (!b || !b.width || !b.height) return void (needed && missing.push(name))
+    boxes[name] = { x: b.x, y: b.y, w: b.width, h: b.height }
+  }
+  const choice = (/** @type {string} */ key) => (c.setup ?? []).flatMap((/** @type {any} */ g) => g.controls).find((/** @type {any} */ x) => x.key === key)?.options.length > 0
+  for (const key of ['task', 'scen', 'rngd', 'hw', 'ver', 'dev']) {
+    if (!choice(key)) kept.push(key)
+    put(key, find(choice(key) ? `[data-setup] [data-control="${key}"]` : `[data-setup] [data-not-drawn="${key}"]`))
+  }
+  put('metric', find('[role="toolbar"] [data-control="metric"]'))
+  if (!c.slo) kept.push('slo')
+  put('slo', c.slo ? find('[role="toolbar"] [data-control="slo"]')?.closest('.inline-number') : find('[role="toolbar"] [data-not-drawn="slo"]'))
+  // Last on the bar, so nothing is after it to move.
+  if (c.power) put('power', find('[role="toolbar"] [data-control="power"]'))
+  else {
+    kept.push('power')
+    if (find('[data-control="power"]')) missing.push('power is drawn where nothing uses it')
+  }
+  const none = facts.state === 'no-results' || facts.list?.empty === 'none-ranked'
+  if (facts.state !== 'no-results') put('note', find('[data-method-note]'))
+  if (none) kept.push('search')
+  put('search', find(none ? '[data-not-drawn="q show"] .model-search-row' : '[data-model-search] .model-search-row'))
+  put('count', find(none ? '[data-not-drawn="q show"] .model-search-count' : '[data-model-count]'))
+  if (!none) put('field', find('[data-model-search] .model-search-field'))
+  if (!none && c.show) put('switch', find('[data-model-search] [data-control="show"]'))
+  put('card', find('[data-region="main"] .ui-card'))
+  const card = boxes['card']
+  if (card) boxes['card'] = { ...card, h: 0 }
+  // The result: the table's columns, or the list and the chart; the footer under a chart.
+  const table = find('table.ranked-bars')
+  if (table) [...table.querySelectorAll('thead th')].forEach((th, i) => put(`column ${i + 1}`, th))
+  const chart = find('[data-summary-chart]')
+  if (chart) {
+    put('list', find('.model-picker'))
+    put('chart', chart)
+    put('chart plot', find('.batch-bars-host'), !facts.perBatch?.empty)
+    put('footer', find('.batch-bars-foot'))
+  }
+  const result = table ? 'table' : chart ? 'chart' : find('[data-summary-empty]') ? 'empty' : facts.state === 'loading' ? 'loading' : /match$/.test(facts.list?.empty ?? '') ? 'no match' : 'nothing found'
+  const mid = (/** @type {string} */ k) => (boxes[k] ? boxes[k].y + boxes[k].h / 2 : null)
+  const mids = ['metric', 'slo', 'power', 'note'].map(mid).filter((y) => y !== null)
+  // The lines under a chart, as tall as they are drawn: what the footer's kept room must hold.
+  const lines = [...document.querySelectorAll('.batch-bars-foot > *')].map((e) => e.getBoundingClientRect())
+  const foot = lines.length ? Math.max(...lines.map((b) => b.bottom)) - Math.min(...lines.map((b) => b.top)) : 0
+  return { boxes, missing, kept, result, foot, scrolled: main?.scrollTop ?? 0, oneRow: Math.max(...mids) - Math.min(...mids) <= 4, room: innerWidth - Math.max(...['task', 'scen', 'rngd', 'hw', 'ver', 'dev', 'note'].map((k) => (boxes[k] ? boxes[k].x + boxes[k].w : 0))) }
+}
 
 await run(async () => {
   const args = process.argv.slice(2)
@@ -151,31 +206,46 @@ await run(async () => {
     await field.press('Enter')
   }
 
+  /** A figure typed into server power's panel, opened from its button on the bar and closed again. @param {Page} page @param {string} name @param {string} value */
+  const powerTo = async (page, name, value) => {
+    await page.locator('[data-control="power"]').click()
+    const field = page.locator('.power-control-panel').getByRole('spinbutton', { name, exact: true })
+    await field.fill(value)
+    await field.press('Enter')
+    await page.keyboard.press('Escape')
+  }
+
   try {
     // ---- selects ------------------------------------------------------------------------------------------------
     if (parts.includes('selects')) {
       const links = ['#summary', '#summary?show=all', '#summary?task=embedding', '#summary?gpu=H100-80GB-HBM3%7Cvllm%7C0.12.0&metric=tps', '#summary?task=embedding&scen=256%2F0%234']
+      const { gpuChoice } = await app.load('/src/domain/summary/setup.ts')
       /** @type {unknown[]} */
       const bad = []
       let opened = 0
       for (const hash of links) {
         const page = await open(hash)
         const b = await blob(page)
-        // Featured or All is drawn with a featured list, as the blob's; nothing is left of the old Show select.
+        const c = b.controls
+        const [rngd, gpu, dev] = c.compare
+        // The GPU split into its hardware and its version (A12), both from the one list the address holds.
+        const split = gpuChoice({ gpu: gpu.value || undefined, gpuChoices: gpu.options, gpuHardware: gpu.value.replace(/^hw:/, '').split('|')[0] || undefined })
         const want = [
-          ...b.controls.compare.map((/** @type {any} */ c) => [c.label, c.options]),
-          [b.controls.shape.label, b.controls.shape.options],
-          [b.controls.metric.label, b.controls.metric.options],
+          ['Task', c.task], [c.shape.label, c.shape],
+          ['furiosa-llm', { value: rngd.value, options: rngd.options.map((/** @type {any} */ o) => ({ ...o, label: o.label.replace(/^RNGD, furiosa-llm /, '') })) }],
+          ['GPU', split.hw], ['vLLM', split.version], ['Devices', dev], ['Metric', c.metric],
         ]
         const chips = await page.locator('[data-control="show"] [role="radio"]').evaluateAll((xs) => xs.map((x) => [x.textContent, x.getAttribute('aria-checked')]))
-        const wantChips = (b.controls.show?.options ?? []).map((/** @type {any} */ o) => [o.label, String(o.value === b.controls.show.value)])
-        const showCount = await page.getByRole('combobox', { name: 'Show', exact: true }).count()
-        if (JSON.stringify(chips) !== JSON.stringify(wantChips) || showCount !== 0) bad.push({ hash, chips, wantChips, showCount })
-        for (const [name, options] of want) {
+        const wantChips = c.show && b.state !== 'no-results' ? c.show.options.map((/** @type {any} */ o) => [o.label, String(o.value === c.show.value)]) : []
+        const names = await page.getByRole('combobox').evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-label')))
+        const wantNames = want.filter(([, x]) => x.options.length).map(([n]) => n)
+        if (JSON.stringify(chips) !== JSON.stringify(wantChips) || JSON.stringify(names) !== JSON.stringify(wantNames)) bad.push({ hash, chips, wantChips, names, wantNames })
+        for (const [name, control] of /** @type {[string, any][]} */ (want)) {
           const trigger = page.getByRole('combobox', { name, exact: true })
-          if (!options.length) {
-            // Nothing to choose: the select is disabled.
-            if (!(await trigger.isDisabled())) bad.push({ hash, name, saw: 'enabled with no option' })
+          if (!control.options.length) {
+            // Nothing to choose: its place is kept, with nothing to use.
+            const kept = await page.locator('[data-not-drawn="rngd"]').boundingBox()
+            if ((await trigger.count()) || !kept || kept.width < 100) bad.push({ hash, name, kept, saw: 'drawn with no option, or no place kept' })
             continue
           }
           await trigger.click()
@@ -184,16 +254,27 @@ await run(async () => {
           const drawn = await list.getByRole('option').allTextContents()
           const selected = await list.locator('[role="option"][aria-selected="true"]').allTextContents()
           opened++
-          const wantLabels = options.map((/** @type {any} */ o) => o.label)
-          const value = name === b.controls.metric.label ? b.controls.metric.value : name === b.controls.shape.label ? b.controls.shape.value : b.controls.compare.find((/** @type {any} */ c) => c.label === name).value
-          const wantSelected = options.filter((/** @type {any} */ o) => o.value === value).map((/** @type {any} */ o) => o.label)
+          const wantLabels = control.options.map((/** @type {any} */ o) => o.label)
+          const wantSelected = control.options.filter((/** @type {any} */ o) => o.value === control.value).map((/** @type {any} */ o) => o.label)
           if (JSON.stringify(drawn) !== JSON.stringify(wantLabels) || JSON.stringify(selected) !== JSON.stringify(wantSelected)) bad.push({ hash, name, drawn, want: wantLabels, selected, wantSelected })
           await page.keyboard.press('Escape')
           await page.waitForTimeout(150)
         }
         await page.close()
       }
-      verdict('selects every select, opened, lists the blob\'s options in order with the value selected (5 links); one with nothing to choose is disabled; Featured or All as the blob\'s', bad.length === 0 && opened >= 24, { opened, bad })
+      verdict('selects every select of the band and Metric, opened, lists the blob\'s options in order with the value selected (5 links); one with nothing to choose keeps its place, not drawn; Featured or All as the blob\'s', bad.length === 0 && opened === 34, { opened, bad })
+      // What a browser gives assistive technology for each: its name once, and the value it shows (kit ask K108: a label
+      // inside a trigger is no name by itself, since a combobox takes none from its content).
+      const page = await open('#summary')
+      const d = await page.evaluate(drawnSummary)
+      const cdp = await page.context().newCDPSession(page)
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+      const tree = nodes.filter((n) => !n.ignored && n.role?.value === 'combobox').map((n) => [String(n.name?.value ?? ''), String(n.value?.value ?? '').replace(/\s+/g, ' ').trim()])
+      const button = nodes.find((n) => !n.ignored && n.role?.value === 'button' && /^Server power/.test(String(n.name?.value ?? '')))
+      const drawnPairs = [...d.controls, ...d.bar.filter((x) => x.kind === 'select')].map((x) => [x.name, x.shown])
+      const names = d.controls.map((x) => x.label)
+      await page.close()
+      verdict('selects in the accessibility tree each select has its name, said once, and the value it shows, and Server power its figures with the GPU\'s own name (K108; not read with a screen reader)', JSON.stringify(tree) === JSON.stringify(drawnPairs) && tree.length === 7 && JSON.stringify(names) === JSON.stringify(['Task', 'Shape', 'furiosa-llm', 'GPU', 'vLLM', 'Devices']) && String(button?.name?.value ?? '').replace(/\u202f/g, ' ') === 'Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', { tree, drawnPairs, power: button?.name?.value })
     }
 
     // ---- address ------------------------------------------------------------------------------------------------
@@ -229,18 +310,20 @@ await run(async () => {
       await step('Metric (to a per-batch metric)', 'metric=tps', () => choose(page, 'Metric', 'Output TPS'))
       const tile = page.locator('[data-shown-row][aria-pressed="false"]').first()
       const other = await tile.getAttribute('data-shown-row', { timeout: 5000 }).catch(() => null)
-      await step('a tile', `pick=${other ?? '(no tile)'}`, () => tile.click({ timeout: 5000 }).catch(() => {}))
+      await step('a row of the list', `pick=${other ?? '(no tile)'}`, () => tile.click({ timeout: 5000 }).catch(() => {}))
       await step('Metric', 'metric=rack', () => choose(page, 'Metric', 'Users per rack at SLO'))
-      await step('SLO', 'slo=15', () => type(page, 'SLO (tok/s per user)', '15'))
-      await step('Rack power', 'rack=13.5', () => type(page, 'Rack power', '13.5'))
-      // Server power is always open (F11): its fields are typed into straight away.
-      await step('server power, RNGD', 'kw_rngd=4', () => type(page, 'RNGD', '4'))
-      await step('server power, RTX PRO 6000', 'kw_rtx=8', () => type(page, 'RTX PRO 6000', '8'))
-      await step('RNGD', 'rngd=RNGD|furiosa-llm|2026.3.0', () => choose(page, 'RNGD', 'RNGD, furiosa-llm 2026.3.0'))
-      await step('Compare with', 'gpu=hw:H100-80GB-HBM3', () => choose(page, 'Compare with', 'H100 80GB HBM3, newest per model'))
+      await step('SLO', 'slo=15', () => type(page, 'SLO', '15'))
+      await step('Rack power', 'rack=13.5', () => powerTo(page, 'Rack power', '13.5'))
+      await step('server power, RNGD', 'kw_rngd=4', () => powerTo(page, 'RNGD', '4'))
+      await step('server power, RTX PRO 6000', 'kw_rtx=8', () => powerTo(page, 'RTX PRO 6000', '8'))
+      await step('furiosa-llm', 'rngd=RNGD|furiosa-llm|2026.3.0', () => choose(page, 'furiosa-llm', '2026.3.0'))
+      await step('vLLM', 'gpu=RTX-PRO-6000|vllm|0.12.0', () => choose(page, 'vLLM', '0.12.0'))
+      // Another GPU that has the version keeps it (A13); the version set back to the newest is written too.
+      await step('GPU', 'gpu=H100-80GB-HBM3|vllm|0.12.0', () => choose(page, 'GPU', 'H100 80GB HBM3'))
+      await step('vLLM, newest per model', 'gpu=hw:H100-80GB-HBM3', () => choose(page, 'vLLM', 'Newest per model'))
       await step('Devices', 'dev=4', () => choose(page, 'Devices', '×4 both sides'))
       await step('Shape', 'scen=128/128', () => choose(page, 'Shape (ISL / OSL)', '128/128'))
-      await step('Task', 'task=image-text', () => page.getByRole('radio', { name: 'Image + text', exact: true }).click())
+      await step('Task', 'task=image-text', () => choose(page, 'Task', 'Image + text'))
       const end = await at(page)
       // Back: no control added a step, so one Back leaves the page for Explorer.
       await page.goBack()
@@ -249,7 +332,7 @@ await run(async () => {
       const all = ['rngd=RNGD|furiosa-llm|2026.3.0', 'gpu=hw:H100-80GB-HBM3', 'dev=4', 'show=all', 'q=-', 'metric=rack', 'slo=15', 'rack=13.5', 'kw_rngd=4', 'kw_rtx=8', 'scen=128/128', 'task=image-text', `pick=${other}`].every((k) => holds(end.hash, k))
       verdict(
         'address every control replaces the address (no Back step) and survives a reload; one Back then leaves for Explorer',
-        steps.length === 15 && steps.every((x) => x.added === 0 && x.reloaded) && all && back.hash.startsWith('#explorer'),
+        steps.length === 17 && steps.every((x) => x.added === 0 && x.reloaded) && all && back.hash.startsWith('#explorer'),
         { steps: steps.map((x) => `${x.step}: ${x.added === 0 ? 'replace' : `+${x.added}`}, ${x.reloaded ? 'kept on reload' : 'NOT kept on reload'}`), end: end.hash, back: back.hash },
       )
       await page.close()
@@ -262,7 +345,7 @@ await run(async () => {
       // written; before the fix the typed address stayed and the step was dropped. The guard it must not break (a
       // figure typed, Back, then the field left is not written) is Explorer's `explorer-options` drafts check.
       const page = await open('#summary')
-      const field = page.getByRole('spinbutton', { name: 'SLO (tok/s per user)', exact: true })
+      const field = page.getByRole('spinbutton', { name: 'SLO', exact: true })
       const was = await field.inputValue()
       await field.click()
       await field.press('ControlOrMeta+A')
@@ -358,70 +441,67 @@ await run(async () => {
       /** @type {unknown[]} */
       const seen = []
       const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
-      for (const [task, m] of [...runMetricsFor('text').map((/** @type {any} */ m) => ['text', m]), ['embedding', runMetricsFor('embedding')[0]]]) {
+      const states = [...runMetricsFor('text').flatMap((/** @type {any} */ m) => [['task=text', m], ['task=text&dev=best', m]]), ['task=embedding', runMetricsFor('embedding')[0]]]
+      for (const [query, m] of states) {
         await page.goto('about:blank')
-        await page.goto(`${app.base}#summary?task=${task}&metric=${m.id}`)
+        await page.goto(`${app.base}#summary?${query}&metric=${m.id}`)
         await settle(page)
-        const shown = await page.evaluate(() => {
-          const column = document.querySelector('.side-page-column')
-          const labels = [...(column?.querySelectorAll('label') ?? [])].filter((l) => !l.closest('[data-group="power"]')).map((l) => l.textContent)
-          return { slo: labels.includes('SLO (tok/s per user)'), rack: labels.includes('Rack power'), power: !!column?.querySelector('.control-groups-card[data-group="power"]') }
-        })
-        const want = { slo: m.uses.slo, rack: m.uses.rack, power: m.uses.serverPower }
-        seen.push({ task, metric: m.id, ...shown, ok: JSON.stringify(shown) === JSON.stringify(want) })
+        const d = await page.evaluate(drawnSummary)
+        const shown = { slo: d.bar.some((c) => c.key === 'slo'), rack: / rack /.test(` ${d.power?.face.replace(/,/g, '')} `), power: d.power !== null }
+        // "Best per side" picks each side's count by TPS per kW at the SLO whatever the metric, so the SLO shows there too;
+        // server power scales every count of a side alike, so it doesn't (Codex on the plan, #3).
+        const best = new URLSearchParams(query).get('dev') === 'best'
+        const want = { slo: m.uses.slo || best, rack: m.uses.rack, power: m.uses.serverPower }
+        const places = d.notDrawn.includes('slo') === !want.slo
+        seen.push({ query, metric: m.id, ...shown, notDrawn: d.notDrawn, ok: JSON.stringify(shown) === JSON.stringify(want) && places })
       }
       await page.close()
-      verdict('metric SLO, Rack power and server power show exactly for the metrics that use them (every Text metric, an Embedding one)', seen.every((x) => /** @type {any} */ (x).ok) && seen.length >= 11, seen)
+      verdict('metric the SLO, Rack power and server power show exactly where they are used (every Text metric, as RNGD\'s count and at each side\'s best, and an Embedding one); the place of an SLO not drawn is kept', seen.every((x) => /** @type {any} */ (x).ok) && seen.length >= 21, seen)
     }
 
     // ---- power --------------------------------------------------------------------------------------------------
-    // Feedback round 1 task 3 (F11): Server power is a plain card, always open, every field drawn, each figure followed
-    // by "kW"; nothing to open or close. A typed figure shows in its field and survives a reload; a metric change that
-    // keeps the card keeps it as it is.
+    // Server power on the bar (layout plan, task 4): a button that says the figures in use, the GPU as "GPU"; its panel has
+    // a field per hardware compared, by its own name, and the rack's for the rack metric. A typed figure shows on the
+    // button and in its field, survives a reload, and a metric change that keeps the button keeps it.
     if (parts.includes('power')) {
       const page = await open('#summary')
-      const card = async () =>
-        page.evaluate(() => {
-          const c = document.querySelector('.side-page-column .control-groups-card[data-group="power"]')
-          const rows = [...(c?.querySelectorAll('.ui-field') ?? [])]
-          return {
-            title: c?.querySelector('h2')?.textContent ?? null,
-            buttons: [...(c?.querySelectorAll('button') ?? [])].filter((b) => !b.closest('[data-slot="number-field"]')).length,
-            expanded: c?.querySelectorAll('[aria-expanded], [data-slot^="collapsible"], [inert]').length ?? 0,
-            rows: rows.map((f) => `${f.querySelector('label')?.textContent} ${f.querySelector('input')?.value} ${f.querySelector('.server-power-unit')?.textContent ?? ''}`.trim()),
-            drawn: rows.length > 0 && rows.every((f) => f.checkVisibility()),
-          }
-        })
-      const first = await card()
-      await type(page, 'RTX PRO 6000', '8')
+      const read = async () => {
+        await page.locator('[data-control="power"]').click()
+        await page.waitForTimeout(150)
+        const p = (await page.evaluate(drawnSummary)).power
+        const drawn = await page.locator('.power-control-panel .ui-field').evaluateAll((xs) => xs.length > 0 && xs.every((x) => x.checkVisibility()))
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(150)
+        const closed = (await page.evaluate(drawnSummary)).power
+        const w = (await page.locator('[data-control="power"]').boundingBox())?.width
+        return { face: p?.face, said: p?.said, open: p?.open, drawn, closed: closed?.open === false, rows: p?.fields.map((f, i) => `${f.label} ${f.value} ${p.units[i]}`), w }
+      }
+      const first = await read()
+      await powerTo(page, 'RTX PRO 6000', '8')
       await waitHash(page, 'kw_rtx=8')
       await page.reload()
       await settle(page)
-      const reloaded = await card()
+      const reloaded = await read()
       await choose(page, 'Metric', 'Users per rack at SLO')
       await waitHash(page, 'metric=rack')
       await settle(page)
-      const afterMetric = await card()
-      const plain = (/** @type {Awaited<ReturnType<typeof card>>} */ c) => c.title === 'Server power' && c.buttons === 0 && c.expanded === 0 && c.drawn
-      const ok =
-        [first, reloaded, afterMetric].every(plain) &&
-        JSON.stringify(first.rows) === JSON.stringify(['RNGD 3 kW', 'RTX PRO 6000 6.5 kW']) &&
-        JSON.stringify(reloaded.rows) === JSON.stringify(['RNGD 3 kW', 'RTX PRO 6000 8 kW']) &&
-        JSON.stringify(afterMetric.rows) === JSON.stringify(reloaded.rows)
-      verdict('power Server power is a plain card, always open, each figure followed by "kW"; a typed figure shows in its field after a reload and a metric change (F11)', ok, { first, reloaded, afterMetric })
+      const rack = await read()
+      const is = (/** @type {Awaited<ReturnType<typeof read>>} */ x, /** @type {string} */ face, /** @type {string[]} */ rows) => x.face === face && x.said === `Server power: ${face.replace('GPU', 'RTX PRO 6000')}` && x.open === true && x.closed && x.drawn && JSON.stringify(x.rows) === JSON.stringify(rows)
+      const ok = is(first, 'RNGD 3 kW, GPU 6.5 kW', ['RNGD 3 kW', 'RTX PRO 6000 6.5 kW']) && is(reloaded, 'RNGD 3 kW, GPU 8 kW', ['RNGD 3 kW', 'RTX PRO 6000 8 kW']) && is(rack, 'RNGD 3 kW, GPU 8 kW, rack 15 kW', ['RNGD 3 kW', 'RTX PRO 6000 8 kW', 'Rack power 15 kW']) && first.w === rack.w && first.w === reloaded.w
+      verdict('power Server power on the bar says each figure in use, its panel has a field for each with "kW"; a typed figure shows on both after a reload and a metric change; the rack comes with its metric, the button keeping its width', ok, { first, reloaded, rack })
       await page.close()
     }
 
     // ---- pooling ------------------------------------------------------------------------------------------------
     if (parts.includes('pooling')) {
       const page = await open('#summary?dev=best')
-      const devices = () => page.getByRole('combobox', { name: 'Devices', exact: true }).textContent()
+      const devices = async () => (await page.evaluate(drawnSummary)).controls.find((c) => c.key === 'dev')?.shown
       const onText = await devices()
-      await page.getByRole('radio', { name: 'Embedding', exact: true }).click()
+      await choose(page, 'Task', 'Embedding')
       await waitHash(page, 'task=embedding')
       await settle(page)
       const onEmbedding = { hash: (await at(page)).hash, devices: await devices(), applied: (await blob(page)).controls.compare[2].value }
-      await page.getByRole('radio', { name: 'Text', exact: true }).click()
+      await choose(page, 'Task', 'Text')
       await waitHash(page, 'task=text')
       await settle(page)
       const back = { hash: (await at(page)).hash, devices: await devices() }
@@ -484,7 +564,7 @@ await run(async () => {
         return {
           state: b.state, total: b.total, rows: b.rows.length, ranked: await page.locator('[data-ranked]').count(),
           tiles: await page.locator('[data-shown-row]').count(), chart: await page.locator('[data-batch-bars]').count(),
-          spinner: await page.locator('.side-page-main [role="status"]').count(),
+          spinner: await page.locator('[data-region="main"] [role="status"]').count(),
         }
       }
       const waiting = await state()
@@ -493,11 +573,11 @@ await run(async () => {
       await waitHash(page, 'metric=tps')
       await page.waitForTimeout(500)
       const otherMetric = await state()
-      await page.getByRole('radio', { name: 'Embedding', exact: true }).click()
+      await choose(page, 'Task', 'Embedding')
       await waitHash(page, 'task=embedding')
       await settle(page)
       const embedding = await state()
-      await page.getByRole('radio', { name: 'Text', exact: true }).click()
+      await choose(page, 'Task', 'Text')
       await waitHash(page, 'task=text')
       await page.waitForTimeout(1000)
       const textAgain = await state()
@@ -527,7 +607,7 @@ await run(async () => {
         await p.waitForTimeout(1200)
         const during = await p.evaluate(() => {
           const b = JSON.parse(document.querySelector('[data-summary]')?.getAttribute('data-facts') ?? '{}')
-          return { state: b.state, rows: (b.rows ?? []).length, ranked: document.querySelectorAll('[data-ranked]').length, tiles: document.querySelectorAll('[data-shown-row]').length, chart: document.querySelectorAll('[data-batch-bars]').length, spinner: document.querySelectorAll('.side-page-main [role="status"]').length }
+          return { state: b.state, rows: (b.rows ?? []).length, ranked: document.querySelectorAll('[data-ranked]').length, tiles: document.querySelectorAll('[data-shown-row]').length, chart: document.querySelectorAll('[data-batch-bars]').length, spinner: document.querySelectorAll('[data-region="main"] [role="status"]').length }
         })
         await settle(p)
         const got = JSON.stringify(drawnOf(await p.evaluate(drawnSummary)))
@@ -543,16 +623,16 @@ await run(async () => {
 
     // ---- keyboard -----------------------------------------------------------------------------------------------
     if (parts.includes('keyboard')) {
-      // After the bar's Metric: the note, the search, Featured or All (one stop, the chosen one). With a search, its clear
-      // button after it, and "N more in All" after the switch.
-      const head = ['combobox RNGD', 'combobox Compare with', 'combobox Devices', 'radio Text', 'combobox Shape (ISL / OSL)', 'spinbutton SLO (tok/s per user)', 'spinbutton RNGD', 'spinbutton RTX PRO 6000', 'combobox Metric']
+      // The band, then the bar (Metric, the SLO, server power, the note), the search, Featured or All (one stop, the chosen
+      // one). With a search, its clear button after it, and "N more in All" after the switch.
+      const head = ['combobox Task', 'combobox Shape (ISL / OSL)', 'combobox furiosa-llm', 'combobox GPU', 'combobox vLLM', 'combobox Devices', 'combobox Metric', 'spinbutton SLO', 'button Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', 'button How this is calculated']
       for (const [hash, tail] of /** @type {[string, string[]][]} */ ([
-        ['#summary', ['button How this is calculated', 'input Search models', 'radio Featured']],
-        ['#summary?q=-3', ['button How this is calculated', 'input Search models', 'button Clear search', 'radio Featured', 'button 2 more in All']],
+        ['#summary', ['input Search models', 'radio Featured']],
+        ['#summary?q=-3', ['input Search models', 'button Clear search', 'radio Featured', 'button 2 more in All']],
       ])) {
       const page = await open(hash)
-      // From the bar's current page tab, just before the column (feedback round 1: the title is now in the main area,
-      // after the column). A region itself is a stop while it overflows: read, not one of the controls listed.
+      // From the bar's current page tab, just before the band. A region itself is a stop while it overflows: read, not one
+      // of the controls listed.
       await page.locator('nav[aria-label="Pages"]:visible [role="tab"][aria-selected="true"]').first().focus()
       /** @type {{ what: string, ring: boolean, region?: boolean }[]} */
       const all = []
@@ -570,7 +650,7 @@ await run(async () => {
             const ring = ringOf(el) || ringOf(el.closest('.ui-input-group'))
             const byIds = (el.getAttribute('aria-labelledby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent ?? '').join(' ').trim()
             const name = (el.id && document.querySelector(`label[for="${el.id}"]`)?.textContent) || byIds || el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) || ''
-            return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.trim(), ring, region: el.hasAttribute('data-region') }
+            return { what: `${el.getAttribute('role') ?? el.tagName.toLowerCase()} ${name}`.replace(/\s+/g, ' ').trim(), ring, region: el.hasAttribute('data-region') }
           }),
         )
       }
@@ -579,30 +659,48 @@ await run(async () => {
       const got = stops.slice(0, want.length)
       const orderOk = JSON.stringify(got.map((s) => s.what)) === JSON.stringify(want)
       const ringsOk = got.every((s) => s.ring)
-      verdict(`keyboard ${hash}: Tab reaches the column's controls, then Metric, ${tail.join(', ').replace(/(radio|input|button) /g, '')}, in order, each with a ring`, orderOk && ringsOk, stops)
+      verdict(`keyboard ${hash}: Tab reaches the band's selects, then Metric, the SLO, Server power, How this is calculated, ${tail.join(', ').replace(/(radio|input|button) /g, '')}, in order, each with a ring`, orderOk && ringsOk, stops)
       await page.close()
       }
-      // The per-batch body (task 9): after "How this is calculated", the search and the switch, every tile in order, then
-      // the chart.
+      // The per-batch body: after "How this is calculated", the search and the switch, the list (one stop, the row picked,
+      // though its rows overflow), then the chart. In the list Down, Up, Home and End pick, and focus goes with the pick.
       const pb = await open('#summary?metric=tps&show=all')
       const models = (await blob(pb)).perBatch.tiles.map((/** @type {any} */ t) => t.model)
       await pb.getByRole('button', { name: 'How this is calculated', exact: true }).focus()
-      /** @type {{ what: string, ring: boolean }[]} */
-      const after = []
-      for (let i = 0; i < models.length + 3; i++) {
-        await pb.keyboard.press('Tab')
-        await pb.waitForTimeout(250)
-        after.push(await pb.evaluate(() => {
+      const here = () => pb.evaluate(() => {
           const el = /** @type {HTMLElement} */ (document.activeElement)
           const c = getComputedStyle(el)
           const group = getComputedStyle(el.closest('.ui-input-group') ?? el)
           const ring = [c, group].some((c) => (c.boxShadow !== 'none' && c.boxShadow !== '' && !/^rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/.test(c.boxShadow)) || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0 && c.outlineColor !== 'rgba(0, 0, 0, 0)'))
-          const what = el.hasAttribute('data-shown-row') ? `tile ${el.getAttribute('data-shown-row')}` : el.closest('[data-batch-bars]') && el.tagName.toLowerCase() === 'svg' ? 'chart' : el.getAttribute('data-control') === 'q' ? 'search' : el.closest('[data-control="show"]') ? `switch ${el.textContent}` : `${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 30)}`
-          return { what, ring }
-        }))
+          const what = el.hasAttribute('data-shown-row') ? `row ${el.getAttribute('data-shown-row')}` : el.closest('[data-batch-bars]') && el.tagName.toLowerCase() === 'svg' ? 'chart' : el.getAttribute('data-control') === 'q' ? 'search' : el.closest('[data-control="show"]') ? `switch ${el.textContent}` : `${el.tagName.toLowerCase()} ${el.textContent?.trim().slice(0, 30)}`
+          const box = el.closest('.model-picker')?.getBoundingClientRect()
+          const r = el.getBoundingClientRect()
+          return { what, ring, pressed: el.getAttribute('aria-pressed'), inView: !box || (r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5), overflows: !!el.closest('.model-picker') && /** @type {Element} */ (el.closest('.model-picker')).scrollHeight > /** @type {Element} */ (el.closest('.model-picker')).clientHeight }
+        })
+      /** @type {Awaited<ReturnType<typeof here>>[]} */
+      const after = []
+      for (let i = 0; i < 4; i++) {
+        await pb.keyboard.press('Tab')
+        await pb.waitForTimeout(250)
+        after.push(await here())
       }
-      const wantPb = ['search', 'switch All', ...models.map((/** @type {string} */ m) => `tile ${m}`), 'chart']
-      verdict('keyboard on the per-batch body, after "How this is calculated": the search, the switch, every tile in order, then the chart, each with a ring', JSON.stringify(after.map((x) => x.what)) === JSON.stringify(wantPb) && after.every((x) => x.ring), after)
+      const wantPb = ['search', 'switch All', `row ${models[0]}`, 'chart']
+      verdict('keyboard on the per-batch body, after "How this is calculated": the search, the switch, the list (one stop though it scrolls), then the chart, each with a ring', JSON.stringify(after.map((x) => x.what)) === JSON.stringify(wantPb) && after.every((x) => x.ring) && after[2]?.overflows === true, after)
+      await pb.keyboard.press('Shift+Tab')
+      const length = (await at(pb)).length
+      /** @type {unknown[]} */
+      const moves = []
+      let movesOk = true
+      for (const [key, i] of /** @type {[string, number][]} */ ([['ArrowDown', 1], ['ArrowDown', 2], ['ArrowUp', 1], ['End', models.length - 1], ['ArrowDown', models.length - 1], ['Home', 0], ['ArrowUp', 0]])) {
+        await pb.keyboard.press(key)
+        await settle(pb)
+        const h = await here()
+        const now = await at(pb)
+        const ok = h.what === `row ${models[i]}` && h.pressed === 'true' && h.inView && h.ring && now.length === length && valueIn(now.hash, 'pick') === models[i] && (await pb.locator('[data-batch-bars] h3').textContent()) === models[i]
+        movesOk &&= ok
+        moves.push({ key, ...h, ok })
+      }
+      verdict('keyboard in the list Down, Up, Home and End pick the row they go to: focus, the chart and the address follow with no Back step, the row in view, and the ends hold', movesOk, moves)
       await pb.close()
     }
 
@@ -614,7 +712,8 @@ await run(async () => {
         ready: NEW_READY,
         hash: '#summary',
         scrollHash: '#summary?show=all',
-        field: 'SLO (tok/s per user)',
+        atEnd: true,
+        field: 'SLO',
         lines: async (page) => (await blob(page)).words?.method ?? [],
         verdict,
         errors,
@@ -653,20 +752,19 @@ await run(async () => {
           // Task 9: a box that clips (overflow hidden) keeps the page's width while its content runs past the window;
           // so each region's content is measured too: every element's right edge inside the window, apart from the
           // ranked table, which scrolls in its own named box (task 7).
-          const regions = ['.method-note', '.control-groups-card[data-group="power"]', '[data-summary-caption]', '[role="group"][aria-label="Models"]', '[data-batch-bars]', '[data-summary-empty]', '[data-model-search]']
+          const regions = ['.method-note', '[data-setup]', '[role="toolbar"]', '[data-summary-caption]', '[data-model-picker]', '[data-batch-bars]', '[data-summary-empty]', '[data-model-search]']
           const past = regions.flatMap((sel) => [...document.querySelectorAll(sel)].flatMap((r) => [r, ...r.querySelectorAll('*')]))
             .filter((e) => !e.closest('table.ranked-bars') && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > window.innerWidth + 0.5)
             .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} ${Math.round(e.getBoundingClientRect().right)}`)
           return {
             note: document.querySelector('.method-note [aria-expanded]')?.getAttribute('aria-expanded') ?? null,
-            power: !!document.querySelector('.control-groups-card[data-group="power"] .server-power-unit'),
+            power: !!document.querySelector('[data-control="power"]')?.checkVisibility(),
             body: document.querySelector('[data-batch-bars]') ? 'per-batch' : document.querySelector('table.ranked-bars') ? 'ranked' : 'none',
             past: [...new Set(past)].slice(0, 4),
           }
         })
         seen.push({ name: /** @type {string} */ (name), width: await page.evaluate(() => document.documentElement.scrollWidth), ...states })
-        // The ranked bars: every multiple seen without sideways scroll (its cell inside the table's box, at scroll 0);
-        // the title's bound, figure and unit on one line (portal-orch, task 7).
+        // The ranked bars: every multiple seen without sideways scroll (its cell inside the table's box, at scroll 0).
         ranked.push({
           name,
           ...(await page.evaluate(() => {
@@ -674,22 +772,7 @@ await run(async () => {
             const right = box?.getBoundingClientRect().right ?? 0
             const cells = [...document.querySelectorAll('.ranked-bars-multiple')]
             const cut = cells.filter((c) => c.getBoundingClientRect().right > right + 0.5).length
-            const h2 = document.querySelector('.side-page-main h2')
-            const node = [...(h2?.childNodes ?? [])].find((n) => n.nodeType === 3 && /≥/.test(n.textContent ?? ''))
-            let together = true
-            if (node) {
-              const text = node.textContent ?? ''
-              const range = document.createRange()
-              const at = (/** @type {number} */ i) => {
-                range.setStart(node, i)
-                range.setEnd(node, i + 1)
-                return range.getBoundingClientRect().top
-              }
-              const from = text.indexOf('≥')
-              const to = text.indexOf('tok/s')
-              together = Math.abs(at(from) - at(to)) < 2
-            }
-            return { multiples: cells.length, cut, bound: !!node, together }
+            return { multiples: cells.length, cut }
           })),
         })
         await page.close()
@@ -706,12 +789,55 @@ await run(async () => {
       const asked = seen.filter((s) => /the method note open/.test(s.name))
       const shapeOk = asked.length === 4 && asked.every((s) => /** @type {any} */ (s).note === 'true') &&
         asked.filter((s) => /** @type {any} */ (s).body === 'per-batch').length === 3 && asked.some((s) => /** @type {any} */ (s).body === 'ranked' && /** @type {any} */ (s).power === true)
-      verdict('narrow at 375 px nothing is wider than the window, and nothing in the note, Server power, the caption, the search row, the tiles or the chart runs past it (default, a changed figure, method note open, Embedding, both empty states, ranked bars, both bodies with the method note open and Server power, one batch, loading)', seen.every((s) => s.width <= 375 && !(/** @type {any} */ (s).past ?? []).length) && shapeOk, seen)
+      verdict('narrow at 375 px nothing is wider than the window, and nothing in the note, the lines of the settings, the bar, the footer, the search row, the select of the list or the chart runs past it (default, a changed figure, method note open, Embedding, both empty states, ranked bars, both bodies with the method note open and Server power, one batch, loading)', seen.every((s) => s.width <= 375 && !(/** @type {any} */ (s).past ?? []).length) && shapeOk, seen)
       verdict(
-        'narrow at 375 px every multiple is seen without sideways scroll, and "≥ 20 tok/s" stays on one line',
-        ranked.every((r) => /** @type {any} */ (r).cut === 0 && /** @type {any} */ (r).together) && ranked.some((r) => /** @type {any} */ (r).multiples > 20) && ranked.some((r) => /** @type {any} */ (r).bound),
+        'narrow at 375 px every multiple is seen without sideways scroll',
+        ranked.every((r) => /** @type {any} */ (r).cut === 0) && ranked.some((r) => /** @type {any} */ (r).multiples > 20),
         ranked,
       )
+    }
+
+    if (parts.includes('narrow')) {
+      // The settings on a phone: a line per group that says what is chosen, "Change" opening a sheet with the same selects;
+      // and the list as one select over the chart.
+      const page = await open('#summary?metric=tps', 375, 800)
+      const read = () => page.evaluate(() => ({
+        lines: [...document.querySelectorAll('.setup-band-said')].map((e) => e.textContent), selects: [...document.querySelectorAll('[data-setup] [role="combobox"]')].filter((e) => e.checkVisibility()).length,
+        list: document.querySelectorAll('[data-model-picker="list"]').length, pick: document.querySelector('[data-model-picker="select"] [data-control="pick"] .labelled-select-value')?.firstElementChild?.textContent,
+        heading: document.querySelector('[data-batch-bars] h3')?.textContent, overflow: document.documentElement.scrollWidth,
+      }))
+      const before = await read()
+      /** @type {Record<string, unknown>} */
+      const sheets = {}
+      for (const [name, wants] of [['Change scenario', ['Task', 'Shape']], ['Change compare', ['furiosa-llm', 'GPU', 'vLLM', 'Devices']]]) {
+        await page.getByRole('button', { name: /** @type {string} */ (name), exact: true }).click()
+        const sheet = page.getByRole('dialog')
+        await sheet.waitFor({ state: 'visible', timeout: 5000 })
+        await page.waitForTimeout(400)
+        const labels = await sheet.locator('label').allTextContents()
+        const inside = await sheet.evaluate((e) => [...e.querySelectorAll('[role="combobox"]')].every((c) => { const b = c.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight }))
+        sheets[/** @type {string} */ (name)] = { labels, ok: JSON.stringify(labels) === JSON.stringify(wants) && inside }
+        if (name === 'Change compare') {
+          await sheet.getByRole('combobox', { name: 'GPU', exact: true }).click()
+          await page.getByRole('option', { name: 'H100 80GB HBM3', exact: true }).click()
+          await waitPair(page, 'gpu=hw:H100-80GB-HBM3').catch(() => {})
+          await settle(page)
+        }
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(400)
+      }
+      const after = await read()
+      await page.locator('[data-control="pick"]').click()
+      const second = page.getByRole('option').nth(1)
+      const name = (await second.textContent()) ?? ''
+      await second.click()
+      await settle(page)
+      const picked = await read()
+      const pick = valueIn((await at(page)).hash, 'pick')
+      await page.close()
+      const ok = before.selects === 0 && before.list === 0 && before.overflow <= 375 && JSON.stringify(before.lines) === JSON.stringify(['Text, 1024/1024', 'RNGD, furiosa-llm 2026.4.0 vs RTX PRO 6000, newest version per model; devices same as RNGD']) &&
+        Object.values(sheets).every((x) => /** @type {any} */ (x).ok) && /vs H100 80GB HBM3, newest/.test(after.lines[1] ?? '') && picked.pick === name && /^.+ \([\d.]+×\)$/.test(name) && picked.heading === name.replace(/ \(.*$/, '') && pick === picked.heading
+      verdict('narrow at 375 px each group of settings is a line that says what is chosen, with "Change" opening a sheet of its selects, which work; the list is one select over the chart, and a pick there is written', ok, { before, sheets, after: after.lines, picked, name, pick })
     }
 
     // ---- units --------------------------------------------------------------------------------------------------
@@ -722,7 +848,7 @@ await run(async () => {
         const page = await open(hash)
         // The panel's text as drawn, the method note open, each block on its own line (innerText).
         await openNote(page)
-        const text = await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('.side-page-main .ui-card'))?.innerText ?? '')
+        const text = await page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('[data-region="main"] .ui-card'))?.innerText ?? '')
         seen.push({ hash, gaps: unitGaps(text), joined: (text.match(/ /g) ?? []).length })
         await page.close()
       }
@@ -740,7 +866,7 @@ await run(async () => {
         const rows = [...t.querySelectorAll('tbody tr')]
         return {
           label: t.getAttribute('aria-label'),
-          title: document.querySelector('.side-page-main h2')?.textContent?.replace(/[\u00A0\u202F]/g, ' '),
+          title: document.querySelector('[data-region="main"] h2')?.textContent?.replace(/[\u00A0\u202F]/g, ' '),
           heads: [...t.querySelectorAll('thead th[scope="col"]')].length,
           rows: rows.length,
           rowHeaders: rows.filter((r) => r.querySelector(':scope > th[scope="row"]')).length,
@@ -794,6 +920,8 @@ await run(async () => {
         held: /\/data\/runs\/.*--text--.*\.json$/,
         pick: 's3-picks',
         hides: '?gpu=hw%3AMI300X&metric=tps',
+        why: /no featured model has a result for both RNGD and MI300X\./,
+        none: '?slo=200',
         views: [
           ['the tiles and the chart', (page) => choose(page, 'Metric', 'Output TPS')],
           ['the ranked list again', (page) => choose(page, 'Metric', 'TPS per kW at SLO')],
@@ -805,10 +933,11 @@ await run(async () => {
 
     // ---- names (feedback round 1 task 9, F19) ---------------------------------------------------------------------
     if (parts.includes('names')) {
-      // The model names are the main information: 16 px medium in the kit's sans on every ranked row (the shared
-      // row-title class: the subhead's 16/24, at the medium weight) and every tile (the kit Item's title at the md
-      // size: 16, its own line height 1.4). A row's notes stay 12 px mono, regular. At 1440 no name is cut and the
-      // table doesn't scroll sideways; a long name wraps (listed, not failed).
+      // The model names are the main information: 16 px medium in the kit's sans on every ranked row (the shared row-title
+      // class: the subhead's 16/24, at the medium weight). A row's notes stay 12 px mono, regular. At 1440 no name is cut
+      // and the table doesn't scroll sideways; a long name wraps (listed, not failed). In the list beside the chart they
+      // are the kit Item's sm title (layout plan, task 4), on one line; a name cut there is whole in a tooltip, and the
+      // chart's heading has it whole.
       /** @param {Page} page */
       const read = (page) =>
         page.evaluate(() => {
@@ -825,31 +954,33 @@ await run(async () => {
             const s = getComputedStyle(e)
             return { size: s.fontSize, weight: s.fontWeight, lineHeight: s.lineHeight, family: first(s.fontFamily) }
           }
-          const cut = (/** @type {Element} */ e) => e.scrollWidth > e.clientWidth + 0.5 || getComputedStyle(e).textOverflow === 'ellipsis'
+          const cut = (/** @type {Element} */ e) => e.scrollWidth > e.clientWidth + 0.5
           const rows = [...document.querySelectorAll('.ranked-bars tbody th[scope="row"]')].map((th) => {
             const name = [...th.childNodes].find((n) => n.nodeType === 3)
             return { name: name?.textContent ?? '', ...type(th), lines: name ? lines(name) : 0, cut: cut(th), notes: [...th.querySelectorAll('.ranked-bars-note')].map(type) }
           })
-          const tiles = [...document.querySelectorAll('.model-tiles [data-slot="item-title"]')].map((t) => ({ name: t.textContent ?? '', ...type(t), lines: lines(t), cut: cut(t), notes: [] }))
+          const tiles = [...document.querySelectorAll('.model-picker [data-slot="item-title"]')].map((t) => ({ name: t.textContent ?? '', ...type(t), lines: lines(t), cut: cut(t), notes: [] }))
           const box = document.querySelector('.ranked-bars')?.closest('[data-slot="table-container"]')
           return { sans, mono, rows, tiles, sideways: box ? box.scrollWidth > box.clientWidth + 0.5 : null }
         })
-      for (const [w, h] of [[1440, 1000], [375, 800]]) {
-        for (const [what, hash] of [['ranked rows', '#summary?show=all'], ['tiles', '#summary?metric=tps&show=all']]) {
+      for (const [w, h, what, hash] of /** @type {[number, number, string, string][]} */ ([[1440, 1000, 'ranked rows', '#summary?show=all'], [1440, 1000, 'the list', '#summary?metric=tps&show=all'], [375, 800, 'ranked rows', '#summary?show=all']])) {
+        {
           const page = await open(hash, w, h)
           const r = await read(page)
-          const names = what === 'tiles' ? r.tiles : r.rows
-          const lh = what === 'tiles' ? '22.4px' : '24px'
-          const isName = (/** @type {{ size: string, weight: string, lineHeight: string, family: string }} */ n) => n.size === '16px' && n.weight === '500' && n.lineHeight === lh && n.family === r.sans
+          const list = what === 'the list'
+          const names = list ? r.tiles : r.rows
+          const [size, lh] = list ? ['13px', '18.2px'] : ['16px', '24px']
+          const isName = (/** @type {{ size: string, weight: string, lineHeight: string, family: string }} */ n) => n.size === size && n.weight === '500' && n.lineHeight === lh && n.family === r.sans
           const notes = r.rows.flatMap((x) => x.notes)
           const ok =
             names.length > 0 &&
             names.every(isName) &&
             notes.every((n) => n.size === '12px' && n.weight === '400' && n.family === r.mono) &&
-            (what === 'tiles' || notes.length > 0) &&
+            (list || notes.length > 0) &&
+            (!list || names.every((n) => n.lines === 1)) &&
             (w < 600 || (names.every((n) => !n.cut) && r.sideways !== true))
           const odd = names.filter((n) => !isName(n) || (w >= 600 && n.cut))
-          verdict(`names ${what} at ${w}: every name 16 px medium in ${r.sans}${what === 'tiles' ? '' : ', its notes 12 px mono'}${w < 600 ? '' : ', none cut, no sideways scroll'} (F19)`, ok, {
+          verdict(`names ${what} at ${w}: every name ${size} medium in ${r.sans}${list ? ', on one line' : ', its notes 12 px mono'}${w < 600 ? '' : ', none cut, no sideways scroll'} (F19)`, ok, {
             names: names.length,
             first: { ...names[0], notes: undefined },
             notes: notes.length,
@@ -860,14 +991,46 @@ await run(async () => {
           await page.close()
         }
       }
+      // A name cut in the list is whole in a tooltip, on hover and on focus, and only then (layout plan, task 4). The names
+      // are the six set's longest, put in a run's index entry on the way in.
+      {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+        page.on('pageerror', (e) => errors.push(e.message))
+        const long = 'a-long-model-name-that-does-not-fit-its-row-in-the-list'
+        const swap = async (/** @type {import('playwright-core').Route} */ route) => {
+          const res = await route.fetch()
+          await route.fulfill({ response: res, body: (await res.text()).replaceAll('"gpt-oss-120b"', `"${long}"`) })
+        }
+        await page.route('**/data/index.json*', swap)
+        await page.route('**/data/runs/*.json', swap)
+        await page.goto(`${app.base}#summary?metric=tps&show=all`)
+        await settle(page)
+        const tips = () => page.locator('[role="tooltip"]:visible').allTextContents()
+        const row = page.locator(`[data-shown-row="${long}"]`)
+        const other = page.locator('[data-shown-row="Llama-3.3-70B-Instruct"]')
+        const right = async (/** @type {import('playwright-core').Locator} */ l) => l.locator('.model-picker-figure').evaluate((e) => e.getBoundingClientRect().right)
+        await other.hover()
+        await page.waitForTimeout(900)
+        const whole = await tips()
+        await row.hover()
+        await page.waitForTimeout(900)
+        const hovered = await tips()
+        const cut = await row.locator('.model-picker-name').evaluate((e) => e.scrollWidth > e.clientWidth)
+        const edges = [await right(row), await right(other)]
+        await row.click()
+        await settle(page)
+        const heading = await page.locator('[data-batch-bars] h3').textContent()
+        await page.close()
+        verdict('names in the list a name too long for its row is cut before its multiple and whole in a tooltip and in the chart\'s heading; a name that fits has no tooltip', cut && JSON.stringify(hovered) === JSON.stringify([long]) && whole.length === 0 && edges[0] === edges[1] && heading === long, { cut, hovered, whole, edges, heading })
+      }
       // Feedback round 1 task 11c (F28, F29; the addendum's Codex calls #1, #2, #10). The notes: none starts with "·",
       // each row's notes on a line of their own under its name (the wrapper's top at or below the name's last line,
       // its start at the name's start), each note whole (one line), 12 px mono; the name holds no "·". The figures:
-      // every multiple on the rows and every tile figure is 16 px, weight 400, the kit's mono, at 20.8 px line height,
-      // in the text colour from 1× and muted below (the blob's dimmed flag, from the ratio); each tile whose whole line
-      // (the blob's) ends with a multiple draws it, seen (its box drawn, read by innerText), as its last line, with
-      // the comparison alone above it, and its text box inside every box that clips it and inside the window; a tile
-      // with no multiple draws none. At 1440 no figure is cut.
+      // every multiple on the rows and in the list is 16 px, weight 400, the kit's mono, at 20.8 px line height,
+      // in the text colour from 1× and muted below (the blob's dimmed flag, from the ratio); each row of the list whose line (the blob's) ends
+      // with a multiple draws it, seen (its box drawn, read by innerText), at the row's end, on the name's line, all of
+      // them ending at one edge, its text box inside every box that clips it and inside the window; a row with no
+      // multiple draws none, and says so to a screen reader. At 1440 no figure is cut.
       /** @param {Page} page */
       const readF = (page) =>
         page.evaluate(() => {
@@ -944,21 +1107,19 @@ await run(async () => {
           })
           const tilesBlob = /** @type {any[]} */ (blob.perBatch?.tiles ?? [])
           const dimmedOf = new Map(rowsBlob.map((r) => [r.model, r.dimmed]))
-          const tiles = [...document.querySelectorAll('.model-tiles [data-shown-row]')].map((b, i) => {
-            const fig = /** @type {HTMLElement | null} */ (b.querySelector('.model-tiles-figure'))
-            const desc = b.querySelector('[data-slot="item-description"]')
+          const tiles = [...document.querySelectorAll('.model-picker [data-shown-row]')].map((b, i) => {
+            const fig = /** @type {HTMLElement | null} */ (b.querySelector('.model-picker-figure'))
+            const name = b.querySelector('.model-picker-name')?.getBoundingClientRect()
             const box = fig?.getBoundingClientRect()
             const seen = !!fig && !!box && box.width > 0 && box.height > 0 && fig.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-            const whole = tilesBlob[i]?.line ?? ''
-            const m = /, ([\d.]+×(?: faster| slower)?)$/.exec(whole)
-            const content = fig?.parentElement
+            const m = /, ([\d.]+×(?: faster| slower)?)$/.exec(tilesBlob[i]?.line ?? '')
+            const model = tilesBlob[i]?.model ?? null
             return {
-              model: tilesBlob[i]?.model ?? null,
+              model,
               want: m ? m[1] : null,
-              wantLine: m ? whole.slice(0, -m[0].length) : whole,
-              line: (desc?.textContent ?? '').trim(),
-              figure: fig ? { seen, text: seen ? fig.innerText.trim() : '', ...type(fig), tone: tone(fig), clip: clipped(fig), last: content?.lastElementChild === fig, below: !!desc && !!box && box.top >= desc.getBoundingClientRect().bottom - 0.5 } : null,
-              dimmed: dimmedOf.get(tilesBlob[i]?.model) ?? null,
+              said: b.getAttribute('aria-label') === `${model}: ${m ? m[1] : 'no multiple'}`,
+              figure: fig ? { seen, text: seen ? fig.innerText.trim() : '', ...type(fig), tone: tone(fig), clip: clipped(fig), right: Math.round((box?.right ?? 0) * 10) / 10, level: !!name && !!box && name.right <= box.left && box.top < name.bottom && name.top < box.bottom } : null,
+              dimmed: dimmedOf.get(model) ?? null,
             }
           })
           return { mono, rows, tiles, sideways: window.innerWidth < document.documentElement.scrollWidth }
@@ -999,28 +1160,28 @@ await run(async () => {
           first: rowsSeen[0]?.figure,
           bad: figBad.slice(0, 3).map((x) => ({ model: x.model, figure: x.figure, dimmed: x.dimmed })),
         })
-        // Tiles: Output TPS (higher is better), TPOT (lower is better: "faster", "slower", dimmed from the ratio), and
-        // the per-batch Embedding body.
+        if (w < 600) continue
+        // The list: Output TPS (higher is better), TPOT (lower is better: "faster", "slower", dimmed from the ratio), and
+        // the per-batch Embedding body. A row with no multiple is on the six set: explorer-pooling.mjs `pair`.
         /** @type {any[]} */
-        const tilesSeen = []
+        const listSeen = []
         for (const hash of ['#summary?metric=tps&show=all', '#summary?metric=tpot&show=all', '#summary?task=embedding&show=all']) {
           const page = await open(hash, w, h)
           const r = await readF(page)
-          tilesSeen.push(...r.tiles.map((x) => ({ ...x, hash })))
+          listSeen.push(...r.tiles.map((x) => ({ ...x, hash })))
           await page.close()
         }
-        const tileBad = tilesSeen.filter((x) =>
-          x.want === null
-            ? x.figure !== null || x.line !== x.wantLine
-            : !x.figure || !x.figure.seen || x.figure.text !== x.want || !isFigure(x.figure, mono) || x.figure.tone !== (x.dimmed ? 'muted' : 'text') || x.figure.clip !== null || !x.figure.last || !x.figure.below || x.line !== x.wantLine,
+        const rights = new Set(listSeen.flatMap((x) => (x.figure ? [x.figure.right] : [])))
+        const listBad = listSeen.filter((x) =>
+          !x.said || (x.want === null ? x.figure !== null : !x.figure || !x.figure.seen || x.figure.text !== x.want || !isFigure(x.figure, mono) || x.figure.tone !== (x.dimmed ? 'muted' : 'text') || x.figure.clip !== null || !x.figure.level),
         )
-        verdict(`names figures tiles at ${w}: each tile's multiple seen as its last line under the comparison, its text as the blob's line ends, 16 px, weight 400, ${mono}, 20.8 px line height, coloured by the ratio (muted below 1×, "slower" included), its text inside every box that clips it and the window; none on a tile with no multiple (F29; Codex #1, #10)`, tilesSeen.length > 0 && tilesSeen.some((x) => /slower$/.test(x.want ?? '')) && tilesSeen.some((x) => x.dimmed) && tileBad.length === 0, {
-          tiles: tilesSeen.length,
-          noMultiple: tilesSeen.filter((x) => x.want === null).length,
-          slower: tilesSeen.filter((x) => /slower$/.test(x.want ?? '')).length,
-          dimmed: tilesSeen.filter((x) => x.dimmed).length,
-          first: tilesSeen[0] && { want: tilesSeen[0].want, line: tilesSeen[0].line, figure: tilesSeen[0].figure },
-          bad: tileBad.slice(0, 3),
+        verdict(`names figures the list at ${w}: each row's multiple seen at its end beside the name, as the blob's line ends, 16 px, weight 400, ${mono}, 20.8 px line height, one right edge, coloured by the ratio (muted below 1×, "slower" included), inside every box that clips it, and said with its model (F29; Codex #1, #10)`, listSeen.length > 0 && rights.size === 1 && listSeen.some((x) => /slower$/.test(x.want ?? '')) && listSeen.some((x) => x.dimmed) && listBad.length === 0, {
+          rows: listSeen.length,
+          rights: [...rights],
+          slower: listSeen.filter((x) => /slower$/.test(x.want ?? '')).length,
+          dimmed: listSeen.filter((x) => x.dimmed).length,
+          first: listSeen[0],
+          bad: listBad.slice(0, 3),
         })
       }
     }
@@ -1120,7 +1281,7 @@ await run(async () => {
           await page.goto(app.base + '#summary')
           await page.waitForSelector('[data-summary]')
           await page.waitForTimeout(800)
-          await page.getByRole('radio', { name: 'Embedding', exact: true }).click()
+          await choose(page, 'Task', 'Embedding')
           await waitHash(page, 'task=embedding')
           await settle(page)
         }
@@ -1167,16 +1328,16 @@ await run(async () => {
     // ---- per-batch ----------------------------------------------------------------------------------------------
     if (parts.includes('perbatch')) {
       const tilesOf = (/** @type {Page} */ page) => page.evaluate(() => {
-        const g = document.querySelector('[role="group"][aria-label="Models"]')
+        const g = document.querySelector('[data-model-picker] [role="group"][aria-label="Ranked models"]')
         return [...(g?.querySelectorAll('[data-shown-row]') ?? [])].map((b) => ({ tag: b.tagName, model: b.querySelector('[data-slot="item-title"]')?.textContent, pressed: b.getAttribute('aria-pressed') }))
       })
       // The tiles: buttons in a named group, one pressed, the first by default.
       const page = await open('#summary?metric=tps&show=all')
       const start = await at(page)
       const tiles = await tilesOf(page)
-      const okTiles = tiles.length > 20 && tiles.every((t) => t.tag === 'BUTTON' && (t.pressed === 'true' || t.pressed === 'false')) && tiles.filter((t) => t.pressed === 'true').map((t) => t.model).join() === tiles[0]?.model
-      verdict('perbatch the tiles are buttons in a group named "Models", the first pressed and the others not', okTiles, { n: tiles.length, first: tiles[0], pressed: tiles.filter((t) => t.pressed === 'true').length })
-      // A pick by keyboard: Tab to the third tile, Space; it replaces the address, keeps focus, and survives a reload.
+      const okTiles = tiles.length > 20 && (await page.getByRole('group', { name: 'Models', exact: true }).count()) === 0 && tiles.every((t) => t.tag === 'BUTTON' && (t.pressed === 'true' || t.pressed === 'false')) && tiles.filter((t) => t.pressed === 'true').map((t) => t.model).join() === tiles[0]?.model
+      verdict('perbatch the list is buttons in a group named "Ranked models", the first pressed and the others not', okTiles, { n: tiles.length, first: tiles[0], pressed: tiles.filter((t) => t.pressed === 'true').length })
+      // A pick on the third row, focused, by Space; it replaces the address, keeps focus, and survives a reload.
       const third = /** @type {string} */ (tiles[2]?.model)
       await page.locator('[data-shown-row]').nth(2).focus()
       await page.keyboard.press('Space')
@@ -1189,9 +1350,9 @@ await run(async () => {
       await settle(page)
       const reloaded = { pressed: (await tilesOf(page)).filter((t) => t.pressed === 'true').map((t) => t.model), heading: await page.locator('[data-batch-bars] h3').textContent(), pick: (await blob(page)).perBatch?.pick }
       const okPick = after.length === start.length && after.hash.includes('pick=') && focus.model === third && focus.pressed === 'true' && heading === third && reloaded.pressed.join() === third && reloaded.heading === third && reloaded.pick === third
-      verdict('perbatch a tile picked by keyboard replaces the address (no Back step), keeps focus pressed, redraws the chart, and survives a reload', okPick, { hash: after.hash, added: after.length - start.length, focus, heading, reloaded })
-      // Tab from the last tile reaches the chart; its arrows read the first and the last batch.
-      await page.locator('[data-shown-row]').last().focus()
+      verdict('perbatch a row picked by keyboard replaces the address (no Back step), keeps focus pressed, redraws the chart, and survives a reload', okPick, { hash: after.hash, added: after.length - start.length, focus, heading, reloaded })
+      // Tab from the row picked reaches the chart; its arrows read the first and the last batch.
+      await page.locator('[data-shown-row][aria-pressed="true"]').focus()
       await page.keyboard.press('Tab')
       const onChart = await page.evaluate(() => document.activeElement?.closest('[data-batch-bars]') !== null && document.activeElement?.tagName === 'svg')
       const live = () => page.evaluate(() => document.querySelector('[data-batch-bars] [aria-live]')?.textContent ?? '')
@@ -1201,7 +1362,7 @@ await run(async () => {
       const last = await live()
       const groups = (await blob(page)).perBatch.groups
       const okChart = onChart && first.startsWith(`${groups[0].label}: `) && last.startsWith(`${groups.at(-1).label}: `)
-      verdict('perbatch Tab from the last tile reaches the chart; Home and End read the first and the last batch', okChart, { onChart, first, last })
+      verdict('perbatch Tab from the row picked reaches the chart; Home and End read the first and the last batch', okChart, { onChart, first, last })
       await page.close()
       // A batch one side did not measure: its reading says "no value" and draws one bar.
       const gap = await open('#summary?metric=tps&show=all&pick=s5-no-shared-batch')
@@ -1209,10 +1370,10 @@ await run(async () => {
       const okGap = readings.some((r) => /no value/.test(r.said) && r.bars === 1) && readings.every((r) => r.bars === (r.said.match(/no value/g) ? 1 : 2))
       verdict('perbatch a batch one side lacks reads "no value" and draws one bar, not a zero', okGap, readings.map((r) => [r.said.slice(0, 60), r.bars]))
       await gap.close()
-      // A pick Show hides: the first tile.
+      // A pick Featured hides: the first row.
       const hidden = await open('#summary?metric=tps&pick=s5-tie-a')
       const ht = await tilesOf(hidden)
-      verdict('perbatch a pick Show hides gives the first tile', ht[0]?.pressed === 'true' && !ht.some((t) => t.model === 's5-tie-a') && /pick=s5-tie-a/.test((await at(hidden)).hash), ht.slice(0, 2))
+      verdict('perbatch a pick Featured hides gives the first row', ht[0]?.pressed === 'true' && !ht.some((t) => t.model === 's5-tie-a') && /pick=s5-tie-a/.test((await at(hidden)).hash), ht.slice(0, 2))
       await hidden.close()
       // "Lower is better." in the caption exactly for the latency metrics.
       /** @type {unknown[]} */
@@ -1264,6 +1425,128 @@ await run(async () => {
         verdict(`perbatch one batch at ${w} px: the chart names the batch and its multiple in full under its bars and both series in its legend, no per-batch line (kit 0.1.3)`, ok, { groups: g.map((/** @type {any} */ x) => x.label), line: d.perBatch?.line, labels: d.perBatch?.labels.map((x) => x.text), legend: d.perBatch?.legend })
         await p.close()
       }
+    }
+
+    // ---- still (layout plan, task 4) ------------------------------------------------------------------------------
+    // Nothing moves when a setting changes: the band's six selects, the bar's Metric, SLO and Server power, the note, the
+    // search row, the table's columns, the list, the chart, its plot and its footer keep their boxes to 0 px over every
+    // task, every metric of each and every Devices option, every GPU, version and shape, a search, and the runs arriving.
+    // Each part must first be there, or be one the page's facts leave out, whose place is then the one measured.
+    if (parts.includes('still')) {
+      const look = async (/** @type {number} */ width, /** @type {number} */ height) => {
+        const page = await browser.newPage({ viewport: { width, height } })
+        page.on('pageerror', (e) => errors.push(e.message))
+        /** @type {import('playwright-core').Route[]} */
+        const routes = []
+        let holding = true
+        await page.route('**/data/runs/*--text--*.json', (route) => (holding ? void routes.push(route) : route.continue()))
+        await page.goto(`${app.base}#summary`)
+        await page.waitForSelector('[data-summary]')
+        await page.waitForTimeout(600)
+        /** @type {Record<string, { x: number, y: number, w: number, h: number }>} */
+        const first = {}
+        /** @type {{ state: string, moved: string[], missing: string[] }[]} */
+        const bad = []
+        /** @type {Record<string, number>} */
+        const results = {}
+        const kept = new Set()
+        const drawn = new Set()
+        let states = 0
+        let rows = 0
+        let room = Infinity
+        let foot = 0
+        const hold = async (/** @type {string} */ state) => {
+          const p = await page.evaluate(places)
+          states++
+          results[p.result] = (results[p.result] ?? 0) + 1
+          for (const k of p.kept) kept.add(k)
+          if (p.oneRow) rows++
+          foot = Math.max(foot, p.foot)
+          room = Math.min(room, p.room)
+          const moved = []
+          for (const [k, b] of Object.entries(p.boxes)) {
+            drawn.add(k)
+            const was = (first[k] ??= b)
+            for (const side of /** @type {const} */ (['x', 'y', 'w', 'h'])) if (Math.abs(was[side] - b[side]) > 0.01) moved.push(`${k} ${side} ${was[side]} → ${b[side]}`)
+          }
+          if (moved.length || p.missing.length || p.scrolled || p.result === 'nothing found') bad.push({ state, moved, missing: p.missing })
+        }
+        const to = async (/** @type {string} */ query) => {
+          await page.evaluate((h) => { location.replace(h) }, `#summary?${query}`)
+          await page.waitForFunction(NEW_READY, null, { timeout: 20000 })
+          await page.waitForTimeout(60)
+          await hold(query)
+        }
+        await hold('the runs loading, a table')
+        await page.evaluate(() => { location.replace('#summary?metric=tps') })
+        await page.waitForTimeout(150)
+        await hold('the runs loading, a chart')
+        holding = false
+        for (const route of routes) await route.continue()
+        await to('metric=tpkw')
+        const c = (await blob(page)).controls
+        for (const { value: task } of c.task.options) {
+          await to(`task=${task}`)
+          const own = (await blob(page)).controls
+          for (const { value: metric } of own.metric.options) for (const { value: dev } of own.compare[2].options) await to(`task=${task}&metric=${metric}&dev=${dev}`)
+          for (const { value: scen } of own.shape.options) await to(`task=${task}&scen=${encodeURIComponent(scen)}`)
+          for (const metric of [own.metric.options[0].value, own.metric.options.at(-1).value]) for (const { value: gpu } of own.compare[1].options) await to(`task=${task}&metric=${metric}&gpu=${encodeURIComponent(gpu)}`)
+        }
+        for (const metric of ['tpkw', 'tps']) for (const q of ['-3', 'llama', 'qwen', 's4']) for (const show of ['featured', 'all']) await to(`metric=${metric}&show=${show}&q=${q}`)
+        // Every model picked, on a metric whose labels are long and on every pooling shape: the notes under the chart come
+        // and go, and the chart keeps its height.
+        for (const from of ['metric=ttft&show=all', 'task=embedding&gpu=hw%3AH100-80GB-HBM3&scen=512%2F0%231', 'task=embedding&gpu=hw%3AH100-80GB-HBM3&metric=e2el&scen=2048%2F0%231', 'task=rerank&metric=e2el']) {
+          await to(from)
+          for (const { model } of (await blob(page)).perBatch.tiles) await to(`${from}&pick=${encodeURIComponent(model)}`)
+        }
+        await page.close()
+        return { states, rows, room, foot, results, kept: [...kept], drawn: [...drawn], bad: bad.slice(0, 8), more: Math.max(0, bad.length - 8) }
+      }
+      const sizes = /** @type {[number, number][]} */ ([[1440, 900], [1280, 720]])
+      const seen = await Promise.all(sizes.map(([w, h]) => look(w, h)))
+      seen.forEach((x, i) => {
+        const at_ = `${sizes[i]?.[0]}×${sizes[i]?.[1]}`
+        const every = ['task', 'scen', 'rngd', 'hw', 'ver', 'dev', 'metric', 'slo', 'power', 'note', 'search', 'count', 'field', 'switch', 'card', 'column 1', 'column 2', 'column 3', 'list', 'chart', 'chart plot', 'footer'].every((k) => x.drawn.includes(k))
+        verdict(`still at ${at_} every setting of the band and the bar, the note, the search row, the table's columns, the list, the chart and its footer keep their boxes to 0 px over every task, metric, Devices option, shape and GPU, a search, and the runs arriving; one not used is not drawn, and its place is what is measured`, x.bad.length === 0 && every && x.states > 100 && ['table', 'chart', 'empty', 'loading'].every((k) => (x.results[k] ?? 0) > 0) && ['rngd', 'slo', 'power', 'search'].every((k) => x.kept.includes(k)), { ...x, bad: x.bad.length ? x.bad : [] })
+        verdict(`still at ${at_} the bar is one row in every state, and nothing on it or on the band runs past the page`, x.rows === x.states && x.room >= 24, { states: x.states, rows: x.rows, room: x.room })
+      })
+    }
+
+    // ---- empty (Codex on task 3, #5 and #6) -----------------------------------------------------------------------
+    if (parts.includes('empty')) {
+      // Whether the line is true is worked out from the site's own index: which models have a run on each side here.
+      const index = await (await fetch(`${app.base}data/index.json`)).json()
+      const { family } = await app.load('/src/domain/platforms.ts')
+      const page = await open('#summary')
+      const drawn = await page.evaluate(places)
+      /** @param {string} hash */
+      const read = async (hash) => {
+        const p = await open(hash)
+        const saw = await p.evaluate(() => ({
+          line: document.querySelector('[data-summary-empty]')?.textContent?.replace(/\u202f/g, ' ') ?? null,
+          search: document.querySelectorAll('[data-control="q"], [data-control="show"], [data-model-count]').length,
+          kept: document.querySelectorAll('[data-not-drawn="q show"]').length,
+          top: document.querySelector('[data-summary-empty]')?.getBoundingClientRect().y,
+        }))
+        const boxes = (await p.evaluate(places)).boxes
+        const b = await blob(p)
+        await p.close()
+        return { hash, ...saw, row: boxes['search'], facts: { shape: b.controls.shape.value, dev: b.controls.compare[2].value } }
+      }
+      const top = await page.evaluate(() => document.querySelector('.summary-under')?.getBoundingClientRect().y)
+      await page.close()
+      const eight = await read('#summary?dev=8')
+      const other = await read('#summary?gpu=hw%3AMI300X')
+      const shape = await read('#summary?task=embedding&scen=256%2F0%234')
+      const runs = /** @type {any[]} */ index.runs.filter((/** @type {any} */ r) => r.kind === 'baseline' && r.task === 'text' && r.shapes.includes(eight.facts.shape) && (family(r.hw) !== 'rngd' || r.ver === '2026.4.0'))
+      const of = (/** @type {(r: any) => boolean} */ f) => new Set(runs.filter(f).map((/** @type {any} */ r) => r.model))
+      const rngd = of((r) => family(r.hw) === 'rngd')
+      const rngd8 = of((r) => family(r.hw) === 'rngd' && r.n === 8)
+      const gpu8 = of((r) => family(r.hw) === 'rtx' && r.n === 8)
+      const both = [...rngd8].filter((m) => gpu8.has(m))
+      const saw = { eight, other, shape, top, models: { rngd: rngd.size, 'RNGD ×8': rngd8.size, 'RTX PRO 6000 ×8': gpu8.size, both: both.length } }
+      verdict('empty with nothing ranked (#summary?dev=8, a GPU with no shared model, a shape with no RNGD run) the search, the switch and the count are not drawn, and their place is kept: what is under them starts where it does with a ranking', [eight, other, shape].every((x) => x.search === 0 && x.kept === 1 && x.top === top && x.row?.y === drawn.boxes['search']?.y && x.row?.h === drawn.boxes['search']?.h), saw)
+      verdict('empty the line says what is missing and is true: at #summary?dev=8 RNGD has results here, but no model has one on both sides at ×8', eight.line === 'With these settings, no model has a result for both RNGD and RTX PRO 6000 at ×8 and 20 tok/s per user.' && rngd.size > 0 && rngd8.size > 0 && both.length === 0 && /^With these settings, no model has a result for both RNGD and MI300X at 20 tok\/s per user\.$/.test(other.line ?? '') && shape.line === 'No RNGD results for this task and shape.', saw)
     }
   } finally {
     if (errors.length) {

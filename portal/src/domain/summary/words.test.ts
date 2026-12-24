@@ -7,7 +7,7 @@ import type { RunSummary } from '../../data/types'
 import { rank } from './rank'
 import { readSummary, resolveSummary } from './state'
 import { loadedOf, madeFile, madeIndex, madeRun, type MadeSite } from './summary.testing'
-import { panelWords } from './words'
+import { chartNotes, panelWords, scenarioSentence } from './words'
 
 const model = (name: string, hw: string, n: number, extra: Partial<RunSummary> = {}) => madeRun(`${hw}-${n}-${name}-${extra.ver ?? ''}`, hw, n, { model: name, ...extra })
 const file = () => madeFile([{ conc: 1, out: 100 }, { conc: 8, out: 400 }])
@@ -25,41 +25,71 @@ describe('the title and caption (summary.js:131-138)', () => {
   it('the default: TPS per kW at SLO, with both server powers and the bound line', () => {
     const w = words(RTX)
     expect(w.title).toBe('Throughput per kW, every user at ≥ 20 tok/s')
-    expect(w.caption).toBe(`Text, 1024/1024 ISL/OSL. 8-card server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.${MATCH} ≥ = lower bound.`)
+    expect(w.caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW, RTX PRO 6000 6.5 kW.${MATCH} ≥ = lower bound.`)
   })
   it('a changed server power and SLO', () => {
     const w = words(RTX, { kw_rngd: '4', kw_rtx: '7.5', slo: '15' })
     expect(w.title).toBe('Throughput per kW, every user at ≥ 15 tok/s')
-    expect(w.caption).toBe(`Text, 1024/1024 ISL/OSL. 8-card server power: RNGD 4 kW, RTX PRO 6000 7.5 kW.${MATCH} ≥ = lower bound.`)
+    expect(w.caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 4 kW, RTX PRO 6000 7.5 kW.${MATCH} ≥ = lower bound.`)
   })
   it('Users per rack names the rack power in its title', () => {
     expect(words(RTX, { metric: 'rack', rack: '13' }).title).toBe('Users per 13 kW rack, every user at ≥ 20 tok/s')
   })
   it('Best per side and a count say so', () => {
-    expect(words(RTX, { metric: 'tps', dev: 'best' }).caption).toBe('Text, 1024/1024 ISL/OSL. Each side at its best device count by TPS per kW at the SLO, the same for every metric.')
+    expect(words(RTX, { metric: 'tps', dev: 'best' }).caption).toBe('Text, 1024 input and 1024 output tokens. Each side at its best device count by TPS per kW at 20 tok/s per user, the same for every metric.')
     const both = site([model('m', 'RNGD', 2), model('m', 'RTX-PRO-6000', 2)])
-    expect(words(both, { metric: 'tps', dev: '2' }).caption).toBe('Text, 1024/1024 ISL/OSL. ×2 on both sides.')
+    expect(words(both, { metric: 'tps', dev: '2' }).caption).toBe('Text, 1024 input and 1024 output tokens. ×2 on both sides.')
   })
   it('a metric without server power names none; one where lower is better says so at the end (D96, Codex #21)', () => {
-    expect(words(RTX, { metric: 'users' }).caption).toBe(`Text, 1024/1024 ISL/OSL.${MATCH} ≥ = lower bound.`)
-    expect(words(RTX, { metric: 'tpot' }).caption).toBe(`Text, 1024/1024 ISL/OSL.${MATCH} Lower is better.`)
-    expect(words(RTX, { metric: 'tpu' }).caption).toBe(`Text, 1024/1024 ISL/OSL.${MATCH}`)
+    expect(words(RTX, { metric: 'users' }).caption).toBe(`Text, 1024 input and 1024 output tokens.${MATCH} ≥ = lower bound.`)
+    expect(words(RTX, { metric: 'tpot' }).caption).toBe(`Text, 1024 input and 1024 output tokens.${MATCH} Lower is better.`)
+    expect(words(RTX, { metric: 'tpu' }).caption).toBe(`Text, 1024 input and 1024 output tokens.${MATCH}`)
   })
   it('MI300X: no server power of its own, so only RNGD\'s; with kw_other, its own, by its name (D98, D100 (8))', () => {
     const mi = site([model('m', 'RNGD', 8), model('m', 'MI300X', 8)])
-    expect(words(mi).caption).toBe(`Text, 1024/1024 ISL/OSL. 8-card server power: RNGD 3 kW.${MATCH} ≥ = lower bound.`)
-    expect(words(mi, { kw_other: '7' }).caption).toBe(`Text, 1024/1024 ISL/OSL. 8-card server power: RNGD 3 kW, MI300X 7 kW.${MATCH} ≥ = lower bound.`)
+    expect(words(mi).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW.${MATCH} ≥ = lower bound.`)
+    expect(words(mi, { kw_other: '7' }).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW, MI300X 7 kW.${MATCH} ≥ = lower bound.`)
   })
   it('an H100: its family\'s name, as the old page wrote it', () => {
     const h = site([model('m', 'RNGD', 8), model('m', 'H100-80GB-HBM3', 8)])
-    expect(words(h).caption).toBe(`Text, 1024/1024 ISL/OSL. 8-card server power: RNGD 3 kW, H100 10.2 kW.${MATCH} ≥ = lower bound.`)
+    expect(words(h).caption).toBe(`Text, 1024 input and 1024 output tokens. 8-card server power: RNGD 3 kW, H100 10.2 kW.${MATCH} ≥ = lower bound.`)
   })
-  it('Embedding and Rerank: the shape in words, a full stop, no "ISL/OSL"', () => {
+  it('Embedding and Rerank: the shape in words, a full stop', () => {
     const at = { task: 'rerank', shapes: ['512/0#10'] }
     const rr = site([model('m', 'RNGD', 2, at), model('m', 'RTX-PRO-6000', 2, at)])
     const w = words(rr, { task: 'rerank' })
     expect(w.title).toBe('Documents scored per second')
-    expect(w.caption).toBe(`Rerank, ISL 512, 10 documents / query.${MATCH}`)
+    expect(w.caption).toBe(`Rerank, 512 input tokens, 10 documents per query.${MATCH}`)
+  })
+})
+
+describe('the scenario sentence and the lines over it (layout plan, task 4)', () => {
+  it('says what the numbers are, for each task', () => {
+    expect(scenarioSentence('text', '128/2048')).toBe('Text, 128 input and 2048 output tokens.')
+    expect(scenarioSentence('image-text', '768/1024@512x512')).toBe('Image + text, 768 input and 1024 output tokens, with a 512×512 image.')
+    expect(scenarioSentence('embedding', '512/0#1')).toBe('Embedding, 512 input tokens, 1 text per request.')
+    expect(scenarioSentence('embedding', '512/0#16')).toBe('Embedding, 512 input tokens, 16 texts per request.')
+    expect(scenarioSentence('rerank', '256/0#10')).toBe('Rerank, 256 input tokens, 10 documents per query.')
+  })
+  it('Best per side on a metric read at no SLO still names the SLO, and no server power (Codex on the plan, #3)', () => {
+    const caption = words(RTX, { metric: 'tps', dev: 'best', slo: '35' }).caption
+    expect(caption).toContain('at 35 tok/s per user')
+    expect(caption).not.toContain('kW:')
+    expect(caption).not.toContain('server power')
+  })
+  const notes = (s: MadeSite, settings: Record<string, string>) => {
+    const x = resolveSummary(madeIndex(s), {}, readSummary(settings), settings)
+    const row = rank(x, loadedOf(s))?.rows[0]
+    return row && chartNotes(x, row, undefined)
+  }
+  it('a count the GPU lacks is said under "Same as RNGD" alone; the GPU by its own name', () => {
+    expect(notes(RTX, { metric: 'tps' })).toEqual({ missing: 'RTX PRO 6000 has no ×8 run for this model; ×2 is shown.', none: undefined })
+    expect(notes(RTX, { metric: 'tps', dev: 'best' })?.missing).toBeUndefined()
+    expect(notes(site([model('m', 'RNGD', 8), model('m', 'RTX-4090', 4)]), { metric: 'tps' })?.missing).toBe('RTX 4090 has no ×8 run for this model; ×4 is shown.')
+  })
+  it('a model with no multiple: why, once', () => {
+    const s = { runs: [model('m', 'RNGD', 2), model('m', 'RTX-PRO-6000', 2)], files: { 'RNGD-2-m-': madeFile([{ conc: 1, out: 100, tpot: 0 }]), 'RTX-PRO-6000-2-m-': madeFile([{ conc: 1, out: 100 }]) } }
+    expect(notes(s, { metric: 'tpot' })).toEqual({ missing: undefined, none: 'No batch has a value above zero on both sides, so there is no multiple.' })
   })
 })
 
@@ -106,18 +136,27 @@ describe('the key and the empty lines (summary.js:53, :141-144)', () => {
     expect(words(RTX).key).toEqual(['RNGD, furiosa-llm 2026.4.0', 'RTX PRO 6000, newest version per model'])
     expect(words(RTX, { gpu: 'RTX-PRO-6000|vllm|0.12.0' }).key).toEqual(['RNGD, furiosa-llm 2026.4.0', 'RTX PRO 6000, vLLM 0.12.0'])
   })
-  it('a ranked page has none; nothing ranked: "No RNGD points for this task and ISL/OSL."', () => {
+  // RNGD can have every run of the selection and still have nothing to rank against, so the line says what no model has
+  // and under what: the counts where one count is set for both sides, and the SLO where the metric reads at it (Codex on
+  // task 3, #6). "With these settings": another version or shape may have one.
+  it('a ranked page has none; nothing ranked: which two sides no model has a result for, and at what count and SLO', () => {
     expect(words(RTX).empty).toBeUndefined()
-    expect(words(site([model('m', 'RNGD', 8), model('m', 'MI300X', 8)])).empty).toBe('No RNGD points for this task and ISL/OSL.')
+    const apart = site([model('a', 'RNGD', 8), model('b', 'RTX-PRO-6000', 8), model('b', 'RNGD', 4)])
+    expect(words(apart, { dev: '8' }).empty).toBe('With these settings, no model has a result for both RNGD and RTX PRO 6000 at ×8 and 20 tok/s per user.')
+    expect(words(apart, { dev: '8', metric: 'tps' }).empty).toBe('With these settings, no model has a result for both RNGD and RTX PRO 6000 at ×8.')
+    const never = site([model('a', 'RNGD', 8), model('b', 'RTX-PRO-6000', 8)])
+    expect(words(never).empty).toBe('With these settings, no model has a result for both RNGD and RTX PRO 6000 at 20 tok/s per user.')
+    expect(words(never, { metric: 'tps' }).empty).toBe('With these settings, no model has a result for both RNGD and RTX PRO 6000.')
+    expect(words(site([model('m', 'RNGD', 8)])).empty).toBe('No GPU has results for this task and shape.')
   })
   it('featured with none of them ranked: said as that; a search that finds nothing says so in its own line', () => {
     const s = { ...RTX, featured: { default: ['other'] } }
-    expect(words(s).empty).toBe('No featured model was measured on both sides for this selection.')
+    expect(words(s).empty).toBe('With these settings, no featured model has a result for both RNGD and RTX PRO 6000 at 20 tok/s per user.')
     expect(words(s, { show: 'all' }).empty).toBeUndefined()
     expect(words(s, { q: 'zzz' }).empty).toBeUndefined()
     expect(words(RTX, { q: 'zzz' }).empty).toBeUndefined()
   })
-  it('no RNGD platform at the shape: "No RNGD results for this task."', () => {
-    expect(words(site([model('m', 'RTX-PRO-6000', 2)])).empty).toBe('No RNGD results for this task.')
+  it('no RNGD platform at the shape: "No RNGD results for this task and shape.", since another shape may have some', () => {
+    expect(words(site([model('m', 'RTX-PRO-6000', 2)])).empty).toBe('No RNGD results for this task and shape.')
   })
 })

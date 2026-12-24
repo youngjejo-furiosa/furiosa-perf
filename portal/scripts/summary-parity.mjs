@@ -264,7 +264,7 @@ export const COMPARISONS = [
     // the per-batch chart as drawn and as the keyboard reads it (compareBatchBars).
     name: 'the page: controls, words, states, the ranked bars, the tiles and the per-batch chart (tasks 6 to 8)',
     async compare({ link, ctx }) {
-      const { oldRankFacts, comparePanelWords, seriesName, REASONS } = await ctx.load('/src/domain/summary/rank-facts.testing.ts')
+      const { oldRankFacts, comparePanelWords, emptyLine, seriesName, REASONS } = await ctx.load('/src/domain/summary/rank-facts.testing.ts')
       const { renamedOld } = await ctx.load('/src/domain/summary/pick-facts.testing.ts')
       const { labelsInFull } = await ctx.load('/src/domain/batch-chart.ts')
       const { formatNumber } = await ctx.load('/src/domain/format.ts')
@@ -284,6 +284,7 @@ export const COMPARISONS = [
         fmt: formatNumber,
         labelsInFull,
         reasons: REASONS,
+        emptyLine,
       })
     },
   },
@@ -394,7 +395,8 @@ export function comparePage(old, oldAt, drawn, h) {
   // What was compared: held to `oldAt`.
   const o = h.oldRankFacts(oldAt)
   const empty = drawn.mainEmpty ?? drawn.panel?.empty ?? null
-  fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.", in the panel)', oldAt.empty ?? null, empty)
+  const line_ = h.emptyLine(o, empty)
+  fact('the empty line ("No RNGD results for this task." or "No RNGD points for this task and ISL/OSL.", in the panel)', oldAt.empty ?? null, empty, line_ === undefined ? undefined : { to: line_, reason: h.reasons.empty })
   // With no RNGD platform at the shape the old page drew no panel, so no words; the new panel keeps its bar and title
   // (Metric stays where a reader can reach it), and only its line is compared.
   const words = drawn.panel && drawn.blob.state !== 'no-results' ? { title: drawn.panel.title, caption: drawn.panel.caption ?? '', method: drawn.panel.method } : null
@@ -502,6 +504,7 @@ export function compareRankedBars(oldAt, o, drawn, h) {
  *   hardware: string[], oldRankFacts: (f: any) => any,
  *   comparePanelWords: (o: any, n: any, h: string[], key: boolean) => Tallied,
  *   rn: (t: string) => string, name: (runId: string) => string, fmt: (v: number) => string,
+ *   emptyLine: (old: any, got: string | null) => string | undefined,
  *   labelsInFull: (drawn: { x: string, text: string }[], labels: string[]) => boolean, reasons: Record<string, string>,
  * }} PageHelpers
  */
@@ -607,6 +610,7 @@ export function acceptedList(REASONS) {
     { id: 'one batch', reason: REASON_ONE, decided: 'task 8 (kit candidate K54); task 9 adds the links', shown: 'link' },
     { id: 'F17 Models and Show', reason: PAGE_REASONS.models, decided: 'F17; question 5 (Show not drawn under Featured), taken by portal-orch; feedback round 1 task 8', shown: 'link' },
     { id: 'F17 no step under Featured', reason: REASONS.step, decided: 'F17; plan review Codex #14 (the empty line keeps "Show all models"); feedback round 1 task 8', shown: 'link' },
+    { id: 'the empty line', reason: REASONS.empty, decided: 'Codex on layout task 3, #6; portal-orch, 24 Dec; layout task 4', shown: 'link' },
     { id: 'F18 the Featured line', reason: PAGE_REASONS.featured, decided: 'F18; question 4 (only the count line ships), taken by portal-orch; feedback round 1 task 8', shown: 'link' },
     { id: 'F28 no dot', reason: REASON_NO_DOT, decided: 'F28 (the round plan\'s addendum, 16 Dec; its Codex review, #2); feedback round 1 task 11c', shown: 'link' },
   ]

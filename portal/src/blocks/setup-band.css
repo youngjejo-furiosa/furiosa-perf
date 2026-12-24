@@ -1,0 +1,51 @@
+/* The band of settings under a page's title (setup-band.tsx): tokens only, and no rule aims at a kit class. */
+.setup-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3) var(--ui-space-4);
+}
+.setup-band-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  min-inline-size: 0;
+}
+.setup-band-title {
+  margin: 0;
+  font: var(--ui-text-caption);
+  font-weight: var(--ui-font-weight-medium);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ui-color-foreground-muted);
+}
+.setup-band-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+/* Below 60rem: a group's line, "Change" at its end. */
+@media (width < 60rem) {
+  .setup-band {
+    flex-direction: column;
+    gap: var(--ui-space-4);
+  }
+  .setup-band-group {
+    gap: var(--ui-space-1);
+  }
+}
+.setup-band-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+}
+.setup-band-said {
+  min-inline-size: 0;
+  margin: 0;
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground);
+}
+.setup-band-change {
+  flex: none;
+}

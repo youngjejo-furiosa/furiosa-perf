@@ -1,0 +1,70 @@
+/* The list beside a chart (model-picker.tsx): tokens only, and no rule aims at a kit class. */
+/* Its own scroll box. The room round the rows is for their focus ring, which the box would cut; the rows keep the list's
+ * two edges. */
+.model-picker {
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin: calc(-1 * var(--ui-space-1));
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scroll-padding: var(--ui-space-1);
+  padding: var(--ui-space-1);
+}
+.model-picker-rows {
+  display: flex;
+  flex-direction: column;
+}
+.model-picker-place {
+  display: flex;
+  min-inline-size: 0;
+}
+.model-picker-row {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+/* The name, then the count, then the multiple at the row's end; only the name gives way. */
+.model-picker-words {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--ui-space-2);
+  min-inline-size: 0;
+}
+/* The multiple's line (row-figure.css) held open, there or not, and nothing in it: a row without a multiple is as tall as
+ * the rest, its name on the same line of the row. */
+.model-picker-words::before {
+  content: '\200B';
+  inline-size: 0;
+  margin-inline-end: calc(-1 * var(--ui-space-2));
+  font: var(--ui-text-meta);
+  font-size: var(--ui-font-size-md);
+}
+.model-picker-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-picker-count,
+.model-picker-figure {
+  flex: none;
+  white-space: nowrap;
+}
+.model-picker-count {
+  font: var(--ui-text-meta);
+  color: var(--ui-color-foreground-muted);
+}
+.model-picker-figure {
+  color: var(--ui-color-foreground);
+}
+.model-picker-figure-dimmed {
+  color: var(--ui-color-foreground-muted);
+}
+/* On a narrow page the select takes the card's width. */
+.model-picker-select > * {
+  inline-size: 100%;
+}

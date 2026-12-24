@@ -1290,10 +1290,12 @@ await run(async () => {
         { ...(await pressShown(`#explorer?model=${G}&counts=hand&rn=16`, 'RTX PRO 6000', swapped('rn=8'))), line: 'No run at ×16; ×8 is shown' },
         { ...(await pressShown(`#explorer?model=${G}&counts=hand&gn=4`, 'RNGD', swapped('gn=2'))), line: 'No run at ×4; ×2 is shown' },
       ]
-      // RTX PRO 6000 has no run, so the press takes its count out of the address: RNGD's swap is still said.
+      // RTX PRO 6000 has no run: the press leaves its count in the address (Codex on task 3, #1), and RNGD's swap is still said.
       const alone = { ...(await pressShown('#explorer?model=no-client-command&counts=hand&rn=8&gn=2', 'RNGD', swapped('rn=4'), 1)), line: 'No run at ×8; ×4 is shown' }
+      const lone = await pressShown('#explorer?model=no-client-command&counts=hand&rn=4&gn=1', 'RNGD', undefined, 1)
       verdict('picks with one count in the address, the count shown on the other row, pressed, writes both and moves nothing: the line on the closest count, or on the count swapped, is there before and after, on either side',
-        half.every((x) => x.still && x.was.column.includes(x.line) && /rn=\d/.test(x.now.hash) && /gn=\d/.test(x.now.hash) && x.now.hash !== x.was.hash) && alone.still && alone.was.column.includes(alone.line) && /rn=4/.test(alone.now.hash) && /gn=2/.test(alone.was.hash) && !/gn=/.test(alone.now.hash), [...half, alone].map((x) => ({ line: x.line, there: x.was.column.includes(x.line), ...saw([x])[0] })))
+        half.every((x) => x.still && x.was.column.includes(x.line) && /rn=\d/.test(x.now.hash) && /gn=\d/.test(x.now.hash) && x.now.hash !== x.was.hash) && alone.still && alone.was.column.includes(alone.line) && /rn=4/.test(alone.now.hash) && /gn=2/.test(alone.now.hash), [...half, alone].map((x) => ({ line: x.line, there: x.was.column.includes(x.line), ...saw([x])[0] })))
+      verdict('picks the count shown, pressed beside a side that has no run: that side\'s count in the address stays (Codex on task 3, #1)', lone.still && /rn=4/.test(lone.now.hash) && /gn=1/.test(lone.now.hash), saw([lone]))
     } catch (e) {
       verdict('picks', false, `threw: ${e instanceof Error ? e.message.split('\n')[0] : e}`)
     }

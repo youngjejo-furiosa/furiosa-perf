@@ -1141,16 +1141,15 @@ export function drawerFocusTarget(runId: string, root: ParentNode = document): H
 //
 // The selected batch (`b`) and the open drawer (`drawer`) are in the address too (slice 3), but neither changes what
 // is compared, so the key that decides "another address" leaves them out: selecting a row keeps the note. A count the
-// address leaves out is read as the one drawn, so pressing the count shown, which writes it, keeps the note too. The
-// count of a side with no run draws nothing and the press takes it out of the address, so it is left out as well.
+// address leaves out is read as the one drawn, so pressing the count shown, which writes it, keeps the note too. A
+// press leaves the count of a side with no run as the address has it (countPatch).
 const NOT_FOR_SWAP_NOTE: ReadonlySet<string> = new Set(['b', 'drawer'])
 export function swapNoteKey(settings: RawSettings, compare?: CompareModel): string {
   const [rn, gn] = compare?.shortcut === 'hand' ? compare.rows.map((r) => r.picked) : []
   const drawn = { ...(rn === undefined ? {} : { rn: String(rn) }), ...(gn === undefined ? {} : { gn: String(gn) }) }
-  const noRun = new Set(compare?.shortcut === 'hand' ? ['rn', 'gn'].filter((k) => !(k in drawn)) : [])
   return JSON.stringify(
     Object.entries({ ...drawn, ...settings })
-      .filter(([k]) => !NOT_FOR_SWAP_NOTE.has(k) && !noRun.has(k))
+      .filter(([k]) => !NOT_FOR_SWAP_NOTE.has(k))
       .sort(([a], [b]) => a.localeCompare(b)),
   )
 }

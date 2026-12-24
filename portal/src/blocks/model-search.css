@@ -26,6 +26,17 @@
   line-height: 1.5rem;
   color: var(--ui-color-foreground-muted);
 }
+/* What the list is ordered by, a line of its own close under the count. */
+.model-search-order {
+  margin: calc(-1 * var(--ui-space-2)) 0 0;
+  min-block-size: 1.5rem;
+  font: var(--ui-text-caption);
+  line-height: 1.5rem;
+  color: var(--ui-color-foreground-muted);
+}
+.model-search-row-room {
+  block-size: var(--ui-control-size-md);
+}
 /* "14 more in All": the kit's link button as words of the line. */
 .model-search-more {
   display: inline;

@@ -9,7 +9,7 @@ import { rank } from './rank'
 import { pairRoom, pairSentence } from './sending'
 import { readSummary, resolveSummary } from './state'
 import { madeRun } from './summary.testing'
-import { panelWords } from './words'
+import { chartNotes, panelWords } from './words'
 
 type Sent = 'rate' | 'none' | null
 interface P { conc: number; isl?: number; sent: Sent; tps?: number; e2el?: number; ok?: boolean }
@@ -49,6 +49,11 @@ describe('RNGD at a set rate, the GPU as fast as it answered', () => {
       expect(x.said).toBe("H100 80GB HBM3 ×1 isn't drawn for m: RNGD ×4 was sent requests at a set rate, H100 80GB HBM3 ×1 as fast as it answered.")
     }
   })
+  it('the line on the count the GPU lacks says that count is shown only where its bars are', () => {
+    const missing = (metric: string) => { const x = body({ m }, metric); return chartNotes(x.s, x.row, x.said).missing }
+    expect(missing('etps')).toBe('H100 80GB HBM3 has no ×4 run for this model.')
+    expect(missing('e2el')).toBe('H100 80GB HBM3 has no ×4 run for this model; ×1 is shown.')
+  })
   it('latency draws both, with no multiple, and says why', () => {
     const x = body({ m }, 'e2el')
     expect(x.bars.series.map((k) => k.id)).toEqual(['rngd', 'gpu'])
@@ -64,8 +69,8 @@ describe('RNGD at a set rate, the GPU as fast as it answered', () => {
   it('a saved pick of such a pair is shown while it is listed, else the first match; it is found, not counted; the caption keeps its room (layout plan, task 3)', () => {
     const models = { mixed: { rngd: all('rate', 9000), gpu: all('none', 1) }, slow: { rngd: all('rate', 10), gpu: all('rate', 100) } }
     const saved = (q?: string) => body(models, 'etps', 'embedding', 'mixed', q)
-    expect([saved().tiles.pick, saved().ranking.list.count]).toEqual(['mixed', '1 model and 1 with no multiple'])
-    expect([saved('mix').tiles.pick, saved('mix').ranking.list.count]).toEqual(['mixed', '1 model matches, with no multiple'])
+    expect([saved().tiles.pick, saved().ranking.list.count]).toEqual(['mixed', '1 model, 1 unranked'])
+    expect([saved('mix').tiles.pick, saved('mix').ranking.list.count]).toEqual(['mixed', '1 model matches, unranked'])
     expect(saved('mix').said).toBe(saved().said)
     expect([saved('slow').tiles.pick, saved('slow').said, saved('slow').ranking.list.count]).toEqual(['slow', undefined, '1 of 1 model matches'])
     for (const q of ['mix', 'slow']) expect(saved(q).room, q).toBe(saved().room)
@@ -195,6 +200,6 @@ describe('the sentence’s room', () => {
   })
   it('the caption’s own room is its longest at any shape, "Lower is better." included', () => {
     const { s, ranking } = body({ mixed })
-    expect(panelWords(s, ranking).captionRoom).toBe(`${panelWords(s, ranking).caption.replace('ISL 512', 'ISL 2048')} Lower is better.`)
+    expect(panelWords(s, ranking).captionRoom).toBe(`${panelWords(s, ranking).caption.replace('512 input', '2048 input')} Lower is better.`)
   })
 })

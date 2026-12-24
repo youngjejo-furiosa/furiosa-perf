@@ -1037,8 +1037,9 @@ export async function openNote(page, how = 'press') {
  * - 375: the panel is inside the window and no wider than the window less 32 px; a note made to scroll in a short
  *   window scrolls by keyboard from the panel, and Esc then puts focus on the trigger;
  * - never in the address.
- * @param {{ prefix?: string, fieldRole?: 'radio' | 'combobox', browser: import('playwright-core').Browser, base: string, ready: () => boolean, hash: string, scrollHash: string, shortHash?: string, tabsOnward?: number, field: string, lines: (page: import('playwright-core').Page) => Promise<string[]>, verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[] }} o
+ * @param {{ prefix?: string, atEnd?: boolean, fieldRole?: 'radio' | 'combobox', browser: import('playwright-core').Browser, base: string, ready: () => boolean, hash: string, scrollHash: string, shortHash?: string, tabsOnward?: number, field: string, lines: (page: import('playwright-core').Page) => Promise<string[]>, verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[] }} o
  *   prefix (Releases task 10): put after "note " in every verdict's name, e.g. "note arrows: …"; none keeps the names;
+ *   atEnd (layout plan, task 4): the note is at the far end of a bar, so its panel shares that end;
  *   fieldRole (Releases task 10): the field's role where the page has no number field (it is focused, not clicked);
  *   hash: the page to check; scrollHash: one whose main area scrolls at 1440x1000; field: the name of a number field
  *   (spinbutton) on the page; lines: the method lines the page's facts hold; shortHash (feedback round 1 task 6): one
@@ -1070,11 +1071,12 @@ export async function noteChecks(o) {
     if (!b) throw new Error(`${selector}: no box`)
     return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b }
   }
-  // A place to send the pointer away to: the right end of the trigger's row, inside the panel's head, nothing there.
+  // A place to send the pointer away to: the right end of the trigger's row, inside the panel's head, nothing there; for a
+  // note at that end (`atEnd`), just before it.
   /** @param {import('playwright-core').Page} page */
   const away = async (page) => {
     const t = await centre(page)
-    return { x: (page.viewportSize()?.width ?? 1440) - 48, y: t.y }
+    return { x: o.atEnd ? t.box.x - 80 : (page.viewportSize()?.width ?? 1440) - 48, y: t.y }
   }
   const close = (/** @type {import('playwright-core').Page} */ page) => page.context().close()
 
@@ -1112,8 +1114,18 @@ export async function noteChecks(o) {
     verdict('note closed at first; a 150 ms rest of the pointer opens it, not sooner, and focus does not move', first.expanded === 'false' && !first.shown && at60 === 'false' && at139 === 'false' && at399 === 'true' && rested.expanded === 'true' && rested.shown && rested.focus === 'body', { first: first.expanded, at60, at139, at399, rested: rested.expanded, focus: rested.focus, clock: 'paused, moved on by hand' })
     // Placed under the icon and the words, its edge on the icon's, which is the card's content edge (the trigger's box
     // reaches 8 px further out, room for its ring).
+    if (o.atEnd) {
+      // At the far end of a bar: the panel ends where the words do, which is the bar's end.
+      const end = await page.evaluate(() => {
+        const words = document.createRange()
+        words.selectNodeContents(/** @type {Element} */ (document.querySelector('[data-method-note]')))
+        return { words: words.getBoundingClientRect().right, bar: document.querySelector('[data-method-note]')?.closest('[role="toolbar"]')?.getBoundingClientRect().right ?? -1 }
+      })
+      verdict('note the open panel sits under the trigger, its end on the words\' and the bar\'s', !!rested.panel && Math.abs(rested.panel.right - end.words) < 0.6 && Math.abs(end.words - end.bar) < 0.6 && rested.panel.top > t.box.y, { panel: rested.panel?.right, ...end })
+    } else {
     const edge = await page.evaluate(() => ({ icon: document.querySelector('[data-method-note] svg')?.getBoundingClientRect().left ?? -1, title: document.querySelector('[data-method-note]')?.closest('[data-slot="card-header"]')?.querySelector('h2')?.getBoundingClientRect().left ?? -1 }))
     verdict('note the open panel sits under the trigger, its edge on the icon\'s and the title\'s (the card\'s content edge)', !!rested.panel && Math.abs(rested.panel.left - edge.icon) < 0.6 && Math.abs(edge.icon - edge.title) < 0.6 && rested.panel.top > t.box.y, { panel: rested.panel?.left, icon: edge.icon, title: edge.title })
+    }
 
     // Into the panel, in steps across the gap, and resting there.
     const p = await centre(page, '[data-method-lines]')
@@ -1172,7 +1184,7 @@ export async function noteChecks(o) {
     await page.waitForTimeout(300)
     const opened = await note(page)
     const a = await away(page)
-    await page.mouse.move(a.x, Math.min(a.y + 120, 500))
+    await page.mouse.move(o.atEnd ? 60 : a.x, Math.min(a.y + 120, 500))
     await page.mouse.wheel(0, 200)
     await page.waitForTimeout(400)
     const MAIN = '[data-region="main"] [data-slot="scroll-area-viewport"], [data-region="main"][data-slot="scroll-area-viewport"]'

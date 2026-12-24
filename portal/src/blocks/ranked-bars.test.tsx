@@ -176,9 +176,9 @@ describe('RankedBars, the notes and the figure (F28, F29)', () => {
     const { readFileSync } = await import('node:fs')
     const css = readFileSync(new URL('./ranked-bars.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const rule = (sel: string) => new RegExp(`(?:^|\\})\\s*${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
-    // An inline block the cell's full width: a line of its own, while the Model column is sized as before (task 11c).
-    expect(rule('.ranked-bars-notes')).toMatch(/display:\s*inline-block/)
-    expect(rule('.ranked-bars-notes')).toMatch(/inline-size:\s*100%/)
+    expect(rule('.ranked-bars-notes')).toMatch(/display:\s*block/)
+    // The columns are fixed, so no row's words size them (layout plan, task 4).
+    expect(rule('.ranked-bars')).toMatch(/table-layout:\s*fixed/)
     expect(rule('.ranked-bars-notes')).toMatch(/font:\s*var\(--ui-text-meta\)/)
     expect(rule('.ranked-bars-notes')).toMatch(/color:\s*var\(--ui-color-foreground-subtle\)/)
     expect(rule('.ranked-bars-note')).toMatch(/white-space:\s*nowrap/)

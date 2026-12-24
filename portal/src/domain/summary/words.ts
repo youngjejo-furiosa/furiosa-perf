@@ -1,9 +1,10 @@
 // RNGD vs GPU's panel words (slice 5, plan task 5; D96 to D98, D101): the title, the caption, the lines of "How this is
 // calculated", the two-colour key and the empty lines, the old texts word for word (summary.js:130-144,
 // common.js:419-438) with the shared hardware names (D87) and the listed changes (D100 (3), (7), (8)). Pure.
-import { shapePhrase } from '../../data/shapes'
+import { parseShape } from '../../data/shapes'
 import { family, hardwareLabel, platformLabel } from '../platforms'
-import { TASKS } from '../scenario'
+import { taskName } from '../scenario'
+import { PER_USER } from '../slo'
 import { FAMILY_NAME, type PowerFamily } from '../server-power'
 import type { Ranking, RankedRow, RowNote } from './rank'
 import type { SummaryScenario } from './state'
@@ -17,14 +18,22 @@ export interface PanelWords {
   method: readonly string[]
   /** The two-colour key: RNGD's platform, then the GPU compared. */
   key: readonly [string, string]
-  /** "No RNGD results for this task.", "No RNGD points for this task and ISL/OSL." or, with no featured model among those
-   *  ranked, NONE_FEATURED; none where the search finds nothing, which the line under it says. */
+  /** Why nothing is listed: no RNGD results, or no (featured) model with a result on both sides (`lacking`); none where
+   *  the search finds nothing, which the line under it says. */
   empty: string | undefined
 }
 
-const NO_RESULTS = 'No RNGD results for this task.'
-const NOTHING_RANKED = 'No RNGD points for this task and ISL/OSL.'
-const NONE_FEATURED = 'No featured model was measured on both sides for this selection.'
+// Another shape of the task may have some, so the shape is named (the old page said "for this task").
+const NO_RESULTS = 'No RNGD results for this task and shape.'
+
+// What no model has (Codex's review of layout task 3, #6): a result on both sides. RNGD can have every run of the
+// selection, and the cause can be the count, the versions or the SLO, so the line names the two sides, the count where
+// one is set for both, and the SLO where the metric reads at it. The old page blamed RNGD's points in every case.
+function lacking(s: SummaryScenario, who: 'model' | 'featured model'): string {
+  if (s.gpuHardware === undefined) return 'No GPU has results for this task and shape.'
+  const at = [...(typeof s.dev.applied === 'number' ? [`×${s.dev.applied}`] : []), ...(s.metric.uses.slo ? [`${s.slo} ${PER_USER}`] : [])]
+  return `With these settings, no ${who} has a result for both RNGD and ${hardwareLabel(s.gpuHardware)}${at.length ? ` at ${at.join(' and ')}` : ''}.`
+}
 
 // The old hover hints of a row's notes (summary.js:123-124), said once in the method note so nothing depends on hover.
 const HINTS: Readonly<Record<RowNote['kind'], string>> = {
@@ -44,11 +53,21 @@ function servers(s: SummaryScenario): string {
   return ` 8-card server power: RNGD ${s.power('RNGD')} kW${kw === undefined ? '' : `, ${name} ${kw} kW`}.`
 }
 
-// How the counts were chosen (summary.js:133-134).
+// The scenario in a sentence, with no label beside it to say what the numbers are: "Text, 1024 input and 1024 output
+// tokens.", "Image + text, 768 input and 1024 output tokens, with a 512×512 image.", "Embedding, 512 input tokens, 16 texts
+// per request.", "Rerank, 256 input tokens, 10 documents per query." (layout plan, task 4).
+export function scenarioSentence(task: string, shape: string): string {
+  const x = parseShape(shape)
+  const input = `${taskName(task)}, ${x.isl} input`
+  if (x.batch) return `${input} tokens, ${task === 'rerank' ? `${x.batch} documents per query` : `${x.batch} ${x.batch === 1 ? 'text' : 'texts'} per request`}.`
+  return `${input} and ${x.osl} output tokens${x.img ? `, with a ${x.img.replace(/^(\d+)x(\d+)$/, '$1×$2')} image` : ''}.`
+}
+
+// How the counts were chosen (summary.js:133-134), with the SLO that chose them where one did.
 function devices(s: SummaryScenario): string {
   const dev = s.dev.applied
   if (dev === 'match') return " Both sides at RNGD's device count (the GPU at its nearest measured count where it lacks it, marked)."
-  if (dev === 'best') return ' Each side at its best device count by TPS per kW at the SLO, the same for every metric.'
+  if (dev === 'best') return ` Each side at its best device count by TPS per kW at ${s.slo} ${PER_USER}, the same for every metric.`
   return ` ×${dev} on both sides.`
 }
 
@@ -60,14 +79,26 @@ function hintLines(rows: readonly RankedRow[]): string[] {
   })
 }
 
+// The lines over the scenario sentence under a picked model's chart: the count the GPU lacks under "Same as RNGD", and why
+// the model has no multiple, where it has none and `sent`, the sentence on two runs sent differently, doesn't say so. The
+// ranked rows say the first beside the name (rank.ts rowNotes), and draw a dash for the second.
+export function chartNotes(s: SummaryScenario, row: RankedRow, sent: string | undefined): { missing: string | undefined; none: string | undefined } {
+  // Throughput leaves the GPU's bars out where the two were sent differently (batches.ts).
+  const alone = s.metric.higher && row.mix?.gpuDrawn === false
+  const lacks = s.dev.applied === 'match' && row.gpu.n !== row.rngd.n ? `${hardwareLabel(row.gpu.run.hw)} has no ×${row.rngd.n} run for this model` : undefined
+  const missing = lacks && `${lacks}${alone ? '' : `; ×${row.gpu.n} is shown`}.`
+  const told = sent !== undefined && (alone || / no multiple\b/.test(sent))
+  if (row.ratio !== null || told) return { missing, none: undefined }
+  return { missing, none: `No batch has a value above zero on both sides${row.mix ? ' that were sent the same way' : ''}, so there is no multiple.` }
+}
+
 // The panel's words for the scenario and its ranking (undefined while run files load).
 export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): PanelWords {
   const m = s.metric
   const { title, how } = m.words(s.slo, s.rackKw)
   const pooling = s.task === 'embedding' || s.task === 'rerank'
-  const taskLabel = TASKS.find((t) => t.id === s.task)?.label ?? ''
   const captionAt = (shape: string, higher: boolean) =>
-    `${taskLabel}, ${shapePhrase(shape, s.task ?? '')}.${servers(s)}${devices(s)}` +
+    `${scenarioSentence(s.task ?? '', shape)}${servers(s)}${devices(s)}` +
     (m.uses.slo ? ' ≥ = lower bound.' : '') +
     // D96: "lower is better" in the caption, where the old page had it in the per-batch chart's legend (Codex #21).
     (higher ? '' : ' Lower is better.')
@@ -96,6 +127,6 @@ export function panelWords(s: SummaryScenario, ranking: Ranking | undefined): Pa
     ...(captionRoom === undefined ? {} : { captionRoom }),
     method: [how + rankedAt + bound, ...hints],
     key: [s.rngd === undefined ? '' : platformLabel(s.rngd), gpu],
-    empty: s.noResults ? NO_RESULTS : ranking?.list.empty === 'none-ranked' ? NOTHING_RANKED : ranking?.list.empty === 'no-featured' ? NONE_FEATURED : undefined,
+    empty: s.noResults ? NO_RESULTS : ranking?.list.empty === 'none-ranked' ? lacking(s, 'model') : ranking?.list.empty === 'no-featured' ? lacking(s, 'featured model') : undefined,
   }
 }

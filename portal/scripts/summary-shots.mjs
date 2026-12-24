@@ -42,7 +42,7 @@ const failOne = async (/** @type {Page} */ page) => {
 
 /** @type {State[]} */
 const STATES = [
-  { name: 'default', hash: '#summary', shows: 'The default: TPS per kW at SLO 20, featured models (the search, Featured or All and the count over them), RTX PRO 6000 newest per model, Same as RNGD; the nearest-count notes ("· GPU ×8 not measured"), "≥" on four multiples' },
+  { name: 'default', hash: '#summary', shows: 'The default: TPS per kW at SLO 20, featured models (the search, Featured or All and the count over them), RTX PRO 6000 newest per model, Same as RNGD; the nearest-count notes ("GPU ×8 not measured"), "≥" on four multiples' },
   { name: 'show-all', hash: '#summary?show=all', shows: 'Every model (All): 32 rows, a dash where a row has no multiple' },
   { name: 'bounds-older-version', hash: '#summary?gpu=hw%3AH100-80GB-HBM3&show=all', shows: 'H100 newest per model, every model: "≥" (RNGD a bound), "≤" (the GPU a bound), both bounds unmarked, the older-version notes ("· vLLM 0.11.0"), a multiple below 1' },
   { name: 'no-multiple', hash: '#summary?slo=200&show=all', shows: 'SLO 200: no row has a multiple; dashes, bars at zero, values still shown' },
@@ -50,22 +50,22 @@ const STATES = [
   { name: 'cap-88', hash: '#summary?show=all', shows: 'Two rows whose RNGD bar is capped at 88 %' },
   { name: 'search', hash: '#summary?q=-3', shows: 'A search under Featured: some of the featured match, "2 more in All"', old: false },
   { name: 'search-none', hash: '#summary?q=no%20such%20model', shows: 'A search nothing matches', old: false },
-  { name: 'tps-picked', hash: '#summary?metric=tps&pick=Qwen3.6-27B-FP8', shows: 'Output TPS: the tiles with Qwen3.6-27B-FP8 picked (selected), its per-batch chart, labels "b64 · 2.47×"' },
+  { name: 'tps-picked', hash: '#summary?metric=tps&pick=Qwen3.6-27B-FP8', shows: 'Output TPS: the list with Qwen3.6-27B-FP8 picked, its per-batch chart, labels "b64 (2.47×)"' },
   { name: 'tpot', hash: '#summary?metric=tpot', shows: 'TPOT p50, lower is better: labels "… faster/slower", "Lower is better." in the caption' },
-  { name: 'tpot-nearest-count', hash: '#summary?metric=tpot&show=all&pick=explorer-closest', shows: 'TPOT, every model, a tile with a nearest count picked ("(×8 not measured)" in its line and heading)' },
-  { name: 'embedding', hash: '#summary?task=embedding', shows: 'Embedding: Total TPS, two tiles, the chart; the search without the switch' },
+  { name: 'tpot-nearest-count', hash: '#summary?metric=tpot&show=all&pick=explorer-closest', shows: 'TPOT, every model, a model with a nearest count picked, the count on its row and why under the chart' },
+  { name: 'embedding', hash: '#summary?task=embedding', shows: 'Embedding: Total TPS, the list, the chart; the search without the switch' },
   { name: 'rerank', hash: '#summary?task=rerank', shows: 'Rerank: Pairs / s' },
   { name: 'one-batch', hash: '#summary?task=embedding&scen=128%2F0%231&pick=s5-one-batch', shows: 'A chart of one batch: the kit names the two bars by series, no legend; the per-batch line names b1 and its multiple (K54)' },
-  { name: 'fold-open-changed', hash: '#summary?kw_rtx=8', shows: 'Server power open by itself: the RTX PRO 6000 figure changed to 8 kW; the caption names it' },
+  { name: 'fold-open-changed', hash: '#summary?kw_rtx=8', shows: 'The RTX PRO 6000 server power changed to 8 kW: on the bar\'s "Server power" and in the sentence under the table' },
   { name: 'method-note-ranked', hash: '#summary', shows: '"How this is calculated" open on the ranked body: the how-line, the bound line, the hint sentence', act: note, window: true },
   { name: 'method-note-per-batch', hash: '#summary?metric=tps', shows: '"How this is calculated" open on the per-batch body: the corrected ranking sentence', act: note, window: true },
-  { name: 'fold-and-note-open', hash: '#summary?kw_rtx=8&show=all', shows: 'The fold open (a changed figure) and the method note open, every model: the most the page holds at once', act: note, window: true },
-  { name: 'empty-no-rngd', hash: '#summary?task=embedding&scen=256%2F0%234', shows: 'No RNGD result at the shape: "No RNGD results for this task."; the RNGD select disabled, reading "None"' },
-  { name: 'empty-nothing-ranked', hash: '#summary?gpu=hw:MI300X', shows: 'MI300X: nothing ranked, "No RNGD points for this task and ISL/OSL."' },
+  { name: 'fold-and-note-open', hash: '#summary?kw_rtx=8&show=all', shows: 'A changed server power and the method note open, every model: the most the page holds at once', act: note, window: true },
+  { name: 'empty-no-rngd', hash: '#summary?task=embedding&scen=256%2F0%234', shows: 'No RNGD result at the shape: "No RNGD results for this task and shape."; the RNGD select not drawn, its place kept' },
+  { name: 'empty-nothing-ranked', hash: '#summary?gpu=hw:MI300X', shows: 'MI300X: nothing ranked, "With these settings, no model has a result for both RNGD and MI300X at 20 tok/s per user."' },
   { name: 'empty-nothing-ranked-more', hash: '#summary?gpu=hw%3AMI300X&metric=tps', shows: 'Featured, none ranked: "0 of 1 model, 1 more in All", and why under it' },
-  { name: 'loading', hash: '#summary', shows: 'Run files loading (Text files held): the column usable, the kit spinner in the panel', route: holdText, ready: 'blob', old: false },
+  { name: 'loading', hash: '#summary', shows: 'Run files loading (Text files held): the band usable, the kit spinner in the card', route: holdText, ready: 'blob', old: false },
   { name: 'failed', hash: '#summary', shows: 'A run file failed (500): the shared failure alert in the panel', route: failOne, ready: 'blob', old: false },
-  { name: 'focus-tile', hash: '#summary?metric=tps', shows: 'Keyboard focus on a tile (its ring), reached with Tab', window: true, old: false, act: async (page) => {
+  { name: 'focus-tile', hash: '#summary?metric=tps', shows: 'Keyboard focus on a row of the list (its ring), reached with Tab', window: true, old: false, act: async (page) => {
     await page.locator('[data-shown-row]').nth(1).focus()
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Tab')
@@ -194,7 +194,7 @@ function indexText(made, refs, cropJobs, old) {
     '## Not pictured',
     '',
     '- Hover: "How this is calculated" opens when the pointer rests on it, as on a press (feedback round 1, F13); it is pictured pressed. Nothing else needs hover (D97).',
-    '- Motion: the fold\'s and the method note\'s opening, the kit\'s colour fades; not pictured.',
+    '- Motion: the server power panel\'s and the method note\'s opening, the kit\'s colour fades; not pictured.',
     '- Focus: only the two states named focus-*; every stop\'s ring is checked by computed style in `summary-checks.mjs keyboard`.',
     '',
   ]

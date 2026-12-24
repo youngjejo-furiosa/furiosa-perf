@@ -26,7 +26,6 @@ import {
   pointsOfShape,
   POWER_METRICS,
   serverKwOf,
-  shapeSaid,
   SLO_METRICS,
   SOURCE_METRICS,
   type SourceMetric,
@@ -46,7 +45,15 @@ const FAMILY = familyOf
 const FAMILY_SERVER_NAME: Readonly<Record<string, string>> = { rngd: 'RNGD', rtx: 'RTX PRO 6000', h100: 'H100', h200: 'H200' }
 const DEVICES: Readonly<Record<string, string>> = {
   match: " Both sides at RNGD's device count (the GPU at its nearest measured count where it lacks it, marked).",
-  best: ' Each side at its best device count by TPS per kW at the SLO, the same for every metric.',
+  best: ' Each side at its best device count by TPS per kW at SLO tok/s per user, the same for every metric.',
+}
+const devicesSaid = (dev: string | number, slo: number) => (typeof dev === 'number' ? ` ×${dev} on both sides.` : (DEVICES[dev] as string).replace('SLO', String(slo)))
+// The scenario in a sentence (layout plan, task 4), from the shape's own text.
+function scenarioSaid(shape: string, task: string): string {
+  const [, isl, osl, img, batch] = /^(\d+)\/(\d+)(?:@(\w+))?(?:#(\d+))?$/.exec(shape) as RegExpExecArray
+  if (task === 'rerank') return `${isl} input tokens, ${batch} documents per query.`
+  if (task === 'embedding') return `${isl} input tokens, ${batch === '1' ? '1 text' : `${batch} texts`} per request.`
+  return `${isl} input and ${osl} output tokens${img ? `, with a ${img.replace('x', '×')} image` : ''}.`
 }
 const HINT_NEAREST = "the GPU was not measured at RNGD's device count"
 const HINT_OLDER = 'not measured on the newest version'
@@ -152,14 +159,14 @@ function listedFor(c: Case, ranked: readonly { model: string; ranks: boolean }[]
   const more = watched && beyond > 0 && (q !== '' || shown.length === 0) ? beyond : null
   let line: string
   if (ranked.length === 0) return { models: [], line: '', more: null }
-  if (shown.length === 0) line = q === '' ? `0 of ${all} ${plural(all, 'model')}` : more ? 'No featured model matches' : 'No model matches'
+  if (shown.length === 0) line = q === '' ? (all ? `0 of ${all} ${plural(all, 'model')}` : `0 of ${ranked.length} ${plural(ranked.length, 'model')}, none ranked`) : more ? 'No featured model matches' : 'No model matches'
   else {
     const verb = (k: number) => (q === '' ? '' : k === 1 ? ' matches' : ' match')
-    if (n === 0) line = `${without} ${q !== '' && watched ? 'featured ' : ''}${plural(without, 'model')}${verb(without)}, ${without === 1 ? 'with no multiple' : 'none with a multiple'}`
+    if (n === 0) line = `${without} ${q !== '' && watched ? 'featured' : plural(without, 'model')}${verb(without)}, ${without === 1 ? 'unranked' : 'none ranked'}`
     else {
       if (q === '') line = watched ? `${n} of ${all} ${plural(all, 'model')}` : `${all} ${plural(all, 'model')}`
       else line = watched ? `${n} of ${pool} featured` : `${n} of ${all} ${plural(all, 'model')}`
-      line += verb(n) + (without ? ` and ${without} with no multiple` : '')
+      line += without ? `, ${without} unranked` : verb(n)
     }
   }
   return { models: shown.map((x) => x.model), line, more }
@@ -258,6 +265,19 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
     expect(found).toEqual([])
   })
 
+  it('the empty line: only where nothing is listed for a reason other than the search, and true of the selection', () => {
+    const found = family((c, same) => {
+      const { ranked, list } = c.ranking
+      const gpu = c.s.gpuHardware
+      const at = [...(typeof c.s.dev.applied === 'number' ? [`×${c.s.dev.applied}`] : []), ...(SLO_METRICS.has(c.s.metric.id) ? [`${c.slo} tok/s per user`] : [])].join(' and ')
+      const lacks = (who: string) => (gpu === undefined ? 'No GPU has results for this task and shape.' : `With these settings, no ${who} has a result for both RNGD and ${hardwareName(gpu)}${at ? ` at ${at}` : ''}.`)
+      const noFeatured = ranked.length > 0 && list.empty === 'no-featured'
+      const want = c.s.noResults ? 'No RNGD results for this task and shape.' : ranked.length === 0 ? lacks('model') : noFeatured ? lacks('featured model') : undefined
+      same('the empty line', panelWords(c.s, c.ranking).empty, want)
+    })
+    expect(found).toEqual([])
+  })
+
   it('device counts: a row\'s note and comparison line name the RNGD count the GPU lacks under "Same as RNGD", and the caption the rule applied', () => {
     const found = family((c, same) => {
       const dev = c.s.dev.applied
@@ -270,7 +290,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       }
       if (c.s.shape === undefined) return
       const caption = panelWords(c.s, c.ranking).caption
-      const want = typeof dev === 'number' ? ` ×${dev} on both sides.` : (DEVICES[dev] as string)
+      const want = devicesSaid(dev, c.slo)
       same('the caption names the counts', caption.includes(want), true)
     })
     expect(found).toEqual([])
@@ -294,7 +314,7 @@ describe('RNGD vs GPU against the source data: every reference address', () => {
       const servers = POWER_METRICS.has(id) ? ` 8-card server power: RNGD ${c.serverKw('RNGD')} kW${gpuKw === undefined ? '' : `, ${gpuServer} ${gpuKw} kW`}.` : ''
       const dev = s.dev.applied
       const want =
-        `${TASK_NAME[s.task]}, ${shapeSaid(s.shape, s.task)}.${servers}${typeof dev === 'number' ? ` ×${dev} on both sides.` : DEVICES[dev]}` +
+        `${TASK_NAME[s.task]}, ${scenarioSaid(s.shape, s.task)}${servers}${devicesSaid(dev, c.slo)}` +
         (SLO_METRICS.has(id) ? ' ≥ = lower bound.' : '') +
         (c.m.higher ? '' : ' Lower is better.')
       same('the caption', panelWords(s, c.ranking).caption, want)
@@ -397,4 +417,5 @@ const FACTS: Record<string, number> = {
   captions: 121,
   notes: 121,
   'axis ticks': 1341,
+  'the empty line': 121,
 }

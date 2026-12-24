@@ -1,10 +1,16 @@
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle, Heading } from '@furiosa-ai/ui-kit/components'
 import type { ReactNode } from 'react'
 import { useKeptHeight } from './use-kept-height'
+import '../blocks/hidden-text.css'
 import './panel.css'
 
 export interface PanelProps {
   title: string
+  // The title is not drawn: the bar over the content already says what the panel shows. It stays the panel's heading for
+  // assistive technology. `note` then goes on the bar (ViewBar's `end`), not here.
+  titleHidden?: boolean
+  // The card grows to the height its page leaves it (BandPage), and its content with it.
+  fill?: boolean
   // A muted line under the title; several lines, each its own CardDescription.
   description?: ReactNode | readonly ReactNode[]
   // A control at the right of the head, such as a button.
@@ -30,24 +36,30 @@ export interface PanelProps {
 // One titled block of a page: a card whose title is a level-2 heading at 16 px (the kit's subhead), in both looks
 // (layout B2, L4). CardTitle is a <div>, so the heading goes inside it. A chart inside draws on the card's fill: the
 // kit's Card hands it on as --ui-chart-surface, so its markers' rings match with no rule here (L3).
-export function Panel({ title, description, action, note, bar, raised = false, busy = false, children, ...data }: PanelProps): React.JSX.Element {
+export function Panel({ title, description, action, note, bar, titleHidden = false, fill = false, raised = false, busy = false, children, ...data }: PanelProps): React.JSX.Element {
   const kept = useKeptHeight<HTMLDivElement>(busy)
   return (
-    <Card ref={kept} variant={raised ? 'default' : 'plain'}>
+    <Card ref={kept} className={fill ? 'panel-fill' : undefined} variant={raised ? 'default' : 'plain'}>
       {bar !== undefined && <div className="panel-bar">{bar}</div>}
-      <CardHeader>
-        <CardTitle>
-          <Heading level={2} size="subhead">
-            {title}
-          </Heading>
-        </CardTitle>
-        {Array.isArray(description)
-          ? description.map((line, i) => <CardDescription key={i}>{line}</CardDescription>)
-          : description !== undefined && <CardDescription>{description}</CardDescription>}
-        {note}
-        {action !== undefined && <CardAction>{action}</CardAction>}
-      </CardHeader>
-      <CardContent {...data}>{children}</CardContent>
+      {titleHidden ? (
+        <Heading className="hidden-text" level={2} size="subhead">
+          {title}
+        </Heading>
+      ) : (
+        <CardHeader>
+          <CardTitle>
+            <Heading level={2} size="subhead">
+              {title}
+            </Heading>
+          </CardTitle>
+          {Array.isArray(description)
+            ? description.map((line, i) => <CardDescription key={i}>{line}</CardDescription>)
+            : description !== undefined && <CardDescription>{description}</CardDescription>}
+          {note}
+          {action !== undefined && <CardAction>{action}</CardAction>}
+        </CardHeader>
+      )}
+      <CardContent className={fill ? 'panel-fill-content' : undefined} {...data}>{children}</CardContent>
     </Card>
   )
 }

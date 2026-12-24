@@ -18,3 +18,13 @@
 .panel-caption > p {
   margin: 0;
 }
+
+/* A card that grows to the height its page leaves it, its content taking what the bar over it leaves (Panel's `fill`). */
+.panel-fill {
+  flex: 1 0 auto;
+}
+.panel-fill-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}

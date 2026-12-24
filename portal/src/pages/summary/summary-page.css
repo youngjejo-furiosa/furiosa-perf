@@ -1,9 +1,56 @@
 /* RNGD vs GPU's page (summary-page.tsx): tokens only, and no rule aims at a kit class. */
 
-/* The panel's one line of body until tasks 7 and 8 (how many models are ranked), and the nothing-ranked line: body
- * text on the card, no margin of its own (the card spaces its parts). */
+/* A line in place of the result: body text on the card, no margin of its own. */
 .summary-line {
   margin: 0;
   font: var(--ui-text-body);
   color: var(--ui-color-foreground);
+}
+
+/* On a wide page the search row is as wide as the list beside a chart, on either view, so nothing in it moves as a metric
+ * changes the result from rows to a chart. */
+@media (width >= 60rem) {
+  .summary-result > :first-child {
+    inline-size: 18rem;
+  }
+
+  /* The list and the chart: the search row over the list, the chart beside both. They take what the window has left, no
+   * less than a readable chart and its footer. The box under the search is set aside, so its parts are the grid's. */
+  .summary-result[data-view='chart'] {
+    display: grid;
+    flex: 1 0 0;
+    grid-template: auto minmax(0, 1fr) / 18rem minmax(0, 1fr);
+    column-gap: var(--ui-space-6);
+    min-block-size: 27rem;
+  }
+  .summary-result[data-view='chart'] > .summary-under {
+    display: contents;
+  }
+  .summary-chart {
+    display: flex;
+    flex-direction: column;
+    grid-area: 1 / 2 / -1 / 3;
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+  /* A line in place of the result: under the search row, across the card. */
+  .summary-result[data-view='chart'] .summary-say {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
+
+/* The scenario's sentence, set off from the table's last row; under a chart the footer's own space does it
+ * (batch-bars.css). */
+[data-slot='table-container'] + .summary-foot > * {
+  margin-block-start: var(--ui-space-8);
+}
+.summary-chart .summary-foot > * {
+  margin-block-start: 0;
+}
+
+/* On a narrow page the select that stands for the list, then the chart at its own height, then the footer. */
+@media (width < 60rem) {
+  .summary-chart {
+    margin-block-start: var(--ui-space-4);
+  }
 }

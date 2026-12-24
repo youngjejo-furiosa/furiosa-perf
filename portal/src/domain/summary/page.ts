@@ -2,10 +2,14 @@
 // power card, and the facts blob the page writes for parity and the checks (D105). Pure: SummaryPage reads the store
 // and the data hooks, works out the scenario (state.ts) and the ranking (rank.ts), and draws from these.
 //
-// The controls are the old page's (summary.js:43-51) with the shared names and labels (D87): Compare (RNGD, Compare
-// with, Devices) and Scenario (Task, Shape, SLO, Rack power, server power) in the column; Metric on the result panel's
-// bar (chart controls placement, option A; layout B2); the model search and the Featured or All switch above the result
-// (layout plan, task 3).
+// The controls are the old page's (summary.js:43-51) with the shared names and labels (D87). Drawn (layout plan, task 4):
+// the band under the title holds Scenario and Compare, the GPU split into its hardware and version (setup.ts); the card's
+// bar holds Metric, the SLO and server power; the model search and the Featured or All switch are over the result.
+//
+// A setting that does nothing isn't drawn. The SLO is used by the metrics read at it, and by "Best per side", which
+// picks each side's count by TPS per kW at the SLO whatever the metric. Server power is drawn only where the metric
+// divides by it: under "Best per side" it scales every count of a side alike, so it can't change which one is best
+// (Codex on the plan, #3). Rack power sits in server power's panel, for the metric per rack.
 import { batchLine } from '../batch-chart'
 import type { NumberControl, SelectControl as SharedSelectControl } from '../controls'
 import { formatNumber } from '../format'
@@ -14,16 +18,18 @@ import { shapeChoices, shapeControlLabel } from '../run-method'
 import { showChoices } from '../show'
 import { taskName } from '../scenario'
 import { SLO_LABEL } from '../slo'
-import { powerCard, type PowerCard } from '../server-power'
-import type { PickTile } from '../tiles'
+import { family, hardwareLabel } from '../platforms'
+import { powerCard, powerControl, powerFigures, type PowerCard, type PowerControl } from '../server-power'
 import type { Patch, RawSettings } from '../../settings/types'
 import type { LoadedRun } from '../../data/types'
 import { batchBars, modelTiles, type BatchBars, type BatchGroup, type ModelTile } from './batches'
 import type { Ranking, RankedRow } from './rank'
+import { pairSentence } from './sending'
+import { gpuPatch, setupGroups, type SetupGroup, type SetupKey } from './setup'
 import type { SummaryScenario } from './state'
-import type { PanelWords } from './words'
+import { chartNotes, type PanelWords } from './words'
 
-export type SelectKey = 'rngd' | 'gpu' | 'dev' | 'task' | 'scen' | 'metric' | 'show'
+export type SelectKey = SetupKey | 'gpu' | 'metric' | 'show'
 
 // The shared select control (domain/controls.ts, slice 7 D122) over this page's keys. The value shown is '' where there
 // is nothing to choose (no RNGD platform at the shape).
@@ -31,7 +37,10 @@ export type SelectControl = SharedSelectControl<SelectKey>
 // SLO and Rack power: the shared number control (domain/controls.ts, slice 6 D146) over this page's two keys.
 export type NumberKey = 'slo' | 'rack'
 export interface SummaryControls {
+  /** The three keys compared, as the address holds them. */
   compare: readonly [SelectControl, SelectControl, SelectControl]
+  /** The band's selects, as drawn. */
+  setup: readonly SetupGroup[]
   task: SelectControl
   shape: SelectControl
   slo: NumberControl<NumberKey> | undefined
@@ -51,6 +60,7 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
       { key: 'gpu', label: 'Compare with', value: s.gpu ?? '', options: s.gpuChoices },
       { key: 'dev', label: 'Devices', value: s.dev.shown, options: s.devChoices },
     ],
+    setup: setupGroups(s),
     task: { key: 'task', label: 'Task', value: task, options: s.tasks.map((t) => ({ value: t, label: taskName(t) })) },
     // The shared shape picker's label, with the old select's kind of shape (summary.js:45, shapeSelect).
     shape: {
@@ -59,7 +69,7 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
       value: s.shape ?? '',
       options: shapeChoices(s.shapes, task).map((c) => ({ value: c.key, label: c.label })),
     },
-    slo: s.metric.uses.slo ? { key: 'slo', label: SLO_LABEL, value: s.slo } : undefined,
+    slo: s.metric.uses.slo || s.dev.applied === 'best' ? { key: 'slo', label: SLO_LABEL, value: s.slo } : undefined,
     rack: s.metric.uses.rack ? { key: 'rack', label: 'Rack power', unit: 'kW', value: s.rackKw } : undefined,
     // The families in use as the scenario resolved them (state.ts): none, one or two (Codex #16 on the slice 6 plan).
     power: powerCard(s.powerFamilies, settings),
@@ -68,9 +78,30 @@ export function summaryControls(s: SummaryScenario, settings: RawSettings): Summ
   }
 }
 
+// Server power on the bar: "RNGD 3 kW, GPU 6.5 kW, rack 15 kW". The GPU is named on the band beside it, so the button
+// says "GPU"; its spoken name and its panel's field give the hardware's name, by the data's own word for it and not its
+// power family's (Codex on the plan, #17: an RTX 4090 takes the RTX PRO 6000's figure). One width, with the rack and with
+// the longest figure of any GPU.
+export function barPower(s: SummaryScenario, settings: RawSettings): PowerControl | undefined {
+  const figures = powerFigures(settings)
+  const own = family(s.gpuHardware ?? '')
+  const named = (name: string) => ({ ...figures, server: figures.server.map((f) => (f.family === own ? { ...f, name } : f)) })
+  const full = powerControl(s.powerFamilies, s.metric.uses.rack, named(hardwareLabel(s.gpuHardware ?? '')))
+  if (!full) return undefined
+  const rooms = figures.server
+    .filter((f) => f.family !== 'rngd')
+    .map((f) => powerControl(['rngd', f.family], true, { ...figures, server: figures.server.map((x) => (x.family === f.family ? { ...x, name: 'GPU' } : x)) })?.widest ?? '')
+  return {
+    ...full,
+    face: powerControl(s.powerFamilies, s.metric.uses.rack, named('GPU'))?.face ?? '',
+    widest: rooms.sort((a, b) => b.length - a.length)[0] ?? full.widest,
+  }
+}
+
 // A select or the Task chips (D83): the key and the value every time, the default included, so a link says what was
 // chosen (common.js:464-467). A value that is not among the control's options writes nothing.
 export function selectPatch(s: SummaryScenario, key: SelectKey, value: string): Patch | undefined {
+  if (key === 'hw' || key === 'ver') return gpuPatch(s, key, value)
   const c = summaryControls(s, {})
   const options = (key === 'task' ? c.task : key === 'scen' ? c.shape : key === 'metric' ? c.metric : key === 'show' ? c.show : c.compare.find((x) => x.key === key))?.options
   return options?.some((o) => o.value === value) ? { [key]: value } : undefined
@@ -119,12 +150,22 @@ export interface PerBatchTile extends ModelTile {
   /** The picked tile: drawn selected, and said pressed (aria-pressed; Codex #23). */
   pressed: boolean
 }
+// A row of the list beside the chart, as it is drawn.
+export interface PickerRow {
+  id: string
+  model: string
+  figure: { shown: string; dimmed: boolean } | undefined
+  said: string
+}
 // The body for a metric with a per-batch reading: a tile per row listed, the picked model, and its chart. One object,
 // so the chart and the facts blob are given the same groups (Codex #7).
 export interface PerBatchBody {
   tiles: readonly PerBatchTile[]
   pick: string
   bars: BatchBars
+  /** The lines over the scenario sentence: the count the GPU lacks, how two runs were sent differently, and why there is no
+   *  multiple where that doesn't say it; each only where it applies. */
+  notes: { missing: string | undefined; sent: string | undefined; none: string | undefined }
 }
 
 // None for an at-SLO metric, while the ranking is not worked out, or with no row shown.
@@ -133,7 +174,8 @@ export function perBatchBody(s: SummaryScenario, ranking: Ranking | undefined, l
   const { items, pick } = modelTiles(ranking.rows, s.pick)
   const row = ranking.rows.find((r) => r.model === pick)
   if (pick === undefined || !row) return undefined
-  return { tiles: items.map((t) => ({ ...t, pressed: t.model === pick })), pick, bars: batchBars(s, row, loaded) }
+  const sent = row.mix && pairSentence(row, row.mix, s.metric.higher)
+  return { tiles: items.map((t) => ({ ...t, pressed: t.model === pick })), pick, bars: batchBars(s, row, loaded), notes: { ...chartNotes(s, row, sent), sent } }
 }
 
 // A tile (D83): `pick` and the model every time, the picked one included; a model not among the tiles writes nothing.
@@ -141,17 +183,14 @@ export function pickPatch(body: PerBatchBody | undefined, model: string): Patch 
   return body?.tiles.some((t) => t.model === model) ? { pick: model } : undefined
 }
 
-// The tiles as the shared ModelTiles draws them (slice 6 D146): the model is both the id a tile is picked and found by,
-// and its title. Only the drawing takes this shape; the body, pickPatch and the facts blob keep the model (Codex #15 on
-// the slice 6 plan: RNGD vs GPU's saved record stays as it is). F29: the line is the comparison and the multiple its own
-// figure, with the row's dimmed flag (Codex #1); the body and the blob keep the whole line.
-export function pickTiles(tiles: readonly PerBatchTile[]): PickTile[] {
+// The rows of the list beside the chart (blocks/model-picker.tsx): the model is the id too. A row's spoken name parts the
+// model from its multiple, and says where there is none.
+export function pickerRows(tiles: readonly PerBatchTile[]): PickerRow[] {
   return tiles.map((t) => ({
     id: t.model,
-    title: t.model,
-    line: t.comparison,
+    model: t.model,
     figure: t.figure === undefined ? undefined : { shown: t.figure, dimmed: t.dimmed },
-    pressed: t.pressed,
+    said: `${t.model}: ${t.figure ?? 'no multiple'}`,
   }))
 }
 
@@ -180,6 +219,7 @@ export interface PageFacts {
     categoryTitle: string
     empty: string | null
     line: string
+    notes: PerBatchBody['notes']
   } | null
   /** The rows listed: each side's run, count and unrounded value with its bound, the unrounded ratio, the bound,
    *  the multiple's text and both bar lengths. */
@@ -236,5 +276,6 @@ function perBatchFacts(body: PerBatchBody): NonNullable<PageFacts['perBatch']> {
     categoryTitle: b.categoryTitle,
     empty: b.empty ?? null,
     line: batchLine(b.groups),
+    notes: body.notes,
   }
 }

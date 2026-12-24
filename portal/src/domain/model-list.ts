@@ -3,8 +3,9 @@
 // at each device count. Pure.
 //
 // A row can be listed with no multiple (a pair whose two runs were sent differently, or a side with no value): it is
-// found by the search and shown, but not counted as ranked, and the line says how many there are. "N more in All" counts
-// every row All would add, those included.
+// found by the search and shown, but not counted as ranked, and the line says how many there are: "5 of 54 models, 1
+// unranked". "N more in All" counts every row All would add, those included. The line and that button are one line on a
+// phone in every state, so the words are short, and beside an unranked count they leave out "match".
 import type { Patch } from '../settings/types'
 import type { Show } from './show'
 
@@ -42,7 +43,8 @@ export function modelList<R extends { model: string }>({ ranked, featured, show,
   const inAll = more > 0 && (text !== '' || !rows.length) ? { count: more, text: `${more} more in All` } : undefined
   const every = ranked.filter(counts).length
   if (!rows.length) {
-    if (text === '') return { rows, count: `0 of ${units(every, unit)}`, inAll, empty: 'no-featured' }
+    // With nothing ranked "0 of 0" would deny the rows All lists, so the rows listed are the total.
+    if (text === '') return { rows, count: every ? `0 of ${units(every, unit)}` : `0 of ${units(ranked.length, unit)}, none ranked`, inAll, empty: 'no-featured' }
     return inAll ? { rows, count: 'No featured model matches', inAll, empty: 'no-featured-match' } : { rows, count: 'No model matches', inAll, empty: 'no-match' }
   }
   const at = rows.filter(counts).length
@@ -50,14 +52,13 @@ export function modelList<R extends { model: string }>({ ranked, featured, show,
   const ofFeatured = show === 'featured' && text !== ''
   const matches = (n: number) => (text === '' ? '' : n === 1 ? ' matches' : ' match')
   const count = !at
-    ? `${units(none, ofFeatured ? `featured ${unit}` : unit)}${matches(none)}, ${none === 1 ? 'with no multiple' : 'none with a multiple'}`
+    ? `${ofFeatured ? `${none} featured` : units(none, unit)}${matches(none)}, ${none === 1 ? 'unranked' : 'none ranked'}`
     : (ofFeatured
         ? `${at} of ${listed(ranked).filter(counts).length} featured`
         : show === 'all' && text === ''
           ? units(at, unit)
           : `${at} of ${units(every, unit)}`) +
-      matches(at) +
-      (none ? ` and ${none} with no multiple` : '')
+      (none ? `, ${none} unranked` : matches(at))
   return { rows, count, inAll, empty: undefined }
 }
 

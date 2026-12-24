@@ -22,6 +22,8 @@ import './method-note.css'
 export interface MethodNoteProps {
   // The method, in sentences; each line its own element.
   children: ReactNode
+  // Which of its edges the panel shares with the words: their start, in a panel's head; their end, at the far end of a bar.
+  align?: 'start' | 'end'
 }
 
 const NAME = 'How this is calculated'
@@ -29,7 +31,7 @@ const NAME = 'How this is calculated'
 // A pointer that can rest: a mouse or a pen. A touch has no hover; its tap is a press.
 const rests = (event: PointerEvent) => event.pointerType === 'mouse' || event.pointerType === 'pen'
 
-export function MethodNote({ children }: MethodNoteProps): React.JSX.Element {
+export function MethodNote({ children, align = 'start' }: MethodNoteProps): React.JSX.Element {
   const [state, setState] = useState<NoteState>('closed')
   const now = useRef<NoteState>('closed')
   const openTimer = useRef<number | undefined>(undefined)
@@ -106,7 +108,7 @@ export function MethodNote({ children }: MethodNoteProps): React.JSX.Element {
         <PopoverContent
           className="method-note-panel"
           side="bottom"
-          align="start"
+          align={align}
           aria-label={NAME}
           data-method-lines=""
           tabIndex={0}

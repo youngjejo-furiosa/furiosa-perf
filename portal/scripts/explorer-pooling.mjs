@@ -955,11 +955,14 @@ await run(async () => {
               sent: document.querySelector('[data-chart-note="sent"]')?.textContent ?? '',
               own: own?.textContent ?? null,
               label: svg.getAttribute('aria-label') ?? '',
-              tile: document.querySelector('[data-shown-row="s8-mixed"] .model-tiles-figure')?.textContent ?? '',
+              // Its row in the list beside the chart, there with or without a multiple.
+              tile: document.querySelector('[data-shown-row="s8-mixed"] .model-picker-figure')?.textContent ?? '',
               tileText: document.querySelector('[data-shown-row="s8-mixed"]')?.textContent ?? '',
-              // Its figure's row, there with or without a figure: its place and height, so a tile alone in its row keeps its own.
-              figureRow: r(document.querySelector('[data-shown-row="s8-mixed"] .row-figure')).split(',').filter((_, i) => i % 2).join(','),
-              boxes: { chart: r(document.querySelector('.batch-bars')), caption: r(document.querySelector('[data-summary-caption]')), card: r(document.querySelector('[data-summary-caption]')?.closest('[data-slot="card"]')) },
+              tileSaid: document.querySelector('[data-shown-row="s8-mixed"]')?.getAttribute('aria-label') ?? '',
+              // As tall as any other row, in a list that keeps its box.
+              list: r(document.querySelector('.model-picker')),
+              row: r(document.querySelector('[data-shown-row="s8-mixed"]')).split(',')[3] ?? '',
+              boxes: { chart: r(document.querySelector('.batch-bars')), foot: r(document.querySelector('.batch-bars-foot')), card: r(document.querySelector('[data-summary-caption]')?.closest('[data-slot="card"]')) },
               // The value axis, as tall as the plot: its place down the page. Its left goes with the width of the values' own words.
               plot: r(svg.querySelector('.ui-bar-chart-axis')).split(',').filter((_, i) => i % 2).join(','),
               // The key's first name: ours where RNGD is alone, else the kit's.
@@ -990,7 +993,7 @@ await run(async () => {
           const batchGot = batches.map((b) => `b${b.conc}${b.text}`)
           const wrong = [
             ...(batchGot.join('; ') === batchWant.join('; ') ? [] : [`batches ${batchGot.join('; ')}, wanted ${batchWant.join('; ')}`]),
-            ...(s.tile === written(mean, throughput) && (mean !== null || !/\d\.\d+×/.test(s.tileText)) ? [] : [`tile "${s.tile}", wanted "${written(mean, throughput)}"`]),
+            ...(s.tile === written(mean, throughput) && (mean !== null || !/\d\.\d+×/.test(s.tileText)) && s.tileSaid === `s8-mixed: ${written(mean, throughput) || 'no multiple'}` ? [] : [`tile "${s.tile}", wanted "${written(mean, throughput)}"`]),
           ]
           met.multiples += counted.length
           met.without += want.length - counted.length
@@ -1009,15 +1012,15 @@ await run(async () => {
             met.plain++
             if (!h100 || s.sent !== '') bad.push({ where, ...s })
           }
-          for (const [k, v] of Object.entries({ ...s.boxes, plot: s.plot, legend: s.legend, figureRow: s.figureRow })) {
+          for (const [k, v] of Object.entries({ ...s.boxes, plot: s.plot, legend: s.legend, list: s.list, row: s.row })) {
             first[k] ??= v
             // Not rounded: the two rows' names are 0.08 px apart, which a rounding could show as half a pixel.
             const from = String(first[k]).split(',')
             if (!v || v.split(',').some((x, i) => Math.abs(Number(x) - Number(from[i])) > 0.2)) moved.push({ where, what: k, from: first[k], to: v })
           }
         }
-        verdict(`pair at ${w} x ${h} RNGD vs GPU with the two sent differently: throughput draws RNGD alone, named in the legend's place; latency draws both; the tile and each batch have a multiple where both were sent the same way, and nowhere else; the sentence says why`, !bad.length && Math.min(...Object.values(met)) > 0, bad.length ? bad.slice(0, 4) : met)
-        verdict(`pair at ${w} x ${h} the chart, its plot, its legend, the tile's figure row, the caption and the card stay where they are across metric and shape (0 px)`, !moved.length, moved.length ? moved.slice(0, 10) : first)
+        verdict(`pair at ${w} x ${h} RNGD vs GPU with the two sent differently: throughput draws RNGD alone, named in the legend's place; latency draws both; the list's row and each batch have a multiple where both were sent the same way, and nowhere else; the sentence says why`, !bad.length && Math.min(...Object.values(met)) > 0, bad.length ? bad.slice(0, 4) : met)
+        verdict(`pair at ${w} x ${h} the chart, its plot, its legend, the list, its row and the footer's room and the card stay where they are across metric and shape (0 px)`, !moved.length, moved.length ? moved.slice(0, 10) : first)
         if (shots) await fullShot(page, { path: join(shots, `summary-pair-${w}.png`) })
         await page.close()
       }

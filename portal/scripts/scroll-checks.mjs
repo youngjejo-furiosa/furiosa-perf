@@ -11,11 +11,11 @@
 //
 // Parts (all by default; --only fit,jump picks some):
 //   fit     at 60rem and wider: the document does not scroll; the column's end is inside the window with the main
-//           area at its start (report: 65.6 px hidden on Explorer at three sizes and on RNGD vs GPU at two; 40.6 px with
-//           Server power open; none on RNGD vs GPU at 1440x1000, the control); at the main area's end the column's top is
-//           not under the bar (report: 32 px under it). From task 11a (F30 A): one h1, the one the drawer's focus
+//           main area at its start (report: 65.6 px hidden on Explorer at three sizes); at the main area's end the
+//           column's top is not under the bar (report: 32 px under it).
 //           fallback finds (main h1); on a column page the title in a strip across both sides, in neither region, 32 px
-//           under the bar at the column's edge, both regions level under it; on Data and Run details first in the main
+//           under the bar at the column's edge, both regions level under it; on RNGD vs GPU the title and its band of
+//           settings in that strip, over the one region (layout plan, task 4); on Data and Run details first in the main
 //           area; and each region's visible box inside the window, its end inside the box (Codex #6)
 //   title   (F30 A) on a column page the title does not move while the scenario or the run files load (Codex #8), at
 //           1440x1000, 1280x720 and 1920x1080; it is at the same x on every page; legacy #embed keeps a visible heading
@@ -45,7 +45,7 @@
 //   load    (F10) Explorer at main scroll 400, files held 600 ms, "Across releases": while the files are held the main area
 //           keeps its scroll (report: 400 -> 203, 197 px), the chart and Batches cards keep their heights (report: 672
 //           -> 633 and 563 -> 328) and the Batches heading stays where it was (Codex #7)
-//   tab     Tab through the column's controls from the page top: the document never moves (report: 0 -> 477, and back
+//   tab     Tab through the column's controls (RNGD vs GPU: its band's) from the page top: the document never moves (report: 0 -> 477, and back
 //           on the next Tab), and each focused control is whole inside its region. From task 11a: Shift+Tab back up,
 //           and a control placed 24 px under a region's top, each brought into view clear of the top fade's band
 //   keys    focus on the body: Page Down, Space, End, Home, Shift+Space and Page Up scroll the main area; from the bar's
@@ -58,10 +58,10 @@
 //   edge    a mouse click on a Select whose trigger sits at a region's edge opens its list, and choosing an option
 //           with the mouse closes it with focus back on the trigger; nothing scrolls at either step, under overlay and
 //           classic scroll bars (feedback round 1, overlay and 720 report). The reported case first: RNGD vs GPU at
-//           1280x720 with the column at its end and the Metric trigger 2 px inside the main area's top edge, inside
+//           1280x720 with the Metric trigger 2 px inside the main area's top edge, inside
 //           the region's scroll padding (F7), where the report found it; from task 12 placed by scrolling to that
 //           offset, not by a window height (decisions.md, task 9 entry). Then the Metric trigger and the
-//           column's first Select placed 2 px inside the region's top edge and 8 px under it (partly hidden), clicked on
+//           column's first Select (Releases', which still has one) placed 2 px inside the region's top edge and 8 px under it (partly hidden), clicked on
 //           their visible part. Red on kit 0.1.2 without the portal's stand-in (select-focus.ts, removed with kit 0.1.3,
 //           which keeps focus on the trigger itself: K74): the kit put focus back with a plain focus(), which scrolled
 //           the trigger to the padding (14 or 24 px). The click is a reader's (a pointer press at a point):
@@ -98,7 +98,10 @@ const ROUND_TASK = 11
 const RUN = '#run?id=' + encodeURIComponent('H100-80GB-HBM3_2_vllm_0.11.0--baseline--text--Qwen3.6-27B-FP8--202610010300')
 const SIZES = /** @type {[number, number][]} */ ([[1440, 1000], [1440, 800], [1280, 720]])
 const ROUTES = ['explorer', 'summary', 'releases', 'data', RUN.slice(1)]
-const COLUMN_ROUTES = ['explorer', 'summary', 'releases']
+const COLUMN_ROUTES = ['explorer', 'releases']
+// Its settings are a band under its title, not a column (layout plan, task 4): the band stands still with the title, and
+// the main area under them is its one region.
+const BAND_ROUTE = 'summary'
 const routeName = (/** @type {string} */ r) => (r.startsWith('run?') ? 'run' : r)
 
 /** @typedef {import('playwright-core').Page} Page */
@@ -379,29 +382,18 @@ await run(async () => {
 
   // ---- fit ---------------------------------------------------------------------------------------------------------
   if (parts.includes('fit')) {
-    /** @type {[string, number, number, number | null, boolean][]} route, w, h, the report's hidden figure, Server power open */
+    /** @type {[string, number, number, number | null][]} route, w, h, the report's hidden figure */
     const cases = [
-      ['explorer', 1440, 1000, 65.6, false],
-      ['explorer', 1440, 800, 65.6, false],
-      ['explorer', 1280, 720, 65.6, false],
-      ['summary', 1440, 1000, 0, false],
-      ['summary', 1440, 800, 65.6, false],
-      ['summary', 1280, 720, 65.6, false],
-      ['summary', 1440, 1000, 40.6, true],
+      ['explorer', 1440, 1000, 65.6],
+      ['explorer', 1440, 800, 65.6],
+      ['explorer', 1280, 720, 65.6],
     ]
     // Task 2's gate: every page at the three sizes (the report's cases above carry its figures).
     for (const route of ROUTES)
-      for (const [w, h] of SIZES) if (!cases.some((c) => c[0] === route && c[1] === w && c[2] === h && !c[4])) cases.push([route, w, h, null, false])
-    for (const [route, w, h, report, power] of cases) {
+      for (const [w, h] of SIZES) if (!cases.some((c) => c[0] === route && c[1] === w && c[2] === h)) cases.push([route, w, h, null])
+    for (const [route, w, h, report] of cases) {
       const page = await open(route, w, h)
-      const label = `#${routeName(route)} ${w}x${h}${power ? ', Server power open (always, from task 3)' : ''}`
-      if (power) {
-        const f = await foldOf(page, 'Server power')
-        if (f && (await f.getAttribute('aria-expanded')) === 'false') {
-          await f.click()
-          await page.waitForTimeout(600)
-        }
-      }
+      const label = `#${routeName(route)} ${w}x${h}`
       const s = await snap(page)
       verdict(`fit ${label}: the document does not scroll at 60rem and wider`, s.docMax <= 0, `the document scrolls ${s.docMax} px`)
       verdict(`fit ${label}: the main area is a region of its own (marked data-region="main" on the kit viewport)`, s.region, { region: s.region })
@@ -417,11 +409,15 @@ await run(async () => {
         const at = (/** @type {Element | null | undefined} */ el, /** @type {'top' | 'left' | 'bottom'} */ k) => (el ? Math.round(el.getBoundingClientRect()[k] * 10) / 10 : null)
         const card = r.columnBox?.querySelector('[data-slot="card"]')
         const panel = document.querySelector('.side-page-main > *')
+        const strip = document.querySelector('.band-page-strip')
+        const band = document.querySelector('[data-setup]')
+        const mainCard = document.querySelector('[data-region="main"] [data-slot="card"]')
         return {
           count: h1s.length, fallback: document.querySelector('main h1') === h1 && !!h1 && h1.getBoundingClientRect().height > 0,
           inMain: !!h1 && !r.mainIsDocument && r.main.contains(h1), inColumn: !!h1 && !!r.column?.contains(h1), inStrip: !!h1?.closest('.side-page-strip'),
           top: at(h1, 'top'), left: at(h1, 'left'), bottom: at(h1, 'bottom'), bar: at(r.bar, 'bottom'),
           card: at(card, 'top'), cardLeft: at(card, 'left'), panel: at(panel, 'top'),
+          strip: at(strip, 'bottom'), inBand: !!strip && !!h1 && strip.contains(h1) && strip.contains(band), band: at(band, 'top'), bandLeft: at(band, 'left'), mainCard: at(mainCard, 'top'), mainCardLeft: at(mainCard, 'left'),
           colTop: at(r.column, 'top'), mainTop: r.mainIsDocument ? null : at(r.main, 'top'),
         }
       })
@@ -431,6 +427,13 @@ await run(async () => {
           `fit ${label}: the page title is in a strip across both sides (F30 A): in neither region, 32 px under the bar at the column's left edge, both regions starting under it, level, the first card level with the first panel`,
           title.inStrip && !title.inMain && !title.inColumn && title.top !== null && title.bar !== null && near(title.top, title.bar + 32) && title.left !== null && title.cardLeft !== null && near(title.left, title.cardLeft) &&
             title.colTop !== null && title.mainTop !== null && title.bottom !== null && near(title.colTop, title.mainTop) && title.colTop >= title.bottom - 0.5 && title.panel !== null && near(title.card, title.panel),
+          title,
+        )
+      else if (route === BAND_ROUTE)
+        verdict(
+          `fit ${label}: the page title and the band of settings are in a strip over the main area, in no region: the title 32 px under the bar, the band under it, the card under both, the three level at the left (layout plan, task 4)`,
+          title.inBand && !title.inMain && title.top !== null && title.bar !== null && near(title.top, title.bar + 32) && title.left !== null && title.bandLeft !== null && title.mainCardLeft !== null && near(title.left, title.bandLeft) && near(title.left, title.mainCardLeft) &&
+            title.bottom !== null && title.band !== null && title.band >= title.bottom && title.strip !== null && title.mainTop !== null && near(title.strip, title.mainTop) && title.mainCard !== null && title.mainCard >= title.strip,
           title,
         )
       else verdict(`fit ${label}: the page title is first in the main area`, title.inMain, title)
@@ -569,11 +572,9 @@ await run(async () => {
     /** @type {[string, string, number, number, number][]} the report's scenario, route, w, h, its figure */
     const cases = [
       ['ex-power-close', 'explorer', 1440, 1000, 454],
-      ['su-power-close-bottom', 'summary', 1440, 1000, 80],
       ['ex-power-open-wobble', 'explorer', 1440, 1000, 25],
       ['releases-power', 'releases', 1440, 1000, 0],
       ['ex-power-close-800', 'explorer', 1440, 800, 454],
-      ['su-power-1280', 'summary', 1280, 720, 80],
     ]
     for (const [name, route, w, h, report] of cases) {
       const page = await open(route, w, h)
@@ -639,20 +640,13 @@ await run(async () => {
       await col.getByRole('radio', { name: 'Pick runs…' }).first().click()
       await page.waitForTimeout(600)
     }
-    // RNGD vs GPU: Metric on the bar set to the first metric that does not divide by server power, so the Server power
-    // card leaves the column. The Metric trigger is the control whose place is watched; the option is what is clicked.
-    // The trigger is pressed where the pointer is (`at`), as a reader's mouse does. Playwright's locator.click first
-    // scrolls its target into view, to the region's 16 px scroll padding; under classic scroll bars this scenario leaves
-    // the trigger 2 px under the main area's top edge, so that scroll moved it 14 px, its event came after the list had
-    // opened, and the kit Select closed the list (feedback round 1, overlay and 720 report). No mouse scrolls on a press.
-    const metricWithoutPower = async (/** @type {Page} */ page, /** @type {{ x: number, y: number }} */ at) => {
+    // RNGD vs GPU: another Shape from the band, one whose table has fewer rows. Pressed where the pointer is (`at`), as a
+    // reader's mouse does: Playwright's locator.click first scrolls its target into view, which no mouse does.
+    const shorterShape = async (/** @type {Page} */ page, /** @type {{ x: number, y: number }} */ at) => {
       await page.mouse.click(at.x, at.y)
       await page.waitForTimeout(300)
-      const names = await page.getByRole('option').allInnerTexts()
-      const choice = names.findIndex((n) => !/kW|rack|power/i.test(n) && !/TPS per kW/i.test(n))
-      const option = page.getByRole('option').nth(Math.max(0, choice))
-      const b = await option.boundingBox()
-      if (!b) throw new Error('the Metric list drew no option')
+      const b = await page.getByRole('option').filter({ hasText: '2048/128' }).first().boundingBox()
+      if (!b) throw new Error('the Shape list drew no such option')
       await page.mouse.click(b.x + Math.min(20, b.width / 2), b.y + b.height / 2)
     }
     /** @type {Scenario[]} */
@@ -661,31 +655,28 @@ await run(async () => {
       { name: 'ex-pick-back', route: 'explorer', vp: [1440, 1000], fold: 'closed', pre: pick, main: 82, col: 'end', target: radio(/^vs /), changed: 'hash', report: { figure: 284, of: 'target' } },
       { name: 'ex-power-close', route: 'explorer', vp: [1440, 1000], fold: 'needed', pre: openFold('Power and cost'), main: 82, col: 'end', target: button('Power and cost'), changed: 'expanded', report: { figure: 454, of: 'target' } },
       { name: 'ex-releases-800', route: 'explorer', vp: [1440, 800], fold: 'closed', main: 82, col: 'end', target: radio('Across releases'), changed: 'hash', report: { figure: 195, of: 'target' } },
-      { name: 'su-power-close-bottom', route: 'summary', vp: [1440, 1000], fold: 'needed', pre: openFold('Server power'), main: 'end', col: 'end', target: button('Server power'), changed: 'expanded', report: { figure: 80, of: 'main' } },
       { name: 'ex-power-open-wobble', route: 'explorer', vp: [1440, 1000], fold: 'needed', main: 82, col: 'end', target: button('Power and cost'), changed: 'expanded', report: { figure: 25, of: 'colPeak' } },
-      // The unfolded column (Codex #8): Server power open, as it always is from task 3; the column
+      // The unfolded column (Codex #8): the column
       // scrolled as far toward its end as still shows the control, so a shrink would clamp it.
       // Measured in task 1 on the build before the round: with Power and cost open, "Pick runs…" then "vs" (1440x1000,
       // 1440x800, 1280x720) and "Across releases" (1440x800, 1280x720) cannot clamp from any column scroll that still
       // shows the control (the content left below it is taller than the column's view), so they are not fixtures here.
       // Re-measured on the app layout (task 4, before the hold): ex-releases-open moves the radio 175 px (139 in the old
-      // layout); su-metric-power-goes at 1440x1000 no longer moves the page (the main area does not overflow there) but
-      // clamps the column 7 px; at 1440x800 and 1280x720, where the column scrolls 207 and 287 px, it clamps the column
-      // 210 px. "Across releases" and "Pick runs…" then "vs" at the other sizes still cannot clamp on the app layout
-      // (probed in task 4: the content left below the control is taller than the column's view). Each is held
-      // (F9) and then read for the hold itself (`hold`): the space kept, not scrolled into, gone on the way back up, and
-      // never a gap at the start.
+      // layout). "Across releases" and "Pick runs…" then "vs" at the other sizes still cannot clamp on the app layout
+      // (probed in task 4: the content left below the control is taller than the column's view). Each is held (F9) and
+      // then read for the hold itself (`hold`): the space kept, not scrolled into, gone on the way back up, and never a
+      // gap at the start. RNGD vs GPU's three (Server power's card leaving its column) went with the column.
       { name: 'ex-releases-open', route: 'explorer', vp: [1440, 1000], fold: 'open', main: 82, col: 'near-end', target: radio('Across releases'), changed: 'hash', hold: 'column' },
-      { name: 'su-metric-power-goes', route: 'summary', vp: [1440, 1000], fold: 'open', pre: openFold('Server power'), main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
-      { name: 'su-metric-power-goes-800', route: 'summary', vp: [1440, 800], fold: 'open', main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
-      { name: 'su-metric-power-goes-720', route: 'summary', vp: [1280, 720], fold: 'open', main: 'end', col: 'end', target: (p) => p.getByRole('combobox', { name: 'Metric' }).first(), act: metricWithoutPower, changed: 'hash', hold: 'column' },
+      // RNGD vs GPU's band stands still, so a setting in it is in view with the table
+      // scrolled 350 px: 2048/128's 8 rows then leave content on screen and 155 px less to scroll (layout plan, task 4).
+      { name: 'su-shape-shorter', route: 'summary?show=all', vp: [1440, 800], fold: 'open', main: 350, col: 0, target: (p) => p.locator('[data-setup]').getByRole('combobox').filter({ hasText: '1024/1024' }).first(), act: shorterShape, changed: 'hash', hold: 'main' },
     ]
     for (const sc of SCENARIOS) {
       if (scenarioArg && sc.name !== scenarioArg) continue
       const page = await open(sc.route, sc.vp[0], sc.vp[1])
       const col = page.locator('[data-region="column"], .side-page-column').first()
       const label = `jump ${sc.name} (#${sc.route} ${sc.vp[0]}x${sc.vp[1]})`
-      const foldName = sc.route === 'summary' ? 'Server power' : 'Power and cost'
+      const foldName = 'Power and cost'
       const fold = await foldOf(page, foldName)
       if (sc.fold !== 'open' && !fold) {
         console.log(`NOTE  ${label}: no ${foldName} fold in the column (F11), so this scenario of the report no longer exists; the unfolded scenarios stand for it`)
@@ -852,8 +843,8 @@ await run(async () => {
   // column's last card loses its last line, by a style; no reader can make a change while a list is open). Held, nothing
   // scrolls and the list stays open; let go, the browser clamps the column, which closes it.
   if (parts.includes('jump') && (!scenarioArg || scenarioArg === 'select-open')) {
-    const page = await open('summary', 1280, 720)
-    const label = 'jump select-open (#summary 1280x720)'
+    const page = await open('releases', 1280, 720)
+    const label = 'jump select-open (#releases 1280x720)'
     try {
       await toEnd(page, 'column')
       const col = page.locator('[data-region="column"]').first()
@@ -996,14 +987,14 @@ await run(async () => {
         const w = /** @type {any} */ (window)
         w.__samples = []
         const tick = () => {
-          const c = document.querySelector('.side-page-main [data-slot="card"]')
+          const c = document.querySelector('[data-region="main"] [data-slot="card"]')
           w.__samples.push({ t: performance.now(), h: c ? c.getBoundingClientRect().height : null, busy: !!c && c.hasAttribute('data-busy') })
           if (!w.__stop) requestAnimationFrame(tick)
         }
         tick()
       })
       await p2.waitForTimeout(100)
-      const shape = p2.locator('[data-region="column"] [role="combobox"]').filter({ hasText: '1024/1024' }).first()
+      const shape = p2.locator('[data-region="column"] [role="combobox"], [data-setup] [role="combobox"]').filter({ hasText: '1024/1024' }).first()
       await shape.click()
       await p2.waitForTimeout(300)
       const options = await p2.getByRole('option').allInnerTexts()
@@ -1030,13 +1021,15 @@ await run(async () => {
 
   // ---- tab -----------------------------------------------------------------------------------------------------------
   if (parts.includes('tab')) {
-    for (const [route, w, h] of COLUMN_ROUTES.flatMap((r) => SIZES.map(([w, h]) => /** @type {[string, number, number]} */ ([r, w, h])))) {
+    for (const [route, w, h] of [...COLUMN_ROUTES, BAND_ROUTE].flatMap((r) => SIZES.map(([w, h]) => /** @type {[string, number, number]} */ ([r, w, h])))) {
       const page = await open(route, w, h)
       const label = `#${route} ${w}x${h}`
+      // The settings: the column, or RNGD vs GPU's band.
+      const side = route === BAND_ROUTE ? 'band' : 'column'
       // From the column's first tab stop, Tab while focus stays in the column.
       const firstStop = await page.evaluate(() => {
         const r = /** @type {any} */ (window).__regions()
-        const box = r.columnBox
+        const box = r.columnBox ?? document.querySelector('[data-setup]')
         const el = [...box.querySelectorAll('button, input, select, textarea, [tabindex]')].find((e) => /** @type {HTMLElement} */ (e).tabIndex >= 0 && !(/** @type {any} */ (e).disabled) && e.getClientRects().length > 0 && !e.closest('[aria-hidden="true"]'))
         if (!(el instanceof HTMLElement)) return null
         el.focus({ preventScroll: true })
@@ -1065,7 +1058,7 @@ await run(async () => {
             b.top - ring >= Math.max(region.top, bar) - 0.5 && b.bottom + ring <= Math.min(region.bottom, innerHeight) + 0.5 &&
             b.left - ring >= Math.max(region.left, 0) - 0.5 && b.right + ring <= Math.min(region.right, innerWidth) + 0.5
           const self = a === r.column ? ' (the column itself)' : ''
-          return { at: (a.getAttribute('aria-label') || a.textContent || a.tagName).trim().slice(0, 28) + self + (ringShown ? '' : ' (no ring)'), inColumn: !!r.columnBox?.contains(a), doc: Math.round(scrollY), main: Math.round(r.mainIsDocument ? scrollY : r.main.scrollTop), col: r.column ? Math.round(r.column.scrollTop) : null, whole }
+          return { at: (a.getAttribute('aria-label') || a.textContent || a.tagName).trim().slice(0, 28) + self + (ringShown ? '' : ' (no ring)'), inColumn: !!(r.columnBox ?? document.querySelector('[data-setup]'))?.contains(a), doc: Math.round(scrollY), main: Math.round(r.mainIsDocument ? scrollY : r.main.scrollTop), col: r.column ? Math.round(r.column.scrollTop) : null, whole }
         })
       let s = await read()
       steps.push(s)
@@ -1156,8 +1149,8 @@ await run(async () => {
       }
       const docPeak = Math.max(...steps.map((x) => Math.abs(x.doc - start.doc)))
       const inColumn = steps.filter((x, i) => i < steps.length - 1)
-      verdict(`tab ${label}: Tab through the column never moves the document`, docPeak <= 1, steps.map((x) => `${x.at} doc ${x.doc}`).join(' | '))
-      verdict(`tab ${label}: each focused control in the column is whole inside its region, with its ring`, inColumn.every((x) => x.whole), inColumn.filter((x) => !x.whole).map((x) => x.at))
+      verdict(`tab ${label}: Tab through the ${side} never moves the document`, docPeak <= 1, steps.map((x) => `${x.at} doc ${x.doc}`).join(' | '))
+      verdict(`tab ${label}: each focused control in the ${side} is whole inside its region, with its ring`, inColumn.every((x) => x.whole), inColumn.filter((x) => !x.whole).map((x) => x.at))
       // A region focused as a whole (the column's first stop, or the main area after the column, while each overflows)
       // shows its ring inside itself, whole in the window and clear of the bar (Codex #13): the kit's ring outside the
       // area would fall off the window's edge and under the bar.
@@ -1176,7 +1169,7 @@ await run(async () => {
       })
       if (rings.length === 0) console.log(`NOTE  tab ${label}: no region overflows here, so none is a tab stop of its own`)
       else verdict(`tab ${label}: a region focused as a whole draws its ring inside itself, whole in the window`, rings.every((x) => x.focusVisible && x.inset && x.inWindow && x.outside === 'none'), rings)
-      verdict(`tab ${label}: (control) Tab between the column's first two stops, both in view, moves nothing`, (steps[1]?.doc ?? -1) === start.doc && (steps[1]?.col ?? 0) === (start.col ?? 0), { from: firstStop, to: steps[1]?.at })
+      verdict(`tab ${label}: (control) Tab between the ${side}'s first two stops, both in view, moves nothing`, (steps[1]?.doc ?? -1) === start.doc && (steps[1]?.col ?? 0) === (start.col ?? 0), { from: firstStop, to: steps[1]?.at })
       if (route === 'explorer') {
         figure(`tab ${label}: the document scrolled while tabbing through the column`, docPeak, 477)
         const back = steps.findIndex((x) => x.doc > 1)
@@ -1211,7 +1204,7 @@ await run(async () => {
     // The title does not move while a column page loads (Codex #8: both loading states). The scenario: the site's
     // index held, so the page draws its loading state (one region, the title first in it). The run files: the index
     // in, the runs held, so the column is drawn and the main area waits.
-    for (const route of COLUMN_ROUTES) {
+    for (const route of [...COLUMN_ROUTES, BAND_ROUTE]) {
       for (const [w, h] of /** @type {[number, number][]} */ ([[1440, 1000], [1280, 720], [1920, 1080]])) {
         for (const [state, held] of /** @type {const} */ ([['the scenario', /\/data\/index\.json$/], ['the run files', /\/data\/runs\//]])) {
           const context = await browser.newContext({ viewport: { width: w, height: h } })
@@ -1862,31 +1855,29 @@ await run(async () => {
     }
     for (const [kind, maker] of /** @type {const} */ ([['overlay', classicAll ? null : browser], ['classic', classic]])) {
       if (!maker) continue
-      // The reported case: RNGD vs GPU at the reported 1280x720, the column at its end by the wheel, as a reader gets
-      // there, and the Metric trigger 2 px inside the main area's top edge, where the overlay and 720 report found it
+      // The reported case: RNGD vs GPU at the reported 1280x720, the Metric trigger 2 px inside the main area's top edge, where the overlay and 720 report found it
       // (+2.1 px): under the top fade's band and inside the scroll padding (36 px since task 11a, the band plus 4). Until
       // task 12 the trigger got there by a window height with both regions wheeled to their end (720, then 684 after
       // task 8, 721 after task 9, 787 after task 11a), which moved with every change to the page's length. From task 12
       // (decisions.md, task 9 entry) the main area is scrolled to the offset that puts the trigger there, whatever the
       // page's length, and the fixture verdict holds the place to 0.5 px under both kinds of scroll bar.
       {
-        const label = `edge ${kind}: #summary 1280x720, the column at its end, Metric placed 2 px inside the main area's top edge (the reported place)`
+        const label = `edge ${kind}: #summary 1280x720, Metric placed 2 px inside the main area's top edge (the reported place)`
         await edgePlace(label, async () => {
           const page = await open('summary', 1280, 720, maker)
           try {
-            await toEnd(page, 'column')
             await page.getByRole('combobox', { name: 'Metric' }).first().evaluate((el) => el.setAttribute('data-sc-target', ''))
             const placed = await page.evaluate(() => {
               const r = /** @type {any} */ (window).__regions()
               const t = /** @type {HTMLElement} */ (document.querySelector('[data-sc-target]'))
               r.main.scrollTop += t.getBoundingClientRect().top - (r.main.getBoundingClientRect().top + 2)
-              return { padding: parseFloat(getComputedStyle(r.main).scrollPaddingTop) || 0, colAtEnd: r.column.scrollTop >= r.column.scrollHeight - r.column.clientHeight - 1 }
+              return { padding: parseFloat(getComputedStyle(r.main).scrollPaddingTop) || 0 }
             })
             await page.waitForTimeout(400)
             const r = await pressAtEdge(page)
             const c = await chooseWithMouse(page)
             return [
-              { name: 'the fixture holds (placed within 0.5 px, inside the scroll padding, the column at its end, the trigger hit)', ok: r.at.hit && Math.abs(r.at.offsetTop - 2) <= 0.5 && r.at.offsetTop < placed.padding && placed.colAtEnd, saw: { ...r.at, ...placed } },
+              { name: 'the fixture holds (placed within 0.5 px, inside the scroll padding, the trigger hit)', ok: r.at.hit && Math.abs(r.at.offsetTop - 2) <= 0.5 && r.at.offsetTop < placed.padding, saw: { ...r.at, ...placed } },
               ...edgeResults(r, c),
             ]
           } finally {
@@ -1899,9 +1890,10 @@ await run(async () => {
       for (const where of /** @type {const} */ (['main', 'column'])) {
         for (const offset of [2, -8]) {
           const what = where === 'main' ? 'Metric (the main area)' : "the column's first Select"
-          const label = `edge ${kind}: #summary 1280x560, ${what} ${offset >= 0 ? `${offset} px inside` : `${-offset} px under`} the region's top edge`
+          const route = where === 'main' ? 'summary' : 'releases'
+          const label = `edge ${kind}: #${route} 1280x560, ${what} ${offset >= 0 ? `${offset} px inside` : `${-offset} px under`} the region's top edge`
           await edgePlace(label, async () => {
-            const page = await open('summary', 1280, 560, maker)
+            const page = await open(route, 1280, 560, maker)
             try {
               const trigger = where === 'main' ? page.getByRole('combobox', { name: 'Metric' }).first() : page.locator('[data-region="column"] [role="combobox"]').first()
               await trigger.evaluate((el) => el.setAttribute('data-sc-target', ''))

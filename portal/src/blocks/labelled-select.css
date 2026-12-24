@@ -1,0 +1,36 @@
+/* A select with its label inside (labelled-select.tsx): tokens only, and no rule aims at a kit class. */
+.labelled-select {
+  flex: none;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  gap: var(--ui-space-2);
+}
+.labelled-select-label {
+  flex: none;
+  color: var(--ui-color-foreground-muted);
+  white-space: nowrap;
+}
+/* The value over the room of every name it can show: one cell, as wide as the longest, one line high. */
+.labelled-select-value {
+  display: grid;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.labelled-select-value > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+.labelled-select-room {
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+/* With nothing to choose: its place alone, the kit's arrow included. */
+.labelled-select-none {
+  visibility: hidden;
+}
+.labelled-select-caret {
+  flex: none;
+  inline-size: 1rem;
+}

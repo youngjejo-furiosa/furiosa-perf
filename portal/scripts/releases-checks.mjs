@@ -1091,6 +1091,8 @@ await run(async () => {
         held: TEXT_FILE,
         pick: 's3-releases|4',
         hides: '?task=image-text',
+        why: /No featured model was measured/,
+        none: '?slo=200',
         views: [
           ['the arrows', async (page) => page.getByRole('radio', { name: 'Arrows', exact: true }).click()],
           ['the tiles and the chart', (page) => choose(page, 'Metric', 'Output TPS')],

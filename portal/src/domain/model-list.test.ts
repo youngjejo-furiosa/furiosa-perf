@@ -80,27 +80,49 @@ describe('the line under the search', () => {
 describe('rows listed with no multiple: listed and found, never counted as ranked (Codex #7)', () => {
   const some = [...RANKED, row('Mixed-0', null), row('Mixed-1', null)]
   it('beside ranked ones, said apart', () => {
-    expect(list({ ranked: some, show: 'all' })).toMatchObject({ count: '54 models and 2 with no multiple' })
+    expect(list({ ranked: some, show: 'all' })).toMatchObject({ count: '54 models, 2 unranked' })
     expect(list({ ranked: some, show: 'all' }).rows).toHaveLength(56)
-    expect(list({ ranked: some, show: 'all', q: '-1' }).count).toBe('18 of 54 models match and 1 with no multiple')
+    expect(list({ ranked: some, show: 'all', q: '-1' }).count).toBe('18 of 54 models, 1 unranked')
     // Not under Featured, which doesn't list them.
     expect(list({ ranked: some }).count).toBe('5 of 54 models')
-    expect(list({ ranked: some, featured: [...FEATURED, 'Mixed-0'] }).count).toBe('5 of 54 models and 1 with no multiple')
-    expect(list({ ranked: some, featured: [...FEATURED, 'Mixed-0'], q: '-0' }).count).toBe('2 of 5 featured match and 1 with no multiple')
+    expect(list({ ranked: some, featured: [...FEATURED, 'Mixed-0'] }).count).toBe('5 of 54 models, 1 unranked')
+    expect(list({ ranked: some, featured: [...FEATURED, 'Mixed-0'], q: '-0' }).count).toBe('2 of 5 featured, 1 unranked')
   })
   it('a search that finds only them', () => {
-    expect(list({ ranked: some, show: 'all', q: 'mixed' })).toMatchObject({ count: '2 models match, none with a multiple', empty: undefined })
-    expect(list({ ranked: some, show: 'all', q: 'mixed-1' })).toMatchObject({ count: '1 model matches, with no multiple', empty: undefined })
-    expect(list({ ranked: some, featured: [...FEATURED, 'Mixed-0'], q: 'mixed' })).toMatchObject({ count: '1 featured model matches, with no multiple', inAll: { count: 1, text: '1 more in All' } })
+    expect(list({ ranked: some, show: 'all', q: 'mixed' })).toMatchObject({ count: '2 models match, none ranked', empty: undefined })
+    expect(list({ ranked: some, show: 'all', q: 'mixed-1' })).toMatchObject({ count: '1 model matches, unranked', empty: undefined })
+    expect(list({ ranked: some, featured: [...FEATURED, 'Mixed-0'], q: 'mixed' })).toMatchObject({ count: '1 featured matches, unranked', inAll: { count: 1, text: '1 more in All' } })
   })
   it('"more in All" counts them: All lists them', () => {
     expect(list({ ranked: some, q: 'mixed' })).toMatchObject({ rows: [], count: 'No featured model matches', inAll: { count: 2, text: '2 more in All' } })
   })
   it('a result of nothing else', () => {
     const none = [row('a', null), row('b', null), row('c', null)]
-    expect(list({ ranked: none, featured: [], show: 'all' })).toMatchObject({ count: '3 models, none with a multiple', empty: undefined })
-    expect(list({ ranked: none.slice(0, 1), featured: [], show: 'all' }).count).toBe('1 model, with no multiple')
-    expect(list({ ranked: none, featured: ['a'], show: 'featured' })).toMatchObject({ count: '1 model, with no multiple', inAll: undefined })
+    expect(list({ ranked: none, featured: [], show: 'all' })).toMatchObject({ count: '3 models, none ranked', empty: undefined })
+    expect(list({ ranked: none.slice(0, 1), featured: [], show: 'all' }).count).toBe('1 model, unranked')
+    expect(list({ ranked: none, featured: ['a'], show: 'featured' })).toMatchObject({ count: '1 model, unranked', inAll: undefined })
+  })
+  it('Featured holding none of them, and none ranked: how many are listed in All, and that none is ranked (Codex on task 3, #2)', () => {
+    const none = Array.from({ length: 12 }, (_, i) => row(`m-${i}`, null))
+    expect(list({ ranked: none })).toMatchObject({ rows: [], count: '0 of 12 models, none ranked', inAll: { count: 12, text: '12 more in All' }, empty: 'no-featured' })
+    expect(list({ ranked: none.slice(0, 1) }).count).toBe('0 of 1 model, none ranked')
+  })
+  it('no line is longer than one line of a phone holds, the button\'s words included (Codex on task 3, #4)', () => {
+    // 277 px at 375: 47 characters of the caption's type (summary-checks measures the line itself).
+    const lines: string[] = []
+    const featured = Array.from({ length: 15 }, (_, i) => `f-${i}`)
+    for (const [f, fx, o, ox] of [[15, 0, 39, 0], [12, 3, 29, 10], [0, 15, 0, 39], [0, 15, 29, 10], [5, 10, 0, 39], [0, 0, 0, 39], [0, 0, 39, 0]] as const) {
+      const many = (n: number, name: string, ratio: number | null, from = 0) => Array.from({ length: n }, (_, i) => row(`${name}-${i + from}`, ratio))
+      const ranked = [...many(f, 'f', 1), ...many(o, 'o', 1), ...many(fx, 'f', null, f), ...many(ox, 'o', null, o)]
+      for (const show of ['featured', 'all'] as const)
+        for (const q of ['', '-', 'f-1', 'o-1', 'zz'])
+          for (const unit of ['model', 'row'] as const) {
+            const l = modelList({ ranked, featured, show, q, counts: (r) => r.ratio !== null }, unit)
+            lines.push([l.count, l.inAll?.text].filter(Boolean).join(', '))
+          }
+    }
+    expect(lines.filter((l) => l.length > 47)).toEqual([])
+    expect(new Set(lines).size).toBeGreaterThan(30)
   })
   it('without a rule, every row counts', () => {
     expect(modelList({ ranked: some, featured: [], show: 'all', q: '' }, 'row').count).toBe('56 rows')

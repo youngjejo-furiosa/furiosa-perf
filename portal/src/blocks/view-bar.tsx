@@ -49,11 +49,14 @@ export interface ViewBarProps {
   children: ReactNode
   // A second row, always there once given: what it holds, null for nothing. The actions are then at its end.
   second?: ReactNode
+  // The controls hold their labels inside them, or beside them: the row lines them up on their middles, not on their
+  // bottom edges (RNGD vs GPU's bar; layout plan, task 4).
+  centred?: boolean
   // The actions at the far end (Explorer's Export menu); none on a panel that has none.
   end?: ReactNode
 }
 
-export function ViewBar({ label, children, second, end }: ViewBarProps): React.JSX.Element {
+export function ViewBar({ label, children, second, centred = false, end }: ViewBarProps): React.JSX.Element {
   if (second !== undefined)
     return (
       <Stack align="stretch" aria-label={label} direction="column" gap="md" role="toolbar">
@@ -67,7 +70,7 @@ export function ViewBar({ label, children, second, end }: ViewBarProps): React.J
       </Stack>
     )
   return (
-    <Stack align="end" aria-label={label} direction="row" gap="lg" role="toolbar" wrap>
+    <Stack align={centred ? 'center' : 'end'} aria-label={label} direction="row" gap={centred ? 'md' : 'lg'} role="toolbar" wrap>
       {children}
       {end !== undefined && <div className="view-bar-end">{end}</div>}
     </Stack>

@@ -15,6 +15,7 @@ import { SERVER_KW, rackPower, serverPower, type PowerFamily, type ServerPower }
 import { showOf, type Show } from '../show'
 import { sloOf } from '../slo'
 import { cmpVer, generationRuns, poolingRuns } from '../versions'
+import { selectRoom, type SelectRoom } from './setup'
 
 // What the address asks of the page's own selects, as written (D82): each value is matched against the options the
 // data offers when the page is worked out, so an unknown one falls back without a message. SLO, rack and server power
@@ -96,6 +97,8 @@ export interface SummaryScenario {
   /** Under "newest per model": each model's newest GPU version, and the newest of them (summary.js:56-58). */
   gpuNewest: ReadonlyMap<string, string>
   gpuNewestOverall: string | undefined
+  /** Every label the site can put in each select, for its one width (setup.ts). */
+  room: SelectRoom
   /** The run files to load before anything is compared: the pool's (summary.js:60). */
   toLoad: readonly string[]
 }
@@ -237,6 +240,7 @@ export function resolveSummary(index: SiteIndex, featured: Featured, asked: Summ
     pool,
     gpuNewest,
     gpuNewestOverall,
+    room: selectRoom(index),
     toLoad: pool.map((p) => p.run.id),
   }
 }

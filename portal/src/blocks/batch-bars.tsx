@@ -20,7 +20,7 @@
 //     plot keeps its place and the bars their name.
 //   - "No measured batches." in place of the chart when no batch has a reading.
 import { BarChart, Heading, type BarChartReading } from '@furiosa-ai/ui-kit/components'
-import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { formatNumber } from '../domain/format'
 import { swatchColor } from '../domain/explorer/series'
 import { batchesSaid, labelsInFull, type BatchChartGroup, type BatchChartInput } from '../domain/batch-chart'
@@ -32,9 +32,17 @@ export interface BatchBarsChartProps {
   line: string
   // Each batch as a sentence, drawn as lines under the chart where it draws no bar (Releases; none on RNGD vs GPU).
   readings?: readonly string[]
+  // The chart takes the height its box is given, not the kit's own for its width (RNGD vs GPU; layout plan, task 4).
+  fill?: boolean
+  // The line under the model's name that says what is compared. False: only where there is no chart, whose legend names
+  // both sides with their counts and versions.
+  comparison?: boolean
+  // The lines under the chart, after the per-batch line where that is needed; in a chart that fills its box they share
+  // one kept room, so the chart is as tall with a line as without.
+  foot?: ReactNode
 }
 
-export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): React.JSX.Element {
+export function BatchBarsChart({ bars, line, readings, fill = false, comparison = true, foot }: BatchBarsChartProps): React.JSX.Element {
   const id = useId()
   const host = useRef<HTMLDivElement>(null)
   const labels = bars.groups.map((g) => g.label)
@@ -44,14 +52,14 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
   const room = useRef<HTMLSpanElement>(null)
   const [height, setHeight] = useState<number>()
   useLayoutEffect(() => {
-    const el = room.current
+    const el = fill ? host.current : room.current
     if (!el) return setHeight(undefined)
     const read = () => setHeight(Math.round(el.clientHeight) || undefined)
     read()
     const watch = new ResizeObserver(read)
     watch.observe(el)
     return () => watch.disconnect()
-  }, [alone === undefined])
+  }, [alone === undefined, fill, bars.empty === undefined])
   // Until the chart is seen, its labels are taken to be drawn in full (the desktop case).
   const [inFull, setInFull] = useState(true)
   // Until the chart is seen, its bars are taken to be drawn (the desktop case).
@@ -78,13 +86,15 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
     watch.observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['x'] })
     return () => watch.disconnect()
   }, [key])
+  const under =
+    readings !== undefined && readings.length > 0 && !barsDrawn ? <BatchReadings lines={readings} /> : !inFull && line !== '' && <BatchLine groups={bars.groups} />
   return (
-    <section className="batch-bars" aria-labelledby={id} data-batch-bars="">
+    <section className={fill ? 'batch-bars batch-bars-fill' : 'batch-bars'} aria-labelledby={id} data-batch-bars="">
       <div className="batch-bars-head">
         <Heading level={3} size="subhead" id={id}>
           {bars.heading.model}
         </Heading>
-        <p className="batch-bars-comparison">{bars.heading.comparison}</p>
+        {(comparison || bars.empty !== undefined) && <p className="batch-bars-comparison">{bars.heading.comparison}</p>}
       </div>
       {bars.empty !== undefined ? (
         <p className="batch-bars-empty" data-batch-empty="">
@@ -101,7 +111,7 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
               <span aria-hidden="true" className="batch-bars-legend-room" ref={room} />
             </div>
           )}
-          <div ref={host}>
+          <div className={fill ? 'batch-bars-host' : undefined} ref={host}>
             {/* ui-kit-gap: a note per group (K13): each batch's multiple is written into its category label ("b64
                 (2.47× faster)", question 10), until the kit can put a figure over a group. */}
             <BarChart
@@ -111,15 +121,17 @@ export function BatchBarsChart({ bars, line, readings }: BatchBarsChartProps): R
               formatValue={formatNumber}
               aria-label={said.chart}
               labels={{ announce: (r: BarChartReading) => said.reading(String(r.x), r.rows) }}
-              height={alone && height}
+              height={fill || alone ? height : undefined}
             />
           </div>
-          {readings !== undefined && readings.length > 0 && !barsDrawn ? (
-            <BatchReadings lines={readings} />
-          ) : (
-            !inFull && line !== '' && <BatchLine groups={bars.groups} />
-          )}
+          {!foot && under}
         </>
+      )}
+      {foot && (
+        <div className="batch-bars-foot">
+          {bars.empty === undefined && under}
+          {foot}
+        </div>
       )}
     </section>
   )

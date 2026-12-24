@@ -69,3 +69,28 @@
   visibility: hidden;
   block-size: calc(12px + round(nearest, clamp(240px, (100cqi - 92px) * 0.361, 400px), 1px) + 62px - 39px);
 }
+
+/* The chart as tall as its box (`fill`): the host takes what the heading and any line under the chart leave, and the
+ * drawing, told that height, never pushes it. */
+.batch-bars-fill {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+.batch-bars-host {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+/* The lines under the chart, one text: each in the caption's type. */
+.batch-bars-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.batch-bars-foot > .batch-bars-batches {
+  font: var(--ui-text-caption);
+}
+.batch-bars-fill > .batch-bars-foot {
+  flex: none;
+  min-block-size: 4.75rem;
+}

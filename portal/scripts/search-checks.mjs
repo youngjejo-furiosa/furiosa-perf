@@ -6,6 +6,7 @@
 //
 //   words     every state's line and its rows: Featured, some featured match, none does and All has some, All searched,
 //             nothing matches, and models listed with no multiple (RNGD vs GPU); "N more in All" only where it says so
+//   one line  at 375 px the line is one line in every state, and true where nothing ranked has a multiple
 //   typing    letter by letter, the rows follow, the address holds what is typed, no Back step is added, focus stays in
 //             the field, with nothing matching too; it survives a reload; Escape and the clear button empty it, the
 //             address without its key and focus in the field
@@ -39,8 +40,19 @@ function look() {
   const line = document.querySelector('[data-model-count]')
   const more = line?.querySelector('button')
   const at = document.activeElement
-  const rows = [...document.querySelectorAll('.side-page-main [data-shown-row]')]
-  const bar = document.querySelector('.side-page-main [role="toolbar"]')
+  // Whether a row shows a multiple: RNGD vs GPU's in its cell, or at its row's end in the list beside the chart. Every row
+  // of Releases counts.
+  const has = (/** @type {Element} */ r) => {
+    const cell = r.closest('tr')?.querySelector('.ranked-bars-multiple-cell')
+    return cell ? /×/.test(cell.textContent ?? '') : r.classList.contains('model-picker-row') ? !!r.querySelector('.model-picker-figure') : true
+  }
+  const words = line ? [...line.childNodes].flatMap((n) => {
+    const range = document.createRange()
+    range.selectNodeContents(n)
+    return [...range.getClientRects()].filter((b) => b.width > 0)
+  }) : []
+  const rows = [...document.querySelectorAll('[data-region="main"] [data-shown-row]')]
+  const bar = document.querySelector('[data-region="main"] [role="toolbar"]')
   return {
     hash: location.hash,
     entries: history.length,
@@ -49,14 +61,16 @@ function look() {
     items: items.length,
     line: (line?.textContent ?? '').replace(/\s+/g, ' ').trim(),
     more: more?.textContent ?? null,
-    rows: rows.map((r) => ({ key: r.getAttribute('data-shown-row') ?? '', multiple: r.closest('tr')?.querySelector('.ranked-bars-multiple-cell') ? /×/.test(r.closest('tr')?.querySelector('.ranked-bars-multiple-cell')?.textContent ?? '') : true })),
+    // The lines the words of the line take: two boxes that share no height are on two lines.
+    lines: words.filter((b, i) => !words.slice(0, i).some((c) => c.top < b.bottom - 2 && b.top < c.bottom - 2)).length,
+    rows: rows.map((r) => ({ key: r.getAttribute('data-shown-row') ?? '', multiple: has(r) })),
     pressed: rows.find((r) => r.getAttribute('aria-pressed') === 'true')?.getAttribute('data-shown-row') ?? null,
     focus: !at || at === document.body ? 'body' : at === field ? 'field' : at.closest('[data-control="show"]') ? `switch ${at.getAttribute('data-value')}` : at === more ? 'more' : at.getAttribute('data-shown-row') ? `row ${at.getAttribute('data-shown-row')}` : `${at.tagName.toLowerCase()} ${at.getAttribute('aria-label') ?? ''}`.trim(),
-    chart: document.querySelector('.side-page-main [data-batch-bars] h3')?.textContent ?? null,
+    chart: document.querySelector('[data-region="main"] [data-batch-bars] h3')?.textContent ?? null,
     // How far the page is scrolled: a press by the driver scrolls its target into view.
     scrolled: (document.scrollingElement?.scrollTop ?? 0) + (document.querySelector('[data-region="main"]')?.scrollTop ?? 0),
     boxes: {
-      title: box(document.querySelector('.side-page-main h2')),
+      title: box(document.querySelector('[data-region="main"] h2')),
       note: box(document.querySelector('[data-method-note]')),
       bar: box(bar),
       metric: box(bar?.querySelector('[role="combobox"]')),
@@ -77,18 +91,20 @@ function expected({ all, featured, show, q, unit }) {
   const text = q.trim().toLowerCase()
   const hit = (/** @type {Look['rows']} */ rows) => rows.filter((r) => model(r.key).toLowerCase().includes(text))
   const rows = hit(show === 'featured' ? featured : all)
-  const more = show === 'featured' && text ? hit(all).length - rows.length : 0
+  const more = show === 'featured' && (text || !rows.length) ? hit(all).length - rows.length : 0
   const with_ = rows.filter((r) => r.multiple).length
   const without = rows.length - with_
   const count = (/** @type {Look['rows']} */ x) => x.filter((r) => r.multiple).length
   const s = (/** @type {number} */ n) => (n === 1 ? '' : 's')
+  const unranked = without === 1 ? 'unranked' : 'none ranked'
   let line
-  if (!rows.length) line = more ? 'No featured model matches' : 'No model matches'
-  else if (!with_) line = `${without} ${show === 'featured' && text ? 'featured ' : ''}${unit}${s(without)}${text ? (without === 1 ? ' matches' : ' match') : ''}, ${without === 1 ? 'with no multiple' : 'none with a multiple'}`
+  if (!rows.length) line = text ? (more ? 'No featured model matches' : 'No model matches') : count(all) ? `0 of ${count(all)} ${unit}${s(count(all))}` : `0 of ${all.length} ${unit}${s(all.length)}, none ranked`
+  else if (!with_) line = `${without} ${show === 'featured' && text ? 'featured' : `${unit}${s(without)}`}${text ? (without === 1 ? ' matches' : ' match') : ''}, ${unranked}`
   else {
-    line = show === 'featured' ? (text ? `${with_} of ${count(featured)} featured` : `${with_} of ${count(all)} ${unit}${s(count(all))}`) : text ? `${with_} of ${count(all)} ${unit}${s(count(all))}` : `${with_} ${unit}${s(with_)}`
-    if (text) line += with_ === 1 ? ' matches' : ' match'
-    if (without) line += ` and ${without} with no multiple`
+    line = show === 'featured' && text ? `${with_} of ${count(featured)} featured` : show === 'featured' || text ? `${with_} of ${count(all)} ${unit}${s(count(all))}` : `${with_} ${unit}${s(with_)}`
+    // Beside an unranked count the line leaves "match" out, to stay one line on a phone.
+    if (without) line += `, ${without} unranked`
+    else if (text) line += with_ === 1 ? ' matches' : ' match'
   }
   return { rows: rows.map((r) => r.key), line: more ? `${line}, ${more} more in All` : line, more: more ? `${more} more in All` : null }
 }
@@ -96,14 +112,15 @@ function expected({ all, featured, show, q, unit }) {
 /**
  * @param {{
  *   browser: import('playwright-core').Browser, base: string, name: 'summary' | 'releases', ready: () => boolean,
- *   held: RegExp, pick: string, hides: string, views: [label: string, act: (page: Page) => Promise<void>][],
+ *   held: RegExp, pick: string, hides: string, why: RegExp, none: string, views: [label: string, act: (page: Page) => Promise<void>][],
  *   verdict: (name: string, ok: boolean, saw: unknown) => void, errors: string[],
  * }} o
  *   held: the run files held back while the page loads; pick: a row's key, listed under All alone; hides: a selection
- *   whose ranked rows are none of them featured; views: the page's
+ *   whose ranked rows are none of them featured; why: what the page then says; none: a selection where no row, or hardly
+ *   one, has a multiple; views: the page's
  *   other bodies, each reached by a control and the last one back to the first
  */
-export async function searchChecks({ browser, base, name, ready, held, pick, hides, views, verdict, errors }) {
+export async function searchChecks({ browser, base, name, ready, held, pick, hides, why, none, views, verdict, errors }) {
   const unit = name === 'releases' ? 'row' : 'model'
   const settle = async (/** @type {Page} */ page) => {
     await page.waitForFunction(ready, null, { timeout: 20000 })
@@ -153,11 +170,45 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
       const page = await open(`?show=${show}&q=${encodeURIComponent(q)}`)
       const l = await read(page)
       const w = want(show, q)
-      for (const [kind, re] of /** @type {[string, RegExp][]} */ ([['featured', /^\d+ of \d+ (model|row)s$/], ['some', /featured match(es)?, \d+ more in All$/], ['none', /^No featured model matches, \d+ more in All$/], ['all', /^\d+ of \d+ (model|row)s match$/], ['nothing', /^No model matches$/], ['unranked', /with no multiple$/]])) if (re.test(l.line)) kinds.add(kind)
+      for (const [kind, re] of /** @type {[string, RegExp][]} */ ([['featured', /^\d+ of \d+ (model|row)s$/], ['some', /featured match(es)?, \d+ more in All$/], ['none', /^No featured model matches, \d+ more in All$/], ['all', /^\d+ of \d+ (model|row)s match$/], ['nothing', /^No model matches$/], ['unranked', /unranked$/]])) if (re.test(l.line)) kinds.add(kind)
       seen.push({ show, q, line: l.line, rows: l.rows.length, ok: l.line === w.line && l.more === w.more && same(keys(l), w.rows) && l.show === show, want: w.line })
       await page.close()
     }
     verdict(`search the line and the rows in every state: Featured; some featured match; none does and All has some; All searched; nothing matches${name === 'summary' ? '; a model with no multiple listed but not counted' : ''}`, seen.every((x) => /** @type {any} */ (x).ok) && kinds.size === (name === 'summary' ? 6 : 5), { kinds: [...kinds], seen })
+  }
+
+  // ---- the line, one line on a phone ------------------------------------------------------------------------------
+  // Codex on task 3, #2 and #4: true where hardly a row has a multiple, and one line in every state, since a second line
+  // moves what is under it.
+  {
+    /** @type {{ query: string, line: string, lines: number, ok: boolean }[]} */
+    const seen = []
+    const kinds = new Set()
+    for (const base_ of ['', none, hides]) {
+      const at_ = (/** @type {string} */ show, /** @type {string} */ q) => `${base_ || '?'}${base_ ? '&' : ''}show=${show}${q ? `&q=${encodeURIComponent(q)}` : ''}`
+      /** @type {Look['rows'][]} */
+      const lists = []
+      for (const show of ['all', 'featured']) {
+        // Read wide: on a phone the list beside a chart is one select.
+        const page = await open(at_(show, ''))
+        lists.push((await read(page)).rows)
+        await page.close()
+      }
+      const page = await open(at_('featured', ''), 375, 800)
+      for (const show of ['featured', 'all']) {
+        await press(page, show)
+        for (const q of ['', '-', 'e', 'qwen', 'no such model in a long text']) {
+          await type(page, q)
+          const l = await read(page)
+          const w = expected({ all: lists[0] ?? [], featured: lists[1] ?? [], show, q, unit })
+          if (/ranked/.test(l.line)) kinds.add(/none ranked/.test(l.line) ? 'none ranked' : 'some unranked')
+          if (l.more) kinds.add('more in All')
+          seen.push({ query: at_(show, q), line: l.line, lines: l.lines, ok: l.line === w.line && l.lines === 1 && l.line !== '' })
+        }
+      }
+      await page.close()
+    }
+    verdict(`search at 375 the line under the search is one line and true in every state${name === 'summary' ? ', where nothing ranked has a multiple too' : ''} (Codex on task 3, #2 and #4)`, seen.length === 30 && seen.every((x) => x.ok) && kinds.has('more in All') && (name === 'releases' || kinds.size === 3), seen.some((x) => !x.ok) ? seen.filter((x) => !x.ok) : seen.map((x) => x.line))
   }
 
   // ---- typing -----------------------------------------------------------------------------------------------------
@@ -252,12 +303,12 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
   {
     const page = await open(hides)
     const l = await read(page)
-    const why = await page.locator('.side-page-main').innerText()
+    const said = await page.locator('[data-region="main"]').innerText()
     await page.locator('[data-model-count] button').click({ timeout: 3000 }).catch(() => {})
     await settle(page)
     const after = await read(page)
     const n = after.rows.length
-    verdict('search Featured holding none of the ranked: "0 of N" and "N more in All" in the line, the reason under it; the button lists them, no Back step, focus in the field', n > 0 && l.rows.length === 0 && l.line === `0 of ${n} ${unit}${n === 1 ? '' : 's'}, ${n} more in All` && /No featured model was measured/.test(why) && after.show === 'all' && after.entries === l.entries && after.focus === 'field' && after.line === `${n} ${unit}${n === 1 ? '' : 's'}`, { line: l.line, after: after.line, focus: after.focus, hash: after.hash })
+    verdict('search Featured holding none of the ranked: "0 of N" and "N more in All" in the line, the reason under it; the button lists them, no Back step, focus in the field', n > 0 && l.rows.length === 0 && l.line === `0 of ${n} ${unit}${n === 1 ? '' : 's'}, ${n} more in All` && why.test(said) && after.show === 'all' && after.entries === l.entries && after.focus === 'field' && after.line === `${n} ${unit}${n === 1 ? '' : 's'}`, { line: l.line, after: after.line, focus: after.focus, hash: after.hash })
     await page.close()
   }
 
@@ -389,6 +440,8 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
     await far.waitForTimeout(200)
     const y = async () => (await read(far)).boxes.field?.y ?? NaN
     const at = [await y()]
+    // Near the top of what scrolls: the window under the page's head, or the region under a band of settings.
+    const top = await far.evaluate(() => (matchMedia('(width >= 60rem)').matches ? document.querySelector('[data-region="main"]')?.getBoundingClientRect().top : 60) ?? NaN)
     for (const q of ['qwen', 'no such model', 'qwen', '']) {
       // By keys, as a reader types: the driver's fill scrolls the field to where it likes.
       await far.keyboard.press('ControlOrMeta+A')
@@ -400,17 +453,24 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
     await press(far, 'featured')
     at.push(await y())
     await far.close()
-    verdict(`search at ${width}, the page scrolled: the row stays where it is on the screen as a search shortens and empties the list, as it is cleared, and going to Featured`, at.every((v) => Math.abs(v - (at[0] ?? NaN)) <= 0.5) && (at[0] ?? 999) < 200, at)
+    verdict(`search at ${width}, the page scrolled: the row stays where it is on the screen as a search shortens and empties the list, as it is cleared, and going to Featured`, at.every((v) => Math.abs(v - (at[0] ?? NaN)) <= 0.5) && (at[0] ?? 999) - top < 100, { at, top })
   }
 
   // ---- old links ----------------------------------------------------------------------------------------------------
   {
     /** @type {unknown[]} */
     const seen = []
+    // The line's words from the rows alone: each query's own list under All, read once per metric, is what "of N" counts
+    // (Codex on task 3, #7: the number was taken from the page's own line).
+    const perBatchAll = await open('?metric=tps&show=all')
+    const listed = (await read(perBatchAll)).rows
+    await perBatchAll.close()
     for (const query of ['?show=10', '?show=20', '?show=50', '?show=010', '?show=1e1', '?show=featured', '?show=nope', '?metric=tps&show=10']) {
       const page = await open(query)
       const l = await read(page)
-      seen.push({ query, show: l.show, line: l.line, ok: l.hash === `#${name}${query}` && l.show === 'featured' && l.line === want('featured', '').line.replace(/of \d+/, () => /of \d+/.exec(l.line)?.[0] ?? '') && same([...keys(l)].sort(), featured.map((r) => r.key).sort()) })
+      const own = query.includes('metric=tps') ? listed : all
+      const line = expected({ all: own, featured: own.filter((r) => featured.some((f) => f.key === r.key)), show: 'featured', q: '', unit }).line
+      seen.push({ query, show: l.show, line: l.line, want: line, ok: l.hash === `#${name}${query}` && l.show === 'featured' && l.line === line && same([...keys(l)].sort(), featured.map((r) => r.key).sort()) })
       await page.close()
     }
     const page = await open('?show=all')
@@ -433,7 +493,7 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
       })
       await settle(page)
       const l = await read(page)
-      seen.push({ label, items: l.items, line: l.line, field: l.boxes.field, ok: l.items === 0 && /^\d+ (model|row)s?( and \d+ with no multiple)?$/.test(l.line) && l.boxes.field?.x === a.boxes.field?.x && l.boxes.field?.w === a.boxes.field?.w && (!bare || l.boxes.field?.y === a.boxes.field?.y) })
+      seen.push({ label, items: l.items, line: l.line, field: l.boxes.field, ok: l.items === 0 && /^\d+ (model|row)s?(, \d+ unranked)?$/.test(l.line) && l.boxes.field?.x === a.boxes.field?.x && l.boxes.field?.w === a.boxes.field?.w && (!bare || l.boxes.field?.y === a.boxes.field?.y) })
       await page.close()
     }
     verdict(`search with no featured list${name === 'summary' ? ', and on Embedding and Rerank' : ''}: no switch, every model listed and counted, the field in its place at its width`, a.items === 2 && seen.every((x) => /** @type {any} */ (x).ok), { with: a.boxes.field, seen })

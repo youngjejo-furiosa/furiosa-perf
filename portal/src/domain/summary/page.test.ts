@@ -6,7 +6,7 @@ import { readSummary, resolveSummary } from './state'
 import { HARDWARE, INDEX, LINKS, SITE_FEATURED, sampleFile, settingsOf } from './summary.testing'
 import { rank } from './rank'
 import { panelWords } from './words'
-import { pageFacts, perBatchBody, pickPatch, pickTiles, rankedBarRows, selectPatch, summaryControls } from './page'
+import { barPower, pageFacts, perBatchBody, pickerRows, pickPatch, rankedBarRows, selectPatch, summaryControls } from './page'
 import { batchLine, labelsInFull } from '../batch-chart'
 import { numberPatch } from '../controls'
 import { powerCard } from '../server-power'
@@ -40,7 +40,7 @@ describe('the controls, on every reference link, as the old page drew them (D87:
       expect(c.metric.options.map((x) => x.value)).toEqual(o.metrics)
       expect(c.metric.value).toBe(o.metric)
       // SLO and Rack power only for their metrics, holding the figure in use (summary.js:48).
-      expect(c.slo?.value ?? null).toBe(s.metric.uses.slo ? o.slo : null)
+      expect(c.slo?.value ?? null).toBe(s.metric.uses.slo || (o.dev === 'best' && !['embedding', 'rerank'].includes(o.task ?? '')) ? o.slo : null)
       expect(c.rack?.value ?? null).toBe(s.metric.uses.rack ? o.rackKw : null)
       // Server power: the two families in use, only for a metric that divides by it (summary.js:49, D99).
       expect(c.power?.fields.map((f) => f.family) ?? []).toEqual(o.powerFamilies)
@@ -53,6 +53,32 @@ describe('the controls, on every reference link, as the old page drew them (D87:
       )
     })
   }
+})
+
+describe('a setting that does nothing is not drawn (layout plan, A3; Codex on the plan, #3)', () => {
+  it('each metric with and without Best per side: the SLO where the metric or the counts use it, server power and the rack where the metric does', () => {
+    for (const task of ['text', 'embedding'])
+      for (const m of resolve({ task }).metrics)
+        for (const dev of ['match', 'best', '4']) {
+          const s = resolve({ task, metric: m.id, dev })
+          const c = summaryControls(s, {})
+          const at = `${task} ${m.id} ${dev}`
+          const best = dev === 'best' && task === 'text'
+          expect(c.slo !== undefined, at).toBe(['tpkw', 'rack', 'users'].includes(m.id) || best)
+          expect(barPower(s, {}) !== undefined, at).toBe(m.uses.serverPower)
+          expect(barPower(s, {})?.rack, at).toBe(m.id === 'rack' ? 15 : undefined)
+        }
+  })
+  it('server power on the bar says "GPU"; its spoken name and its field say which, by the hardware\'s own name (#17); one width for every GPU and metric', () => {
+    const at = (settings: Record<string, string>) => barPower(resolve(settings), settings)
+    const [rtx, h100, rack] = [at({ gpu: 'hw:RTX-PRO-6000' }), at({ gpu: 'hw:H100-80GB-HBM3' }), at({ metric: 'rack' })]
+    const plain = (t: string | undefined) => t?.replaceAll(NARROW_NBSP, ' ')
+    expect([plain(rtx?.face), plain(rtx?.said), rtx?.fields.map((f) => f.name)]).toEqual(['RNGD 3 kW, GPU 6.5 kW', 'Server power: RNGD 3 kW, RTX PRO 6000 6.5 kW', ['RNGD', 'RTX PRO 6000']])
+    expect([plain(h100?.face), h100?.fields.map((f) => f.name)]).toEqual(['RNGD 3 kW, GPU 10.2 kW', ['RNGD', 'H100 80GB HBM3']])
+    expect(plain(rack?.face)).toBe('RNGD 3 kW, GPU 6.5 kW, rack 15 kW')
+    expect(plain(rtx?.widest)).toBe('RNGD 3 kW, GPU 10.2 kW, rack 15 kW')
+    expect(new Set([rtx?.widest, h100?.widest, rack?.widest]).size).toBe(1)
+  })
 })
 
 describe('labels (D87: the shared ones)', () => {
@@ -305,34 +331,21 @@ describe('the per-batch body (D96; slice 5 task 8): the tiles, the picked model 
     expect(rank(mi, lm)?.rows).toEqual([])
     expect(perBatchBody(mi, rank(mi, lm), lm)).toBeUndefined()
   })
-  it('the tiles as the shared part draws them (slice 6 D146; Codex #15; F29): the model is the id and the title; the line the comparison, the multiple its own figure; the body keeps the model and the whole line', () => {
-    const rows = new Map((ranking?.rows ?? []).map((r) => [r.model, r]))
-    expect(pickTiles(body!.tiles)).toEqual(
-      body!.tiles.map((t) => {
-        const r = rows.get(t.model)!
-        return { id: t.model, title: t.model, line: r.comparison, figure: r.ratio === null ? undefined : { shown: t.line.slice(r.comparison.length + 2), dimmed: r.dimmed }, pressed: t.pressed }
-      }),
-    )
-    // The line and the figure joined again are the tile's old whole line (the facts blob's, and the parity reader's).
-    for (const t of pickTiles(body!.tiles)) expect(t.figure ? `${t.line}, ${t.figure.shown}` : t.line).toBe(body!.tiles.find((x) => x.model === t.id)?.line)
-    expect(pickTiles(body!.tiles).every((t) => t.figure && !/^[≥≤]/.test(t.figure.shown))).toBe(true)
-    // The id a tile reports is what pickPatch takes.
-    for (const t of pickTiles(body!.tiles)) expect(pickPatch(body, t.id)).toEqual({ pick: t.title })
+  it('the rows of the list beside the chart: the model, its multiple apart and dimmed below 1×, and a spoken name that parts the two (layout plan, task 4)', () => {
+    const rows = ranking?.rows ?? []
+    expect(pickerRows(body!.tiles)).toEqual(rows.map((r) => ({ id: r.model, model: r.model, figure: r.figure === undefined ? undefined : { shown: r.figure, dimmed: r.dimmed }, said: `${r.model}: ${r.figure ?? 'no multiple'}` })))
+    // The id a row reports is what pickPatch takes.
+    for (const t of pickerRows(body!.tiles)) expect(pickPatch(body, t.id)).toEqual({ pick: t.model })
   })
-  it('F29, Codex #1: the tile figure keeps the rows\' colour rule from the ratio, not from its text: lower is better, a ratio below 1 reads "1.01× slower" and is dimmed', () => {
+  it('a row\'s figure keeps the colour rule from the ratio, not from its text: lower is better, a ratio below 1 reads "1.01× slower" and is dimmed (F29, Codex #1)', () => {
     const st = resolve({ metric: 'tpot', show: 'all' })
     const lt = new Map(st.toLoad.map((id) => [id, sampleFile(id)]))
     const rt = rank(st, lt)
-    const bt = perBatchBody(st, rt, lt)
-    const tiles = pickTiles(bt!.tiles)
-    const byId = new Map(tiles.map((t) => [t.id, t]))
-    const slow = rt!.rows.find((r) => r.model === 's5-null-last')!
-    expect(slow.ratio).toBeLessThan(1)
+    const listed = pickerRows(perBatchBody(st, rt, lt)!.tiles)
+    const byId = new Map(listed.map((t) => [t.id, t]))
     expect(byId.get('s5-null-last')?.figure).toEqual({ shown: '1.01× slower', dimmed: true })
-    // Every figure's dimmed flag is its row's, which is ratio < 1, whatever the text says.
     for (const r of rt!.rows) expect(byId.get(r.model)?.figure?.dimmed).toBe(r.ratio === null ? undefined : r.ratio < 1)
-    expect(tiles.some((t) => /faster$/.test(t.figure?.shown ?? '') && !t.figure?.dimmed)).toBe(true)
-    expect(tiles.some((t) => /slower$/.test(t.figure?.shown ?? '') && t.figure?.dimmed)).toBe(true)
+    expect(listed.some((t) => /faster$/.test(t.figure?.shown ?? '') && !t.figure?.dimmed)).toBe(true)
   })
   it('F29, Codex #1: the facts blob\'s tiles keep their shape, the model, the whole line and pressed', () => {
     const facts = pageFacts(s, settings, { state: 'ready', ranking, words: panelWords(s, ranking), perBatch: body })
@@ -350,6 +363,7 @@ describe('the per-batch body (D96; slice 5 task 8): the tiles, the picked model 
     const b = body!.bars
     expect(facts.perBatch).toEqual({
       tiles: body!.tiles.map((t) => ({ model: t.model, line: t.line, pressed: t.pressed })),
+      notes: body!.notes,
       pick: 's5-batch-pairs',
       heading: b.heading,
       series: b.series.map((x) => ({ id: x.id, name: x.name, run: x.id === 'rngd' ? b.runs.rngd : b.runs.gpu })),

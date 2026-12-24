@@ -4,7 +4,7 @@
 //     own under it in the subtle colour (D97; F28: no leading dot, ", " between two).
 //   - Multiple: two decimals with its bound's mark, in the shared row figure, 16 px mono (F29), in the text colour from
 //     1×, muted below (no red); a dash where there is none (D100 (9)).
-//   - The bars: two per row, RNGD's over the GPU's, the lengths given (the old scale over the rows shown, rank.ts). They
+//   - The bars: two per row, RNGD's over the GPU's, the lengths given (rank.ts, over every row ranked). They
 //     only draw what the text says, so they are hidden from assistive technology.
 //   - The values: a column of their own at the bars' right, so every row's track is one length and the GPU bars line
 //     up; RNGD's over the GPU's, as the bars.
@@ -33,6 +33,13 @@ export interface RankedBarsProps {
 export function RankedBars({ rows, label, scrollLabel, keyLabels }: RankedBarsProps): React.JSX.Element {
   return (
     <Table aria-label={label} className="ranked-bars" scrollLabel={scrollLabel}>
+      {/* The columns' widths are the page's, not the rows': a search or a metric changes the rows and moves no column. */}
+      <colgroup>
+        <col className="ranked-bars-col-model" />
+        <col className="ranked-bars-col-multiple" />
+        <col />
+        <col className="ranked-bars-col-values" />
+      </colgroup>
       <TableHeader>
         <TableRow>
           <TableHead className="table-flush">Model</TableHead>

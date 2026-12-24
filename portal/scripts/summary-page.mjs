@@ -3,25 +3,26 @@
 // and what scripts/summary-checks.mjs reads. Two sources, read together:
 //   blob   the page's `data-facts` (D105): the state, the controls with their option lists, the words, the ranked total
 //          and the rows, from the same values the page draws with;
-//   drawn  the page itself: each card's title; each control's label and the value its trigger, chip or field shows;
-//          the Server power card (always open, feedback round 1 F11): its title, whether every field is drawn, each
-//          field's name and figure, and the unit after it; the panel's title, the search row (the text typed, the switch, the count), the method note's lines, the caption, the body line, and the empty line in the
-//          main column; the ranked bars (task 7): the table's name, its heads and key, and per row the name, the notes,
-//          the multiple as seen and as said with its colour role, both values as seen and as said, both bars' lengths
-//          as laid out (in % of their track), and whether the bars are hidden from assistive technology; the per-batch
-//          body (task 8): the tiles, the picked heading, the chart as drawn and as the keyboard
-//          reads it batch by batch, the per-batch line.
+//   drawn  the page itself (layout plan, task 4): the band's groups; each select with its label, its spoken name, its key
+//          and the value it shows; the bar's Metric and SLO; server power's button, what it shows and says, and the
+//          fields of its panel with their units; the places kept for settings not drawn; the panel's title, the search
+//          row (the text typed, the switch, the count), the method note's lines, the footer and the empty line; the
+//          ranked bars: the table's name, its heads and key, and per row the name, the notes, the multiple as seen and as
+//          said with its colour role, both values as seen and as said, both bars' lengths as laid out (in % of their
+//          track), and whether the bars are hidden from assistive technology; the per-batch body: the list's rows, the
+//          picked heading, the chart as drawn and as the keyboard reads it batch by batch, the per-batch line.
 // The kit's Select draws its list only once opened, so the option lists come from the blob; summary-checks.mjs opens
 // every select on several links and holds the drawn lists to the blob.
 import { openSummary } from './summary-old.mjs'
 
-/** @typedef {{ label: string, key: string | null, shown: string, kind: 'select' | 'chips' | 'number', options?: string[] }} DrawnControl */
+/** @typedef {{ label: string, key: string | null, shown: string, kind: 'select' | 'chips' | 'number', options?: string[], name?: string }} DrawnControl */
 /**
  * @typedef {{
  *   blob: Record<string, any>,
  *   cards: string[],
  *   controls: DrawnControl[],
- *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[] } | null,
+ *   power: { title: string, open: boolean, fields: { label: string, value: string }[], units: string[], face: string, said: string } | null,
+ *   notDrawn: string[],
  *   bar: DrawnControl[],
  *   panel: { title: string, description: string | null, search: { q: string | null, show: string[] | null, count: string } | null, method: string[], caption: string | null, body: string | null, empty: string | null } | null,
  *   mainEmpty: string | null,
@@ -32,12 +33,13 @@ import { openSummary } from './summary-old.mjs'
  * `more` and `panel.description` are always null since layout plan task 3: only the retired parity scripts read them.
  */
 /**
- * The per-batch body as drawn (task 8): the tiles (name, line, pressed, a button), the picked heading and its line, the
+ * The per-batch body as drawn (task 8): the list's rows as `tiles` (the model, its multiple, pressed, a button, the spoken
+ * name), the picked heading and its line, the
  * chart's legend, axis titles and label lines, each batch as the keyboard reads it (the band's label lines, the bars and
  * the values written in the band, and the sentence the chart announces), the per-batch line and the empty line.
  * @typedef {{
  *   group: string | null,
- *   tiles: { model: string, line: string, pressed: string | null, button: boolean }[],
+ *   tiles: { model: string, line: string, pressed: string | null, button: boolean, said: string }[],
  *   heading: string | null, comparison: string | null,
  *   legend: string[], axis: string[], labels: { x: string, text: string }[], barsDrawn: number,
  *   readings: DrawnReading[],
@@ -135,50 +137,36 @@ export function drawnSummary() {
   const blob = JSON.parse(host?.getAttribute('data-facts') ?? '{}')
   // Text as read: the narrow no-break space joining a number and its unit read as a space (the checks hold the joins).
   const t = (/** @type {Element | null | undefined} */ e) => (e?.textContent ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim()
-  const column = host?.querySelector('.side-page-column')
-  const main = host?.querySelector('.side-page-main')
-  // The cards of what is compared; the Server power card is read below.
-  const cards = [...(column?.querySelectorAll('.control-groups-card:not([data-group="power"])') ?? [])]
-  /** @param {Element} field @returns {DrawnControl | null} */
-  const control = (field) => {
-    const label = field.querySelector(':scope > label, :scope [role="radiogroup"]')
-    const trigger = field.querySelector('[data-slot="select-trigger"], button[aria-haspopup="listbox"]')
-    if (trigger) return { label: t(field.querySelector(':scope > label')), key: trigger.getAttribute('data-control'), shown: t(trigger), kind: 'select' }
-    const chips = field.querySelectorAll('[role="radio"]')
-    if (chips.length) {
-      const name = field.querySelector('label, [id$="-label"]') ?? label
-      return { label: t(name), key: null, shown: t([...chips].find((c) => c.getAttribute('aria-checked') === 'true')), kind: 'chips', options: [...chips].map((c) => t(c)) }
-    }
-    const input = field.querySelector('input')
-    if (input) return { label: t(field.querySelector(':scope > label')), key: null, shown: input.value, kind: 'number' }
-    return null
+  const main = host?.querySelector('[data-region="main"]')
+  // The band: its groups, and in each its selects.
+  const groups = [...(host?.querySelectorAll('[data-setup-group]') ?? [])]
+  /** A select with its label inside. @param {Element} trigger @returns {DrawnControl} */
+  const select = (trigger) => {
+    const value = /** @type {Element | undefined} */ (trigger.querySelector('.labelled-select-value')?.cloneNode(true))
+    value?.querySelectorAll('.labelled-select-room').forEach((x) => x.remove())
+    return { label: t(trigger.querySelector('.labelled-select-label')), key: trigger.getAttribute('data-control'), shown: t(value), kind: 'select', name: trigger.getAttribute('aria-label') ?? '' }
   }
-  // The column's controls in order: the fields of each card, outside the Server power card.
-  const controls = cards.flatMap((card) =>
-    [...card.querySelectorAll('.ui-field, .chip-row')].filter((f) => !f.closest('[data-group="power"]') && !f.parentElement?.closest('.ui-field, .chip-row')).flatMap((f) => {
-      const c = control(f)
-      return c ? [c] : []
-    }),
-  )
-  // Server power (feedback round 1, F11): a plain card, always open, its own (data-group="power"). Its title; whether
-  // every field is drawn (open: none hidden in a closed fold); each field's name and figure; and the unit drawn after
-  // each figure.
-  const powerCard = column?.querySelector('.control-groups-card[data-group="power"]')
-  const powerRows = [...(powerCard?.querySelectorAll('.ui-field') ?? [])]
-  const power = powerCard
+  const selects = (/** @type {Element | null | undefined} */ e) => [...(e?.querySelectorAll('[role="combobox"].labelled-select') ?? [])]
+  const controls = groups.flatMap((g) => selects(g).map(select))
+  const card = main?.querySelector('.ui-card')
+  const toolbar = card?.querySelector('[role="toolbar"]')
+  const slo = /** @type {HTMLInputElement | null | undefined} */ (toolbar?.querySelector('input[data-control="slo"]'))
+  /** @type {DrawnControl[]} */
+  const bar = [...selects(toolbar).map(select), ...(slo ? [{ label: t(toolbar?.querySelector(`label[for="${slo.id}"]`)), key: 'slo', shown: slo.value, kind: /** @type {const} */ ('number') }] : [])]
+  // Server power: a button on the bar that shows the figures; its panel holds the fields, open or not.
+  const button = toolbar?.querySelector('[data-control="power"]')
+  const powerRows = button ? [...(document.querySelector('.power-control-panel')?.querySelectorAll('.ui-field') ?? [])] : []
+  const power = button
     ? {
-        title: t(powerCard.querySelector('h2')),
-        open: powerRows.length > 0 && powerRows.every((f) => f.checkVisibility() && !f.closest('[inert]')),
+        title: t(button.querySelector('.power-control-label')),
+        open: button.getAttribute('data-state') === 'open',
+        face: t(button.querySelector('.power-control-face')),
+        said: (button.getAttribute('aria-label') ?? '').replace(/\u202f/g, ' '),
         fields: powerRows.map((f) => ({ label: t(f.querySelector('label')), value: /** @type {HTMLInputElement} */ (f.querySelector('input'))?.value ?? '' })),
         units: powerRows.map((f) => t(f.querySelector('.server-power-unit'))),
       }
     : null
-  const card = main?.querySelector('.ui-card')
-  const barFields = [...(card?.querySelectorAll('[role="toolbar"] .ui-field') ?? [])]
-  const bar = barFields.flatMap((f) => {
-    const c = control(f)
-    return c ? [c] : []
-  })
+  const notDrawn = [...(host?.querySelectorAll('[data-not-drawn]') ?? [])].flatMap((e) => (e.getAttribute('data-not-drawn') ?? '').split(' '))
   const panel = card
     ? {
         title: t(card.querySelector('h2')),
@@ -259,28 +247,20 @@ export function drawnSummary() {
       }
     : null
   // The per-batch body (task 8): read from the page, the keyboard readings added by readBatches.
-  const group = card?.querySelector('[role="group"][aria-label]')
+  const group = card?.querySelector('[data-model-picker] [role="group"][aria-label]')
   const section = card?.querySelector('[data-batch-bars]')
   const chart = section?.querySelector('[data-slot="bar-chart"] svg[role="img"]')
   const perBatch =
     group || section
       ? {
           group: group?.getAttribute('aria-label') ?? null,
-          // Each tile's line as the old page wrote it: from feedback round 1 task 11c (F29) the multiple is the tile's
-          // last line (.model-tiles-figure), joined to the line again with a comma. The figure is read only as seen: its
-          // box drawn and its text as rendered (innerText), so a figure hidden or not drawn reads as none and the line
-          // differs from the old page's (Codex #10 on the addendum).
+          // Each row's multiple is read only as seen: its box drawn and its text as rendered, so one hidden or not drawn
+          // reads as none (Codex #10 on the round 1 addendum).
           tiles: [...(group?.querySelectorAll('[data-shown-row]') ?? [])].map((b) => {
-            const line = t(b.querySelector('[data-slot="item-description"]'))
-            const fig = /** @type {HTMLElement | null} */ (b.querySelector('.model-tiles-figure'))
+            const fig = /** @type {HTMLElement | null} */ (b.querySelector('.model-picker-figure'))
             const box = fig?.getBoundingClientRect()
-            const seen = fig && box && box.width > 0 && box.height > 0 && fig.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? fig.innerText.replace(/ /g, ' ').replace(/\s+/g, ' ').trim() : ''
-            return {
-              model: t(b.querySelector('[data-slot="item-title"]')),
-              line: seen ? `${line}, ${seen}` : line,
-              pressed: b.getAttribute('aria-pressed'),
-              button: b.tagName === 'BUTTON',
-            }
+            const seen = fig && box && box.width > 0 && box.height > 0 && fig.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? fig.innerText.replace(/\s+/g, ' ').trim() : ''
+            return { model: t(b.querySelector('[data-slot="item-title"]')), line: seen, pressed: b.getAttribute('aria-pressed'), button: b.tagName === 'BUTTON', said: b.getAttribute('aria-label') ?? '' }
           }),
           heading: section ? t(section.querySelector('h3')) : null,
           comparison: section ? t(section.querySelector('h3')?.parentElement?.querySelector('p')) : null,
@@ -294,5 +274,5 @@ export function drawnSummary() {
           empty: section?.querySelector('[data-batch-empty]') ? t(section.querySelector('[data-batch-empty]')) : null,
         }
       : null
-  return { blob, cards: cards.map((c) => t(c.querySelector('h2'))), controls, power, bar, panel, mainEmpty, ranked, more: null, perBatch }
+  return { blob, cards: groups.map((g) => t(g.querySelector('.setup-band-title'))), controls, power, notDrawn, bar, panel, mainEmpty, ranked, more: null, perBatch }
 }

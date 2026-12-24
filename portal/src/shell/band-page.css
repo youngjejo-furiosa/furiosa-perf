@@ -1,0 +1,52 @@
+/* The page with a band under its title (band-page.tsx): tokens only, and no rule aims at a kit class. */
+.band-page-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  min-inline-size: 0;
+}
+
+@media (width >= 60rem) {
+  .band-page {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    /* The shell's row under the bar, through the page's own wrapper, as SidePage's (side-page.css). */
+    block-size: 100%;
+    min-block-size: 0;
+  }
+  /* The title 32 px under the bar at the frame's side. The region under it starts with the 32 px its fade needs, so the
+     card is 40 px under the band. */
+  .band-page-strip {
+    padding: var(--ui-space-8) var(--portal-side) var(--ui-space-2);
+  }
+  /* The region is as tall as the window leaves it, and its content at least that: a card that grows (flex) then ends 24 px
+     above the window's edge, with no script measuring it. */
+  .band-page-region {
+    container-type: size;
+  }
+  .band-page-region .portal-main-body {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100cqb;
+    padding: var(--ui-space-8) var(--portal-side) var(--ui-space-6);
+  }
+}
+
+/* Below 60rem the page scrolls, as SidePage's does (side-page.css): the region and its boxes are set aside. */
+@media (width < 60rem) {
+  .band-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-8);
+    padding: var(--ui-space-8) var(--ui-space-6) var(--ui-space-16);
+  }
+  .band-page-region,
+  .band-page-region > [data-slot='scroll-area-viewport'],
+  .band-page-region .portal-region-hold,
+  .band-page-region .portal-main-body {
+    display: contents;
+    /* ui-kit-gap: a box set aside still says it clips, and has no size (side-page.css). */
+    overflow: visible;
+  }
+}

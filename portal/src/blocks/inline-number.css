@@ -1,0 +1,25 @@
+/* A number field with its label and unit in its row (inline-number.tsx): tokens only, and no rule aims at a kit class. */
+.inline-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.inline-number-words {
+  font: var(--ui-text-body-sm);
+  color: var(--ui-color-foreground-muted);
+  white-space: nowrap;
+}
+.inline-number-field {
+  block-size: var(--ui-control-size-md);
+  inline-size: 7.5rem;
+}
+.inline-number-none {
+  visibility: hidden;
+}
+/* On a narrow page the bar's parts are one under another, and an empty line would only be a gap. */
+@media (width < 60rem) {
+  .inline-number-none {
+    display: none;
+  }
+}

@@ -1,29 +1,30 @@
-// RNGD vs GPU (slice 5 tasks 6 and 7), in layout B2 (decisions.md, 14-15 Dec; question 9 of the B2 plan): the control
-// column holds what is compared, as raised cards, Compare (RNGD, Compare with, Devices) and Scenario (Task, Shape, SLO,
-// Rack power), then Server power in its own card for a metric that divides by it, always open, each figure followed by
-// "kW" (feedback round 1, F11; the shared rows of blocks/server-power-fields.tsx, as Explorer's); the result is one raised panel, its view control (Metric) on its bar,
-// its head the metric's title and "How this is calculated", the caption under the result. The body: the ranked bars
-// for the three at-SLO metrics (task 7); for a per-batch metric, the model tiles and the picked model's chart at every
-// batch (task 8). Above the body, one fixed row (layout plan, task 3): the model search, Featured or All, and the count
-// under them. It is drawn whatever the body holds, so typing never moves it or takes its focus.
+// RNGD vs GPU in the layout of 24 Dec (layout plan, task 4). Under the title one band holds what is compared, Scenario
+// (Task, Shape) and Compare (furiosa-llm, GPU, vLLM, Devices), in place of the column. Under it one card: its bar (Metric,
+// the SLO, server power, and "How this is calculated" at the end), then the model search, Featured or All and the count,
+// then the result: the ranked bars for the three at-SLO metrics, or, for a per-batch metric, the list beside the picked
+// model's chart. One footer says what was compared.
+//
+// Nothing moves when a setting changes. Each select has one width; a setting that does nothing here isn't drawn and its
+// place is kept; the list and the chart take what the window has left, and the footer keeps its room.
 //
 // What is compared comes from the address and the index (state.ts), the ranking from the run files (rank.ts), the words
-// from words.ts, the controls and what each writes from page.ts. Every change replaces the address (D84); arriving
-// writes nothing (D82). A result is drawn only once every run file of the current scenario is in, so nothing worked out
-// for other controls is ever shown (D101).
-import { Stack } from '@furiosa-ai/ui-kit/components'
-import { useId, useMemo, useRef } from 'react'
+// from words.ts, the controls and what each writes from page.ts and setup.ts. Every change replaces the address (D84);
+// arriving writes nothing (D82). A result is drawn only once every run file of the current scenario is in, so nothing
+// worked out for other controls is ever shown (D101).
+import { useMemo, useRef } from 'react'
 import { useFeatured, useIndex, useRuns, type Loadable, type LoadedRun } from '../../data'
 import { BatchBarsChart } from '../../blocks/batch-bars'
-import { ControlSelect } from '../../blocks/control-select'
 import { HeldLine } from '../../blocks/held-line'
-import { ModelTiles } from '../../blocks/model-tiles'
-import { focusList, ModelSearch } from '../../blocks/model-search'
+import { InlineNumber } from '../../blocks/inline-number'
+import { LabelledSelect } from '../../blocks/labelled-select'
+import { ModelPicker } from '../../blocks/model-picker'
+import { focusList, ModelSearch, ModelSearchRoom } from '../../blocks/model-search'
+import { PowerControl } from '../../blocks/power-control'
 import { RankedBars } from '../../blocks/ranked-bars'
-import { ScenarioGroup } from '../../blocks/scenario-group'
-import { ServerPowerFields } from '../../blocks/server-power-fields'
+import { EVERY_DIGIT } from '../../blocks/server-power-fields'
+import { SetupBand } from '../../blocks/setup-band'
 import { typedHere } from '../../blocks/typed-number-field'
-import { ViewBar, ViewBarControl } from '../../blocks/view-bar'
+import { ViewBar } from '../../blocks/view-bar'
 import { batchLine } from '../../domain/batch-chart'
 import { numberPatch } from '../../domain/controls'
 import { joinUnits, panelTitle } from '../../domain/format'
@@ -31,22 +32,24 @@ import { searchPatch } from '../../domain/model-list'
 import { hardwareLabel } from '../../domain/platforms'
 import { powerPatch, rackPatch, type PowerFamily } from '../../domain/server-power'
 import {
+  barPower,
   pageFacts,
   perBatchBody,
+  pickerRows,
   pickPatch,
-  pickTiles,
   rankedBarRows,
   selectPatch,
   summaryControls,
   type PerBatchBody,
   type SelectKey,
 } from '../../domain/summary/page'
+import { PER_USER } from '../../domain/slo'
 import { rank } from '../../domain/summary/rank'
 import { readSummary, resolveSummary, type SummaryScenario } from '../../domain/summary/state'
-import { isPoolTask, pairRoom, pairSentence } from '../../domain/summary/sending'
+import { pairRoom } from '../../domain/summary/sending'
 import { panelWords } from '../../domain/summary/words'
 import { useHrefWith, useRoute, useSetSettings, type Patch, type RawSettings } from '../../settings'
-import { ControlGroups, MethodNote, OnePage, PageFailed, PageLoading, Panel, PanelCaption, SidePage, useRowHold } from '../../shell'
+import { BandPage, MethodNote, OnePage, PageFailed, PageLoading, Panel, PanelCaption, useRowHold, useWide } from '../../shell'
 import './summary-page.css'
 
 export const TITLE = 'RNGD vs GPU'
@@ -60,7 +63,7 @@ export interface SummaryViewProps {
   onSelect?(key: SelectKey, value: string): void
   // The model search, at every letter.
   onSearch?(q: string): void
-  // A tile: the model picked, and the body it was picked from (pickPatch).
+  // A row of the list: the model picked, and the body it was picked from (pickPatch).
   onPick?(body: PerBatchBody, model: string): void
   // null: the field was emptied. With a typed figure, the address it was typed on (TypedNumberField).
   onNumber?(key: 'slo' | 'rack', value: number | null, typedAt?: string): void
@@ -82,9 +85,9 @@ export function SummaryView({
   onPower = NOTHING,
   at = '',
 }: SummaryViewProps): React.JSX.Element {
-  // Names the server power fields: the card's title.
-  const powerTitleId = `${useId()}-power`
   const panel = useRef<HTMLDivElement>(null)
+  // A narrow page scrolls, so its chart keeps its own height.
+  const wide = useWide()
   // The ranking once every run file is in; none while they load, when one failed, or with no RNGD platform.
   const ranking = state.state === 'ready' && !state.value.noResults && runs.state === 'ready' ? rank(state.value, runs.value) : undefined
   // What is under the search row keeps the page from sliding when a letter or Featured shortens it.
@@ -97,59 +100,64 @@ export function SummaryView({
   const s = state.value
   const words = panelWords(s, ranking)
   const controls = summaryControls(s, settings)
-  // The tiles and the picked model's chart, for a metric with a per-batch reading (D96): one object for the page and
-  // the blob, so the blob says what the chart is given (Codex #7).
+  // The list and the picked model's chart, for a metric with a per-batch reading (D96): one object for the page and the
+  // blob, so the blob says what the chart is given (Codex #7).
   const perBatch = perBatchBody(s, ranking, runs.state === 'ready' ? runs.value : undefined)
-  // How the picked model's two runs were sent, where they were sent differently, in its own line under the caption. Both
-  // lines keep the room of the longest any model, metric or shape brings (sending.ts), where one of them brings such a pair.
-  const picked = perBatch && ranking?.rows.find((r) => r.model === perBatch.pick)
-  const sent = picked?.mix && pairSentence(picked, picked.mix, s.metric.higher)
+  // Embedding and Rerank: the footer keeps the room of the longest sentence any model, metric or shape brings on two runs
+  // sent differently (sending.ts), where one of them brings such a pair.
   const sentRoom = perBatch && ranking && runs.state === 'ready' ? pairRoom(s, runs.value, ranking.ranked) : undefined
   const facts = pageFacts(s, settings, { state: runs.state, ranking, words, perBatch })
-  const power = controls.power
+  const power = barPower(s, settings)
+  // Nothing is ranked here whatever is searched: no search and no switch, once that is known.
+  const unranked = s.noResults || ranking?.list.empty === 'none-ranked'
+  const empty = s.noResults || (runs.state === 'ready' && words.empty !== undefined)
+  // The search finds nothing: the line under it says so, and no result is drawn.
+  const none = !empty && ranking !== undefined && !ranking.rows.length
+  // The card keeps its height while the runs load (F10): whenever the result is the loading line.
+  const busy = !empty && runs.state !== 'failed' && !none && (runs.state === 'loading' || !((!s.metric.perBatch && ranking) || perBatch))
+  const chart = s.metric.perBatch !== undefined
 
-  const column = (
-    <ControlGroups
-      label="Controls"
-      groups={[
-        {
-          id: 'compare',
-          title: 'Compare',
-          children: controls.compare.map((c) => <ControlSelect key={c.key} control={c} onChange={onSelect} />),
-        },
-        {
-          id: 'scenario',
-          title: 'Scenario',
-          children: <ScenarioGroup controls={controls} tasks={s.tasks} task={s.task} onSelect={onSelect} onNumber={onNumber} at={at} />,
-        },
-        // Server power, for a metric that divides by it (D99): its own card, always open (F11), its fields named by the
-        // card's title, each figure followed by "kW".
-        ...(power
-          ? [
-              {
-                id: 'power',
-                title: power.title,
-                headingId: powerTitleId,
-                children: <ServerPowerFields figures={power.fields} at={at} labelledBy={powerTitleId} onChange={onPower} />,
-              },
-            ]
-          : []),
-      ]}
-    />
-  )
-  // The view control, on the result panel's bar (chart controls placement, option A).
   const bar = (
-    <ViewBar label="View controls">
-      <ViewBarControl control={controls.metric} onChange={onSelect} />
+    <ViewBar
+      label="View controls"
+      centred
+      end={
+        // Nothing is compared with no RNGD platform at the shape: no method and no footer, only the line.
+        s.noResults ? undefined : (
+          <MethodNote align="end">
+            {words.method.map((line, i) => (
+              <span key={i}>{joinUnits(line)}</span>
+            ))}
+          </MethodNote>
+        )
+      }
+    >
+      <LabelledSelect control={controls.metric} widest={s.room.metric} onChange={onSelect} />
+      <InlineNumber
+        label="SLO"
+        unit={PER_USER}
+        name="slo"
+        min={0}
+        step={1}
+        formatOptions={EVERY_DIGIT}
+        value={controls.slo?.value}
+        at={at}
+        onValueChange={(v, typedAt) => onNumber('slo', v, typedAt)}
+      />
+      {power && <PowerControl control={power} at={at} onPower={onPower} onRack={(kw, typedAt) => onNumber('rack', kw, typedAt)} />}
     </ViewBar>
   )
-  // The search and the switch (layout plan, task 3); not drawn where the scenario has nothing to search.
+  // The search and the switch (layout plan, task 3), at one place in the page's tree whatever is under them, so typing
+  // never moves them or takes their focus.
   const first = perBatch?.tiles[0]
-  const search = !s.noResults && (
+  const search = unranked ? (
+    <ModelSearchRoom order />
+  ) : (
     <ModelSearch
       q={s.q}
       show={controls.show}
       view={ranking?.list}
+      order="Ranked by RNGD's multiple"
       onSearch={(q) => {
         hold()
         onSearch(q)
@@ -162,88 +170,78 @@ export function SummaryView({
       onEnterList={() => focusList(panel.current)}
     />
   )
-  const empty = s.noResults || (runs.state === 'ready' && words.empty !== undefined)
-  // The search finds nothing: the line under it says so, and no body is drawn.
-  const none = !empty && ranking !== undefined && !ranking.rows.length
-  // The panel keeps its height while the runs load (F10): whenever the body below is the loading line.
-  const busy = !empty && runs.state !== 'failed' && !none && (runs.state === 'loading' || !((!s.metric.perBatch && ranking) || perBatch))
-  const body =
-    empty ? (
-      // D101: no RNGD platform at the shape (summary.js:53; the column stays, and the bar keeps Metric, as the old column
-      // did), nothing ranked (summary.js:144), or no featured model among those ranked.
-      <Stack align="start" gap="lg">
-        <p className="summary-line" data-summary-empty="">
-          {words.empty}
-        </p>
-      </Stack>
-    ) : runs.state === 'loading' ? (
-      <PageLoading />
-    ) : runs.state === 'failed' ? (
+  const foot = !s.noResults && words.caption !== '' && (
+    <div className="summary-foot">
+      <PanelCaption data-summary-caption="">
+        {[
+          perBatch?.notes.missing,
+          sentRoom !== undefined && (
+            <HeldLine key="sent" note="sent" room={sentRoom} roomHere={perBatch?.notes.sent ?? ''}>
+              {perBatch?.notes.sent}
+            </HeldLine>
+          ),
+          perBatch?.notes.none,
+          sentRoom === undefined ? (
+            joinUnits(words.caption)
+          ) : (
+            <HeldLine key="caption" room={joinUnits(words.captionRoom ?? words.caption)} roomHere={joinUnits(words.caption)}>
+              {joinUnits(words.caption)}
+            </HeldLine>
+          ),
+        ].filter((line) => line !== undefined && line !== false)}
+      </PanelCaption>
+    </div>
+  )
+  const result = empty ? (
+    // D101: no RNGD platform at the shape (summary.js:53), nothing ranked (summary.js:144), or no featured model among
+    // those ranked.
+    <div className="summary-say">
+      <p className="summary-line" data-summary-empty="">
+        {words.empty !== undefined && joinUnits(words.empty)}
+      </p>
+      {foot}
+    </div>
+  ) : runs.state === 'failed' ? (
+    <div className="summary-say">
       <PageFailed message={runs.message} />
-    ) : none ? null : !s.metric.perBatch && ranking ? (
-      <Stack align="start" gap="lg">
-        <RankedBars
-          rows={rankedBarRows(ranking.rows, s.gpuHardware === undefined ? 'GPU' : hardwareLabel(s.gpuHardware))}
-          label={words.title}
-          scrollLabel="Ranked models"
-          keyLabels={words.key}
-        />
-      </Stack>
-    ) : perBatch ? (
-      // The tiles, then the picked model's chart (summary.js:110-112, :146: the old page's order).
-      <Stack align="stretch" gap="xl">
-        {/* A tile's id is its model (pickTiles), so the id picked is the model. */}
-        <ModelTiles tiles={pickTiles(perBatch.tiles)} label="Models" figureRoom={isPoolTask(s.task)} onPick={(id) => onPick(perBatch, id)} />
-        <BatchBarsChart bars={perBatch.bars} line={batchLine(perBatch.bars.groups)} />
-      </Stack>
-    ) : (
-      <PageLoading />
-    )
+      {foot}
+    </div>
+  ) : busy || none ? (
+    <div className="summary-say">
+      {busy && <PageLoading />}
+      {foot}
+    </div>
+  ) : perBatch ? (
+    <>
+      {/* A row's id is its model (pickerRows), so the id picked is the model. */}
+      <ModelPicker rows={pickerRows(perBatch.tiles)} picked={perBatch.pick} label="Ranked models" onPick={(id) => onPick(perBatch, id)} />
+      <div className="summary-chart" data-summary-chart="">
+        <BatchBarsChart fill={wide} comparison={false} bars={perBatch.bars} line={batchLine(perBatch.bars.groups)} foot={foot} />
+      </div>
+    </>
+  ) : (
+    <>
+      <RankedBars
+        rows={rankedBarRows(ranking?.rows ?? [], s.gpuHardware === undefined ? 'GPU' : hardwareLabel(s.gpuHardware))}
+        label={words.title}
+        scrollLabel="Ranked models"
+        keyLabels={words.key}
+      />
+      {foot}
+    </>
+  )
   return (
     <div data-summary="" data-facts={JSON.stringify(facts)} ref={panel}>
-      <SidePage title={TITLE} controls={column}>
-        <Panel
-          title={panelTitle(words.title)}
-          bar={bar}
-          note={
-            // Nothing is compared with no RNGD platform at the shape: no method and no caption, only the line.
-            s.noResults ? undefined : (
-              <MethodNote>
-                {words.method.map((line, i) => (
-                  <span key={i}>{joinUnits(line)}</span>
-                ))}
-              </MethodNote>
-            )
-          }
-          raised
-          busy={busy}
-        >
-          {search}
-          <div ref={listed}>
-            {body}
-            {!s.noResults && words.caption !== '' && (
-              <PanelCaption data-summary-caption="">
-                {[
-                  sentRoom === undefined ? (
-                    joinUnits(words.caption)
-                  ) : (
-                    <HeldLine key="caption" room={joinUnits(words.captionRoom ?? words.caption)} roomHere={joinUnits(words.caption)}>
-                      {joinUnits(words.caption)}
-                    </HeldLine>
-                  ),
-                  ...(sentRoom === undefined
-                    ? []
-                    : [
-                        <HeldLine key="sent" note="sent" room={sentRoom} roomHere={sent ?? ''}>
-                          {sent}
-                        </HeldLine>,
-                      ]),
-                ]}
-              </PanelCaption>
-            )}
+      <BandPage title={TITLE} band={<SetupBand groups={controls.setup} onSelect={onSelect} />}>
+        <Panel title={panelTitle(words.title)} titleHidden bar={bar} raised fill={chart} busy={busy}>
+          <div className="summary-result" data-view={chart ? 'chart' : 'table'}>
+            {search}
+            <div className="summary-under" ref={listed}>
+              {result}
+            </div>
           </div>
         </Panel>
-      </SidePage>
+      </BandPage>
     </div>
   )
 }
