@@ -62,7 +62,8 @@ describe('the line under the search', () => {
     expect(list({ show: 'all' }, 'row').count).toBe('54 rows')
     expect(list({ show: 'all', q: 'qwen' }, 'row').count).toBe('16 of 54 rows match')
     expect(list({ q: 'qwen' }, 'row').count).toBe('2 of 5 featured match')
-    expect(list({ show: 'all', q: 'zzz' }, 'row').count).toBe('No model matches')
+    expect(list({ show: 'all', q: 'zzz' }, 'row').count).toBe('No row matches')
+    expect(list({ q: 'qwen-7' }, 'row')).toMatchObject({ rows: [], count: 'No featured row matches', inAll: { count: 1, text: '1 more in All' } })
   })
   it('no featured list: every row, whatever Show says; the search counts them all', () => {
     expect(list({ featured: [], show: 'all' })).toMatchObject({ count: '54 models', inAll: undefined })

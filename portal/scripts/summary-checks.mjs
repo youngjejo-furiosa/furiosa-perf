@@ -89,6 +89,38 @@ const BAND = ['task', 'scen', 'rngd', 'hw', 'ver', 'dev']
 const TYPED = ['metric=tpkw&kw_rngd=3.25', 'metric=rack&rack=13.5', 'metric=rack&kw_rngd=3.25&kw_rtx=10.25&rack=13.5', 'metric=rack&kw_rngd=12.75&kw_rtx=10.25&rack=42.25']
 
 /**
+ * In the page: the chart's legend words that aren't seen whole. A legend cut inside its own box keeps its text and makes
+ * the page no wider, so the drawn words are held to every box that clips them (Codex, 25 Dec): the drawing and each box
+ * around it that hides what runs past, up to the chart's own; past that by width alone, since the page scrolls. The kit
+ * may write a name on two lines, and no name may run into the next.
+ */
+function legendCut() {
+  const legends = [...document.querySelectorAll('[data-batch-bars] [class~="ui-bar-chart-legend"]')]
+  /** @type {string[]} */
+  const off = []
+  const inkOf = (/** @type {Element} */ e) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].filter((x) => x.width > 0) }
+  const inks = legends.map(inkOf)
+  legends.forEach((g, i) => {
+    const name = (g.textContent ?? '').trim()
+    const ink = inks[i] ?? []
+    if (!ink.length || !g.checkVisibility({ opacityProperty: true, visibilityProperty: true })) off.push(`${name}: not drawn`)
+    let inChart = true
+    for (let e = /** @type {Element | null} */ (g); e && e !== document.body; e = e.parentElement) {
+      const c = getComputedStyle(e)
+      if (c.clipPath !== 'none') off.push(`${name}: clipped by a path on ${e.getAttribute('class')}`)
+      const drawing = e.tagName.toLowerCase() === 'svg'
+      const b = e.getBoundingClientRect()
+      const across = drawing || (c.overflowX !== 'visible' && b.width > 0)
+      const down = inChart && (drawing || (c.overflowY !== 'visible' && b.height > 0))
+      for (const r of ink) if ((across && (r.left < b.left - 0.5 || r.right > b.right + 0.5)) || (down && (r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5))) off.push(`${name}: ${Math.round(r.left)} to ${Math.round(r.right)} px, ${Math.round(r.top)} to ${Math.round(r.bottom)} down, in ${e.getAttribute('class')} of ${[b.left, b.right, b.top, b.bottom].map(Math.round).join(' ')}`)
+      if (e.matches('[data-batch-bars]')) inChart = false
+    }
+    for (const other of inks.slice(i + 1).flat()) if (ink.some((r) => r.left < other.right && other.left < r.right && r.top < other.bottom - 3 && other.top < r.bottom - 3)) off.push(`${name}: under the next name`)
+  })
+  return { drawn: legends.length, off: [...new Set(off)] }
+}
+
+/**
  * In the page: where each part of RNGD vs GPU is, a part not drawn by the place kept for it, and what should be there by
  * the page's own facts. The region is read at the top of its scroll.
  */
@@ -1493,13 +1525,14 @@ await run(async () => {
         const d = await page.evaluate(drawnSummary)
         charts.push({
           w, legend: d.perBatch?.legend ?? [], reading: (await readBatches(page))[0]?.said ?? '',
+          names: d.blob.perBatch.series.map((/** @type {any} */ s) => s.name), cut: await page.evaluate(legendCut),
           wide: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
         })
         await page.close()
       }
       verdict(
         'layouts in the chart\'s legend and its keyboard sentence the layout follows the count, whole, at 1440, 1280 and 375',
-        charts.every((x) => /^RNGD ×4 tp2-dp2, furiosa-llm ?2026/.test(x.legend[0] ?? '') && /RNGD ×4 tp2-dp2, furiosa-llm /.test(x.reading) && x.wide <= 0),
+        charts.every((x) => /^RNGD ×4 tp2-dp2, furiosa-llm ?2026/.test(x.legend[0] ?? '') && /RNGD ×4 tp2-dp2, furiosa-llm /.test(x.reading) && x.legend.length === x.names.length && x.legend.every((/** @type {string} */ l, /** @type {number} */ i) => l.replace(/\s/g, '') === x.names[i].replace(/\s/g, '')) && x.cut.drawn >= 2 && x.cut.off.length === 0 && x.wide <= 0),
         charts,
       )
       // explorer-best-layout has ×4, ×4 tp2-dp2 (faster) and ×8: the default at a count asked, and its own best count.

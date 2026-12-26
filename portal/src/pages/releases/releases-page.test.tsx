@@ -226,7 +226,7 @@ describe('ReleasesView: the band, and one card', () => {
   it('a search that finds nothing: the line says so, nothing is drawn under it, and the result is marked "none"', () => {
     for (const settings of [{ q: 'zzz' }, { q: 'zzz', show: 'all', view: 'arrows' }, { q: 'zzz', metric: 'tps' }] as Record<string, string>[]) {
       const none = draw(settings)
-      expect(line(none)).toBe('No model matches')
+      expect(line(none)).toBe('No row matches')
       expect(searchOf(none)).toContain('value="zzz"')
       expect([...main(none).matchAll(/data-releases-result="([^"]+)"/g)].map((x) => x[1])).toEqual(['none'])
       expect(under(none)).not.toMatch(/<table|data-slot="bar-chart"|data-releases-empty|ui-spinner/)
@@ -274,7 +274,7 @@ describe('what the rows are ranked by, under the count (layout plan, task 5; A8)
     expect(facts(html).controls.sort).toBeUndefined()
     expect(facts(html).order.sort).toBe('total')
     expect(chips(barOf(html))).toEqual([['Table', 'off'], ['Arrows', 'on']])
-    expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the model(&#x27;|')s first release with a result/)
+    expect(captionLines(html)[1]).toMatch(/^Each arrow runs from the row(&#x27;|')s first release with a result/)
   })
   it('said while the runs load; not where no row is shown or a run failed, when its line is kept', () => {
     expect(order(draw({}, LOADING)).said).toBe('Ranked by Total')
@@ -326,7 +326,7 @@ describe('the states (D145) and the empty lines (D143)', () => {
     expect(text(main(html))).toContain('no featured model has a result on two or more releases')
     expect(line(html)).toBe(`0 of ${grid.ranked.length} ${grid.ranked.length === 1 ? 'row' : 'rows'}, ${grid.ranked.length} more in All`)
     const slo = text(main(draw({ slo: '200' }))).replaceAll('\u202F', ' ')
-    expect(slo).toContain('With these settings, no featured model has a result on two or more releases at 200 tok/s per user.')
+    expect(slo).toContain('With these settings, no featured model has a result on two or more releases with the same device count at 200 tok/s per user.')
     expect(slo).not.toContain('was measured on')
   })
   it('no shape at the count: "No RNGD results."; the band stays; no method and no caption, and the places of all of them', () => {

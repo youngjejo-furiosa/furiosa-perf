@@ -122,7 +122,7 @@ const SIX_WITNESSES = { twoCounts: 11, sixReleases: 13, sixSeries: 2 }
 // The six set's model at two counts (tests/results-six/make-six-runs.mjs).
 const TWO_COUNTS = 's6-two-counts'
 // The counts row's label, said and not seen (Table A, 24 Dec).
-const COUNTS_SAID = 'Rows better and worse than the previous release with a result for the model'
+const COUNTS_SAID = 'Rows better and worse than the previous release with a result in the row'
 // The ±2% limit, on the figure as written (24 Dec): this script's own copy. `slower` says a lower-is-better figure turned over.
 const classOf = (/** @type {number} */ k, higher = true) => {
   const cents = (/** @type {number} */ x) => Math.round(Number(x.toFixed(2)) * 100)
@@ -1230,7 +1230,7 @@ await run(async () => {
       }
       const all = /** @type {any[]} */ (seen)
       const opened = all.filter((s) => s.note === 'true').length === 2 && all.some((s) => s.power === true)
-      const searched = all.some((s) => /more in All$/.test(s.line)) && all.some((s) => s.line === 'No model matches')
+      const searched = all.some((s) => /more in All$/.test(s.line)) && all.some((s) => s.line === 'No row matches')
       const scrolled = all.filter((s) => s.boxes.some((/** @type {any} */ b) => b.overflows)).length
       verdict(
         'narrow at 375 px nothing is wider than the window, and nothing in the lines of the settings, the bar, the head, the select of the list, the caption or the body runs past it outside a table\'s scroll box, which is inside the window, named and a tab stop while it overflows, its last cells whole at its end (12 states: default, a changed server power figure, method note open, arrows, per-batch, both empty lines, every row, a search with "more in All" and one that finds nothing, loading, a failed file)',
@@ -1536,7 +1536,7 @@ await run(async () => {
       const rack = [await read('#releases?metric=rack&rack=2'), await read('#releases?metric=rack&rack=2&view=arrows'), await read('#releases?metric=rack&rack=4&kw_rngd=4.5')].map((x) => x.line)
       verdict('empty a rack too small for one RNGD server: the line says that none fits, with both figures', JSON.stringify(rack) === JSON.stringify(['No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 2 kW.', 'No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 2 kW.', 'No RNGD server fits in the rack: an 8-card server draws 4.5 kW and the rack has 4 kW.']), rack)
       verdict('empty with nothing ranked (#releases?dev=8, an SLO no run meets) the search, the switch, the count and "Ranked by" are not drawn, and their place is kept: what is under them starts where it does with a ranking', [eight, fast].every((x) => x.search === 0 && x.kept === 1 && x.same), saw)
-      verdict('empty the line says what is missing and is true: at ×8 no model is on two releases; at an SLO of 200 featured models are on two releases, and none has a result on two at that speed, so the line says "result", never "measured"', eight.line === 'With these settings, no RNGD model has a result on two or more releases at ×8 and 20 tok/s per user.' && fast.line === 'With these settings, no RNGD model has a result on two or more releases at 1000 tok/s per user.' && strict.line === 'With these settings, no featured model has a result on two or more releases at 200 tok/s per user.' && facts.rows > 0 && facts['at ×8, on two releases'] === 0 && facts['featured, on two releases'] > 0 && facts['featured, on two at 200'] === 0 && facts['any, on two at 1000'] === 0, saw)
+      verdict('empty the line says what is missing and is true: at ×8 no model is on two releases; at an SLO of 200 featured models are on two releases, and none has a result on two at that speed, so the line says "result", never "measured"', eight.line === 'With these settings, no RNGD model has a result on two or more releases at ×8 and 20 tok/s per user.' && fast.line === 'With these settings, no RNGD model has a result on two or more releases with the same device count at 1000 tok/s per user.' && strict.line === 'With these settings, no featured model has a result on two or more releases with the same device count at 200 tok/s per user.' && facts.rows > 0 && facts['at ×8, on two releases'] === 0 && facts['featured, on two releases'] > 0 && facts['featured, on two at 200'] === 0 && facts['any, on two at 1000'] === 0, saw)
     }
 
     // ---- the six set's identity and witnesses (Releases task 7, step B; plan review Codex #8) ------------------------
@@ -2307,6 +2307,25 @@ await run(async () => {
         drawnLinks === want && read.every((x) => [x.d, x.light].every((y) => y.forbidden >= 5 && y.red.length === 0)),
         { brandAndDangerColours: read[0]?.d.forbidden, red: read.flatMap((x) => [...(x.d.red ?? []), ...(x.light.red ?? [])]).slice(0, 4) },
       )
+      // The count beside the name is seen, and heard in the row's header alone (Codex, 25 Dec).
+      /** @type {any[]} */
+      const counted = []
+      for (const w of [1440, 375]) {
+        const page = await open('#releases?view=arrows&show=all', w, 1000)
+        const want = (await blob(page)).rows.map((/** @type {any} */ r) => `×${r.n}${r.layout ? ` ${r.layout}` : ''}`)
+        const seen = await page.locator('.arrow-rows tbody tr .change-grid-count').evaluateAll((all) => all.map((e) => (e.checkVisibility() && e.getBoundingClientRect().width > 0 ? (e.textContent ?? '').replace(/\s+/g, ' ').trim() : '')))
+        const spoken = await page.locator('.arrow-rows').ariaSnapshot()
+        // A row or a cell whose words hold a colon is written in quotes.
+        const heads = [...spoken.matchAll(/- columnheader "([^"]*)"/g)].map((m) => m[1])
+        const said = spoken.split(/\n\s*- '?row /).slice(2).map((r) => [...r.matchAll(/- '?(?:rowheader|cell) "([^"]*)"/g)].flatMap((m) => (m[1] ?? '').match(/×\d+(?: tp[^\s,"]+)?/g) ?? []))
+        await page.close()
+        counted.push({ w, rows: want.length, heads, off: want.flatMap((/** @type {string} */ c, /** @type {number} */ i) => (seen[i] === c && JSON.stringify(said[i]) === JSON.stringify([c]) ? [] : [{ want: c, seen: seen[i], said: said[i] }])).slice(0, 3), saidRows: said.length })
+      }
+      verdict(
+        'arrows the card count is seen once and heard once in every row, at 1440 and 375: in its column, which is not said, and in the row\'s header',
+        counted.every((x) => x.rows > 5 && x.saidRows === x.rows && x.off.length === 0 && x.heads.length === 3 && !x.heads.includes('RNGD')),
+        counted,
+      )
       // Type at 1440 and 375 (F19, F29), and the track's width: inside its cell at 1440; at 375 at least 192 px, the
       // table scrolling in its own named box.
       /** @type {any[]} */
@@ -2494,9 +2513,9 @@ await run(async () => {
         })
         const gotRows = d.list.filter((x) => own(x.id ?? '')).map((x) => [x.id, x.model, x.count, x.figure, x.said, x.pressed])
         if (d.kind !== 'per-batch' || JSON.stringify(gotRows) !== JSON.stringify(wantRows)) listBad.push({ link: link.name, kind: d.kind, got: gotRows.slice(0, 3), want: wantRows.slice(0, 3) })
-        // The caption's second line: the model's newest release over its oldest, the other way round with "Lower is
+        // The caption's second line: the picked row's newest release over its oldest, the other way round with "Lower is
         // better." for a lower-is-better metric (the old legend says so).
-        const wantCaption = [old.legend?.includes('lower is better') ? "Each batch's multiple is the model's oldest release over its newest. Lower is better." : "Each batch's multiple is the model's newest release over its oldest."]
+        const wantCaption = [old.legend?.includes('lower is better') ? "Each batch's multiple is the picked row's oldest release over its newest. Lower is better." : "Each batch's multiple is the picked row's newest release over its oldest."]
         if (JSON.stringify(d.caption.slice(1)) !== JSON.stringify(wantCaption)) captionBad.push({ link: link.name, got: d.caption.slice(1), want: wantCaption })
         if (old.empty !== null) {
           if (d.empty !== old.empty || d.bars !== 0) chartBad.push({ link: link.name, empty: d.empty, want: old.empty })
@@ -2562,7 +2581,7 @@ await run(async () => {
         { links: pbLinks.length, ofTwoLayouts: notCompared, batches: batchesRead, bad: chartBad.slice(0, 3) },
       )
       verdict(
-        'perbatch the caption\'s second line says each batch\'s multiple is the model\'s newest release over its oldest, and the oldest over the newest with "Lower is better." exactly for a lower-is-better metric (from the old page\'s legend)',
+        'perbatch the caption\'s second line says each batch\'s multiple is the picked row\'s newest release over its oldest, and the oldest over the newest with "Lower is better." exactly for a lower-is-better metric (from the old page\'s legend)',
         pbLinks.length > 0 && captionBad.length === 0,
         { links: pbLinks.length, bad: captionBad.slice(0, 3) },
       )

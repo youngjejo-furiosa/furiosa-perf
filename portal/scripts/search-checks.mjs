@@ -101,7 +101,7 @@ function expected({ all, featured, show, q, unit }) {
   const s = (/** @type {number} */ n) => (n === 1 ? '' : 's')
   const unranked = without === 1 ? 'unranked' : 'none ranked'
   let line
-  if (!rows.length) line = text ? (more ? 'No featured model matches' : 'No model matches') : `0 of ${all.length} ${unit}${s(all.length)}${all.some((r) => r.multiple) ? '' : ', none ranked'}`
+  if (!rows.length) line = text ? (more ? `No featured ${unit} matches` : `No ${unit} matches`) : `0 of ${all.length} ${unit}${s(all.length)}${all.some((r) => r.multiple) ? '' : ', none ranked'}`
   else if (without === rows.length && text) line = `${without} ${show === 'featured' ? 'featured' : `${unit}${s(without)}`}${without === 1 ? ' matches' : ' match'}, ${unranked}`
   else {
     const n = rows.length
@@ -174,7 +174,7 @@ export async function searchChecks({ browser, base, name, ready, held, pick, hid
       const page = await open(`?show=${show}&q=${encodeURIComponent(q)}`)
       const l = await read(page)
       const w = want(show, q)
-      for (const [kind, re] of /** @type {[string, RegExp][]} */ ([['featured', /^\d+ of \d+ (model|row)s$/], ['some', /featured match(es)?, \d+ more in All$/], ['none', /^No featured model matches, \d+ more in All$/], ['all', /^\d+ of \d+ (model|row)s match$/], ['nothing', /^No model matches$/], ['unranked', /unranked$/]])) if (re.test(l.line)) kinds.add(kind)
+      for (const [kind, re] of /** @type {[string, RegExp][]} */ ([['featured', /^\d+ of \d+ (model|row)s$/], ['some', /featured match(es)?, \d+ more in All$/], ['none', /^No featured (model|row) matches, \d+ more in All$/], ['all', /^\d+ of \d+ (model|row)s match$/], ['nothing', /^No (model|row) matches$/], ['unranked', /unranked$/]])) if (re.test(l.line)) kinds.add(kind)
       seen.push({ show, q, line: l.line, rows: l.rows.length, ok: l.line === w.line && l.more === w.more && l.order === w.order && same(keys(l), w.rows) && l.show === show, want: w.line })
       await page.close()
     }

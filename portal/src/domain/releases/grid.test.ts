@@ -51,7 +51,7 @@ const NOT_MEASURED = 'Codex on layout task 3, #6: with a metric read at the SLO,
 const lackingAt = (l: ReleasesLink, who = 'RNGD model') => {
   const s = resolveLink(l)
   const at = [s.dev.applied === 'all' ? '' : `×${s.dev.applied}`, ['tpkw', 'rack', 'users'].includes(s.metric.id) ? `${s.slo} tok/s per user` : ''].filter((x) => x !== '')
-  return `With these settings, no ${who} has a result on two or more releases${at.length ? ` at ${at.join(' and ')}` : ''}.`
+  return `With these settings, no ${who} has a result on two or more releases${s.dev.applied === 'all' ? ' with the same device count' : ''}${at.length ? ` at ${at.join(' and ')}` : ''}.`
 }
 const GRID_LINKS = LINKS.filter((l) => l.facts.grid !== null)
 
@@ -205,7 +205,7 @@ function againstOld(old: OldReleases, grid: ReleaseGrid, except: Except = {}): s
   if (!except.heads && old.html.includes('class="heat"')) same('heads', old.heads.map((h) => [h.text.replace(/ ▼$/, ''), h.sub]), grid.heads.map((h) => [h.short, [h.month, ...(h.added.length ? [h.added.join(' ')] : [])].join('  ')]))
   // The old page said a model wasn't measured where the SLO left it out; the new line says what it has no result for.
   const reworded = (old.empty ?? old.status)?.replace(/^No (RNGD|featured) model was measured on two or more releases for this selection\.$/, 'With these settings, no $1 model has a result on two or more releases')
-  if (!except.empty) same('empty line', reworded ?? null, reworded?.startsWith('With ') ? grid.empty?.replace(/( at [^.]+)?\.$/, '') : (grid.empty ?? null))
+  if (!except.empty) same('empty line', reworded ?? null, reworded?.startsWith('With ') ? grid.empty?.replace(/( with the same device count)?( at [^.]+)?\.$/, '') : (grid.empty ?? null))
   return found
 }
 const steps = (g: ReleaseGrid, key: string) => [...(g.ranked.find((r) => r.key === key)?.cells.values() ?? [])].filter((c) => c.step).map((c) => [c.version, c.step?.previous, Number(c.step?.k.toFixed(6))])
@@ -310,7 +310,7 @@ describe('one row per model, count and layout', () => {
     expect(everyMultiple(grid)).toEqual(['1.10×', '1.10×'])
     expect(read(grid).map((r) => r[0])).toEqual(['b|4'])
     expect(grid.leftOut).toEqual([{ model: 'a', n: 4 }])
-    expect(grid.leftOutSaid).toBe("1 model isn't listed because its layout changed between releases.")
+    expect(grid.leftOutSaid).toBe("1 model isn't listed because its results on different releases use different layouts.")
     // The old page compared them.
     expect((await oldOn(siteOf(cells), { show: 'all' })).ranked?.find((r) => r.key === 'a|4')?.total).toBe(1.5)
   })
@@ -344,12 +344,23 @@ describe('one row per model, count and layout', () => {
     const kept = (model: string, n = 4) => [run(model, 2, 100, {}, n), run(model, 3, 110, {}, n)]
     const said = (cells: readonly Cell[], settings?: Record<string, string>, featured?: MadeSite['featured']) => on(cells, settings, featured).leftOutSaid
     it('one model, two, and one that still has a row at another count', () => {
-      expect(said([...changed('a'), ...kept('b')])).toBe("1 model isn't listed because its layout changed between releases.")
-      expect(said([...changed('a'), ...changed('b'), ...kept('c')])).toBe("2 models aren't listed because their layout changed between releases.")
-      expect(said([...changed('a'), ...changed('a', 8), ...kept('b')])).toBe("1 model isn't listed because its layout changed between releases.")
-      expect(said([...changed('a'), ...kept('a', 8)])).toBe("1 model isn't listed at ×4 because its layout changed between releases.")
-      expect(said([...changed('a', 2), ...changed('a'), ...kept('a', 8)])).toBe("1 model isn't listed at ×2 and ×4 because its layout changed between releases.")
-      expect(said([...changed('a'), ...kept('a', 8), ...changed('b')])).toBe('2 models have a row left out because their layout changed between releases.')
+      expect(said([...changed('a'), ...kept('b')])).toBe("1 model isn't listed because its results on different releases use different layouts.")
+      expect(said([...changed('a'), ...changed('b'), ...kept('c')])).toBe("2 models aren't listed because their results on different releases use different layouts.")
+      expect(said([...changed('a'), ...kept('a', 8)])).toBe("1 model isn't listed at ×4 because its ×4 results on different releases use different layouts.")
+      expect(said([...changed('a', 2), ...changed('a'), ...kept('a', 8)])).toBe("1 model isn't listed at ×2 and ×4 because at each count its results on different releases use different layouts.")
+      expect(said([...changed('a'), ...kept('a', 8), ...changed('b')])).toBe('2 models have a device count left out because its results on different releases use different layouts.')
+      // One count chosen: the page is of that count, whatever the model has at another.
+      expect(said([...changed('a'), ...kept('a', 8), ...kept('b')], { show: 'all', dev: '4' })).toBe("1 model isn't listed because its results on different releases use different layouts.")
+    })
+    it('true where both layouts were measured on both releases and each reaches the SLO on one: no layout changed (Codex, 25 Dec)', () => {
+      const cells = [run('a', 2, 100), run('a', 2, 0, TP), run('a', 3, 0), run('a', 3, 150, TP), ...kept('b')]
+      expect(said(cells)).toBe("1 model isn't listed because its results on different releases use different layouts.")
+    })
+    it('where the model has a result at another count too, it names the count, since across counts two releases may share a layout', () => {
+      // ×8 has the default on 2.0, and ×4 has it on 3.0.
+      expect(said([run('a', 2, 150, TP), run('a', 3, 100), run('a', 2, 200, {}, 8), ...kept('b')])).toBe("1 model isn't listed at ×4 because its ×4 results on different releases use different layouts.")
+      // Two counts, each with the other's layouts turned round.
+      expect(said([...changed('a'), run('a', 2, 150, TP, 8), run('a', 3, 200, {}, 8), ...kept('b')])).toBe("1 model isn't listed at ×4 and ×8 because at each count its results on different releases use different layouts.")
     })
     it('not said for a model with a result on one release only, nor for one whose layout has a row of its own', () => {
       expect(said([run('a', 2, 100), run('a', 2, 150, TP), ...kept('b')])).toBe('')
@@ -359,20 +370,40 @@ describe('one row per model, count and layout', () => {
     it('counts the models Show and the search would list, and no other', () => {
       const cells = [...changed('a1'), ...changed('a2'), ...kept('b')]
       const featured = { default: ['a1', 'b'] }
-      expect(said(cells, {}, featured)).toBe("1 model isn't listed because its layout changed between releases.")
-      expect(said(cells, { show: 'all' }, featured)).toBe("2 models aren't listed because their layout changed between releases.")
-      expect(said(cells, { show: 'all', q: 'A2' }, featured)).toBe("1 model isn't listed because its layout changed between releases.")
+      expect(said(cells, {}, featured)).toBe("1 model isn't listed because its results on different releases use different layouts.")
+      expect(said(cells, { show: 'all' }, featured)).toBe("2 models aren't listed because their results on different releases use different layouts.")
+      expect(said(cells, { show: 'all', q: 'A2' }, featured)).toBe("1 model isn't listed because its results on different releases use different layouts.")
       expect(said(cells, { q: 'b' }, featured)).toBe('')
     })
     it('the empty line stays true where the layout alone leaves nothing to list', () => {
       const none = on(changed('a'))
-      expect([none.rows.length, none.empty, none.leftOutSaid]).toEqual([0, 'With these settings, no RNGD model has a result on two or more releases with the same layout.', "1 model isn't listed because its layout changed between releases."])
+      expect([none.rows.length, none.empty, none.leftOutSaid]).toEqual([0, 'With these settings, no RNGD model has a result on two or more releases with the same device count and layout.', "1 model isn't listed because its results on different releases use different layouts."])
       expect(on(changed('a'), { dev: '4' }).empty).toBe('With these settings, no RNGD model has a result on two or more releases with the same layout at ×4.')
-      expect(on([run('a', 2, 100)]).empty).toBe('With these settings, no RNGD model has a result on two or more releases.')
+      expect(on([run('a', 2, 100)]).empty).toBe('With these settings, no RNGD model has a result on two or more releases with the same device count.')
       // A featured list that names only models that left, and one that names another.
       const cells = [...changed('a'), ...kept('b')]
-      expect(on(cells, {}, { default: ['a'] }).empty).toBe('With these settings, no featured model has a result on two or more releases with the same layout.')
-      expect(on(cells, {}, { default: ['x'] }).empty).toBe('With these settings, no featured model has a result on two or more releases.')
+      expect(on(cells, {}, { default: ['a'] }).empty).toBe('With these settings, no featured model has a result on two or more releases with the same device count and layout.')
+      expect(on(cells, {}, { default: ['x'] }).empty).toBe('With these settings, no featured model has a result on two or more releases with the same device count.')
+    })
+    it('a result on two releases, at another device count on each: the empty line speaks of one count (Codex, 25 Dec)', () => {
+      const apart = [run('a', 2, 100), run('a', 3, 110, {}, 8)]
+      const EMPTY = 'With these settings, no RNGD model has a result on two or more releases with the same device count.'
+      expect([on(apart).empty, on(apart).leftOutSaid]).toEqual([EMPTY, ''])
+      expect(on([...apart, ...kept('b')], {}, { default: ['a'] }).empty).toBe(EMPTY.replace('RNGD', 'featured'))
+      // Another layout on each as well: the count alone already rules it out.
+      expect(on([run('a', 2, 100), run('a', 3, 110, TP, 8)]).empty).toBe(EMPTY)
+      // A layout apart at one count, and a count apart in one layout: both words are needed.
+      expect(on([...changed('a'), run('a', 3, 110, {}, 8)]).empty).toBe(EMPTY.replace('count.', 'count and layout.'))
+      // With a count selected it stays as it was.
+      expect(on(apart, { dev: '4' }).empty).toBe('With these settings, no RNGD model has a result on two or more releases at ×4.')
+      expect(on([...apart, ...kept('b')], { dev: '4' }, { default: ['a'] }).empty).toBe('With these settings, no featured model has a result on two or more releases at ×4.')
+      expect(on([...changed('a'), ...kept('b')], { dev: '4' }, { default: ['a'] }).empty).toBe('With these settings, no featured model has a result on two or more releases with the same layout at ×4.')
+    })
+    it('a search for a model that left: no row matches, and the caption says why (Codex, 25 Dec)', () => {
+      for (const [featured, line] of [[undefined, 'No row matches'], [{ default: ['a'] }, 'No row matches']] as const) {
+        const grid = on([...changed('a'), ...kept('b')], { q: 'a' }, featured)
+        expect([grid.list.count, grid.leftOutSaid]).toEqual([line, "1 model isn't listed because its results on different releases use different layouts."])
+      }
     })
   })
 })
@@ -419,7 +450,7 @@ describe('order and Show (releases.js:76-83)', () => {
     expect(find({ q: 'M0' }).list).toEqual({ count: '2 of 2 featured match', inAll: { count: 8, text: '8 more in All' }, empty: undefined })
     expect(find({ q: 'm1', show: 'all' }).rows.map((r) => r.model)).toEqual(['m11', 'm10'])
     const none = find({ q: 'zzz' })
-    expect([none.rows.length, none.ranked.length, none.list.count, none.empty]).toEqual([0, 12, 'No model matches', undefined])
+    expect([none.rows.length, none.ranked.length, none.list.count, none.empty]).toEqual([0, 12, 'No row matches', undefined])
   })
 })
 
@@ -578,11 +609,11 @@ describe('the empty lines (D143)', () => {
     const none = gridOn({ runs: [], files: {} })
     expect([none.grid.empty, none.grid.ranked]).toEqual(['No RNGD results.', []])
     const one = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }]))
-    expect(one.grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases.')
+    expect(one.grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases with the same device count.')
     // D143, D149 (8): the old page said "No RNGD model…" here.
     const hidden = gridOn(siteOf([{ id: 'a1', model: 'a', ver: '2026.2.0', v: 100 }, { id: 'a2', model: 'a', ver: '2026.3.0', v: 100 }], { default: ['b'] }), {}, made(true), { empty: true })
     // Codex #14: a way to All is kept, in the line under the search (the old page's "Show all 1, 1 more").
-    expect([hidden.grid.empty, hidden.grid.rows, hidden.grid.list]).toEqual(['With these settings, no featured model has a result on two or more releases.', [], { count: '0 of 1 row', inAll: { count: 1, text: '1 more in All' }, empty: 'no-featured' }])
+    expect([hidden.grid.empty, hidden.grid.rows, hidden.grid.list]).toEqual(['With these settings, no featured model has a result on two or more releases with the same device count.', [], { count: '0 of 1 row', inAll: { count: 1, text: '1 more in All' }, empty: 'no-featured' }])
   })
 })
 
@@ -599,8 +630,8 @@ describe('the empty line is true of the source data (Codex on layout task 3, #6)
     const releases = new Map<string, Set<string>>()
     for (const r of s.runs) if (s.featured.includes(r.model) && r.shapes.includes(s.shape as string)) releases.set(`${r.model}|${r.n}`, (releases.get(`${r.model}|${r.n}`) ?? new Set()).add(r.ver))
     expect([...releases.values()].filter((v) => v.size > 1).length).toBeGreaterThan(3)
-    expect(grid.empty).toBe('With these settings, no featured model has a result on two or more releases at 200 tok/s per user.')
-    expect(at('#releases?slo=1000').grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases at 1000 tok/s per user.')
+    expect(grid.empty).toBe('With these settings, no featured model has a result on two or more releases with the same device count at 200 tok/s per user.')
+    expect(at('#releases?slo=1000').grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases with the same device count at 1000 tok/s per user.')
   })
   it('dev=8: the count and the SLO; a metric that reads no SLO names the count alone', () => {
     expect(at('#releases?dev=8').grid.empty).toBe('With these settings, no RNGD model has a result on two or more releases at ×8 and 20 tok/s per user.')
@@ -621,7 +652,7 @@ describe('a rack too small for one server', () => {
     expect(emptyAt('#releases?metric=rack&rack=3')).toBeUndefined()
     expect(emptyAt('#releases?rack=2')).toBeUndefined()
     // It holds one, and the SLO is what leaves nothing.
-    expect(emptyAt('#releases?metric=rack&rack=3&slo=1000')).toBe('With these settings, no RNGD model has a result on two or more releases at 1000 tok/s per user.')
+    expect(emptyAt('#releases?metric=rack&rack=3&slo=1000')).toBe('With these settings, no RNGD model has a result on two or more releases with the same device count at 1000 tok/s per user.')
   })
 })
 
@@ -690,7 +721,7 @@ describe('every made-up site above against the old page\'s own code (releases.js
 // empty line, as Total does there.
 describe('code review #1: Latest release with no value at all', () => {
   for (const [address, empty] of [
-    ['#releases?sort=latest&slo=9999', 'With these settings, no RNGD model has a result on two or more releases at 9999 tok/s per user.'],
+    ['#releases?sort=latest&slo=9999', 'With these settings, no RNGD model has a result on two or more releases with the same device count at 9999 tok/s per user.'],
     ['#releases?metric=rack&rack=1&sort=latest', 'No RNGD server fits in the rack: an 8-card server draws 3 kW and the rack has 1 kW.'],
   ] as const) {
     it(`six: ${address} draws the empty line, not a crash`, () => {

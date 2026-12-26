@@ -162,8 +162,10 @@ describe('a row with a layout in the list and the chart', () => {
   const run = (id: string, ver: string, layout: string) => madeRun(id, 'RNGD', 4, { model: 'y', ver, layout })
   const runs = [run('t2', '2026.2.0', 'tp2-dp2'), run('p2', '2026.2.0', ''), run('t3', '2026.3.0', 'tp2-dp2'), run('p3', '2026.3.0', '')]
   const file = (a: number, b: number) => madeFile([{ conc: 1, out: a }, { conc: 4, out: b }])
-  const files = { t2: file(100, 300), p2: file(100, 300), t3: file(150, 450), p3: file(110, 330) }
-  const at = (pick?: string) => {
+  // One layout goes up 1.50×, the other 1.10×: the one named leads the list.
+  const filesOf = (lead: 'tp2-dp2' | 'default') => ({ t2: file(100, 300), p2: file(100, 300), t3: lead === 'tp2-dp2' ? file(150, 450) : file(110, 330), p3: lead === 'default' ? file(150, 450) : file(110, 330) })
+  const at = (pick?: string, lead: 'tp2-dp2' | 'default' = 'tp2-dp2') => {
+    const files = filesOf(lead)
     const asked = { ...settings, ...(pick === undefined ? {} : { pick }) }
     const s = resolveReleases(madeIndex({ runs, files }), {}, readReleases(asked), asked)
     const loaded = new Map<string, LoadedRun>(s.toLoad.map((id) => [id, decodeRunFile(files[id as keyof typeof files])]))
@@ -176,7 +178,9 @@ describe('a row with a layout in the list and the chart', () => {
     ])
   })
   it('the heading and the newest series name the layout, and every series is that layout\'s run', () => {
-    const { pick, bars } = at('y|4|tp2-dp2')
+    // Second in the list, so a pick that is ignored would draw the default row.
+    const { rows, pick, bars } = at('y|4|tp2-dp2', 'default')
+    expect(rows.map((r) => r.id)).toEqual(['y|4', 'y|4|tp2-dp2'])
     expect([pick, bars.heading.comparison, bars.series[0]?.name, bars.runs]).toEqual(['y|4|tp2-dp2', 'RNGD ×4 tp2-dp2, releases 2.0, 3.0', 'RNGD ×4 tp2-dp2, 2026.3.0', ['t3', 't2']])
   })
   it('an old link with pick=model|4 still picks the default row', () => {

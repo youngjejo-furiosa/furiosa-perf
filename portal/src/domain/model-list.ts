@@ -45,7 +45,7 @@ export function modelList<R extends { model: string }>({ ranked, featured, show,
   const inAll = more > 0 && (text !== '' || !rows.length) ? { count: more, text: `${more} more in All` } : undefined
   if (!rows.length) {
     if (text === '') return { rows, count: `0 of ${units(ranked.length, unit)}${ranked.some(counts) ? '' : ', none ranked'}`, inAll, empty: 'no-featured' }
-    return inAll ? { rows, count: 'No featured model matches', inAll, empty: 'no-featured-match' } : { rows, count: 'No model matches', inAll, empty: 'no-match' }
+    return inAll ? { rows, count: `No featured ${unit} matches`, inAll, empty: 'no-featured-match' } : { rows, count: `No ${unit} matches`, inAll, empty: 'no-match' }
   }
   const shown = rows.length
   const none = rows.filter((r) => !counts(r)).length

@@ -29,7 +29,7 @@ describe('the sentences each body adds (D144)', () => {
   })
   it('the arrows: the dot, the head, the ticks, the scale, the strip and the order, said once', () => {
     expect(wordsOf(byName('six: arrows {arrows}')).words.method[1]).toBe(
-      'Each arrow runs from a dot at 1×, the model\'s first release with a result, to its head at Total, its last over its first; ' +
+      'Each arrow runs from a dot at 1×, the row\'s first release with a result, to its head at Total, its last over its first; ' +
         'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
         'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
         'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
@@ -40,7 +40,7 @@ describe('the sentences each body adds (D144)', () => {
   it('the table: the change leads and the value is the small one, the flags have a line of their own, the limit is read on the figure as written, and no sentence names what is no longer drawn (Table A)', () => {
     const method = wordsOf(byName('default')).words.method
     expect(method).toHaveLength(2)
-    expect(method[0]).toContain(' In each cell, the figure with × is the change over the previous release with a result for the model (higher is better), and the smaller one is the value on that release. ')
+    expect(method[0]).toContain(' In each cell, the figure with × is the change over the previous release with a result in the row (higher is better), and the smaller one is the value on that release. ')
     expect(method[0]).toContain(' “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling).')
     expect(method[1]).toBe(
       'A change is read as written, to two decimals: within ±2% of 1× (0.98× to 1.02×) it is muted; past that it is marked ▲ (better) or ▼ (worse) and coloured. ' +
@@ -50,15 +50,15 @@ describe('the sentences each body adds (D144)', () => {
   })
   it('per-batch: what each batch\'s multiple compares, and the figure on each row of the list, turned over where lower is better (Codex on the plan, #18)', () => {
     expect(wordsOf(byName('metric tps')).words.method[1]).toBe(
-      "The multiple in each batch's label is the model's newest release over its oldest. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at the peak where there is no such batch.",
+      "The multiple in each batch's label is the picked row's newest release over its oldest. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at the peak where there is no such batch.",
     )
-    expect(wordsOf(byName('metric tpot')).words.method[1]).toMatch(/^The multiple in each batch's label is the model's oldest release over its newest\. /)
+    expect(wordsOf(byName('metric tpot')).words.method[1]).toMatch(/^The multiple in each batch's label is the picked row's oldest release over its newest\. /)
     expect(wordsOf(byName('metric tpot')).words.method[1]).toContain('or at batch 1 where there is no such batch.')
   })
   it('per-batch, line two: what each batch\'s multiple compares, true of the figure drawn whichever way is better (Codex on the plan, #18)', () => {
     for (const [name, line] of [
-      ['six: tps, six series', "Each batch's multiple is the model's newest release over its oldest."],
-      ['six: tpot, six series', "Each batch's multiple is the model's oldest release over its newest. Lower is better."],
+      ['six: tps, six series', "Each batch's multiple is the picked row's newest release over its oldest."],
+      ['six: tpot, six series', "Each batch's multiple is the picked row's oldest release over its newest. Lower is better."],
     ] as const) {
       const l = byName(name)
       expect(wordsOf(l).words.caption[1]).toBe(line)
@@ -82,7 +82,7 @@ describe('the sentences each body adds (D144)', () => {
   })
   it('the empty lines are the grid\'s (D143)', () => {
     const hidden = DRAWN.find((l) => (l.facts.grid as OldGrid).total > 0 && (l.facts.grid as OldGrid).shown === 0) as ReleasesLink
-    expect(wordsOf(hidden).words.empty).toBe('With these settings, no featured model has a result on two or more releases at 20 tok/s per user.')
+    expect(wordsOf(hidden).words.empty).toBe('With these settings, no featured model has a result on two or more releases with the same device count at 20 tok/s per user.')
     expect(wordsOf(byName('default')).words.empty).toBeUndefined()
   })
 })
@@ -125,11 +125,11 @@ describe('the release a row starts at, or is read against, is one with a result'
     expect([grid.rows.length, row?.total.first, row?.total.last]).toEqual([1, '2026.3.0', '2026.4.0'])
     const older = s.runs.filter((r) => r.model === row?.model && r.n === row.n && r.ver === '2026.2.0')
     expect(older.some((r) => (loaded.get(r.id)?.points ?? []).some((p) => p.ok))).toBe(true)
-    expect(words.caption[1]).toMatch(/^Each arrow runs from the model's first release with a result to its last\. /)
+    expect(words.caption[1]).toMatch(/^Each arrow runs from the row's first release with a result to its last\. /)
     expect(words.method[0]).toContain(' Total = first result → latest.')
     const table = at(settings).words
-    expect(table.caption[1]).toMatch(/^▲ better, ▼ worse than the previous release with a result for the model\. /)
-    expect(table.method[0]).toContain('the change over the previous release with a result for the model (higher is better), ')
+    expect(table.caption[1]).toMatch(/^▲ better, ▼ worse than the previous release with a result in the row\. /)
+    expect(table.method[0]).toContain('the change over the previous release with a result in the row (higher is better), ')
     expect(table.method[0]).toContain(' Total = first result → latest. ')
   })
   it('no sentence of any address says that a release measured the model', () => {
@@ -137,9 +137,9 @@ describe('the release a row starts at, or is read against, is one with a result'
   })
 })
 
-// The user, 24 Dec: a model whose layout changed between releases has no row, and the page says so in one sentence, the
+// The user, 24 Dec: a model whose results on different releases use different layouts has no row, and the page says so in one sentence, the
 // caption's last line, so nothing above it moves.
-describe('a model left out because its layout changed', () => {
+describe('a model left out because its results use different layouts', () => {
   const run = (id: string, model: string, ver: string, layout = '') => madeRun(id, 'RNGD', 4, { model, ver, layout })
   const file = madeFile([{ conc: 1, out: 100 }, { conc: 4, out: 300 }])
   const wordsAt = (runs: ReturnType<typeof run>[], settings: Record<string, string>) => {
@@ -149,7 +149,7 @@ describe('a model left out because its layout changed', () => {
     const grid = releaseGrid(s, loaded)
     return releaseWords(s, grid, releasePerBatch(s, grid, loaded))
   }
-  const SAID = "1 model isn't listed because its layout changed between releases."
+  const SAID = "1 model isn't listed because its results on different releases use different layouts."
   const changed = [run('a2', 'a', '2026.2.0'), run('a3', 'a', '2026.3.0', 'tp2-dp2')]
   const kept = [run('b2', 'b', '2026.2.0'), run('b3', 'b', '2026.3.0')]
   it('the last line of the caption in every body and over an empty result; no line at all where no model left', () => {
@@ -158,7 +158,7 @@ describe('a model left out because its layout changed', () => {
       expect(withIt.caption).toEqual([...without.caption, SAID])
     }
     const none = wordsAt(changed, {})
-    expect([none.caption.length, none.caption[1], none.empty?.includes('with the same layout')]).toEqual([2, SAID, true])
+    expect([none.caption.length, none.caption[1], none.empty?.includes('with the same device count and layout')]).toEqual([2, SAID, true])
   })
   it('"How this is calculated" says a row is one layout, where a layout plays a part', () => {
     const line = ' A row compares one layout with itself; one other than the default is named after the count.'

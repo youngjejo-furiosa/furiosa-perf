@@ -123,6 +123,11 @@ describe('ArrowRows: a row, joined to its arrow by key (Codex #14)', () => {
       expect(said(th?.inner ?? '')).toBe(`${r.model}, RNGD ×4`)
     }
   })
+  it('the count is said by the row\'s header alone: its column, head and cells, is hidden from a screen reader, as in the table', () => {
+    const [head, ...rows] = rowsOf(html)
+    expect(cellsOf(head?.inner ?? '')[1]?.attrs).toContain('aria-hidden="true"')
+    expect(rows.map((r) => cellsOf(r.inner)[1]?.attrs.includes('aria-hidden="true"'))).toEqual(v.grid.rows.map(() => true))
+  })
   it('the count, then the track, then Total as the table draws it: its triangle alone coloured, its own range under it where it differs from the head\'s', () => {
     for (const [i, r] of v.grid.rows.entries()) {
       const cells = cellsOf(body[i]?.inner ?? '')

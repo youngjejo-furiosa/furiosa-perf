@@ -136,9 +136,13 @@ describe('the run at a count: the default layout wherever it has a value (the us
   it('two other layouts and no default: the first by name, as Explorer picks', () => {
     for (const pair of orders(madeRun('a', 'RNGD', 4, { layout: 'tp4' }), madeRun('b', 'RNGD', 4, TP))) expect(newOn(site([...pair, g4]), { metric: 'tps' }).sides.get('m')?.rngd?.run.id).toBe('b')
   })
-  it('two runs of one setup: the last in pool order, as the old page did', async () => {
-    for (const pair of orders(madeRun('one', 'RNGD', 4), madeRun('two', 'RNGD', 4, { source: 'x', kind: 'baseline', model_id: 'org/other' }))) {
-      const x = await both(site([...pair, g4]), { metric: 'tps' })
+  // The index can hold two runs of one layout at one count and version: two GPU backends whose versions have the same
+  // number. Under "newest per model" both are in the pool. Anything nearer is one measurement (versions.ts latestRuns).
+  it('two runs of one layout, by two backends of one version: the last in pool order, as the old page did', async () => {
+    for (const pair of orders(g4, madeRun('g4-other', 'RTX-PRO-6000', 4, { backend: 'sglang' }))) {
+      const x = await both(site([madeRun('r4', 'RNGD', 4), ...pair]), { metric: 'tps' })
+      expect(x.c.evaluated.filter((e) => e.side === 'gpu').map((e) => e.run.id)).toEqual(pair.map((r) => r.id))
+      expect(x.now[0]?.gpu).toBe(pair[1]?.id)
       expect(x.now).toEqual(x.old)
     }
   })

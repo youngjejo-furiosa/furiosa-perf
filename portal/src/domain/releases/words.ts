@@ -13,7 +13,7 @@ export interface ReleaseWords {
   /** "Throughput per kW, every user at ≥ 20 tok/s by furiosa-llm release"; the page draws it through panelTitle. */
   title: string
   /** Line one, the conditions; line two, how to read the body, where a body is drawn; last, the models left out because
-   *  their layout changed, where there are any. None with no shape. */
+   *  no layout has a result on two releases, where there are any. None with no shape. */
   caption: readonly string[]
   /** "How this is calculated": the old sentences, then the body's own. None with no shape. */
   method: readonly string[]
@@ -49,7 +49,7 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
   const bound = m.uses.slo ? ` ≥: still at or above ${s.slo} tok/s per user at the largest batch measured. ${BOUNDS_COMPARED}` : ''
   const releases = grid?.heads.length ? ` furiosa-llm releases ${grid.heads.map((h) => h.version).join(', ')}.` : ''
   const shown = (grid?.rows.length ?? 0) > 0
-  // The caption's last line, so nothing above it moves: the models that have no row since their layout changed.
+  // The caption's last line, so nothing above it moves: the models with results on two releases and no row.
   const left = grid?.leftOutSaid ? [grid.leftOutSaid] : []
   // Said only where a layout other than the default plays a part.
   const layouts = grid && (grid.leftOut.length > 0 || grid.ranked.some((r) => r.layout)) ? ' A row compares one layout with itself; one other than the default is named after the count.' : ''
@@ -57,15 +57,15 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
   if (m.perBatch) {
     // Above 1× is better, so where lower is better the multiple is turned over (batches.ts; Codex on the plan, #18).
     const over = m.higher ? 'newest release over its oldest' : 'oldest release over its newest'
-    const two = perBatch ? [`Each batch's multiple is the model's ${over}.${m.higher ? '' : ' Lower is better.'}`] : []
+    const two = perBatch ? [`Each batch's multiple is the picked row's ${over}.${m.higher ? '' : ' Lower is better.'}`] : []
     return {
       ...base,
       caption: [one, ...two, ...left],
       method: [
-        `${how} Pick a model to see every batch, one bar per release.${layouts}${bound}`,
+        `${how} Pick a row to see every batch, one bar per release.${layouts}${bound}`,
         // The multiple is in each batch's label until K13. The rest is worded as RNGD vs GPU's method sentence
         // (summary/words.ts), with "both releases" for "both sides" (D144).
-        `The multiple in each batch's label is the model's ${over}. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${m.perBatch.read} where there is no such batch.`,
+        `The multiple in each batch's label is the picked row's ${over}. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${m.perBatch.read} where there is no such batch.`,
       ],
     }
   }
@@ -75,10 +75,10 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
   if (s.view.applied === 'arrows') {
     return {
       ...base,
-      caption: [one, ...(shown ? [`Each arrow runs from the model's first release with a result to its last.${releases}`] : []), ...left],
+      caption: [one, ...(shown ? [`Each arrow runs from the row's first release with a result to its last.${releases}`] : []), ...left],
       method: [
         `${how} Total = first result → latest.${layouts}${bound}`,
-        'Each arrow runs from a dot at 1×, the model\'s first release with a result, to its head at Total, its last over its first; ' +
+        'Each arrow runs from a dot at 1×, the row\'s first release with a result, to its head at Total, its last over its first; ' +
           'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
           'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
           `The light strip is ${band} around 1×, a convention, not a measured noise level. ` +
@@ -90,10 +90,10 @@ export function releaseWords(s: ReleasesScenario, grid: ReleaseGrid | undefined,
   }
   return {
     ...base,
-    caption: [one, ...(shown ? [`▲ better, ▼ worse than the previous release with a result for the model.${releases}`] : []), ...left],
+    caption: [one, ...(shown ? [`▲ better, ▼ worse than the previous release with a result in the row.${releases}`] : []), ...left],
     method: [
-      `${how} In each cell, the figure with × is the change over the previous release with a result for the model (${m.higher ? 'higher' : 'lower'} is better), and the smaller one is the value on that release. ` +
-        `A model's first release with a result has its value alone. Total = first result → latest. “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling).${layouts}${bound}`,
+      `${how} In each cell, the figure with × is the change over the previous release with a result in the row (${m.higher ? 'higher' : 'lower'} is better), and the smaller one is the value on that release. ` +
+        `A row's first release with a result has its value alone. Total = first result → latest. “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling).${layouts}${bound}`,
       `A change is read as written, to two decimals: within ${band} of 1× (${edges(CHANGE_BAND)}) it is muted; past that it is marked ▲ (better) or ▼ (worse) and coloured. ` +
         `The ${band.slice(1)} is a convention, not a measured noise level. ` +
         'The first row counts the ▲ and ▼ of each release over the rows shown.',

@@ -33,7 +33,7 @@ import './row-title.css'
 import './table-flush.css'
 
 // The counts row's label, for a screen reader; what is seen there is named by its tooltips.
-export const COUNTS_SAID = 'Rows better and worse than the previous release with a result for the model'
+export const COUNTS_SAID = 'Rows better and worse than the previous release with a result in the row'
 
 // The parts the arrows view draws as the table does (Releases task 8, D141): the Model and RNGD heads, Total's head, a
 // row's header, its count and its Total. One home each, so both views name and draw a row alike.

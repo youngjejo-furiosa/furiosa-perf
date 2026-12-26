@@ -18,8 +18,8 @@ export function nearestByRatio(want: number | undefined, have: readonly number[]
 
 // Which of a side's runs at one count is compared: this page shows the default setup (the user, 24 Dec), so the default
 // layout wherever it has a value, zero included (D91); where it has none, the first other layout by name that has one, as
-// Explorer picks; a result that holds no value only after those. Two runs of one setup: the last in pool order
-// (summary.js:80-86).
+// Explorer picks; a result that holds no value only after those. Two runs of one layout,
+// which only two backends of one version can be (versions.ts latestRuns): the last in pool order (summary.js:80-86).
 function standing<T extends { run: RunSummary; v: number | null }>(runs: readonly T[]): T | undefined {
   const after = (a: T, b: T) => Number(a.v === null) - Number(b.v === null) || byLayout(a.run.layout, b.run.layout)
   return runs.reduce<T | undefined>((held, x) => (held === undefined || after(x, held) <= 0 ? x : held), undefined)

@@ -30,14 +30,14 @@ const TASK_NAME: Readonly<Record<string, string>> = { text: 'Text', 'image-text'
 const BATCH_AXIS = 'Batch (concurrency)'
 // The notes' fixed sentences (D144; Releases tasks 7-9).
 const TABLE_HOW = (higher: boolean) =>
-  ` In each cell, the figure with × is the change over the previous release with a result for the model (${higher ? 'higher' : 'lower'} is better), and the smaller one is the value on that release. ` +
-  "A model's first release with a result has its value alone. Total = first result → latest. “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling)."
+  ` In each cell, the figure with × is the change over the previous release with a result in the row (${higher ? 'higher' : 'lower'} is better), and the smaller one is the value on that release. ` +
+  "A row's first release with a result has its value alone. Total = first result → latest. “Flags turned on” names the server flags a release turned on (e.g. overlap = --enable-overlap-scheduling)."
 const TABLE_KEY =
   'A change is read as written, to two decimals: within ±2% of 1× (0.98× to 1.02×) it is muted; past that it is marked ▲ (better) or ▼ (worse) and coloured. ' +
   'The 2% is a convention, not a measured noise level. ' +
   'The first row counts the ▲ and ▼ of each release over the rows shown.'
 const ARROWS_KEY =
-  'Each arrow runs from a dot at 1×, the model\'s first release with a result, to its head at Total, its last over its first; ' +
+  'Each arrow runs from a dot at 1×, the row\'s first release with a result, to its head at Total, its last over its first; ' +
   'a tick marks each release between that has a result, at its value over the first, and may sit off the arrow where a release dipped or rose and came back. ' +
   'The scale is logarithmic, so 0.8× is as far from 1× as 1.25×, and it is one scale for every row, those that Featured or a search leaves out too. ' +
   'The light strip is ±2% around 1×, a convention, not a measured noise level. ' +
@@ -45,11 +45,11 @@ const ARROWS_KEY =
   'Rows are ordered by Total, highest first.'
 // A multiple above 1× is better, so for a metric where lower is better it is turned over.
 const OVER = (higher: boolean) => (higher ? 'newest release over its oldest' : 'oldest release over its newest')
-// Where a row has a layout other than the default, or a model has no row since its layout changed (the user, 24 Dec).
+// Where a row has a layout other than the default, or a model has no row for its results' layouts (the user, 24 Dec).
 const LAYOUT_HOW = ' A row compares one layout with itself; one other than the default is named after the count.'
-const PER_BATCH_HOW = " Pick a model to see every batch, one bar per release."
+const PER_BATCH_HOW = " Pick a row to see every batch, one bar per release."
 const PER_BATCH_ROWS = (higher: boolean, at: string) =>
-  `The multiple in each batch's label is the model's ${OVER(higher)}. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${at} where there is no such batch.`
+  `The multiple in each batch's label is the picked row's ${OVER(higher)}. The figure on each row of the list is the same over all batches: the geometric mean of the per-batch multiples over the batches where both releases have a value above zero, or at ${at} where there is no such batch.`
 // "at or above" (Releases task 11, code review #5): a users metric is a bound when its largest batch meets the SLO exactly
 // (rack.ts usersAtSlo), where the old words said "still above".
 const boundWords = (slo: number) => ` ≥: still at or above ${slo} tok/s per user at the largest batch measured. A figure between two ≥ values compares the two lower bounds.`
@@ -279,8 +279,8 @@ describe('Releases against the source data: every reference address of both sets
       if (x.view === 'per-batch') {
         const pick = pickOf(c)
         const row = pick === undefined ? undefined : x.rows.get(pick)
-        if (row) two = [`Each batch's multiple is the model's ${OVER(x.m.higher)}.${x.m.higher ? '' : ' Lower is better.'}`]
-      } else if (shown) two = [x.view === 'arrows' ? `Each arrow runs from the model's first release with a result to its last.${releases}` : `▲ better, ▼ worse than the previous release with a result for the model.${releases}`]
+        if (row) two = [`Each batch's multiple is the picked row's ${OVER(x.m.higher)}.${x.m.higher ? '' : ' Lower is better.'}`]
+      } else if (shown) two = [x.view === 'arrows' ? `Each arrow runs from the row's first release with a result to its last.${releases}` : `▲ better, ▼ worse than the previous release with a result in the row.${releases}`]
       same('the caption', words.caption, [one, ...two])
     })
     expect(found).toEqual([])

@@ -255,7 +255,7 @@ describe.each([['Featured', {}], ['All', { show: 'all' }]] as [string, Record<st
     expect(cells[0]?.attrs).toContain('scope="row"')
     expect(text(seen(cells[0]?.inner ?? ''))).toBe('')
     expect(said(cells[0]?.inner ?? '')).toBe(COUNTS_SAID)
-    expect(COUNTS_SAID).toBe('Rows better and worse than the previous release with a result for the model')
+    expect(COUNTS_SAID).toBe('Rows better and worse than the previous release with a result in the row')
     expect(text(cells[1]?.inner ?? '')).toBe('')
     expect(text(cells.at(-1)?.inner ?? '')).toBe('')
     let coloured = 0

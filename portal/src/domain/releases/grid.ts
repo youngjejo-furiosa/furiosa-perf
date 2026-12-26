@@ -92,7 +92,7 @@ export interface ReleaseCount {
   /** The same over every row ranked, whatever Show and the search hide. */
   all: { up: number; down: number; compared: number }
 }
-/** A model at a count with no row, since its layout changed between releases. */
+/** A model at a count with results on two releases and no row, no layout having two. */
 export interface LeftOut {
   model: string
   n: number
@@ -142,10 +142,12 @@ export const shortRelease = (version: string): string => version.replace(/^\d{4}
 export const NO_RESULTS = 'No RNGD results.'
 // What no model has, with the count and the SLO that apply (Codex on layout task 3, #6): on a metric read at the SLO a model
 // can be measured on every release and have no result, so the line never says it wasn't measured, as the old page did.
-// Worded as RNGD vs GPU's. `sameLayout` where a model it speaks of has a result on two releases, each with another layout.
+// Worded as RNGD vs GPU's. A row is one device count, so with every count shown the line says so: a model can have a result
+// on two releases at another count each. `sameLayout` where one it speaks of has them at one count, each with another layout.
 export function lacking(s: Pick<ReleasesScenario, 'dev' | 'metric' | 'slo'>, who: 'RNGD model' | 'featured model', sameLayout = false): string {
+  const same = [...(s.dev.applied === 'all' ? ['device count'] : []), ...(sameLayout ? ['layout'] : [])]
   const at = [...(s.dev.applied === 'all' ? [] : [`×${s.dev.applied}`]), ...(s.metric.uses.slo ? [`${s.slo} ${PER_USER}`] : [])]
-  return `With these settings, no ${who} has a result on two or more releases${sameLayout ? ' with the same layout' : ''}${at.length ? ` at ${at.join(' and ')}` : ''}.`
+  return `With these settings, no ${who} has a result on two or more releases${same.length ? ` with the same ${same.join(' and ')}` : ''}${at.length ? ` at ${at.join(' and ')}` : ''}.`
 }
 
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
@@ -173,14 +175,18 @@ function unranked(s: ReleasesScenario, sameLayout: boolean): string {
 }
 
 // Why a model has no row though two releases have a result for it: how many models, and at which count where the one it
-// speaks of has a row at another.
-function leftOutWords(out: readonly LeftOut[], ranked: readonly ReleaseRow[]): string {
+// speaks of has a result at another. Not that its layout changed: both can be measured on both releases and reach the SLO
+// on one each. Nor of the model's results at every count together, since at two counts one layout can be on two releases.
+function leftOutWords(out: readonly LeftOut[], measured: readonly LeftOut[]): string {
   const models = [...new Set(out.map((x) => x.model))]
-  if (!models.length) return ''
-  const partly = models.some((m) => ranked.some((r) => r.model === m))
-  if (models.length > 1) return `${models.length} models ${partly ? 'have a row left out' : "aren't listed"} because their layout changed between releases.`
-  const at = partly ? ` at ${listWords([...new Set(out.map((x) => x.n))].sort((a, b) => a - b).map((n) => countLabel(n)))}` : ''
-  return `1 model isn't listed${at} because its layout changed between releases.`
+  const [model] = models
+  if (model === undefined) return ''
+  const why = 'results on different releases use different layouts.'
+  const several = models.some((m) => measured.filter((x) => x.model === m).length > 1)
+  if (models.length > 1) return several ? `${models.length} models have a device count left out because its ${why}` : `${models.length} models aren't listed because their ${why}`
+  if (!several) return `1 model isn't listed because its ${why}`
+  const counts = out.map((x) => x.n).sort((a, b) => a - b).map((n) => countLabel(n))
+  return `1 model isn't listed at ${listWords(counts)} because ${counts.length > 1 ? 'at each count its' : `its ${counts[0]}`} ${why}`
 }
 
 export function multipleOf(k: number, higher: boolean, against: string, name: (v: string) => string): Multiple {
@@ -354,7 +360,7 @@ export function releaseGrid(s: ReleasesScenario, loaded: ReadonlyMap<string, Loa
     list,
     dropped,
     leftOut,
-    leftOutSaid: leftOutWords(missed, rankedRows),
+    leftOutSaid: leftOutWords(missed, [...pairs.values()]),
     counts,
     order: sorted(sort === 'total' ? 'total' : undefined, words),
     // A search that finds nothing says so in its own line.

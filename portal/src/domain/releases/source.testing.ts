@@ -188,8 +188,8 @@ export function sourceOf(set: SetName, settings: RawSettings): Expected {
           : said(rows.size, 'row')
         : here.length === 0
           ? more
-            ? 'No featured model matches'
-            : 'No model matches'
+            ? 'No featured row matches'
+            : 'No row matches'
           : onlyWatched
             ? `${here.length} of ${[...rows.values()].filter((r) => watch.includes(r.model)).length} featured ${verb}`
             : `${here.length} of ${said(rows.size, 'row')} ${verb}`

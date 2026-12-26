@@ -16,7 +16,7 @@
 //             under the model's name where that has no room; at 375 it tells two rows of one model apart at both ends
 //   large     with the browser's text at 18 and 20 px in a window of 321, no column is wider than its opening
 //   left      a model whose layout changed between releases (the index rewritten) has no row, and the caption's last line says
-//             so; nothing above it moves
+//             so; nothing above it moves; a search for that model says that no row matches, over the same last line
 //   whole     on phones of 375, 360, 345 and 320, at every place the table rests: each change with its triangle, value, count
 //             and head whole between the fixed columns, the ‹ › over none of them, every release and Total reached; also
 //             with the site's releases over two calendar years, whose names are written in full
@@ -492,6 +492,10 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
   // The site with one model's newest run made on another layout: it had a result on two releases, so it has no row now.
   /** @type {any[]} */
   const left = []
+  // The count is named where the model has a result at another too.
+  const LEFT = /^1 model isn't listed (at ×\d+ because its ×\d+|because its) results on different releases use different layouts\.$/
+  /** @type {any[]} */
+  const searched = []
   for (const [width, height] of [[1440, 900], [1280, 720], [375, 812]]) for (const query of ['?show=all', '?show=all&view=arrows', '?show=all&metric=tps']) {
     const look = (/** @type {Page} */ page) => page.evaluate(() => {
       const box = (/** @type {string} */ s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.x, r.y, r.width].map((v) => Math.round(v * 100) / 100) : null }
@@ -529,13 +533,25 @@ export async function columnChecks({ browser, base, set, ready, verdict, errors 
     await changed.goto(`${base}#releases${at}`)
     await settle(changed)
     const after = await look(changed)
+    // A search for the model that left. The search row stays where it is, its line on one line.
+    const name = (model?.key ?? '').split('|')[0] ?? ''
+    await to(changed, `${at}&q=${encodeURIComponent(name)}`)
+    const sought = await look(changed)
+    const line = await changed.evaluate(() => { const e = document.querySelector('.model-search-count'); const r = document.createRange(); if (e) r.selectNodeContents(e); return { text: (e?.textContent ?? '').trim(), lines: new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size } })
+    searched.push({ width, query, name, line, rows: sought.rows.length, last: sought.lines.at(-1), seen: sought.last, search: [after.above[0], sought.above[0]] })
     await changed.close()
     left.push({ width, query, model: model?.key, gone: !!model && !after.rows.some((/** @type {any} */ r) => r.key.startsWith(`${model.key}`)), more: after.rows.length - before.rows.length, line: after.lines.at(-1), lines: [before.lines.length, after.lines.length], last: after.last, moved: before.above.map((x, i) => [x, after.above[i]]).filter(([x, y]) => !(x ?? []).every((v, k) => near(v, y?.[k], 0.05)) || !x !== !y), chart: [before.chart, after.chart], page: [before.page, after.page] })
   }
   verdict(
     'table a model whose layout changed between its two releases has no row, and the last line of the caption says so, on the table, the arrows and the chart; the search row, the heads, the list and the chart keep their places and sizes, at 1440, 1280 and 375',
-    left.every((x) => x.gone && x.more === -1 && /^1 model isn't listed (at ×\d+ )?because its layout changed between releases\.$/.test(x.line ?? '') && x.lines[1] === x.lines[0] + 1 && x.last && x.moved.length === 0 && JSON.stringify(x.chart[0]) === JSON.stringify(x.chart[1])),
+    left.every((x) => x.gone && x.more === -1 && LEFT.test(x.line ?? '') && x.lines[1] === x.lines[0] + 1 && x.last && x.moved.length === 0 && JSON.stringify(x.chart[0]) === JSON.stringify(x.chart[1])),
     left,
+  )
+
+  verdict(
+    'table a search for that model says that no row matches, on one line, and the caption still says why it isn\'t listed; the search row keeps its place, on the table, the arrows and the chart, at 1440, 1280 and 375',
+    searched.length === 9 && searched.every((x) => x.name !== '' && x.rows === 0 && x.line.text === 'No row matches' && x.line.lines === 1 && x.seen && LEFT.test(x.last ?? '') && JSON.stringify(x.search[0]) === JSON.stringify(x.search[1])),
+    searched,
   )
 
   // ---- whole
